@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="omni_channel_view_list" model="ir.ui.view">
+        <field name="name">omni.channel.list</field>
+        <field name="model">omni.channel</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="channel_type"/>
+                <field name="warehouse_id"/>
+                <field name="team_id"/>
+                <field name="last_order_sync"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="omni_channel_view_form" model="ir.ui.view">
+        <field name="name">omni.channel.form</field>
+        <field name="model">omni.channel</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_sync_products" type="object" string="Sync Products" class="btn-primary"/>
+                    <button name="action_import_orders" type="object" string="Import Orders"/>
+                    <button name="action_push_stock" type="object" string="Push Stock"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_bindings" type="object" class="oe_stat_button" icon="fa-cubes">
+                            <field name="binding_count" widget="statinfo" string="Products"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. Shopee - Official Store"/></h1>
+                    </div>
+                    <group>
+                        <group name="general">
+                            <field name="channel_type"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="warehouse_id"/>
+                            <field name="team_id"/>
+                            <field name="partner_id"/>
+                            <field name="auto_confirm"/>
+                            <field name="last_order_sync"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group name="credentials"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="omni_product_binding_view_list" model="ir.ui.view">
+        <field name="name">omni.product.binding.list</field>
+        <field name="model">omni.product.binding</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" decoration-danger="not product_id">
+                <field name="channel_id" column_invisible="context.get('default_channel_id')"/>
+                <field name="external_sku"/>
+                <field name="external_name"/>
+                <field name="external_item_id"/>
+                <field name="external_variant_id"/>
+                <field name="product_id"/>
+                <field name="last_pushed_qty" readonly="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="omni_product_binding_view_search" model="ir.ui.view">
+        <field name="name">omni.product.binding.search</field>
+        <field name="model">omni.product.binding</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="external_sku"/>
+                <field name="product_id"/>
+                <field name="channel_id"/>
+                <filter name="unmapped" string="Unmapped" domain="[('product_id', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="omni_channel_action" model="ir.actions.act_window">
+        <field name="name">Sales Channels</field>
+        <field name="res_model">omni.channel</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="omni_channel_menu" name="Omnichannel" action="omni_channel_action"
+              parent="sale.menu_sale_config" sequence="90" groups="sales_team.group_sale_manager"/>
+</odoo>

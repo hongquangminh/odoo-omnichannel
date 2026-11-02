@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_order_view_form_omni" model="ir.ui.view">
+        <field name="name">sale.order.form.omni</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='client_order_ref']" position="after">
+                <field name="omni_channel_id" invisible="not omni_channel_id"/>
+                <field name="omni_external_ref" invisible="not omni_channel_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="sale_order_view_search_omni" model="ir.ui.view">
+        <field name="name">sale.order.search.omni</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='my_sale_orders_filter']" position="after">
+                <filter name="omni_channel" string="Channel" context="{'group_by': 'omni_channel_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

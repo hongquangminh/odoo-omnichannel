@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="omni_channel_view_form_shopee" model="ir.ui.view">
+        <field name="name">omni.channel.form.shopee</field>
+        <field name="model">omni.channel</field>
+        <field name="inherit_id" ref="omni_channel_base.omni_channel_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_shopee_authorize" type="object" string="Authorize on Shopee"
+                        invisible="channel_type != 'shopee'" groups="base.group_system"/>
+            </xpath>
+            <group name="credentials" position="inside">
+                <field name="shopee_env" invisible="channel_type != 'shopee'"/>
+                <field name="shopee_partner_id" invisible="channel_type != 'shopee'"/>
+                <field name="shopee_partner_key" password="True" invisible="channel_type != 'shopee'"/>
+                <field name="shopee_shop_id" invisible="channel_type != 'shopee'"/>
+                <field name="shopee_token_expiry" invisible="channel_type != 'shopee'"/>
+            </group>
+        </field>
+    </record>
+</odoo>

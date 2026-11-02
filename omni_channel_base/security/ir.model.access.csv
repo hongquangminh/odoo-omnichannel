@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_omni_channel_user,omni.channel user,model_omni_channel,sales_team.group_sale_salesman,1,0,0,0
+access_omni_channel_manager,omni.channel manager,model_omni_channel,sales_team.group_sale_manager,1,1,1,1
+access_omni_product_binding_user,omni.product.binding user,model_omni_product_binding,sales_team.group_sale_salesman,1,0,0,0
+access_omni_product_binding_manager,omni.product.binding manager,model_omni_product_binding,sales_team.group_sale_manager,1,1,1,1
