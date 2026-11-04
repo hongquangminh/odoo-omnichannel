@@ -22,7 +22,7 @@ docker compose up -d
 Lệnh chạy kiểm thử chuẩn trên database mới:
 
 ```bash
-docker compose exec -T db dropdb -U odoo --if-exists omni_test
+docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test -i web_enterprise,omni_core \
   --test-enable --test-tags /omni_core --without-demo=all --stop-after-init \
   --workers=0 --http-port=8079
