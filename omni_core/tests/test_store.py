@@ -3,7 +3,6 @@
 """Tests for omni.store model, security rules, alerts, and checkpoint management."""
 from datetime import datetime
 import threading
-import time
 from unittest.mock import patch
 import psycopg2.errors
 import requests
@@ -169,14 +168,20 @@ class TestOmniStore(OmniCase):
         act_a = store_a._omni_alert("Alert A", "Note A", key="thread_race_key")
         self.assertTrue(act_a)
 
-        # 2. Thread with cursor B calls _omni_alert(same key); its absence check sees nothing,
-        #    then its insert blocks on the uncommitted unique index row
+        # 2. Deterministic synchronization: Thread B signals once it passes the absence
+        #    check and reaches activity_schedule.
         thread_result = {"act_b": "not_run", "exception": None, "query_ok": False}
-        thread_started = threading.Event()
+        b_reached_create = threading.Event()
+        store_cls = self.env["omni.store"].__class__
+        orig_activity_schedule = store_cls.activity_schedule
+
+        def wrapped_activity_schedule(record, *args, **kwargs):
+            if threading.current_thread() is thread:
+                b_reached_create.set()
+            return orig_activity_schedule(record, *args, **kwargs)
 
         def worker_b():
             try:
-                thread_started.set()
                 with mute_logger("odoo.sql_db"):
                     act_b = store_b._omni_alert("Alert B", "Note B", key="thread_race_key")
                 thread_result["act_b"] = act_b
@@ -187,20 +192,25 @@ class TestOmniStore(OmniCase):
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 thread_result["exception"] = ex
 
-        with patch.object(Registry, "_lock", DummyRLock()):
-            thread = threading.Thread(target=worker_b)
-            thread.start()
-            thread_started.wait()
+        with patch.object(store_cls, "activity_schedule", wrapped_activity_schedule):
+            with patch.object(Registry, "_lock", DummyRLock()):
+                thread = threading.Thread(target=worker_b)
+                thread.start()
 
-            # Allow thread B to reach the blocking insert
-            time.sleep(0.2)
+                # Deterministically wait for thread B to pass absence check and enter create
+                self.assertTrue(
+                    b_reached_create.wait(timeout=10),
+                    "Thread B did not reach activity creation",
+                )
 
-            # 3. Main thread commits cursor A, unblocking thread B
-            cr_a.commit()
-            thread.join(timeout=10)
+                # 3. Main thread commits cursor A, unblocking thread B
+                cr_a.commit()
+                thread.join(timeout=10)
+
         self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
 
-        # 4. Verify thread B returned None without exception and kept transaction valid
+        # 4. Verify thread B entered creation, returned None via conflict handler, and kept transaction valid
+        self.assertTrue(b_reached_create.is_set(), "Thread B never reached activity creation")
         self.assertIsNone(
             thread_result["exception"],
             f"Thread B raised exception: {thread_result['exception']}",
