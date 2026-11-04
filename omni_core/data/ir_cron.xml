@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- No global cron: receive orders cron is dynamically created per store -->
+</odoo>

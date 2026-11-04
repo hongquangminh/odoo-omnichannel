@@ -13,9 +13,22 @@ from ..adapter import OmniAdapter
 
 
 class FakeOmniAdapter(OmniAdapter):
-    """Fake adapter for tests with shared in-memory order list."""
+    """Fake adapter for tests with shared in-memory order list and pagination."""
 
     shared_orders = []
+    shared_pages = []
+    shared_run_end = None
+    shared_run_is_held = False
+    receive_orders_side_effect = None
+
+    @classmethod
+    def reset(cls):
+        """Reset all shared fake adapter state between tests."""
+        cls.shared_orders.clear()
+        cls.shared_pages.clear()
+        cls.shared_run_end = None
+        cls.shared_run_is_held = False
+        cls.receive_orders_side_effect = None
 
     @property
     def orders(self):
@@ -28,11 +41,19 @@ class FakeOmniAdapter(OmniAdapter):
         self.shared_orders.extend(value)
 
     def receive_orders(self, page_token=None):
-        return list(self.shared_orders)
+        side_effect = type(self).receive_orders_side_effect
+        if side_effect is not None:
+            if callable(side_effect):
+                return side_effect(page_token=page_token)
+            if hasattr(side_effect, "__iter__"):
+                return next(iter(side_effect))
+        if self.shared_pages:
+            return self.shared_pages.pop(0)
+        return (list(self.shared_orders), None)
 
     def receive_order(self, code):
         for o in self.shared_orders:
-            if o.get("order_sn") == code or o.get("code") == code:
+            if str(o.get("order_sn")) == str(code) or str(o.get("code")) == str(code) or str(o.get("id")) == str(code):
                 return o
         return None
 
@@ -40,10 +61,10 @@ class FakeOmniAdapter(OmniAdapter):
         return raw
 
     def run_end_datetime(self):
-        return None
+        return self.shared_run_end
 
     def run_is_held(self) -> bool:
-        return False
+        return bool(self.shared_run_is_held)
 
     def get_locations(self) -> list[dict]:
         return []
@@ -116,12 +137,12 @@ class OmniCase(TransactionCase):
             "company_id": cls.company.id,
         })
 
-        FakeOmniAdapter.shared_orders.clear()
+        FakeOmniAdapter.reset()
         cls.fake_adapter = FakeOmniAdapter(cls.store)
 
     def setUp(self):
         super().setUp()
-        FakeOmniAdapter.shared_orders.clear()
+        FakeOmniAdapter.reset()
         self.fake_adapter = FakeOmniAdapter(self.store)
         self.fake_adapter_patcher = patch.object(
             type(self.env["omni.store"]),

@@ -59,9 +59,11 @@
                         </page>
                         <page string="Sync &amp; Checkpoints" name="checkpoints">
                             <group>
+                                <field name="import_enabled"/>
                                 <field name="orders_cut_off_datetime"/>
                                 <field name="last_receive_orders_datetime" readonly="1"/>
                                 <field name="last_order_sync_datetime" readonly="1"/>
+                                <field name="receive_orders_cron_id" groups="base.group_no_one"/>
                             </group>
                         </page>
                     </notebook>
