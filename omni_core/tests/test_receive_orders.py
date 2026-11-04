@@ -441,24 +441,28 @@ class TestReceiveOrdersPagination(OmniCase):
 
     def test_keyset_survives_order_leaving_set_mid_run(self):
         self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
-        # 7 items across 3 pages with keyset pagination:
-        # Page 1: items 10, 11, 12 with next token '12'
-        # Page 2: items 13, 14, 15 with next token '15'
-        # Page 3: item 16 with token None
-        # Order 13 was read on page 2. In a keyset query (id > token), whether order 13 is removed from the dataset
-        # after fetch 2 does not disrupt keyset progression because page 3 queries id > '15'.
-        pg1 = ([self._create_order_stub(f"K_{i}", f"2027-11-14T08:{i}:00Z") for i in (10, 11, 12)], "12")
-        pg2 = ([self._create_order_stub(f"K_{i}", f"2027-11-14T08:{i}:00Z") for i in (13, 14, 15)], "15")
-        pg3 = ([self._create_order_stub("K_16", "2027-11-14T08:16:00Z")], None)
-        FakeOmniAdapter.set_pages([pg1, pg2, pg3])
+        orders = [
+            self._create_order_stub(str(i), f"2027-11-14T08:{i}:00Z")
+            for i in range(10, 17)
+        ]
 
+        def serve_keyset_page(page_token=None, **_kwargs):
+            if page_token == "15":
+                orders[:] = [o for o in orders if o["id"] != "13"]
+            cursor = int(page_token or 0)
+            matching = [o for o in orders if int(o["id"]) > cursor]
+            batch = matching[:3]
+            next_token = batch[-1]["id"] if len(batch) == 3 else None
+            return batch, next_token
+
+        FakeOmniAdapter.receive_orders_side_effect = serve_keyset_page
         self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
 
-        imported_items = self.env["omni.input.record"].search([
+        imported_ids = self.env["omni.input.record"].search([
             ("store_id", "=", self.store.id)
         ]).mapped("name")
-        expected_items = [f"K_{i}" for i in range(10, 17)]
-        self.assertEqual(sorted(imported_items), sorted(expected_items))
+        self.assertEqual(sorted(imported_ids), [str(i) for i in range(10, 17)])
+        self.assertNotIn("13", [o["id"] for o in orders])
 
 
 @tagged("post_install", "-at_install")
