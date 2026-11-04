@@ -18,6 +18,7 @@
         "security/omni_security.xml",
         "security/ir.access.csv",
         "views/omni_store_views.xml",
+        "views/omni_input_record_views.xml",
         "views/menus.xml",
     ],
     "application": True,

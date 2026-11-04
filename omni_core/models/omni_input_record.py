@@ -1,0 +1,167 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access
+"""Omnichannel raw input records model."""
+import json
+from odoo import api, fields, models
+from odoo.exceptions import AccessError
+
+
+class OmniInputRecord(models.Model):
+    """Raw data snapshot of an external e-commerce order."""
+
+    _name = "omni.input.record"
+    _description = "Omnichannel Input Record"
+    _order = "id desc"
+    _check_company_auto = True
+
+    store_id = fields.Many2one(
+        "omni.store",
+        required=True,
+        ondelete="cascade",
+        check_company=True,
+        index=True,
+    )
+    company_id = fields.Many2one(
+        "res.company",
+        related="store_id.company_id",
+        store=True,
+        readonly=True,
+        index=True,
+    )
+    name = fields.Char(
+        string="Order Reference",
+        required=True,
+        index=True,
+    )
+    raw_data = fields.Json()
+    update_required = fields.Boolean(
+        default=True,
+    )
+    skipped = fields.Boolean(
+        default=False,
+    )
+    skip_reason = fields.Char()
+    order_id = fields.Many2one(
+        "sale.order",
+        string="Sale Order",
+        check_company=True,
+        index=True,
+    )
+    job_uuid = fields.Char(
+        string="Job UUID",
+        copy=False,
+        index=True,
+    )
+
+    _store_name_uniq = models.UniqueIndex("(store_id, name)")
+
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("pending", "Pending"),
+            ("done", "Done"),
+            ("failed", "Failed"),
+            ("skipped", "Skipped"),
+        ],
+        compute="_compute_state_and_last_error",
+    )
+    last_error = fields.Text(
+        compute="_compute_state_and_last_error",
+    )
+
+    def _is_matching_job(self, job):
+        self.ensure_one()
+        if not job or job.model_name != "omni.store" or job.method_name != "_omni_create_order_from_input":
+            return False
+        if job.records != self.store_id or job.company_id != self.store_id.company_id:
+            return False
+        return bool(job.args and job.args[0] == self)
+
+    @api.depends("order_id", "skipped", "job_uuid")
+    def _compute_state_and_last_error(self):
+        uuids = [rec.job_uuid for rec in self if rec.job_uuid]
+        jobs_by_uuid = {}
+        if uuids:
+            jobs = self.env["queue.job"].sudo().search([("uuid", "in", uuids)])
+            jobs_by_uuid = {j.uuid: j for j in jobs}
+
+        for record in self:
+            if record.order_id:
+                record.state = "done"
+                record.last_error = False
+            elif record.skipped:
+                record.state = "skipped"
+                record.last_error = False
+            else:
+                job = jobs_by_uuid.get(record.job_uuid)
+                if record._is_matching_job(job):
+                    if job.state == "failed":
+                        record.state = "failed"
+                        record.last_error = job.exc_message or False
+                    elif job.state in ("pending", "enqueued", "started", "wait_dependencies"):
+                        record.state = "pending"
+                        record.last_error = False
+                    elif job.state == "done":
+                        record.state = "done"
+                        record.last_error = False
+                    else:
+                        record.state = "draft"
+                        record.last_error = False
+                else:
+                    record.state = "draft"
+                    record.last_error = False
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if "job_uuid" in vals:
+                raise AccessError(self.env._("Field 'job_uuid' cannot be set directly."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if "job_uuid" in vals:
+            raise AccessError(self.env._("Field 'job_uuid' cannot be modified directly."))
+        return super().write(vals)
+
+    @api.private
+    def _omni_link_job(self, job):
+        self.ensure_one()
+        self.check_access("write")
+        uuid_val = job.uuid if hasattr(job, "uuid") else str(job)
+        models.Model.write(self, {"job_uuid": uuid_val})
+
+    def _to_dict(self) -> dict:
+        self.ensure_one()
+        if isinstance(self.raw_data, dict):
+            return self.raw_data
+        if isinstance(self.raw_data, str):
+            try:
+                return json.loads(self.raw_data)
+            except (ValueError, TypeError):
+                return {}
+        return {}
+
+    def process(self):
+        """Enqueue order creation for this input record if not already pending."""
+        self.ensure_one()
+        if self.env.context.get("omni_skip_create_order"):
+            return False
+        if self.state == "pending":
+            return False
+
+        delayable = self.store_id.with_delay(
+            channel=f"root.{self.store_id.channel}",
+            identity_key=f"omni-create-order-{self.id}",
+        )
+        job = delayable._omni_create_order_from_input(self)
+        self._omni_link_job(job)
+        return job.db_record() if hasattr(job, "db_record") else job
+
+    def action_retry(self):
+        """Action or button to retry processing."""
+        jobs = self.env["queue.job"]
+        for record in self:
+            res = record.process()
+            if res:
+                jobs |= res
+        return jobs or False

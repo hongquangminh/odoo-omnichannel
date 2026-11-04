@@ -207,3 +207,53 @@ class OmniStore(models.Model):
             raise ex
         if isinstance(ex, (requests.ConnectionError, requests.Timeout)):
             raise RetryableJobError(str(ex)) from ex
+
+    def _omni_create_order_from_input(self, record):
+        """Create or update sale.order from input record. Minimal stub for Task 2."""
+        del record
+        self.ensure_one()
+        raise NotImplementedError
+
+    def _omni_create_input_record(self, order: dict):
+        """Create or retrieve raw input record for this store and trigger processing."""
+        self.ensure_one()
+        name = str(order.get("id") or order.get("order_sn") or order.get("name") or order.get("code") or "")
+        if not name:
+            raise ValueError(
+                self.env._(
+                    "Order dictionary must contain an order identifier (e.g. 'id', 'order_sn', 'name', or 'code')"
+                )
+            )
+
+        existing = self.env["omni.input.record"].search([
+            ("store_id", "=", self.id),
+            ("name", "=", name),
+        ], limit=1)
+        if existing:
+            return existing
+
+        raw_data = order.get("data") if isinstance(order.get("data"), dict) else order
+        self.env.flush_all()
+        try:
+            with self.env.cr.savepoint():
+                record = self.env["omni.input.record"].create({
+                    "store_id": self.id,
+                    "name": name,
+                    "raw_data": raw_data,
+                    "update_required": True,
+                })
+                self.env.flush_all()
+        except psycopg2.errors.UniqueViolation as ex:
+            if ex.diag.constraint_name == "omni_input_record_store_name_uniq":
+                raise RetryableJobError(
+                    self.env._(
+                        "Input record for store %(store)s and order %(name)s was created concurrently; "
+                        "retry in a moment.",
+                        store=self.name,
+                        name=name,
+                    )
+                ) from ex
+            raise
+
+        record.process()
+        return record
