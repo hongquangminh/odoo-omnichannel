@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_store_user,omni.store user,omni.store,omni_core.group_omni_user,r,
+access_omni_store_manager,omni.store manager,omni.store,omni_core.group_omni_manager,crud,
+omni_store_comp_rule,Omni Store multi-company,omni.store,,crud,"[('company_id', 'in', company_ids)]"

@@ -1,0 +1,194 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member
+"""Store model, mail activity extension, and checkpoint management."""
+import psycopg2.errors
+import requests
+
+from odoo import api, fields, models
+from odoo.addons.base.models.res_partner import _tz_get
+from odoo.exceptions import AccessError
+
+from ..exceptions import OmniError, RetryableJobError
+
+
+class MailActivity(models.Model):
+    """Extend mail.activity to support omnichannel alert key deduplication."""
+
+    _inherit = "mail.activity"
+
+    omni_alert_key = fields.Char(index=True)
+
+
+class OmniStore(models.Model):
+    """Core omnichannel store configuration and operations."""
+
+    _name = "omni.store"
+    _description = "Omnichannel Store"
+    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _check_company_auto = True
+
+    name = fields.Char(required=True, tracking=True)
+    channel = fields.Selection(
+        selection=[("none", "None")],
+        default="none",
+        required=True,
+        tracking=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("active", "Active"),
+            ("inactive", "Inactive"),
+        ],
+        default="draft",
+        required=True,
+        tracking=True,
+    )
+    company_id = fields.Many2one(
+        "res.company",
+        required=True,
+        default=lambda self: self.env.company,
+        tracking=True,
+    )
+    warehouse_id = fields.Many2one(
+        "stock.warehouse",
+        check_company=True,
+    )
+    team_id = fields.Many2one(
+        "crm.team",
+        check_company=True,
+    )
+    user_id = fields.Many2one(
+        "res.users",
+        string="Salesperson",
+        check_company=True,
+    )
+    fallback_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    discount_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    shipping_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    positive_price_difference_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    negative_price_difference_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    alert_user_ids = fields.Many2many(
+        "res.users",
+        "omni_store_alert_user_rel",
+        "store_id",
+        "user_id",
+        string="Alert Users",
+    )
+    shop_tz = fields.Selection(
+        string="Store Timezone",
+        selection=_tz_get,
+        default=lambda self: self.env.user.tz or "UTC",
+    )
+    auto_create_products = fields.Boolean(
+        default=True,
+    )
+    orders_cut_off_datetime = fields.Datetime()
+    lang_id = fields.Many2one("res.lang")
+    last_receive_orders_datetime = fields.Datetime()
+    last_order_sync_datetime = fields.Datetime()
+
+    is_active = fields.Boolean(
+        compute="_compute_is_active",
+        store=True,
+    )
+
+    @api.depends("state")
+    def _compute_is_active(self):
+        for record in self:
+            record.is_active = record.state == "active"
+
+    def _omni_get_lang(self):
+        self.ensure_one()
+        if self.lang_id:
+            return self.lang_id
+        if self.env.user.lang:
+            lang = self.env["res.lang"].search(
+                [("code", "=", self.env.user.lang), ("active", "=", True)],
+                limit=1,
+            )
+            if lang:
+                return lang
+        lang = self.env["res.lang"].search(
+            [("code", "=", "en_US"), ("active", "=", True)],
+            limit=1,
+        )
+        if lang:
+            return lang
+        return self.env["res.lang"].search([("active", "=", True)], limit=1)
+
+    def _omni_adapter_class(self):
+        self.ensure_one()
+        raise OmniError(self.env._("No adapter configured for channel '%s'", self.channel))
+
+    def _omni_get_adapter(self):
+        self.ensure_one()
+        adapter_cls = self._omni_adapter_class()  # pylint: disable=assignment-from-no-return
+        return adapter_cls(self)  # pylint: disable=not-callable
+
+    def _omni_alert(self, summary: str, note: str, key: str):
+        self.ensure_one()
+        existing = self.activity_ids.filtered(lambda a: a.omni_alert_key == key)
+        if existing:
+            return None
+
+        user = self.alert_user_ids[:1] or self.user_id or self.env.user
+        return self.activity_schedule(
+            act_type_xmlid="mail.mail_activity_data_warning",
+            summary=summary,
+            note=note,
+            user_id=user.id,
+            omni_alert_key=key,
+        )
+
+    @api.private
+    def _omni_adapter_settings(self) -> dict:
+        self.ensure_one()
+        self.check_access("read")
+        return {}
+
+    @api.private
+    def _omni_checkpoint_fields(self) -> set[str]:
+        return {"last_receive_orders_datetime", "last_order_sync_datetime"}
+
+    @api.private
+    def _omni_write_checkpoint(self, vals: dict):
+        self.ensure_one()
+        self.check_access("read")
+        allowed = self._omni_checkpoint_fields()
+        disallowed = set(vals.keys()) - allowed
+        if disallowed:
+            raise AccessError(
+                self.env._("Cannot modify non-checkpoint field(s): %s", ", ".join(sorted(disallowed)))
+            )
+        return self.sudo().write(vals)
+
+    def _omni_reraise_if_transient(self, ex: Exception) -> None:
+        if isinstance(ex, RetryableJobError):
+            raise ex
+        if isinstance(
+            ex,
+            (
+                psycopg2.errors.SerializationFailure,
+                psycopg2.errors.LockNotAvailable,
+                psycopg2.errors.DeadlockDetected,
+            ),
+        ):
+            raise ex
+        if isinstance(ex, (requests.ConnectionError, requests.Timeout)):
+            raise RetryableJobError(str(ex)) from ex

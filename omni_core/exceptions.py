@@ -1,0 +1,24 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Omnichannel exceptions."""
+from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
+from odoo.exceptions import UserError
+
+
+class OmniError(UserError):
+    """Base exception for Omnichannel errors."""
+
+
+class OmniProductNotFound(OmniError):
+    """Raised when an external product cannot be found in Odoo."""
+
+
+class OmniNotMapped(OmniError):
+    """Raised when an external entity is not mapped to an Odoo record."""
+
+
+__all__ = [
+    "RetryableJobError",
+    "OmniError",
+    "OmniProductNotFound",
+    "OmniNotMapped",
+]

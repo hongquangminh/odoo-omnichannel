@@ -1,0 +1,149 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access
+"""Shared test fixtures and OmniCase base class for omnichannel test suites."""
+from unittest.mock import patch
+
+from odoo.exceptions import AccessError
+from odoo.fields import Command
+from odoo.tests.common import TransactionCase
+
+from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
+
+from ..adapter import OmniAdapter
+
+
+class FakeOmniAdapter(OmniAdapter):
+    """Fake adapter for tests with in-memory order list."""
+
+    def __init__(self, store):
+        super().__init__(store)
+        self.orders = []
+
+    def receive_orders(self, page_token=None):
+        return self.orders
+
+    def receive_order(self, code):
+        for o in self.orders:
+            if o.get("order_sn") == code or o.get("code") == code:
+                return o
+        return None
+
+    def parse_order(self, raw: dict) -> dict:
+        return raw
+
+    def run_end_datetime(self):
+        return None
+
+    def run_is_held(self) -> bool:
+        return False
+
+    def get_locations(self) -> list[dict]:
+        return []
+
+    def export_inventory(self, data: dict) -> list[tuple]:
+        return []
+
+
+class OmniCase(TransactionCase):
+    """Shared base test case for Omnichannel test suites."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.company_b = cls.env["res.company"].create({"name": "Company B"})
+
+        cls.user_a = cls.env["res.users"].create({
+            "name": "User A",
+            "login": "user_a",
+            "email": "user_a@example.com",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set([cls.company.id])],
+            "group_ids": [Command.set([
+                cls.env.ref("base.group_user").id,
+                cls.env.ref("omni_core.group_omni_user").id,
+            ])],
+        })
+
+        cls.manager_a = cls.env["res.users"].create({
+            "name": "Manager A",
+            "login": "manager_a",
+            "email": "manager_a@example.com",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set([cls.company.id])],
+            "group_ids": [Command.set([
+                cls.env.ref("base.group_user").id,
+                cls.env.ref("omni_core.group_omni_manager").id,
+            ])],
+        })
+
+        cls.user_b = cls.env["res.users"].create({
+            "name": "User B",
+            "login": "user_b",
+            "email": "user_b@example.com",
+            "company_id": cls.company_b.id,
+            "company_ids": [Command.set([cls.company_b.id])],
+            "group_ids": [Command.set([
+                cls.env.ref("base.group_user").id,
+                cls.env.ref("omni_core.group_omni_user").id,
+            ])],
+        })
+
+        cls.manager_b = cls.env["res.users"].create({
+            "name": "Manager B",
+            "login": "manager_b",
+            "email": "manager_b@example.com",
+            "company_id": cls.company_b.id,
+            "company_ids": [Command.set([cls.company_b.id])],
+            "group_ids": [Command.set([
+                cls.env.ref("base.group_user").id,
+                cls.env.ref("omni_core.group_omni_manager").id,
+            ])],
+        })
+
+        cls.store = cls.env["omni.store"].create({
+            "name": "Test Store A",
+            "channel": "none",
+            "state": "active",
+            "company_id": cls.company.id,
+        })
+
+        cls.fake_adapter = FakeOmniAdapter(cls.store)
+
+    def setUp(self):
+        super().setUp()
+        self.fake_adapter_patcher = patch.object(
+            type(self.env["omni.store"]),
+            "_omni_adapter_class",
+            return_value=FakeOmniAdapter,
+        )
+        self.fake_adapter_patcher.start()
+        self.addCleanup(self.fake_adapter_patcher.stop)
+
+    def perform_jobs(self, method_name=None):
+        """Execute pending jobs using Job.load(...).perform()."""
+        domain = [("state", "=", "pending")]
+        if method_name:
+            domain.append(("method_name", "=", method_name))
+        jobs = self.env["queue.job"].search(domain, order="id")
+        results = []
+        for job_record in jobs:
+            job_record.state = "done"
+            results.append(Job.load(self.env, job_record.uuid).perform())
+        return results
+
+    def assert_company_isolated(self, record, user=None):
+        """Verify record cannot be read across company boundaries."""
+        user = user or self.user_b
+        user_env = self.env(
+            user=user,
+            context=dict(self.env.context, allowed_company_ids=[user.company_id.id]),
+        )
+        results = user_env[record._name].search([("id", "=", record.id)])
+        self.assertNotIn(
+            record.id,
+            results.ids,
+            f"User {user.name} should not find {record} in search across companies",
+        )
+        with self.assertRaises(AccessError):
+            user_env[record._name].browse(record.id).read()

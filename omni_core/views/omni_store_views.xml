@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_store_list" model="ir.ui.view">
+        <field name="name">omni.store.list</field>
+        <field name="model">omni.store</field>
+        <field name="arch" type="xml">
+            <list string="Stores">
+                <field name="name"/>
+                <field name="channel"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="state" widget="badge" decoration-success="state == 'active'" decoration-muted="state == 'inactive'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_store_form" model="ir.ui.view">
+        <field name="name">omni.store.form</field>
+        <field name="model">omni.store</field>
+        <field name="arch" type="xml">
+            <form string="Store">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,active,inactive"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="Store Name"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Configuration">
+                            <field name="channel"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="auto_create_products"/>
+                            <field name="shop_tz"/>
+                            <field name="lang_id"/>
+                        </group>
+                        <group string="Sales &amp; Logistics">
+                            <field name="warehouse_id"/>
+                            <field name="team_id"/>
+                            <field name="user_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Defaults &amp; Products" name="products">
+                            <group>
+                                <field name="fallback_product_id"/>
+                                <field name="discount_product_id"/>
+                                <field name="shipping_product_id"/>
+                                <field name="positive_price_difference_product_id"/>
+                                <field name="negative_price_difference_product_id"/>
+                            </group>
+                        </page>
+                        <page string="Alerts" name="alerts">
+                            <group>
+                                <field name="alert_user_ids" widget="many2many_tags"/>
+                            </group>
+                        </page>
+                        <page string="Sync &amp; Checkpoints" name="checkpoints">
+                            <group>
+                                <field name="orders_cut_off_datetime"/>
+                                <field name="last_receive_orders_datetime" readonly="1"/>
+                                <field name="last_order_sync_datetime" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_store" model="ir.actions.act_window">
+        <field name="name">Stores</field>
+        <field name="res_model">omni.store</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create a new Omnichannel store
+            </p>
+        </field>
+    </record>
+</odoo>

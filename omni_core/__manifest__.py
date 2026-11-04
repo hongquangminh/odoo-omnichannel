@@ -1,3 +1,4 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-module-docstring
 {
     "name": "Omnichannel Core",
@@ -6,5 +7,18 @@
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",
-    "depends": ["queue_job"],
+    "depends": [
+        "queue_job",
+        "sale_stock",
+        "stock_delivery",
+        "account",
+        "mail",
+    ],
+    "data": [
+        "security/omni_security.xml",
+        "security/ir.access.csv",
+        "views/omni_store_views.xml",
+        "views/menus.xml",
+    ],
+    "application": True,
 }
