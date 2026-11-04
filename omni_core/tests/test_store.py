@@ -1,11 +1,17 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access
+# pylint: disable=protected-access,no-member
 """Tests for omni.store model, security rules, alerts, and checkpoint management."""
 from datetime import datetime
+import threading
+import time
+from unittest.mock import patch
+import psycopg2.errors
 import requests
 
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests.common import tagged
+from odoo.orm.registry import Registry
+from odoo.tests.common import DummyRLock, tagged
+from odoo.tools import mute_logger
 
 from ..exceptions import OmniError, RetryableJobError
 from .common import OmniCase
@@ -120,8 +126,8 @@ class TestOmniStore(OmniCase):
         self.assertEqual(found, {"code": "ORDER_SHARED_1", "order_sn": "ORDER_SHARED_1"})
 
     def test_05d_concurrent_alert_deduplication(self):
-        """Concurrent transactions attempting same alert key produce exactly one open activity."""
-        # pylint: disable=too-many-locals
+        """Concurrent overlapping transactions attempting same alert key produce exactly one activity."""
+        # pylint: disable=too-many-locals,too-many-statements
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
@@ -130,6 +136,7 @@ class TestOmniStore(OmniCase):
             "channel": "none",
             "company_id": self.company.id,
         })
+        store_rec.message_subscribe(partner_ids=[setup_env.user.partner_id.id])
         setup_cr.commit()
         store_id = store_rec.id
 
@@ -148,44 +155,102 @@ class TestOmniStore(OmniCase):
 
         self.addCleanup(cleanup_committed_store)
 
-        cr1 = self.registry.cursor()
-        self.addCleanup(cr1.close)
-        cr2 = self.registry.cursor()
-        self.addCleanup(cr2.close)
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
 
-        env1 = self.env(cr=cr1)
-        env2 = self.env(cr=cr2)
-        s1 = env1["omni.store"].browse(store_id)
-        s2 = env2["omni.store"].browse(store_id)
+        env_a = self.env(cr=cr_a)
+        env_b = self.env(cr=cr_b)
+        store_a = env_a["omni.store"].browse(store_id)
+        store_b = env_b["omni.store"].browse(store_id)
 
-        act1 = s1._omni_alert("Alert T1", "Note T1", key="concurrent_key")
-        cr1.commit()
+        # 1. Cursor A calls _omni_alert, inserting but leaving cr_a uncommitted
+        act_a = store_a._omni_alert("Alert A", "Note A", key="thread_race_key")
+        self.assertTrue(act_a)
 
-        act2 = s2._omni_alert("Alert T2", "Note T2", key="concurrent_key")
-        cr2.commit()
+        # 2. Thread with cursor B calls _omni_alert(same key); its absence check sees nothing,
+        #    then its insert blocks on the uncommitted unique index row
+        thread_result = {"act_b": "not_run", "exception": None, "query_ok": False}
+        thread_started = threading.Event()
 
-        # Exactly one activity was created across both transactions
+        def worker_b():
+            try:
+                thread_started.set()
+                with mute_logger("odoo.sql_db"):
+                    act_b = store_b._omni_alert("Alert B", "Note B", key="thread_race_key")
+                thread_result["act_b"] = act_b
+                # Verify transaction B is still usable after conflict resolution
+                env_b.cr.execute("SELECT 1")
+                thread_result["query_ok"] = True
+                cr_b.commit()
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                thread_result["exception"] = ex
+
+        with patch.object(Registry, "_lock", DummyRLock()):
+            thread = threading.Thread(target=worker_b)
+            thread.start()
+            thread_started.wait()
+
+            # Allow thread B to reach the blocking insert
+            time.sleep(0.2)
+
+            # 3. Main thread commits cursor A, unblocking thread B
+            cr_a.commit()
+            thread.join(timeout=10)
+        self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
+
+        # 4. Verify thread B returned None without exception and kept transaction valid
+        self.assertIsNone(
+            thread_result["exception"],
+            f"Thread B raised exception: {thread_result['exception']}",
+        )
+        self.assertIsNone(thread_result["act_b"])
+        self.assertTrue(thread_result["query_ok"])
+
+        # 5. Exactly one open activity exists across both
         verify_cr = self.registry.cursor()
         self.addCleanup(verify_cr.close)
         verify_env = self.env(cr=verify_cr)
         open_acts = verify_env["mail.activity"].search([
             ("res_model", "=", "omni.store"),
             ("res_id", "=", store_id),
-            ("omni_alert_key", "=", "concurrent_key"),
+            ("omni_alert_key", "=", "thread_race_key"),
             ("active", "=", True),
         ])
         self.assertEqual(len(open_acts), 1)
-        self.assertTrue(act1)
-        self.assertIsNone(act2)
+        self.assertEqual(open_acts.id, act_a.id)
 
-        # Mark done and verify new alert with same key is permitted
+        # 6. Mark done and verify new alert with same key is permitted
         open_acts.action_done()
         verify_cr.commit()
 
-        act3 = s1._omni_alert("Alert T3", "Note T3", key="concurrent_key")
+        act3 = store_a._omni_alert("Alert A2", "Note A2", key="thread_race_key")
         self.assertTrue(act3)
         self.assertNotEqual(act3.id, open_acts.id)
-        cr1.commit()
+        cr_a.commit()
+
+    def test_05e_unrelated_unique_violation_propagates(self):
+        """Unrelated unique constraint violation in transaction propagates out of _omni_alert."""
+        # Stage an unflushed write violating an unrelated unique constraint (product_tag_name_uniq)
+        savepoint = self.env.cr.savepoint(flush=False)
+        try:
+            self.env["product.tag"].create({"name": "OmniTag1"})
+            self.env.flush_all()
+            tag2 = self.env["product.tag"].create({"name": "OmniTag2"})
+            self.env.flush_all()
+            tag2.name = "OmniTag1"  # in-memory modification pending flush
+            caught_ex = None
+            try:
+                with mute_logger("odoo.sql_db"):
+                    self.store._omni_alert("Alert Unrelated", "Note", key="unrelated_key")
+            except psycopg2.errors.UniqueViolation as ex:
+                caught_ex = ex
+            self.assertIsNotNone(caught_ex, "Expected UniqueViolation was not raised")
+            self.assertEqual(caught_ex.diag.constraint_name, "product_tag_name_uniq")
+        finally:
+            savepoint.close(rollback=True)
+            self.env.invalidate_all()
 
     def test_06_checkpoint_write_security(self):
         """_omni_write_checkpoint enforces company access and field whitelisting."""

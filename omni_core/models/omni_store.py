@@ -154,6 +154,7 @@ class OmniStore(models.Model):
             return None
 
         user = self.alert_user_ids[:1] or self.user_id or self.env.user
+        self.env.flush_all()
         try:
             with self.env.cr.savepoint():
                 act = self.sudo().activity_schedule(
@@ -165,8 +166,10 @@ class OmniStore(models.Model):
                 )
                 self.env.flush_all()
                 return act
-        except psycopg2.errors.UniqueViolation:
-            return None
+        except psycopg2.errors.UniqueViolation as ex:
+            if ex.diag.constraint_name == "mail_activity_omni_unique_alert_key":
+                return None
+            raise
 
     @api.private
     def _omni_adapter_settings(self) -> dict:
