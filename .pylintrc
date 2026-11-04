@@ -1,0 +1,13 @@
+[MASTER]
+load-plugins=pylint_odoo
+
+[ODOOLINT]
+valid-odoo-versions=20.0
+manifest-required-authors=Minh Hong
+license-allowed=OPL-1
+
+[MESSAGES CONTROL]
+disable=missing-readme,too-few-public-methods
+
+[FORMAT]
+max-line-length=120
