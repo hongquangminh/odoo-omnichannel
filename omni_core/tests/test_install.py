@@ -14,3 +14,7 @@ class TestOmniCoreInstall(TransactionCase):
     def test_queue_job_available(self):
         """OCA queue_job's model is registered."""
         self.assertIn('queue.job', self.env)
+
+    def test_ci_must_fail(self):
+        """Temporary: proves CI turns red on a failing assertion."""
+        self.assertTrue(False)
