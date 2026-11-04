@@ -1,0 +1,484 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,duplicate-code,too-many-locals,too-many-statements
+"""Tests for omnichannel external mappings, mixin, concurrency, and security."""
+import threading
+from unittest.mock import patch
+import psycopg2.errors
+
+from odoo.orm.registry import Registry
+from odoo.tests.common import DummyRLock, tagged
+from odoo.tools import mute_logger
+
+from ..exceptions import OmniError, OmniNotMapped, OmniProductNotFound, RetryableJobError
+from .common import OmniCase
+
+
+@tagged("post_install", "-at_install")
+class TestOmniMapping(OmniCase):
+    """Test omni.external.mapping, omni.mapping.mixin, product finding, and concurrency."""
+
+    def test_01_create_find_and_to_external(self):
+        """Mapping creation, lookup via _omni_from_external, and reverse lookup via _omni_to_external."""
+        product = self.env["product.product"].create({
+            "name": "Test Product 1",
+            "default_code": "PROD_01",
+        })
+        mapping = product._omni_create_mapping(
+            self.store,
+            code="EXT_P1",
+            name="External Product 1",
+            reference="SKU_P1",
+        )
+        self.assertEqual(mapping.store_id, self.store)
+        self.assertEqual(mapping.res_model, "product.product")
+        self.assertEqual(mapping.res_id, product.id)
+        self.assertEqual(mapping.code, "EXT_P1")
+        self.assertEqual(mapping.name, "External Product 1")
+        self.assertEqual(mapping.reference, "SKU_P1")
+
+        # Reverse lookup to external code
+        self.assertEqual(product._omni_to_external(self.store), "EXT_P1")
+
+        # Unmapped record returns False
+        unmapped_product = self.env["product.product"].create({"name": "Unmapped Product"})
+        self.assertFalse(unmapped_product._omni_to_external(self.store))
+
+        # Forward lookup from external code
+        found_product = self.env["product.product"]._omni_from_external(self.store, "EXT_P1")
+        self.assertEqual(found_product, product)
+
+        # Lookup with unknown code without raise_error returns empty recordset
+        not_found = self.env["product.product"]._omni_from_external(
+            self.store, "NON_EXISTENT", raise_error=False
+        )
+        self.assertFalse(not_found)
+
+        # Lookup with unknown code with raise_error raises OmniNotMapped
+        with self.assertRaises(OmniNotMapped):
+            self.env["product.product"]._omni_from_external(
+                self.store, "NON_EXISTENT", raise_error=True
+            )
+
+        # Other standard models inheriting mixin: res.partner
+        partner = self.env["res.partner"].create({"name": "External Customer"})
+        part_map = partner._omni_create_mapping(self.store, code="CUST_EXT_01")
+        self.assertEqual(part_map.res_model, "res.partner")
+        self.assertEqual(partner._omni_to_external(self.store), "CUST_EXT_01")
+        self.assertEqual(
+            self.env["res.partner"]._omni_from_external(self.store, "CUST_EXT_01"),
+            partner,
+        )
+
+    def test_02_upsert_does_not_duplicate(self):
+        """Calling _omni_create_mapping again with same code updates existing mapping without duplicate."""
+        product = self.env["product.product"].create({
+            "name": "Upsert Product",
+            "default_code": "UP_01",
+        })
+        map1 = product._omni_create_mapping(
+            self.store,
+            code="EXT_UP",
+            name="Initial Name",
+            reference="UP_SKU_1",
+        )
+        map2 = product._omni_create_mapping(
+            self.store,
+            code="EXT_UP",
+            name="Updated Name",
+            reference="UP_SKU_2",
+        )
+        self.assertEqual(map1.id, map2.id)
+        self.assertEqual(map1.name, "Updated Name")
+        self.assertEqual(map1.reference, "UP_SKU_2")
+
+        count = self.env["omni.external.mapping"].search_count([
+            ("store_id", "=", self.store.id),
+            ("res_model", "=", "product.product"),
+            ("res_id", "=", product.id),
+        ])
+        self.assertEqual(count, 1)
+
+    def test_03_one_product_cannot_have_two_codes_on_same_store(self):
+        """An Odoo record cannot have two different external codes on the same store."""
+        product = self.env["product.product"].create({
+            "name": "Single Code Product",
+            "default_code": "SCP_01",
+        })
+        product._omni_create_mapping(self.store, code="CODE_A")
+
+        with self.assertRaises(OmniError):
+            product._omni_create_mapping(self.store, code="CODE_B")
+
+        # Also external code cannot be re-mapped to another record
+        other_product = self.env["product.product"].create({
+            "name": "Other Product",
+            "default_code": "SCP_02",
+        })
+        with self.assertRaises(OmniError):
+            other_product._omni_create_mapping(self.store, code="CODE_A")
+
+    def test_04_sku_match_creates_mapping(self):
+        """_omni_find_product matches by SKU when no mapping exists and automatically creates mapping."""
+        product = self.env["product.product"].create({
+            "name": "SKU Match Product",
+            "default_code": "SKU_MATCH_100",
+        })
+        found = self.store._omni_find_product(code="EXT_FIND_100", sku="SKU_MATCH_100")
+        self.assertEqual(found, product)
+
+        # Mapping is created
+        self.assertEqual(product._omni_to_external(self.store), "EXT_FIND_100")
+        mapping = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "=", "EXT_FIND_100"),
+        ])
+        self.assertEqual(mapping.reference, "SKU_MATCH_100")
+
+        # Subsequent search finds product via mapping directly
+        found_second = self.store._omni_find_product(code="EXT_FIND_100", sku=None)
+        self.assertEqual(found_second, product)
+
+    def test_05_duplicate_sku_two_products_does_not_match(self):
+        """When multiple products share the same SKU, _omni_find_product returns None and creates no mapping."""
+        self.env["product.product"].create({
+            "name": "Prod Dup A",
+            "default_code": "SKU_DUPLICATE_X",
+        })
+        self.env["product.product"].create({
+            "name": "Prod Dup B",
+            "default_code": "SKU_DUPLICATE_X",
+        })
+        found = self.store._omni_find_product(code="EXT_DUP_X", sku="SKU_DUPLICATE_X")
+        self.assertIsNone(found)
+
+        mapping = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "=", "EXT_DUP_X"),
+        ])
+        self.assertFalse(mapping)
+
+    def test_06_sku_owned_by_another_listing_raises_omni_product_not_found(self):
+        """SKU belonging to another listing raises OmniProductNotFound with SKU and 'another Shopee listing'."""
+        tmpl = self.env["product.template"].create({"name": "Other Listing Tmpl"})
+        ext_tmpl = tmpl._omni_create_mapping(self.store, code="7777", name="Other listing")
+        var = tmpl.product_variant_id
+        var._omni_create_mapping(
+            self.store,
+            code="7777-1",
+            name="Other model",
+            reference="HELMET-BLACK-XL",
+            parent=ext_tmpl,
+        )
+
+        with self.assertRaises(OmniProductNotFound) as cm:
+            self.store._omni_check_reference_conflict(
+                "product.product",
+                reference="HELMET-BLACK-XL",
+                parent_code="3001",
+            )
+        message = str(cm.exception)
+        self.assertIn("HELMET-BLACK-XL", message)
+        self.assertIn("another Shopee listing", message)
+        self.assertNotIn("\n", message)
+
+        # Same listing parent_code does not conflict
+        self.store._omni_check_reference_conflict(
+            "product.product",
+            reference="HELMET-BLACK-XL",
+            parent_code="7777",
+        )
+
+        # Empty reference is ignored without raising
+        self.store._omni_check_reference_conflict("product.product", reference="", parent_code="3001")
+        self.store._omni_check_reference_conflict("product.product", reference="   ", parent_code="3001")
+        self.store._omni_check_reference_conflict("product.product", reference=False, parent_code="3001")
+
+    def test_07_concurrent_mapping_race_converts_to_retryable_job_error(self):
+        """Two concurrent transactions creating the same external code on same store raise UniqueViolation,
+        which is converted to RetryableJobError inside a job, or OmniError outside a job."""
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store_rec = setup_env["omni.store"].create({
+            "name": "Store Mapping Race Test",
+            "channel": "none",
+            "company_id": self.company.id,
+        })
+        prod_a_rec = setup_env["product.product"].create({"name": "Prod Race A"})
+        prod_b_rec = setup_env["product.product"].create({"name": "Prod Race B"})
+        setup_cr.commit()
+        store_id = store_rec.id
+        prod_a_id = prod_a_rec.id
+        prod_b_id = prod_b_rec.id
+
+        def cleanup_committed():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_env["omni.external.mapping"].search([("store_id", "=", store_id)]).unlink()
+            clean_env["product.product"].browse([prod_a_id, prod_b_id]).unlink()
+            clean_env["omni.store"].browse(store_id).unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_committed)
+
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
+
+        env_a = self.env(cr=cr_a)
+        env_b = self.env(cr=cr_b)
+        store_a = env_a["omni.store"].browse(store_id)
+        store_b = env_b["omni.store"].browse(store_id)
+        prod_a = env_a["product.product"].browse(prod_a_id)
+        prod_b = env_b["product.product"].browse(prod_b_id)
+
+        # 1. Cursor A creates mapping and flushes, but does not commit
+        map_a = prod_a._omni_create_mapping(store_a, code="RACE_MAP_01")
+        self.assertTrue(map_a)
+        env_a.flush_all()
+
+        # 2. Worker B runs in a thread inside a job (context has job_uuid)
+        thread_result = {"exception": None, "query_ok": False}
+        b_reached_create = threading.Event()
+        mapping_cls = self.env["omni.external.mapping"].__class__
+        orig_create = mapping_cls.create
+
+        def wrapped_create(self_model, vals_list):
+            if threading.current_thread() is thread:
+                b_reached_create.set()
+            return orig_create(self_model, vals_list)
+
+        def worker_b():
+            try:
+                with mute_logger("odoo.sql_db"):
+                    prod_b.with_context(job_uuid="test_job_race_uuid")._omni_create_mapping(
+                        store_b, code="RACE_MAP_01"
+                    )
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                thread_result["exception"] = ex
+                try:
+                    env_b.cr.execute("SELECT 1")
+                    thread_result["query_ok"] = True
+                except Exception:  # pylint: disable=broad-exception-caught
+                    thread_result["query_ok"] = False
+
+        with patch.object(mapping_cls, "create", wrapped_create):
+            with patch.object(Registry, "_lock", DummyRLock()):
+                thread = threading.Thread(target=worker_b)
+                thread.start()
+
+                self.assertTrue(
+                    b_reached_create.wait(timeout=10),
+                    "Thread B did not reach mapping creation",
+                )
+                cr_a.commit()
+                thread.join(timeout=10)
+
+        self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
+        self.assertIsInstance(
+            thread_result["exception"],
+            RetryableJobError,
+            f"Expected RetryableJobError, got {thread_result['exception']!r}",
+        )
+        self.assertTrue(thread_result["query_ok"], "Transaction B should remain usable")
+
+        # Outside a job (no job_uuid), UniqueViolation converts to OmniError
+        class CodeUniqueViolation(psycopg2.errors.UniqueViolation):
+            """Simulated UniqueViolation for code unique index."""
+
+            @property
+            def diag(self):
+                """Simulated diagnostics with code constraint name."""
+                return type("Diag", (), {"constraint_name": "omni_external_mapping_code_uniq"})()
+
+        with patch.object(mapping_cls, "create", side_effect=CodeUniqueViolation("code uniq")):
+            with self.assertRaises(OmniError):
+                self.env["product.product"].create({"name": "P_Err"})._omni_create_mapping(
+                    self.store, code="CODE_OUTSIDE_JOB"
+                )
+
+        # Unrelated constraint re-raises raw exception
+        class OtherUniqueViolation(psycopg2.errors.UniqueViolation):
+            """Simulated UniqueViolation for other constraint."""
+
+            @property
+            def diag(self):
+                """Simulated diagnostics with unrelated constraint name."""
+                return type("Diag", (), {"constraint_name": "other_unrelated_uniq"})()
+
+        with patch.object(mapping_cls, "create", side_effect=OtherUniqueViolation("other")):
+            with self.assertRaises(psycopg2.errors.UniqueViolation):
+                self.env["product.product"].create({"name": "P_Err2"})._omni_create_mapping(
+                    self.store, code="CODE_OTHER"
+                )
+
+    def test_08_variant_mappings_without_sku_coexist(self):
+        """Multiple variant mappings without SKU ('' and False) can coexist on the same store."""
+        prod1 = self.env["product.product"].create({"name": "No SKU Variant 1"})
+        prod2 = self.env["product.product"].create({"name": "No SKU Variant 2"})
+        prod3 = self.env["product.product"].create({"name": "No SKU Variant 3"})
+
+        map1 = prod1._omni_create_mapping(self.store, code="VAR_NO_SKU_1", reference="")
+        map2 = prod2._omni_create_mapping(self.store, code="VAR_NO_SKU_2", reference=False)
+        map3 = prod3._omni_create_mapping(self.store, code="VAR_NO_SKU_3", reference="   ")
+
+        self.assertFalse(map1.reference)
+        self.assertFalse(map2.reference)
+        self.assertFalse(map3.reference)
+
+        # All three mappings exist and are separate
+        mappings = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "in", ["VAR_NO_SKU_1", "VAR_NO_SKU_2", "VAR_NO_SKU_3"]),
+        ])
+        self.assertEqual(len(mappings), 3)
+
+    def test_09_concurrent_new_sku_two_listings_retry_then_conflict(self):
+        """Two concurrent transactions creating two listings with different codes but same new SKU:
+        second transaction gets RetryableJobError, on retry raises OmniProductNotFound,
+        and only one mapping exists in DB."""
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store_rec = setup_env["omni.store"].create({
+            "name": "Store SKU Race Test",
+            "channel": "none",
+            "company_id": self.company.id,
+        })
+        tmpl_a_rec = setup_env["product.template"].create({"name": "Listing A Tmpl"})
+        var_a_rec = tmpl_a_rec.product_variant_id
+        tmpl_b_rec = setup_env["product.template"].create({"name": "Listing B Tmpl"})
+        var_b_rec = tmpl_b_rec.product_variant_id
+        setup_cr.commit()
+        store_id = store_rec.id
+        var_a_id = var_a_rec.id
+        var_b_id = var_b_rec.id
+
+        def cleanup_committed():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_env["omni.external.mapping"].search([("store_id", "=", store_id)]).unlink()
+            clean_env["product.template"].browse([tmpl_a_rec.id, tmpl_b_rec.id]).unlink()
+            clean_env["omni.store"].browse(store_id).unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_committed)
+
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
+
+        env_a = self.env(cr=cr_a)
+        env_b = self.env(cr=cr_b)
+        store_a = env_a["omni.store"].browse(store_id)
+        store_b = env_b["omni.store"].browse(store_id)
+        var_a = env_a["product.product"].browse(var_a_id)
+        var_b = env_b["product.product"].browse(var_b_id)
+
+        parent_a = env_a["omni.external.mapping"].create({
+            "store_id": store_id,
+            "res_model": "product.template",
+            "res_id": tmpl_a_rec.id,
+            "code": "LISTING_A_CODE",
+            "name": "Listing A",
+        })
+        parent_b = env_b["omni.external.mapping"].create({
+            "store_id": store_id,
+            "res_model": "product.template",
+            "res_id": tmpl_b_rec.id,
+            "code": "LISTING_B_CODE",
+            "name": "Listing B",
+        })
+
+        # 1. Transaction A creates variant mapping with shared SKU and flushes, does not commit
+        map_a = var_a._omni_create_mapping(
+            store_a,
+            code="VAR_A_CODE",
+            name="Var A",
+            reference="NEW_SHARED_SKU",
+            parent=parent_a,
+        )
+        self.assertTrue(map_a)
+        env_a.flush_all()
+
+        # 2. Worker B runs in a thread inside a job (context has job_uuid)
+        thread_result = {"exception": None, "query_ok": False}
+        b_reached_create = threading.Event()
+        mapping_cls = self.env["omni.external.mapping"].__class__
+        orig_create = mapping_cls.create
+
+        def wrapped_create(self_model, vals_list):
+            if threading.current_thread() is thread:
+                b_reached_create.set()
+            return orig_create(self_model, vals_list)
+
+        def worker_b():
+            try:
+                with mute_logger("odoo.sql_db"):
+                    var_b.with_context(job_uuid="test_job_sku_race_uuid")._omni_create_mapping(
+                        store_b,
+                        code="VAR_B_CODE",
+                        name="Var B",
+                        reference="NEW_SHARED_SKU",
+                        parent=parent_b,
+                    )
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                thread_result["exception"] = ex
+                try:
+                    env_b.cr.execute("SELECT 1")
+                    thread_result["query_ok"] = True
+                except Exception:  # pylint: disable=broad-exception-caught
+                    thread_result["query_ok"] = False
+
+        with patch.object(mapping_cls, "create", wrapped_create):
+            with patch.object(Registry, "_lock", DummyRLock()):
+                thread = threading.Thread(target=worker_b)
+                thread.start()
+
+                self.assertTrue(
+                    b_reached_create.wait(timeout=10),
+                    "Thread B did not reach mapping creation",
+                )
+                cr_a.commit()
+                thread.join(timeout=10)
+
+        self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
+        self.assertIsInstance(
+            thread_result["exception"],
+            RetryableJobError,
+            f"Expected RetryableJobError on concurrent reference_uniq conflict, got {thread_result['exception']!r}",
+        )
+        self.assertTrue(thread_result["query_ok"], "Transaction B should remain usable")
+
+        # 3. Retrying the step: Transaction B rolls back failed job transaction,
+        # then checks reference conflict against committed DB state.
+        # Since listing A has committed NEW_SHARED_SKU under LISTING_A_CODE, listing B (LISTING_B_CODE)
+        # sees the conflict and raises OmniProductNotFound
+        cr_b.rollback()
+        retry_store = env_b["omni.store"].browse(store_id)
+        with self.assertRaises(OmniProductNotFound) as cm:
+            retry_store._omni_check_reference_conflict(
+                "product.product",
+                reference="NEW_SHARED_SKU",
+                parent_code="LISTING_B_CODE",
+            )
+        self.assertIn("NEW_SHARED_SKU", str(cm.exception))
+        self.assertIn("another Shopee listing", str(cm.exception))
+
+        # Only one mapping exists for that SKU in DB
+        sku_mappings = env_b["omni.external.mapping"].search([
+            ("store_id", "=", store_id),
+            ("reference", "=", "NEW_SHARED_SKU"),
+        ])
+        self.assertEqual(len(sku_mappings), 1)
+        self.assertEqual(sku_mappings.code, "VAR_A_CODE")
+
+    def test_10_company_isolation(self):
+        """Cross-company access is blocked for omni.external.mapping."""
+        product = self.env["product.product"].create({"name": "Company Isolated Product"})
+        mapping = product._omni_create_mapping(self.store, code="ISO_MAP_01")
+        self.assert_company_isolated(mapping)

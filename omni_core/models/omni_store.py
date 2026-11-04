@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member
+# pylint: disable=abstract-method,no-member,protected-access
 """Store model, mail activity extension, and checkpoint management."""
 import psycopg2.errors
 import requests
@@ -8,7 +8,7 @@ from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import AccessError
 
-from ..exceptions import OmniError, RetryableJobError
+from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
 
 
 class MailActivity(models.Model):
@@ -257,3 +257,50 @@ class OmniStore(models.Model):
 
         record.process()
         return record
+
+    def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
+        """Hook for channels to format the reference conflict error message."""
+        del model, parent_code
+        return f"Product with SKU '{reference}' is already mapped to another Shopee listing."
+
+    def _omni_check_reference_conflict(self, model: str, reference: str, parent_code: str) -> None:
+        """Check if reference (SKU) already belongs to another listing mapping on this store."""
+        self.ensure_one()
+        if not reference or not str(reference).strip():
+            return
+        ref = str(reference).strip()
+        existing = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.id),
+            ("res_model", "=", model),
+            ("reference", "=", ref),
+        ])
+        for mapping in existing:
+            parent_c = mapping.parent_id.code if mapping.parent_id else mapping.code
+            if parent_c and parent_code and parent_c != str(parent_code):
+                msg = self._omni_reference_conflict_message(model, ref, parent_code)
+                raise OmniProductNotFound(msg)
+
+    def _omni_find_product(self, code: str, sku: str | None = None):
+        """Find product by external code mapping, or match uniquely by SKU and create mapping."""
+        self.ensure_one()
+        code_str = str(code)
+        mapping = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.id),
+            ("res_model", "=", "product.product"),
+            ("code", "=", code_str),
+        ], limit=1)
+        if mapping:
+            product = self.env["product.product"].browse(mapping.res_id)
+            if product.exists():
+                return product
+
+        if sku and str(sku).strip():
+            clean_sku = str(sku).strip()
+            products = self.env["product.product"].search([
+                ("default_code", "=", clean_sku),
+            ])
+            if len(products) == 1:
+                products._omni_create_mapping(self, code=code_str, reference=clean_sku)
+                return products
+
+        return None
