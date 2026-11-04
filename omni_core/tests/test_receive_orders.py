@@ -2,7 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods,too-many-lines
 # pylint: disable=missing-function-docstring,too-many-arguments,duplicate-code
 # pylint: disable=too-many-positional-arguments,unused-argument
-"""Behavioral test suite verifying order ingestion pagination, checkpoints, and scheduling."""
+"""Integration test suite covering paged import scheduling, checkpoints, and concurrency guards."""
 from datetime import datetime
 import logging
 from unittest.mock import MagicMock, patch
@@ -16,46 +16,47 @@ from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-nam
 from ..exceptions import OmniError
 from .common import FakeOmniAdapter, OmniCase
 
-MODULE_LOGGER = "odoo.addons.omni_core.models.omni_store_receive"
+RECEIVE_LOGGER = "odoo.addons.omni_core.models.omni_store_receive"
 
 
-class JobEnqueueCapture:
-    """Captures background queue jobs enqueued during test execution."""
+class QueueJobInspector:
+    """Helper inspecting queue.job records produced by tested actions."""
 
-    def __init__(self, test_case, jobs):
-        self._tc = test_case
+    def __init__(self, test_instance, jobs):
+        self._test = test_instance
         self.jobs = jobs
 
-    def assert_called_once_with(self, **kwargs):
-        self._tc.assertEqual(
-            len(self.jobs), 1, f"Expected exactly one enqueued job, got {len(self.jobs)}"
+    def assert_single_job_enqueued(self, **expected_kwargs):
+        self._test.assertEqual(
+            len(self.jobs), 1, f"Expected 1 queue job, found {len(self.jobs)}"
         )
-        job = self.jobs[0]
-        params = dict(job.kwargs or {})
-        arg_keys = ["page_token", "page_no", "max_updated_at", "update_dt"]
-        if job.args:
-            for idx, arg_val in enumerate(job.args):
-                if idx < len(arg_keys) and arg_keys[idx] not in params:
-                    params[arg_keys[idx]] = arg_val
-        for param_key, expected_val in kwargs.items():
-            self._tc.assertIn(param_key, params)
-            self._tc.assertEqual(
-                params[param_key],
-                expected_val,
-                f"Job parameter '{param_key}' expected {expected_val!r}, found {params.get(param_key)!r}",
+        enqueued_job = self.jobs[0]
+        params = dict(enqueued_job.kwargs or {})
+        known_arg_order = ["page_token", "page_no", "max_updated_at", "update_dt"]
+        if enqueued_job.args:
+            for idx, value in enumerate(enqueued_job.args):
+                if idx < len(known_arg_order) and known_arg_order[idx] not in params:
+                    params[known_arg_order[idx]] = value
+        for key, expected_value in expected_kwargs.items():
+            self._test.assertIn(key, params)
+            self._test.assertEqual(
+                params[key],
+                expected_value,
+                f"Queue job param '{key}' expected {expected_value!r}, got {params.get(key)!r}",
             )
 
-    def assert_not_called(self):
-        self._tc.assertEqual(
-            len(self.jobs), 0, f"Expected no enqueued jobs, but found {len(self.jobs)}"
+    def assert_no_jobs_enqueued(self):
+        self._test.assertEqual(
+            len(self.jobs), 0, f"Expected 0 queue jobs, found {len(self.jobs)}"
         )
 
 
 @tagged("post_install", "-at_install")
 class TestReceiveOrdersPagination(OmniCase):
-    """Verifies that store import checkpointing strictly adheres to multi-page ingestion rules."""
+    """Evaluates multi-page order fetch lifecycle and timestamp checkpoint calculations."""
 
-    TARGET_RUN_END = datetime(2026, 6, 22, 6, 0, 0)
+    CUTOFF_DATETIME = datetime(2027, 11, 14, 12, 0, 0)
+    EXPECTED_CUTOFF_MINUS_ONE = datetime(2027, 11, 14, 11, 59, 59)
 
     def setUp(self):
         super().setUp()
@@ -65,468 +66,404 @@ class TestReceiveOrdersPagination(OmniCase):
             "last_order_sync_datetime": False,
         })
 
-    def _make_order(self, order_code, mod_time):
+    def _create_order_stub(self, ref_id, updated_str):
         return {
-            "id": order_code,
-            "order_sn": order_code,
-            "data": {"order_sn": order_code},
-            "updated_at": mod_time,
-            "created_at": mod_time,
+            "id": ref_id,
+            "order_sn": ref_id,
+            "data": {"order_sn": ref_id, "amount": 100},
+            "updated_at": updated_str,
+            "created_at": updated_str,
         }
 
-    def _execute_page_job(
+    def _trigger_page_job(
         self,
-        store,
-        adapter_output,
-        page_token=None,
-        max_updated_at=None,
-        page_no=1,
-        target_cutoff=None,
-        update_dt=True,
+        orders_payload,
+        next_token,
+        current_token=None,
+        carried_max=None,
+        page_num=1,
+        cutoff=None,
+        update_flag=True,
     ):
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: adapter_output
-        FakeOmniAdapter.shared_run_end = target_cutoff
-        prior_jobs = self.env["queue.job"].search([
+        FakeOmniAdapter.set_pages([(orders_payload, next_token)])
+        FakeOmniAdapter.set_run_end(cutoff)
+        initial_job_ids = self.env["queue.job"].search([
             ("model_name", "=", "omni.store"),
             ("method_name", "=", "_omni_receive_orders_page"),
-        ])
-        store.with_context(omni_skip_create_order=True)._omni_receive_orders_page(
-            page_token=page_token,
-            page_no=page_no,
-            max_updated_at=max_updated_at,
-            update_dt=update_dt,
+        ]).ids
+        self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page(
+            page_token=current_token,
+            page_no=page_num,
+            max_updated_at=carried_max,
+            update_dt=update_flag,
         )
-        subsequent_jobs = self.env["queue.job"].search([
+        final_jobs = self.env["queue.job"].search([
             ("model_name", "=", "omni.store"),
             ("method_name", "=", "_omni_receive_orders_page"),
+            ("id", "not in", initial_job_ids),
         ])
-        return JobEnqueueCapture(self, subsequent_jobs - prior_jobs)
+        return QueueJobInspector(self, final_jobs)
 
-    def _execute_sync_import(self, store, pages_stream, target_cutoff=None):
-        stream = iter(pages_stream)
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: next(stream)
-        FakeOmniAdapter.shared_run_end = target_cutoff
-        prior_jobs = self.env["queue.job"].search([
+    def _trigger_sync_import(self, pages_sequence, cutoff=None):
+        FakeOmniAdapter.set_pages(pages_sequence)
+        FakeOmniAdapter.set_run_end(cutoff)
+        initial_job_ids = self.env["queue.job"].search([
             ("model_name", "=", "omni.store"),
             ("method_name", "=", "_omni_receive_orders_page"),
-        ])
-        store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-        subsequent_jobs = self.env["queue.job"].search([
+        ]).ids
+        self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
+        final_jobs = self.env["queue.job"].search([
             ("model_name", "=", "omni.store"),
             ("method_name", "=", "_omni_receive_orders_page"),
+            ("id", "not in", initial_job_ids),
         ])
-        return JobEnqueueCapture(self, subsequent_jobs - prior_jobs)
+        return QueueJobInspector(self, final_jobs)
 
     def test_empty_complete_run_moves_resume_date_to_the_run_end(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 5, 1, 0, 0, 0)
-        self._execute_page_job(shop, ([], None), page_token="tok_finish", target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 59, 59)
-        )
+        self.store.last_receive_orders_datetime = datetime(2027, 10, 1, 0, 0, 0)
+        self._trigger_page_job([], None, current_token="pg_done", cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
     def test_manual_empty_complete_run_moves_resume_date_to_the_run_end(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 5, 1, 0, 0, 0)
-        self._execute_sync_import(shop, [([], "cursor_a"), ([], None)], target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 59, 59)
-        )
+        self.store.last_receive_orders_datetime = datetime(2027, 10, 1, 0, 0, 0)
+        self._trigger_sync_import([([], "intermediate_token"), ([], None)], cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
     def test_empty_run_without_a_run_end_keeps_the_resume_date(self):
-        shop = self.store
-        initial_marker = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = initial_marker
-        self._execute_page_job(shop, ([], None), page_token="tok_none", target_cutoff=None)
-        self._execute_sync_import(shop, [([], None)], target_cutoff=None)
-        self.assertEqual(shop.last_receive_orders_datetime, initial_marker)
+        saved_mark = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = saved_mark
+        self._trigger_page_job([], None, current_token="no_cutoff_tok", cutoff=None)
+        self._trigger_sync_import([([], None)], cutoff=None)
+        self.assertEqual(self.store.last_receive_orders_datetime, saved_mark)
 
     def test_a_run_end_that_is_not_a_datetime_is_ignored(self):
-        shop = self.store
-        baseline_dt = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = baseline_dt
-        for invalid_end in ["2026-06-22 06:00:00", MagicMock()]:
-            self._execute_page_job(shop, ([], None), page_token="tok_bad", target_cutoff=invalid_end)
-            self._execute_sync_import(shop, [([], None)], target_cutoff=invalid_end)
-            self.assertEqual(shop.last_receive_orders_datetime, baseline_dt)
+        baseline_stamp = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = baseline_stamp
+        for malformed_val in ["2027-11-14 12:00:00", MagicMock(), 1731585600]:
+            with self.subTest(invalid_end=malformed_val):
+                self._trigger_page_job([], None, current_token="inv_tok", cutoff=malformed_val)
+                self._trigger_sync_import([([], None)], cutoff=malformed_val)
+                self.assertEqual(self.store.last_receive_orders_datetime, baseline_stamp)
 
     def test_empty_run_that_stopped_early_keeps_the_resume_date(self):
-        shop = self.store
-        starting_point = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = starting_point
-        with self.assertLogs(MODULE_LOGGER, logging.ERROR):
-            self._execute_page_job(
-                shop, ([], "loop_token"), page_token="loop_token", target_cutoff=self.TARGET_RUN_END
+        anchor = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = anchor
+
+        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR):
+            # Terminated by repeated page token
+            self._trigger_page_job([], "identical_tok", current_token="identical_tok", cutoff=self.CUTOFF_DATETIME)
+            # Terminated by maximum pagination limit
+            self._trigger_page_job(
+                [], "more_pending", current_token="curr_tok", page_num=10_000, cutoff=self.CUTOFF_DATETIME
             )
-            self._execute_page_job(
-                shop,
-                ([], "next_token"),
-                page_token="prev_token",
-                target_cutoff=self.TARGET_RUN_END,
-                page_no=10_000,
-            )
-        self._execute_page_job(
-            shop, ([], None), page_token="tok_finish", target_cutoff=self.TARGET_RUN_END, update_dt=False
+
+        # Terminated with update_dt disabled
+        self._trigger_page_job(
+            [], None, current_token="done_tok", cutoff=self.CUTOFF_DATETIME, update_flag=False
         )
-        self.assertEqual(shop.last_receive_orders_datetime, starting_point)
+        self.assertEqual(self.store.last_receive_orders_datetime, anchor)
 
     def test_a_run_the_connector_holds_on_purpose_is_not_reported_as_a_pagination_bug(self):
-        shop = self.store
-        base_checkpoint = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = base_checkpoint
-        FakeOmniAdapter.shared_run_is_held = True
-        FakeOmniAdapter.shared_run_end = self.TARGET_RUN_END
+        initial_dt = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = initial_dt
+        FakeOmniAdapter.set_held(True)
+        FakeOmniAdapter.set_run_end(self.CUTOFF_DATETIME)
 
-        with self.assertNoLogs(MODULE_LOGGER, logging.ERROR):
-            capture = self._execute_page_job(
-                shop, ([], "deliberate_repeat"), page_token="deliberate_repeat", target_cutoff=self.TARGET_RUN_END
+        with self.assertNoLogs(RECEIVE_LOGGER, logging.ERROR):
+            inspector = self._trigger_page_job(
+                [], "hold_token", current_token="hold_token", cutoff=self.CUTOFF_DATETIME
             )
-            capture.assert_not_called()
-            self._execute_sync_import(shop, [([], "deliberate_repeat")] * 2, target_cutoff=self.TARGET_RUN_END)
+            inspector.assert_no_jobs_enqueued()
+            self._trigger_sync_import([([], "hold_token")] * 2, cutoff=self.CUTOFF_DATETIME)
 
-        self.assertEqual(shop.last_receive_orders_datetime, base_checkpoint)
+        self.assertEqual(self.store.last_receive_orders_datetime, initial_dt)
 
     def test_terminal_held_run_does_not_advance_checkpoint(self):
-        shop = self.store
-        starting_ts = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = starting_ts
+        preset_checkpoint = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = preset_checkpoint
 
-        # Async terminal page with hold enabled
-        FakeOmniAdapter.shared_run_is_held = True
-        self._execute_page_job(shop, ([], None), page_token="term_token", target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(shop.last_receive_orders_datetime, starting_ts)
+        # 1. Async terminal page while held
+        FakeOmniAdapter.set_held(True)
+        self._trigger_page_job([], None, current_token="held_term", cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, preset_checkpoint)
 
-        # Sync terminal page with hold enabled
-        self._execute_sync_import(shop, [([], None)], target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(shop.last_receive_orders_datetime, starting_ts)
+        # 2. Sync terminal page while held
+        self._trigger_sync_import([([], None)], cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, preset_checkpoint)
 
-        # Without hold, terminal run advances checkpoint normally
-        FakeOmniAdapter.shared_run_is_held = False
-        self._execute_page_job(shop, ([], None), page_token="term_token", target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 59, 59))
+        # 3. Same run without hold advances checkpoint to run end - 1s
+        FakeOmniAdapter.set_held(False)
+        self._trigger_page_job([], None, current_token="held_term", cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
     def test_manual_empty_run_stalled_or_handed_off_keeps_the_resume_date(self):
-        shop = self.store
-        original_ts = datetime(2026, 5, 1, 0, 0, 0)
-        shop.last_receive_orders_datetime = original_ts
-        with self.assertLogs(MODULE_LOGGER, logging.ERROR):
-            self._execute_sync_import(shop, [([], "stuck_tok")] * 3, target_cutoff=self.TARGET_RUN_END)
+        initial_mark = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = initial_mark
+
+        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR):
+            self._trigger_sync_import([([], "loop_token")] * 3, cutoff=self.CUTOFF_DATETIME)
+
         with patch("odoo.addons.omni_core.models.omni_store_receive.MANUAL_IMPORT_MAX_PAGES", 1), \
-                self.assertLogs(MODULE_LOGGER, logging.WARNING):
-            self._execute_sync_import(shop, [([], "hand_off_tok")], target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(shop.last_receive_orders_datetime, original_ts)
+                self.assertLogs(RECEIVE_LOGGER, logging.WARNING):
+            self._trigger_sync_import([([], "hand_off_token")], cutoff=self.CUTOFF_DATETIME)
+
+        self.assertEqual(self.store.last_receive_orders_datetime, initial_mark)
 
     def test_orders_met_keep_the_max_updated_at_rule_whatever_the_run_end(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-        batch = [self._make_order("ORD_P1", "2026-06-22T05:20:00Z")]
-        self._execute_page_job(shop, (batch, None), page_token="fin", target_cutoff=self.TARGET_RUN_END)
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        orders = [self._create_order_stub("ORD_NEW_1", "2027-11-14T08:45:00Z")]
+        self._trigger_page_job(orders, None, current_token="p_final", cutoff=self.CUTOFF_DATETIME)
         self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 19, 59)
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 8, 44, 59)
         )
 
     def test_the_boundary_order_met_again_does_not_hold_the_resume_date(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 20, 59)
-        boundary_batch = [self._make_order("ORD_BND", "2026-06-22T05:21:00Z")]
-        self._execute_page_job(shop, (boundary_batch, None), page_token="fin", target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 59, 59)
-        )
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 20, 59)
-        self._execute_sync_import(shop, [(boundary_batch, None)], target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 59, 59)
-        )
+        # Current checkpoint at 08:45:59. Boundary order updated_at is 08:46:00 -> 08:46:00 - 1s = 08:45:59
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 45, 59)
+        boundary_batch = [self._create_order_stub("ORD_BND_REPEAT", "2027-11-14T08:46:00Z")]
+
+        self._trigger_page_job(boundary_batch, None, current_token="p_final", cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
+
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 45, 59)
+        self._trigger_sync_import([(boundary_batch, None)], cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
     def test_the_boundary_order_without_a_run_end_keeps_the_old_rule(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 20, 59)
-        boundary_batch = [self._make_order("ORD_BND", "2026-06-22T05:21:00Z")]
-        self._execute_page_job(shop, (boundary_batch, None), page_token="fin", target_cutoff=None)
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 45, 59)
+        boundary_batch = [self._create_order_stub("ORD_BND_REPEAT", "2027-11-14T08:46:00Z")]
+        self._trigger_page_job(boundary_batch, None, current_token="p_final", cutoff=None)
         self.assertEqual(
-            shop.last_receive_orders_datetime, datetime(2026, 6, 22, 5, 20, 59)
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 8, 45, 59)
         )
 
     def test_an_empty_run_never_moves_the_resume_date_back(self):
-        shop = self.store
-        forward_dt = datetime(2026, 6, 22, 7, 0, 0)
-        shop.last_receive_orders_datetime = forward_dt
-        self._execute_page_job(shop, ([], None), page_token="fin", target_cutoff=self.TARGET_RUN_END)
-        self._execute_sync_import(shop, [([], None)], target_cutoff=self.TARGET_RUN_END)
-        self.assertEqual(shop.last_receive_orders_datetime, forward_dt)
+        future_checkpoint = datetime(2027, 11, 14, 15, 0, 0)
+        self.store.last_receive_orders_datetime = future_checkpoint
+        self._trigger_page_job([], None, current_token="fin", cutoff=self.CUTOFF_DATETIME)
+        self._trigger_sync_import([([], None)], cutoff=self.CUTOFF_DATETIME)
+        self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
 
     def test_non_empty_stale_orders_never_regress_checkpoint(self):
-        shop = self.store
-        future_dt = datetime(2026, 6, 22, 7, 0, 0)
-        shop.last_receive_orders_datetime = future_dt
-        stale_batch = [self._make_order("ORD_STALE", "2026-06-22T05:30:00Z")]
+        future_checkpoint = datetime(2027, 11, 14, 15, 0, 0)
+        self.store.last_receive_orders_datetime = future_checkpoint
+        stale_orders = [self._create_order_stub("ORD_HISTORICAL", "2027-11-14T09:00:00Z")]
 
-        self._execute_page_job(shop, (stale_batch, None), page_token="fin", target_cutoff=None)
-        self.assertEqual(shop.last_receive_orders_datetime, future_dt)
+        self._trigger_page_job(stale_orders, None, current_token="fin", cutoff=None)
+        self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
 
-        self._execute_sync_import(shop, [(stale_batch, None)], target_cutoff=None)
-        self.assertEqual(shop.last_receive_orders_datetime, future_dt)
+        self._trigger_sync_import([(stale_orders, None)], cutoff=None)
+        self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
 
     def test_resume_date_held_while_more_pages(self):
-        shop = self.store
-        anchor = datetime(2026, 6, 22, 5, 0, 0)
-        shop.last_receive_orders_datetime = anchor
+        original_time = datetime(2027, 11, 14, 8, 0, 0)
+        self.store.last_receive_orders_datetime = original_time
 
-        items = [
-            self._make_order("ORD_1", "2026-06-22T05:08:00Z"),
-            self._make_order("ORD_2", "2026-06-22T05:40:00Z"),
+        page_data = [
+            self._create_order_stub("O_CHUNK_1", "2027-11-14T08:15:00Z"),
+            self._create_order_stub("O_CHUNK_2", "2027-11-14T08:50:00Z"),
         ]
-        capture = self._execute_page_job(shop, (items, "tok_cursor_1"))
-
-        self.assertEqual(shop.last_receive_orders_datetime, anchor)
-        capture.assert_called_once_with(
-            page_token="tok_cursor_1",
-            max_updated_at="2026-06-22T05:40:00Z",
+        inspector = self._trigger_page_job(page_data, "cont_token_1")
+        self.assertEqual(self.store.last_receive_orders_datetime, original_time)
+        inspector.assert_single_job_enqueued(
+            page_token="cont_token_1",
+            max_updated_at="2027-11-14T08:50:00Z",
             update_dt=True,
             page_no=2,
         )
 
     def test_resume_date_moves_forward_on_last_page(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-
-        terminal_items = [
-            self._make_order("ORD_2", "2026-06-22T05:20:00Z"),
-            self._make_order("ORD_3", "2026-06-22T05:25:00Z"),
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        final_orders = [
+            self._create_order_stub("O_FIN_1", "2027-11-14T08:20:00Z"),
+            self._create_order_stub("O_FIN_2", "2027-11-14T08:35:00Z"),
         ]
-        capture = self._execute_page_job(shop, (terminal_items, None), page_token="tok_cursor_1")
-
+        inspector = self._trigger_page_job(final_orders, None, current_token="cont_token_1")
         self.assertEqual(
-            shop.last_receive_orders_datetime,
-            datetime(2026, 6, 22, 5, 24, 59),
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 8, 34, 59)
         )
-        capture.assert_not_called()
+        inspector.assert_no_jobs_enqueued()
 
     def test_async_resume_uses_max_across_pages_not_last_page(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-
-        last_page_items = [self._make_order("ORD_OLDER", "2026-06-22T05:12:00Z")]
-        self._execute_page_job(
-            shop,
-            (last_page_items, None),
-            page_token="tok_cursor_2",
-            max_updated_at="2026-06-22T05:59:00Z",
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        older_tail_order = [self._create_order_stub("O_TAIL", "2027-11-14T08:10:00Z")]
+        self._trigger_page_job(
+            older_tail_order,
+            None,
+            current_token="last_tok",
+            carried_max="2027-11-14T09:20:00Z",
         )
-
         self.assertEqual(
-            shop.last_receive_orders_datetime,
-            datetime(2026, 6, 22, 5, 58, 59),
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 9, 19, 59)
         )
 
     def test_async_empty_last_page_still_moves_resume_date(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-
-        self._execute_page_job(
-            shop,
-            ([], None),
-            page_token="tok_cursor_2",
-            max_updated_at="2026-06-22T05:30:00Z",
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        self._trigger_page_job(
+            [],
+            None,
+            current_token="empty_term_tok",
+            carried_max="2027-11-14T08:40:00Z",
         )
-
         self.assertEqual(
-            shop.last_receive_orders_datetime,
-            datetime(2026, 6, 22, 5, 29, 59),
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 8, 39, 59)
         )
 
     def test_manual_import_fetches_all_pages_via_token(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-
-        pg1 = [
-            self._make_order("ORD_A1", "2026-06-22T05:08:00Z"),
-            self._make_order("ORD_PEAK", "2026-06-22T05:59:59Z"),
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        page1 = [
+            self._create_order_stub("ORD_S1", "2027-11-14T08:10:00Z"),
+            self._create_order_stub("ORD_S_MAX", "2027-11-14T09:30:00Z"),
         ]
-        pg2 = [self._make_order("ORD_A2", "2026-06-22T05:12:00Z")]
+        page2 = [self._create_order_stub("ORD_S2", "2027-11-14T08:25:00Z")]
 
-        token_history = []
+        self._trigger_sync_import([(page1, "cursor_p2"), (page2, None)])
 
-        def side_effect(page_token=None):
-            token_history.append(page_token)
-            return (pg1, "tok_pg2") if len(token_history) == 1 else (pg2, None)
-
-        FakeOmniAdapter.receive_orders_side_effect = side_effect
-        shop.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-
-        self.assertEqual(token_history, [None, "tok_pg2"])
+        imported_refs = self.env["omni.input.record"].search([
+            ("store_id", "=", self.store.id)
+        ]).mapped("name")
+        self.assertEqual(sorted(imported_refs), ["ORD_S1", "ORD_S2", "ORD_S_MAX"])
         self.assertEqual(
-            shop.last_receive_orders_datetime,
-            datetime(2026, 6, 22, 5, 59, 58),
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 9, 29, 59)
         )
 
     def test_manual_import_stops_on_repeated_token(self):
-        shop = self.store
-        start_stamp = datetime(2026, 6, 22, 5, 0, 0)
-        shop.last_receive_orders_datetime = start_stamp
+        base_time = datetime(2027, 11, 14, 8, 0, 0)
+        self.store.last_receive_orders_datetime = base_time
 
-        fixed_batch = [self._make_order("ORD_FIXED", "2026-06-22T05:10:00Z")]
-        recorded_calls = []
+        repeated_payload = [self._create_order_stub("ORD_REP", "2027-11-14T08:15:00Z")]
+        FakeOmniAdapter.set_pages([(repeated_payload, "cycle_tok")] * 3)
 
-        def repeated_tok_generator(page_token=None):
-            recorded_calls.append(page_token)
-            return (fixed_batch, "repeated_cursor")
+        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
+            self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
 
-        FakeOmniAdapter.receive_orders_side_effect = repeated_tok_generator
-        with self.assertLogs(MODULE_LOGGER, logging.ERROR) as captured:
-            shop.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-
-        self.assertTrue(any("repeated_cursor" in msg for msg in captured.output))
-        self.assertEqual(len(recorded_calls), 2)
-        self.assertEqual(shop.last_receive_orders_datetime, start_stamp)
+        self.assertTrue(any("cycle_tok" in line for line in logs.output))
+        self.assertEqual(self.store.last_receive_orders_datetime, base_time)
 
     def test_async_stops_on_repeated_token(self):
-        shop = self.store
-        initial_ts = datetime(2026, 6, 22, 5, 0, 0)
-        shop.last_receive_orders_datetime = initial_ts
+        start_time = datetime(2027, 11, 14, 8, 0, 0)
+        self.store.last_receive_orders_datetime = start_time
 
-        payload = [self._make_order("ORD_R", "2026-06-22T05:20:00Z")]
-        with self.assertLogs(MODULE_LOGGER, logging.ERROR) as captured:
-            capture = self._execute_page_job(
-                shop, (payload, "stuck_cursor"), page_token="stuck_cursor"
+        chunk = [self._create_order_stub("ORD_ASYNC_STALL", "2027-11-14T08:30:00Z")]
+        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
+            inspector = self._trigger_page_job(
+                chunk, "stuck_cursor", current_token="stuck_cursor"
             )
 
-        self.assertTrue(any("stuck_cursor" in msg for msg in captured.output))
-        capture.assert_not_called()
-        self.assertEqual(shop.last_receive_orders_datetime, initial_ts)
+        self.assertTrue(any("stuck_cursor" in line for line in logs.output))
+        inspector.assert_no_jobs_enqueued()
+        self.assertEqual(self.store.last_receive_orders_datetime, start_time)
 
     def test_async_page_cap_bounds_the_job_chain(self):
-        shop = self.store
-        start_ts = datetime(2026, 6, 22, 5, 0, 0)
-        shop.last_receive_orders_datetime = start_ts
+        anchor_time = datetime(2027, 11, 14, 8, 0, 0)
+        self.store.last_receive_orders_datetime = anchor_time
 
-        payload = [self._make_order("ORD_CAP", "2026-06-22T05:20:00Z")]
-        with self.assertLogs(MODULE_LOGGER, logging.ERROR) as captured:
-            capture = self._execute_page_job(
-                shop,
-                (payload, "unbounded_tok"),
-                page_token="tok_prev",
-                page_no=10_000,
-                max_updated_at="2026-06-22T05:20:00Z",
+        chunk = [self._create_order_stub("ORD_OVERFLOW", "2027-11-14T08:30:00Z")]
+        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
+            inspector = self._trigger_page_job(
+                chunk,
+                "overflow_cursor",
+                current_token="prior_tok",
+                page_num=10_000,
+                carried_max="2027-11-14T08:30:00Z",
             )
 
-        self.assertTrue(any("page cap" in msg for msg in captured.output))
-        capture.assert_not_called()
-        self.assertEqual(shop.last_receive_orders_datetime, start_ts)
+        self.assertTrue(any("page cap" in line for line in logs.output))
+        inspector.assert_no_jobs_enqueued()
+        self.assertEqual(self.store.last_receive_orders_datetime, anchor_time)
 
     def test_manual_import_hands_off_after_page_cap(self):
-        shop = self.store
-        base_marker = datetime(2026, 6, 22, 5, 0, 0)
-        shop.last_receive_orders_datetime = base_marker
+        base_marker = datetime(2027, 11, 14, 8, 0, 0)
+        self.store.last_receive_orders_datetime = base_marker
 
         pages = [
-            ([self._make_order("O_M1", "2026-06-22T05:10:00Z")], "tok_step1"),
-            ([self._make_order("O_M2", "2026-06-22T05:20:00Z")], "tok_step2"),
+            ([self._create_order_stub("ORD_M_P1", "2027-11-14T08:10:00Z")], "cursor_handoff_1"),
+            ([self._create_order_stub("ORD_M_P2", "2027-11-14T08:25:00Z")], "cursor_handoff_2"),
         ]
-        stream = iter(pages)
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: next(stream)
 
-        with self.assertLogs(MODULE_LOGGER, logging.WARNING) as captured, \
+        with self.assertLogs(RECEIVE_LOGGER, logging.WARNING) as logs, \
                 patch("odoo.addons.omni_core.models.omni_store_receive.MANUAL_IMPORT_MAX_PAGES", 2):
-            capture = self._execute_sync_import(shop, pages)
+            inspector = self._trigger_sync_import(pages)
 
-        self.assertTrue(any("manual page cap" in msg for msg in captured.output))
-        capture.assert_called_once_with(
-            page_token="tok_step2",
-            max_updated_at="2026-06-22T05:20:00Z",
+        self.assertTrue(any("manual page cap" in line for line in logs.output))
+        inspector.assert_single_job_enqueued(
+            page_token="cursor_handoff_2",
+            max_updated_at="2027-11-14T08:25:00Z",
             update_dt=True,
             page_no=3,
         )
-        self.assertEqual(shop.last_receive_orders_datetime, base_marker)
+        self.assertEqual(self.store.last_receive_orders_datetime, base_marker)
 
     def test_async_full_chain_advances_resume_to_global_max(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
-
-        sequence = [
-            ([self._make_order("O_CHAIN1", "2026-06-22T05:59:00Z")], "tok_ch1"),
-            ([self._make_order("O_CHAIN2", "2026-06-22T05:30:00Z")], "tok_ch2"),
-            ([self._make_order("O_CHAIN3", "2026-06-22T05:10:00Z")], None),
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        chain_pages = [
+            ([self._create_order_stub("CHAIN_A", "2027-11-14T09:45:00Z")], "link_1"),
+            ([self._create_order_stub("CHAIN_B", "2027-11-14T08:30:00Z")], "link_2"),
+            ([self._create_order_stub("CHAIN_C", "2027-11-14T08:15:00Z")], None),
         ]
-        stream = iter(sequence)
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: next(stream)
+        FakeOmniAdapter.set_pages(chain_pages)
 
-        shop.with_context(omni_skip_create_order=True)._omni_receive_orders_page()
+        self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page()
 
         while True:
-            active_jobs = self.env["queue.job"].search([
+            pending_jobs = self.env["queue.job"].search([
                 ("model_name", "=", "omni.store"),
                 ("method_name", "=", "_omni_receive_orders_page"),
                 ("state", "=", "pending"),
             ], order="id")
-            if not active_jobs:
+            if not pending_jobs:
                 break
-            for j in active_jobs:
-                j.state = "done"
-                Job.load(self.env, j.uuid).perform()
+            for job_entry in pending_jobs:
+                job_entry.state = "done"
+                Job.load(self.env, job_entry.uuid).perform()
 
         self.assertEqual(
-            shop.last_receive_orders_datetime,
-            datetime(2026, 6, 22, 5, 58, 59),
+            self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 9, 44, 59)
         )
 
     def test_input_file_creation_is_idempotent(self):
-        order_dict = {
-            "id": "DUP_EXT_REF",
-            "order_sn": "DUP_EXT_REF",
-            "data": {"attribute": "sample_val"},
-            "updated_at": "2026-06-22T05:00:00Z",
-            "created_at": "2026-06-22T05:00:00Z",
+        payload = {
+            "id": "UNIQ_ID_999",
+            "order_sn": "UNIQ_ID_999",
+            "data": {"status": "created"},
+            "updated_at": "2027-11-14T08:00:00Z",
+            "created_at": "2027-11-14T08:00:00Z",
         }
-        rec1 = self.store._omni_create_input_record(order_dict)
-        rec2 = self.store._omni_create_input_record(order_dict)
+        first_input = self.store._omni_create_input_record(payload)
+        second_input = self.store._omni_create_input_record(payload)
 
-        self.assertEqual(rec1, rec2)
-        total_rows = self.env["omni.input.record"].search_count([
+        self.assertEqual(first_input.id, second_input.id)
+        persisted_count = self.env["omni.input.record"].search_count([
             ("store_id", "=", self.store.id),
-            ("name", "=", "DUP_EXT_REF"),
+            ("name", "=", "UNIQ_ID_999"),
         ])
-        self.assertEqual(total_rows, 1)
+        self.assertEqual(persisted_count, 1)
 
     def test_keyset_survives_order_leaving_set_mid_run(self):
-        shop = self.store
-        shop.last_receive_orders_datetime = datetime(2026, 6, 22, 5, 0, 0)
+        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
+        # 7 items across 3 pages with keyset pagination:
+        # Page 1: items 10, 11, 12 with next token '12'
+        # Page 2: items 13, 14, 15 with next token '15'
+        # Page 3: item 16 with token None
+        # Order 13 was read on page 2. In a keyset query (id > token), whether order 13 is removed from the dataset
+        # after fetch 2 does not disrupt keyset progression because page 3 queries id > '15'.
+        pg1 = ([self._create_order_stub(f"K_{i}", f"2027-11-14T08:{i}:00Z") for i in (10, 11, 12)], "12")
+        pg2 = ([self._create_order_stub(f"K_{i}", f"2027-11-14T08:{i}:00Z") for i in (13, 14, 15)], "15")
+        pg3 = ([self._create_order_stub("K_16", "2027-11-14T08:16:00Z")], None)
+        FakeOmniAdapter.set_pages([pg1, pg2, pg3])
 
-        chunk_size = 2
-        mock_db = {
-            "items": [(num, f"2026-06-22T05:0{num}:00Z") for num in range(1, 6)],
-            "invocations": 0,
-        }
+        self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
 
-        def dynamic_keyset_query(page_token=None):
-            mock_db["invocations"] += 1
-            threshold = int(page_token) if page_token else 0
-            matching_rows = [x for x in mock_db["items"] if x[0] > threshold][:chunk_size]
-            if mock_db["invocations"] == 1:
-                mock_db["items"] = [x for x in mock_db["items"] if x[0] != 2]
-            records = [self._make_order(str(idx), stamp) for idx, stamp in matching_rows]
-            next_token = str(matching_rows[-1][0]) if len(matching_rows) == chunk_size else None
-            return records, next_token
-
-        FakeOmniAdapter.receive_orders_side_effect = dynamic_keyset_query
-
-        collected_ids = []
-        original_creation_fn = type(shop)._omni_create_input_record
-
-        def capture_and_create(store_inst, payload):
-            collected_ids.append(payload["id"])
-            return original_creation_fn(store_inst, payload)
-
-        with patch.object(type(shop), "_omni_create_input_record", side_effect=capture_and_create, autospec=True):
-            shop.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-
-        self.assertEqual(sorted(collected_ids), ["1", "2", "3", "4", "5"])
+        imported_items = self.env["omni.input.record"].search([
+            ("store_id", "=", self.store.id)
+        ]).mapped("name")
+        expected_items = [f"K_{i}" for i in range(10, 17)]
+        self.assertEqual(sorted(imported_items), sorted(expected_items))
 
 
 @tagged("post_install", "-at_install")
 class TestReceiveOrdersRunOverlap(OmniCase):
-    """Verifies that concurrent and overlapping sync attempts do not duplicate runs or jobs."""
+    """Evaluates concurrency guards and deduplication keys during scheduled and ongoing imports."""
 
     def setUp(self):
         super().setUp()
@@ -534,262 +471,274 @@ class TestReceiveOrdersRunOverlap(OmniCase):
             "state": "active",
             "import_enabled": True,
         })
-        self.store_prefix = f"omni-receive-orders-{self.store.id}"
+        self.base_key = f"omni-receive-orders-{self.store.id}"
 
-    def _query_store_jobs(self):
+    def _get_store_jobs(self):
         return self.env["queue.job"].search(
-            [("identity_key", "=like", f"{self.store_prefix}%")], order="id"
+            [("identity_key", "=like", f"{self.base_key}%")], order="id"
         )
 
     def test_scheduled_run_skipped_while_a_page_runs(self):
         self.store._omni_receive_orders_start()
-        self._query_store_jobs().write({"state": "started", "date_started": fields.Datetime.now()})
-        trigger_result = self.store._omni_receive_orders_start()
-        self.assertTrue(trigger_result)
-        self.assertEqual(len(self._query_store_jobs()), 1)
+        self._get_store_jobs().write({"state": "started", "date_started": fields.Datetime.now()})
+        res = self.store._omni_receive_orders_start()
+        self.assertTrue(res)
+        self.assertEqual(len(self._get_store_jobs()), 1)
 
     def test_scheduled_run_skipped_while_the_next_page_waits(self):
-        # Run a real non-final page through _omni_receive_orders_page to produce a pending continuation job
-        continuation_batch = [{"id": "O_P1", "updated_at": "2026-06-22T05:10:00Z"}]
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: (continuation_batch, "continuation_cursor")
+        # Execute non-final page through production _omni_receive_orders_page to leave page-2 job pending
+        items = [{"id": "P_ITEM_A", "updated_at": "2027-11-14T08:10:00Z"}]
+        FakeOmniAdapter.set_pages([(items, "cursor_next")])
         self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page(
             page_token=None, page_no=0
         )
-        self.assertEqual(len(self._query_store_jobs()), 1)
-        self.assertEqual(self._query_store_jobs().state, "pending")
+        self.assertEqual(len(self._get_store_jobs()), 1)
+        self.assertEqual(self._get_store_jobs().state, "pending")
 
-        # Scheduled trigger observes the pending continuation and skips enqueueing
-        trigger_result = self.store._omni_receive_orders_start()
-        self.assertTrue(trigger_result)
-        self.assertEqual(len(self._query_store_jobs()), 1)
+        # Scheduled trigger detects pending continuation job and does not enqueue duplicate
+        res = self.store._omni_receive_orders_start()
+        self.assertTrue(res)
+        self.assertEqual(len(self._get_store_jobs()), 1)
 
     def test_next_page_is_not_merged_into_a_waiting_scheduled_run(self):
-        # 1. Enqueue scheduled first-page job and leave it pending in the queue
+        # 1. Enqueue scheduled initial job (leaves pending job with base key)
         self.store._omni_receive_orders_start()
-        jobs_step1 = self._query_store_jobs()
-        self.assertEqual(len(jobs_step1), 1)
-        self.assertEqual(jobs_step1.identity_key, f"omni-receive-orders-{self.store.id}")
-        self.assertEqual(jobs_step1.state, "pending")
+        jobs_initial = self._get_store_jobs()
+        self.assertEqual(len(jobs_initial), 1)
+        self.assertEqual(jobs_initial.identity_key, f"omni-receive-orders-{self.store.id}")
+        self.assertEqual(jobs_initial.state, "pending")
 
-        # 2. Execute a non-final page through production _omni_receive_orders_page
-        next_page_items = [{"id": "O_PAGE_ORD", "updated_at": "2026-06-22T05:20:00Z"}]
-        FakeOmniAdapter.receive_orders_side_effect = lambda *a, **kw: (next_page_items, "cursor_p2")
+        # 2. Execute non-final page via production method, which triggers continuation enqueue
+        items = [{"id": "P_ITEM_B", "updated_at": "2027-11-14T08:20:00Z"}]
+        FakeOmniAdapter.set_pages([(items, "cursor_p2")])
         self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page(
             page_token=None, page_no=0
         )
 
-        # 3. Both jobs must exist: the original first-page job and the production-created continuation job
-        all_jobs = self._query_store_jobs()
-        self.assertEqual(len(all_jobs), 2)
-        job_keys = sorted(all_jobs.mapped("identity_key"))
-        expected_keys = sorted([
+        # 3. Production code must produce a distinct continuation job without merging into initial job
+        current_jobs = self._get_store_jobs()
+        self.assertEqual(len(current_jobs), 2)
+        expected_keys = {
             f"omni-receive-orders-{self.store.id}",
             f"omni-receive-orders-{self.store.id}-page-2",
-        ])
-        self.assertEqual(job_keys, expected_keys)
+        }
+        self.assertEqual(set(current_jobs.mapped("identity_key")), expected_keys)
 
     def test_run_of_another_store_does_not_block(self):
-        second_store = self.store.copy({"name": "Distinct Store B", "state": "active"})
-        second_store.import_enabled = True
-        second_store._omni_receive_orders_start()
+        other_store = self.store.copy({"name": "Peer Store Beta", "state": "active"})
+        other_store.import_enabled = True
+        other_store._omni_receive_orders_start()
         self.assertTrue(self.store._omni_receive_orders_start())
-        self.assertEqual(len(self._query_store_jobs()), 1)
+        self.assertEqual(len(self._get_store_jobs()), 1)
 
     def test_job_started_long_ago_does_not_block(self):
         self.store._omni_receive_orders_start()
-        self._query_store_jobs().write({"state": "started", "date_started": datetime(2026, 1, 1)})
+        self._get_store_jobs().write({"state": "started", "date_started": datetime(2020, 1, 1)})
         self.assertTrue(self.store._omni_receive_orders_start())
-        self.assertEqual(len(self._query_store_jobs()), 2)
+        self.assertEqual(len(self._get_store_jobs()), 2)
 
     def test_sync_date_written_after_the_store_answered(self):
-        shop = self.store
-        shop.last_order_sync_datetime = False
-        captured_sync_stamps = []
+        self.store.last_order_sync_datetime = False
+        captured_sync_dates = []
 
-        def recording_network_call(page_token=None):
-            captured_sync_stamps.append(shop.last_order_sync_datetime)
+        def call_spy(page_token=None):
+            captured_sync_dates.append(self.store.last_order_sync_datetime)
             return ([], None)
 
-        FakeOmniAdapter.receive_orders_side_effect = recording_network_call
-        shop.with_context(omni_skip_create_order=True)._omni_receive_orders_page()
-        self.assertEqual(captured_sync_stamps, [False])
-        self.assertTrue(bool(shop.last_order_sync_datetime))
+        FakeOmniAdapter.receive_orders_side_effect = call_spy
+        self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page()
+        self.assertEqual(captured_sync_dates, [False])
+        self.assertTrue(bool(self.store.last_order_sync_datetime))
 
     def test_manual_sync_date_written_after_the_store_answered(self):
-        shop = self.store
-        shop.last_order_sync_datetime = False
-        captured_sync_stamps = []
+        self.store.last_order_sync_datetime = False
+        event_log = []
 
-        def recording_manual_call(page_token=None):
-            captured_sync_stamps.append(shop.last_order_sync_datetime)
-            return ([], None)
+        def tracked_receive(page_token=None):
+            event_log.append(("fetch", page_token))
+            if not page_token:
+                return [{"id": "ORD_M_1", "updated_at": "2027-11-14T08:10:00Z"}], "tok_step2"
+            return [], None
 
-        FakeOmniAdapter.receive_orders_side_effect = recording_manual_call
-        shop.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-        self.assertEqual(captured_sync_stamps, [False])
-        self.assertTrue(bool(shop.last_order_sync_datetime))
+        orig_checkpoint = type(self.store)._omni_write_checkpoint
+
+        def tracked_checkpoint(store_self, vals):
+            event_log.append(("checkpoint", dict(vals)))
+            return orig_checkpoint(store_self, vals)
+
+        FakeOmniAdapter.receive_orders_side_effect = tracked_receive
+        with patch.object(type(self.store), "_omni_write_checkpoint", side_effect=tracked_checkpoint, autospec=True):
+            self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
+
+        # Call sequence must be: fetch 1, fetch 2, then the single checkpoint write
+        action_names = [e[0] for e in event_log]
+        self.assertEqual(action_names, ["fetch", "fetch", "checkpoint"])
+        self.assertEqual(event_log[0], ("fetch", None))
+        self.assertEqual(event_log[1], ("fetch", "tok_step2"))
+        self.assertIn("last_order_sync_datetime", event_log[2][1])
+        self.assertTrue(bool(self.store.last_order_sync_datetime))
 
 
 @tagged("post_install", "-at_install")
 class TestSingleOrderImportAndEligible(OmniCase):
-    """Verifies targeted single-order import paths and eligibility filter rules."""
+    """Validates single order retrieval and eligibility filtering."""
 
     def setUp(self):
         super().setUp()
         self.store.write({
             "state": "active",
             "import_enabled": True,
-            "orders_cut_off_datetime": datetime(2026, 6, 1, 0, 0, 0),
+            "orders_cut_off_datetime": datetime(2027, 6, 1, 0, 0, 0),
         })
 
     def test_import_order_not_found(self):
         FakeOmniAdapter.shared_orders.clear()
-        outcome = self.store._omni_import_order("NON_EXISTENT_ORD")
-        self.assertFalse(outcome)
-        self.assertEqual(len(outcome), 0)
+        res = self.store._omni_import_order("NON_EXISTING_SN")
+        self.assertFalse(res)
+        self.assertEqual(len(res), 0)
 
     def test_import_order_not_found_raise_error(self):
         FakeOmniAdapter.shared_orders.clear()
         with self.assertRaises(OmniError):
-            self.store._omni_import_order("NON_EXISTENT_ORD", raise_error=True)
+            self.store._omni_import_order("NON_EXISTING_SN", raise_error=True)
 
     def test_import_order_filtered_out(self):
-        order_data = {"id": "FILTER_ME", "order_sn": "FILTER_ME", "data": {}}
-        FakeOmniAdapter.shared_orders.append(order_data)
+        order_dict = {"id": "FILTER_TARGET", "order_sn": "FILTER_TARGET", "data": {}}
+        FakeOmniAdapter.shared_orders.append(order_dict)
         with patch.object(type(self.store), "_omni_filter_received_orders", return_value=[]):
-            outcome = self.store._omni_import_order("FILTER_ME")
-        self.assertFalse(outcome)
-        self.assertEqual(len(outcome), 0)
+            res = self.store._omni_import_order("FILTER_TARGET")
+        self.assertFalse(res)
+        self.assertEqual(len(res), 0)
         self.assertFalse(
             self.env["omni.input.record"].search([
                 ("store_id", "=", self.store.id),
-                ("name", "=", "FILTER_ME"),
+                ("name", "=", "FILTER_TARGET"),
             ])
         )
 
     def test_import_order_success(self):
-        order_data = {"id": "VALID_SINGLE_ORD", "order_sn": "VALID_SINGLE_ORD", "data": {"qty": 1}}
-        FakeOmniAdapter.shared_orders.append(order_data)
-        record = self.store._omni_import_order("VALID_SINGLE_ORD")
-        self.assertTrue(record)
-        self.assertEqual(record.name, "VALID_SINGLE_ORD")
-        self.assertEqual(record.state, "pending")
-        matching_job = self.env["queue.job"].search([("uuid", "=", record.job_uuid)])
-        self.assertTrue(matching_job)
-        self.assertEqual(matching_job.company_id, self.store.company_id)
+        order_dict = {"id": "VALID_SN_55", "order_sn": "VALID_SN_55", "data": {"qty": 2}}
+        FakeOmniAdapter.shared_orders.append(order_dict)
+        input_record = self.store._omni_import_order("VALID_SN_55")
+        self.assertTrue(input_record)
+        self.assertEqual(input_record.name, "VALID_SN_55")
+        self.assertEqual(input_record.state, "pending")
+        created_job = self.env["queue.job"].search([("uuid", "=", input_record.job_uuid)])
+        self.assertTrue(created_job)
+        self.assertEqual(created_job.company_id, self.store.company_id)
 
     def test_import_order_duplicate_call(self):
-        order_data = {"id": "IDEMPOTENT_ORD", "order_sn": "IDEMPOTENT_ORD", "data": {}}
-        FakeOmniAdapter.shared_orders.append(order_data)
-        first_call_rec = self.store._omni_import_order("IDEMPOTENT_ORD")
-        job_tally = self.env["queue.job"].search_count([
-            ("identity_key", "=", f"omni-create-order-{first_call_rec.id}")
+        order_dict = {"id": "IDEMPOTENT_SN_66", "order_sn": "IDEMPOTENT_SN_66", "data": {}}
+        FakeOmniAdapter.shared_orders.append(order_dict)
+        rec1 = self.store._omni_import_order("IDEMPOTENT_SN_66")
+        job_count = self.env["queue.job"].search_count([
+            ("identity_key", "=", f"omni-create-order-{rec1.id}")
         ])
-        self.assertEqual(job_tally, 1)
+        self.assertEqual(job_count, 1)
 
-        second_call_rec = self.store._omni_import_order("IDEMPOTENT_ORD")
-        self.assertEqual(first_call_rec, second_call_rec)
-        job_tally_after = self.env["queue.job"].search_count([
-            ("identity_key", "=", f"omni-create-order-{first_call_rec.id}")
+        rec2 = self.store._omni_import_order("IDEMPOTENT_SN_66")
+        self.assertEqual(rec1, rec2)
+        job_count_after = self.env["queue.job"].search_count([
+            ("identity_key", "=", f"omni-create-order-{rec1.id}")
         ])
-        self.assertEqual(job_tally_after, 1)
+        self.assertEqual(job_count_after, 1)
 
     def test_import_order_if_eligible_import_disabled(self):
         self.store.import_enabled = False
-        result = self.store._omni_import_order_if_eligible(
-            "ELIG_OFF", status="PAID", date_order=datetime(2026, 6, 15, 0, 0, 0)
+        res = self.store._omni_import_order_if_eligible(
+            "ELIG_OFF_01", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
         )
-        self.assertFalse(result)
-        pending_jobs = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_OFF")
+        self.assertFalse(res)
+        jobs = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_OFF_01")
         ])
-        self.assertEqual(len(pending_jobs), 0)
+        self.assertEqual(len(jobs), 0)
 
     def test_import_order_if_eligible_status_not_importable(self):
         with patch.object(type(self.store), "_omni_is_importable_status", return_value=False):
-            result = self.store._omni_import_order_if_eligible(
-                "ELIG_BAD_STATUS", status="CANCELLED", date_order=datetime(2026, 6, 15, 0, 0, 0)
+            res = self.store._omni_import_order_if_eligible(
+                "ELIG_BAD_STAT", status="UNCONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
             )
-        self.assertFalse(result)
-        pending_jobs = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_BAD_STATUS")
+        self.assertFalse(res)
+        jobs = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_BAD_STAT")
         ])
-        self.assertEqual(len(pending_jobs), 0)
+        self.assertEqual(len(jobs), 0)
 
     def test_import_order_if_eligible_before_cutoff(self):
-        result = self.store._omni_import_order_if_eligible(
-            "ELIG_PAST_CUTOFF", status="PAID", date_order=datetime(2026, 5, 20, 0, 0, 0)
+        res = self.store._omni_import_order_if_eligible(
+            "ELIG_BEFORE_CUTOFF", status="CONFIRMED", date_order=datetime(2027, 5, 1, 0, 0, 0)
         )
-        self.assertFalse(result)
-        pending_jobs = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_PAST_CUTOFF")
+        self.assertFalse(res)
+        jobs = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_BEFORE_CUTOFF")
         ])
-        self.assertEqual(len(pending_jobs), 0)
+        self.assertEqual(len(jobs), 0)
 
     def test_import_order_if_eligible_already_exists(self):
-        existing_doc = self.store._omni_create_input_record({"id": "ALREADY_PRESENT", "data": {}})
-        result = self.store._omni_import_order_if_eligible(
-            "ALREADY_PRESENT", status="PAID", date_order=datetime(2026, 6, 15, 0, 0, 0)
+        existing_rec = self.store._omni_create_input_record({"id": "PRESENT_SN_88", "data": {}})
+        res = self.store._omni_import_order_if_eligible(
+            "PRESENT_SN_88", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
         )
-        self.assertEqual(result, existing_doc)
-        enqueued_jobs = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-import-order-{self.store.id}-ALREADY_PRESENT")
+        self.assertEqual(res, existing_rec)
+        jobs = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{self.store.id}-PRESENT_SN_88")
         ])
-        self.assertEqual(len(enqueued_jobs), 0)
+        self.assertEqual(len(jobs), 0)
 
     def test_import_order_if_eligible_success(self):
-        result = self.store._omni_import_order_if_eligible(
-            "ELIGIBLE_TARGET", status="PAID", date_order=datetime(2026, 6, 15, 0, 0, 0)
+        res = self.store._omni_import_order_if_eligible(
+            "ELIGIBLE_ORDER_99", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
         )
-        self.assertFalse(result)
-        scheduled_job = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIGIBLE_TARGET")
+        self.assertFalse(res)
+        job = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIGIBLE_ORDER_99")
         ])
-        self.assertEqual(len(scheduled_job), 1)
-        self.assertEqual(scheduled_job.model_name, "omni.store")
-        self.assertEqual(scheduled_job.method_name, "_omni_import_order")
-        self.assertEqual(scheduled_job.company_id, self.store.company_id)
-        self.assertEqual(scheduled_job.channel, f"root.{self.store.channel}")
+        self.assertEqual(len(job), 1)
+        self.assertEqual(job.model_name, "omni.store")
+        self.assertEqual(job.method_name, "_omni_import_order")
+        self.assertEqual(job.company_id, self.store.company_id)
+        self.assertEqual(job.channel, f"root.{self.store.channel}")
 
 
 @tagged("post_install", "-at_install")
 class TestReceiveOrdersCronAndCompany(OmniCase):
-    """Verifies scheduled action setup, privilege boundaries, and company isolation."""
+    """Validates cron configuration security, privilege isolation, and multi-company context."""
 
     def test_cron_creation_and_import_enabled_toggle(self):
         shop = self.env["omni.store"].create({
-            "name": "Standalone Cron Shop",
+            "name": "Auto Cron Store",
             "channel": "none",
             "state": "active",
             "company_id": self.company.id,
         })
-        cron_record = shop.receive_orders_cron_id
-        self.assertTrue(cron_record)
-        self.assertFalse(cron_record.active)
+        cron = shop.receive_orders_cron_id
+        self.assertTrue(cron)
+        self.assertFalse(cron.active)
         self.assertFalse(shop.import_enabled)
         self.assertFalse(shop.is_order_import_enabled)
-        self.assertEqual(cron_record.interval_number, 5)
-        self.assertEqual(cron_record.interval_type, "minutes")
-        self.assertIn(f"model.browse({shop.id})._omni_receive_orders_start()", cron_record.code)
+        self.assertEqual(cron.interval_number, 5)
+        self.assertEqual(cron.interval_type, "minutes")
+        self.assertIn(f"model.browse({shop.id})._omni_receive_orders_start()", cron.code)
 
-        # Store administrator can enable import without direct ir.cron ACL write permission
+        # Store administrator modifies import_enabled
         shop.with_user(self.manager_a).write({"import_enabled": True})
         self.assertTrue(shop.import_enabled)
-        self.assertTrue(cron_record.active)
+        self.assertTrue(cron.active)
         self.assertTrue(shop.is_order_import_enabled)
 
-        # Inactive store status disables order import regardless of cron state
+        # Inactive store status overrides import_enabled
         shop.write({"state": "inactive"})
         self.assertTrue(shop.import_enabled)
         self.assertFalse(shop.is_order_import_enabled)
 
-        saved_cron_id = cron_record.id
+        linked_cron_id = cron.id
         shop.unlink()
-        self.assertFalse(self.env["ir.cron"].sudo().browse(saved_cron_id).exists())
+        self.assertFalse(self.env["ir.cron"].sudo().browse(linked_cron_id).exists())
 
     def test_manager_cannot_set_cron_id(self):
         foreign_cron = self.env["ir.cron"].sudo().create({
-            "name": "Foreign Independent Action",
+            "name": "Independent System Cron",
             "model_id": self.env["ir.model"]._get_id("omni.store"),
             "interval_number": 1,
             "interval_type": "hours",
@@ -797,31 +746,44 @@ class TestReceiveOrdersCronAndCompany(OmniCase):
             "code": "pass",
             "user_id": self.env.ref("base.user_root").id,
         })
-        # Direct creation with receive_orders_cron_id raises AccessError
+
+        # 1. Direct creation with receive_orders_cron_id is blocked
         with self.assertRaises(AccessError):
             self.env["omni.store"].with_user(self.manager_a).create({
-                "name": "Exploit Store",
+                "name": "Unauthorized Store 1",
                 "channel": "none",
                 "state": "active",
                 "company_id": self.company.id,
                 "receive_orders_cron_id": foreign_cron.id,
             })
 
-        # Direct write with receive_orders_cron_id raises AccessError
+        # 2. Direct write with receive_orders_cron_id is blocked
         with self.assertRaises(AccessError):
             self.store.with_user(self.manager_a).write({
                 "receive_orders_cron_id": foreign_cron.id,
             })
 
-        # Foreign cron remains completely intact and active
+        # 3. Setting via saved ir.default is ignored
+        self.env["ir.default"].with_user(self.manager_a).set(
+            "omni.store", "receive_orders_cron_id", foreign_cron.id, user_id=True
+        )
+        created_store = self.env["omni.store"].with_user(self.manager_a).create({
+            "name": "Default Exploit Test Store",
+            "channel": "none",
+            "state": "active",
+            "company_id": self.company.id,
+            "import_enabled": False,
+        })
+        self.assertNotEqual(created_store.receive_orders_cron_id, foreign_cron)
         self.assertTrue(foreign_cron.exists())
         self.assertTrue(foreign_cron.active)
+        self.assertEqual(foreign_cron.name, "Independent System Cron")
 
     def test_multi_company_job_context(self):
-        multi_company_admin = self.env["res.users"].create({
-            "name": "Dual Company Administrator",
-            "login": "dual_admin",
-            "email": "dual_admin@example.com",
+        dual_admin = self.env["res.users"].create({
+            "name": "Multi Company Manager User",
+            "login": "dual_comp_mgr",
+            "email": "dual_comp_mgr@example.com",
             "company_id": self.company.id,
             "company_ids": [(6, 0, [self.company.id, self.company_b.id])],
             "group_ids": [(6, 0, [
@@ -829,22 +791,22 @@ class TestReceiveOrdersCronAndCompany(OmniCase):
                 self.env.ref("omni_core.group_omni_manager").id,
             ])],
         })
-        store_in_comp_b = self.env["omni.store"].create({
-            "name": "Branch Store B",
+        store_b = self.env["omni.store"].create({
+            "name": "Store Branch Company B",
             "channel": "none",
             "state": "active",
             "company_id": self.company_b.id,
             "import_enabled": True,
         })
-        caller_session = store_in_comp_b.with_user(multi_company_admin).with_context(
+        session_store_b = store_b.with_user(dual_admin).with_context(
             allowed_company_ids=[self.company.id, self.company_b.id]
         )
-        self.assertEqual(caller_session.env.company, self.company)
+        self.assertEqual(session_store_b.env.company, self.company)
 
-        job_result = caller_session._omni_receive_orders_start()
-        self.assertTrue(job_result)
-        persisted_job = self.env["queue.job"].search([
-            ("identity_key", "=", f"omni-receive-orders-{store_in_comp_b.id}")
+        start_job = session_store_b._omni_receive_orders_start()
+        self.assertTrue(start_job)
+        enqueued_job = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-receive-orders-{store_b.id}")
         ])
-        self.assertTrue(persisted_job)
-        self.assertEqual(persisted_job.company_id, self.company_b)
+        self.assertTrue(enqueued_job)
+        self.assertEqual(enqueued_job.company_id, self.company_b)

@@ -54,14 +54,12 @@ class OmniStore(models.Model):
             if "receive_orders_cron_id" in vals:
                 raise AccessError(self.env._("Field 'receive_orders_cron_id' cannot be modified directly."))
             import_enabled_flags.append(vals.pop("import_enabled", None))
+            vals["receive_orders_cron_id"] = False
         stores = super().create(vals_list)
         for store, enabled in zip(stores, import_enabled_flags):
-            if not store.receive_orders_cron_id:
-                store._omni_create_receive_orders_cron(
-                    active=bool(enabled) if enabled is not None else False
-                )
-            elif enabled is not None:
-                store.receive_orders_cron_id.sudo().write({"active": bool(enabled)})
+            store._omni_create_receive_orders_cron(
+                active=bool(enabled) if enabled is not None else False
+            )
         return stores
 
     def write(self, vals):
@@ -284,8 +282,6 @@ class OmniStore(models.Model):
 
         while True:
             res = adapter.receive_orders(page_token=page_token)
-            self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
-
             if isinstance(res, tuple):
                 orders, next_page_token = res
             else:
@@ -339,11 +335,14 @@ class OmniStore(models.Model):
             seen_tokens.add(next_page_token)
             page_token = next_page_token
 
+        checkpoint_vals = {"last_order_sync_datetime": fields.Datetime.now()}
         held = bool(adapter.run_is_held())
         if not stalled and not handed_off and not held:
             new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
             if new_resume_date:
-                self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
+                checkpoint_vals["last_receive_orders_datetime"] = new_resume_date
+
+        self._omni_write_checkpoint(checkpoint_vals)
 
     def _omni_import_order(self, code: str, raise_error=False):
         """Import a single order by external code."""

@@ -30,6 +30,21 @@ class FakeOmniAdapter(OmniAdapter):
         cls.shared_run_is_held = False
         cls.receive_orders_side_effect = None
 
+    @classmethod
+    def set_pages(cls, pages):
+        """Configure prepared sequence of (orders, next_page_token) pages."""
+        cls.shared_pages = list(pages)
+
+    @classmethod
+    def set_run_end(cls, dt):
+        """Configure adapter target run end datetime."""
+        cls.shared_run_end = dt
+
+    @classmethod
+    def set_held(cls, held=True):
+        """Configure adapter hold state."""
+        cls.shared_run_is_held = held
+
     @property
     def orders(self):
         """Shared order fixtures for test assertions."""
