@@ -1,3 +1,4 @@
+# pylint: disable=missing-module-docstring
 {
     "name": "Omnichannel Core",
     "summary": "Core framework for omnichannel e-commerce integration",
@@ -6,7 +7,4 @@
     "author": "Minh Hong",
     "license": "OPL-1",
     "depends": ["queue_job"],
-    "data": [],
-    "installable": True,
-    "application": False,
 }
