@@ -8,6 +8,7 @@ from dateutil import parser
 import pytz
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 from ..exceptions import OmniError
 
@@ -46,7 +47,13 @@ class OmniStore(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        import_enabled_flags = [vals.pop("import_enabled", None) for vals in vals_list]
+        if "default_receive_orders_cron_id" in self.env.context:
+            raise AccessError(self.env._("Field 'receive_orders_cron_id' cannot be set via context defaults."))
+        import_enabled_flags = []
+        for vals in vals_list:
+            if "receive_orders_cron_id" in vals:
+                raise AccessError(self.env._("Field 'receive_orders_cron_id' cannot be modified directly."))
+            import_enabled_flags.append(vals.pop("import_enabled", None))
         stores = super().create(vals_list)
         for store, enabled in zip(stores, import_enabled_flags):
             if not store.receive_orders_cron_id:
@@ -58,6 +65,8 @@ class OmniStore(models.Model):
         return stores
 
     def write(self, vals):
+        if "receive_orders_cron_id" in vals:
+            raise AccessError(self.env._("Field 'receive_orders_cron_id' cannot be modified directly."))
         import_enabled = vals.pop("import_enabled", None)
         res = super().write(vals)
         if import_enabled is not None:
@@ -84,6 +93,12 @@ class OmniStore(models.Model):
         self.ensure_one()
         return f"Omnichannel Store {self.name}: Import Orders"
 
+    @api.private
+    def _omni_link_cron(self, cron):
+        self.ensure_one()
+        self.check_access("write")
+        models.Model.write(self, {"receive_orders_cron_id": cron.id})
+
     def _omni_create_receive_orders_cron(self, active=False):
         self.ensure_one()
         cron = self.env["ir.cron"].sudo().create({
@@ -95,7 +110,7 @@ class OmniStore(models.Model):
             "code": f"model.browse({self.id})._omni_receive_orders_start()",
             "user_id": self.env.ref("base.user_root").id,
         })
-        models.Model.write(self, {"receive_orders_cron_id": cron.id})
+        self._omni_link_cron(cron)
         return cron
 
     def _omni_receive_orders_run_in_progress(self) -> bool:
@@ -169,16 +184,14 @@ class OmniStore(models.Model):
             return max(candidates)
 
     def _omni_resume_date_after_run(self, adapter, max_updated_at) -> datetime | None:
-        """Compute candidate resume date after run without regressing."""
+        """Compute resume date for the next run after a complete one, or None if no forward progress."""
         current = self.last_receive_orders_datetime
-        candidate = None
         if max_updated_at is not None:
             cand_dt = self._omni_parse_datetime(max_updated_at)
             if cand_dt:
                 cand_dt = cand_dt - timedelta(seconds=1)
                 if not current or cand_dt > current:
                     return cand_dt
-                candidate = cand_dt
 
         run_end = adapter.run_end_datetime()
         if isinstance(run_end, datetime) and not isinstance(run_end, MagicMock):
@@ -188,7 +201,7 @@ class OmniStore(models.Model):
                 if not current or end_dt > current:
                     return end_dt
 
-        return candidate
+        return None
 
     def _omni_receive_orders_page(
         self,
@@ -239,6 +252,8 @@ class OmniStore(models.Model):
             )
             next_page_token = None
 
+        held = bool(adapter.run_is_held())
+
         if next_page_token is not None:
             next_page_no = current_page_no + 1
             self.with_company(self.company_id).with_delay(
@@ -250,7 +265,7 @@ class OmniStore(models.Model):
                 max_updated_at=running_max,
                 update_dt=update_dt,
             )
-        elif update_dt and not stalled and not capped:
+        elif update_dt and not stalled and not capped and not held:
             new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
             if new_resume_date:
                 self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
@@ -259,7 +274,6 @@ class OmniStore(models.Model):
         """Synchronous import of recent orders, handing off to background jobs after 50 pages."""
         self.ensure_one()
         adapter = self._omni_get_adapter()
-        self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
 
         running_max = None
         page_token = None
@@ -270,6 +284,8 @@ class OmniStore(models.Model):
 
         while True:
             res = adapter.receive_orders(page_token=page_token)
+            self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
+
             if isinstance(res, tuple):
                 orders, next_page_token = res
             else:
@@ -323,7 +339,8 @@ class OmniStore(models.Model):
             seen_tokens.add(next_page_token)
             page_token = next_page_token
 
-        if not stalled and not handed_off:
+        held = bool(adapter.run_is_held())
+        if not stalled and not handed_off and not held:
             new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
             if new_resume_date:
                 self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
