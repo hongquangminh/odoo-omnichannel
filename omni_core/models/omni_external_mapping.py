@@ -2,6 +2,16 @@
 # pylint: disable=abstract-method,duplicate-code
 """Omnichannel external mapping model."""
 from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+def normalize_mapping_reference(reference):
+    """Normalize empty or whitespace-only reference to False, keep exact value otherwise."""
+    if isinstance(reference, str):
+        return reference if reference.strip() else False
+    if reference is not None and not reference:
+        return False
+    return reference
 
 
 class OmniExternalMapping(models.Model):
@@ -70,6 +80,43 @@ class OmniExternalMapping(models.Model):
         "Product reference (SKU) must be unique per store.",
     )
 
+    @api.constrains("store_id", "res_model", "res_id")
+    def _check_resource_company(self):
+        for rec in self:
+            if not rec.store_id or not rec.res_model or not rec.res_id:
+                continue
+            model = self.env.get(rec.res_model)
+            if model is None:
+                continue
+            target = model.browse(rec.res_id)
+            if not target.exists():
+                continue
+            if "company_id" in target._fields:
+                target_company = target.company_id
+                if target_company and target_company != rec.store_id.company_id:
+                    raise ValidationError(
+                        self.env._(
+                            "Cannot map %(model)s record belonging to company %(rec_comp)s "
+                            "to store %(store)s belonging to company %(store_comp)s.",
+                            model=rec.res_model,
+                            rec_comp=target_company.name,
+                            store=rec.store_id.name,
+                            store_comp=rec.store_id.company_id.name,
+                        )
+                    )
+
+    @api.constrains("store_id", "res_model", "parent_id")
+    def _check_parent_mapping(self):
+        for rec in self:
+            if not rec.parent_id:
+                continue
+            if rec.parent_id.store_id != rec.store_id:
+                raise ValidationError(self.env._("Parent mapping must belong to the same store."))
+            if rec.res_model == "product.product" and rec.parent_id.res_model != "product.template":
+                raise ValidationError(
+                    self.env._("Parent mapping for product.product must map a product.template.")
+                )
+
     @api.depends("code", "name")
     def _compute_display_name(self):
         for rec in self:
@@ -80,20 +127,10 @@ class OmniExternalMapping(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             if "reference" in vals:
-                ref = vals.get("reference")
-                if isinstance(ref, str):
-                    stripped = ref.strip()
-                    vals["reference"] = stripped if stripped else False
-                elif ref is not None and not ref:
-                    vals["reference"] = False
+                vals["reference"] = normalize_mapping_reference(vals["reference"])
         return super().create(vals_list)
 
     def write(self, vals):
         if "reference" in vals:
-            ref = vals.get("reference")
-            if isinstance(ref, str):
-                stripped = ref.strip()
-                vals["reference"] = stripped if stripped else False
-            elif ref is not None and not ref:
-                vals["reference"] = False
+            vals["reference"] = normalize_mapping_reference(vals["reference"])
         return super().write(vals)

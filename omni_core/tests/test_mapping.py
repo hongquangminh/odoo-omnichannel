@@ -5,6 +5,8 @@ import threading
 from unittest.mock import patch
 import psycopg2.errors
 
+from odoo.exceptions import ValidationError
+from odoo.fields import Command
 from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
@@ -16,6 +18,45 @@ from .common import OmniCase
 @tagged("post_install", "-at_install")
 class TestOmniMapping(OmniCase):
     """Test omni.external.mapping, omni.mapping.mixin, product finding, and concurrency."""
+
+    def _run_competing_mapping_transaction(self, worker_func, cr_a, env_b, timeout=10):
+        """Run worker_func in a background thread competing against cr_a and return result."""
+        thread_result = {"exception": None, "query_ok": False}
+        b_reached_create = threading.Event()
+        mapping_cls = self.env["omni.external.mapping"].__class__
+        orig_create = mapping_cls.create
+
+        def wrapped_create(self_model, vals_list):
+            if threading.current_thread() is thread:
+                b_reached_create.set()
+            return orig_create(self_model, vals_list)
+
+        def target():
+            try:
+                with mute_logger("odoo.sql_db"):
+                    worker_func()
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                thread_result["exception"] = ex
+                try:
+                    env_b.cr.execute("SELECT 1")
+                    thread_result["query_ok"] = True
+                except Exception:  # pylint: disable=broad-exception-caught
+                    thread_result["query_ok"] = False
+
+        with patch.object(mapping_cls, "create", wrapped_create):
+            with patch.object(Registry, "_lock", DummyRLock()):
+                thread = threading.Thread(target=target)
+                thread.start()
+
+                self.assertTrue(
+                    b_reached_create.wait(timeout=timeout),
+                    "Worker thread did not reach mapping creation",
+                )
+                cr_a.commit()
+                thread.join(timeout=timeout)
+
+        self.assertFalse(thread.is_alive(), "Worker thread timed out or hung on lock")
+        return thread_result
 
     def test_01_create_find_and_to_external(self):
         """Mapping creation, lookup via _omni_from_external, and reverse lookup via _omni_to_external."""
@@ -240,43 +281,12 @@ class TestOmniMapping(OmniCase):
         env_a.flush_all()
 
         # 2. Worker B runs in a thread inside a job (context has job_uuid)
-        thread_result = {"exception": None, "query_ok": False}
-        b_reached_create = threading.Event()
-        mapping_cls = self.env["omni.external.mapping"].__class__
-        orig_create = mapping_cls.create
-
-        def wrapped_create(self_model, vals_list):
-            if threading.current_thread() is thread:
-                b_reached_create.set()
-            return orig_create(self_model, vals_list)
-
         def worker_b():
-            try:
-                with mute_logger("odoo.sql_db"):
-                    prod_b.with_context(job_uuid="test_job_race_uuid")._omni_create_mapping(
-                        store_b, code="RACE_MAP_01"
-                    )
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                thread_result["exception"] = ex
-                try:
-                    env_b.cr.execute("SELECT 1")
-                    thread_result["query_ok"] = True
-                except Exception:  # pylint: disable=broad-exception-caught
-                    thread_result["query_ok"] = False
+            prod_b.with_context(job_uuid="test_job_race_uuid")._omni_create_mapping(
+                store_b, code="RACE_MAP_01"
+            )
 
-        with patch.object(mapping_cls, "create", wrapped_create):
-            with patch.object(Registry, "_lock", DummyRLock()):
-                thread = threading.Thread(target=worker_b)
-                thread.start()
-
-                self.assertTrue(
-                    b_reached_create.wait(timeout=10),
-                    "Thread B did not reach mapping creation",
-                )
-                cr_a.commit()
-                thread.join(timeout=10)
-
-        self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
+        thread_result = self._run_competing_mapping_transaction(worker_b, cr_a, env_b)
         self.assertIsInstance(
             thread_result["exception"],
             RetryableJobError,
@@ -285,6 +295,8 @@ class TestOmniMapping(OmniCase):
         self.assertTrue(thread_result["query_ok"], "Transaction B should remain usable")
 
         # Outside a job (no job_uuid), UniqueViolation converts to OmniError
+        mapping_cls = self.env["omni.external.mapping"].__class__
+
         class CodeUniqueViolation(psycopg2.errors.UniqueViolation):
             """Simulated UniqueViolation for code unique index."""
 
@@ -406,47 +418,16 @@ class TestOmniMapping(OmniCase):
         env_a.flush_all()
 
         # 2. Worker B runs in a thread inside a job (context has job_uuid)
-        thread_result = {"exception": None, "query_ok": False}
-        b_reached_create = threading.Event()
-        mapping_cls = self.env["omni.external.mapping"].__class__
-        orig_create = mapping_cls.create
-
-        def wrapped_create(self_model, vals_list):
-            if threading.current_thread() is thread:
-                b_reached_create.set()
-            return orig_create(self_model, vals_list)
-
         def worker_b():
-            try:
-                with mute_logger("odoo.sql_db"):
-                    var_b.with_context(job_uuid="test_job_sku_race_uuid")._omni_create_mapping(
-                        store_b,
-                        code="VAR_B_CODE",
-                        name="Var B",
-                        reference="NEW_SHARED_SKU",
-                        parent=parent_b,
-                    )
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                thread_result["exception"] = ex
-                try:
-                    env_b.cr.execute("SELECT 1")
-                    thread_result["query_ok"] = True
-                except Exception:  # pylint: disable=broad-exception-caught
-                    thread_result["query_ok"] = False
+            var_b.with_context(job_uuid="test_job_sku_race_uuid")._omni_create_mapping(
+                store_b,
+                code="VAR_B_CODE",
+                name="Var B",
+                reference="NEW_SHARED_SKU",
+                parent=parent_b,
+            )
 
-        with patch.object(mapping_cls, "create", wrapped_create):
-            with patch.object(Registry, "_lock", DummyRLock()):
-                thread = threading.Thread(target=worker_b)
-                thread.start()
-
-                self.assertTrue(
-                    b_reached_create.wait(timeout=10),
-                    "Thread B did not reach mapping creation",
-                )
-                cr_a.commit()
-                thread.join(timeout=10)
-
-        self.assertFalse(thread.is_alive(), "Thread B timed out or hung on lock")
+        thread_result = self._run_competing_mapping_transaction(worker_b, cr_a, env_b)
         self.assertIsInstance(
             thread_result["exception"],
             RetryableJobError,
@@ -482,3 +463,127 @@ class TestOmniMapping(OmniCase):
         product = self.env["product.product"].create({"name": "Company Isolated Product"})
         mapping = product._omni_create_mapping(self.store, code="ISO_MAP_01")
         self.assert_company_isolated(mapping)
+
+    def test_11_company_consistency_product_lookup_and_mapping(self):
+        """User with companies A and B allowed:
+        - Product in company B cannot be found or mapped for store in company A.
+        - Direct mapping of company B product to store in company A raises ValidationError.
+        - Shared (no company) product can be found and mapped fine."""
+        multi_user = self.env["res.users"].create({
+            "name": "Multi Company Mapping User",
+            "login": "multi_map_user",
+            "email": "multi_map_user@example.com",
+            "company_id": self.company.id,
+            "company_ids": [Command.set([self.company.id, self.company_b.id])],
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("omni_core.group_omni_user").id,
+            ])],
+        })
+        multi_env = self.env(
+            user=multi_user,
+            context=dict(self.env.context, allowed_company_ids=[self.company.id, self.company_b.id]),
+        )
+        store_a = self.store.with_env(multi_env)
+
+        # Product in company B
+        prod_b = self.env["product.product"].create({
+            "name": "Product in Comp B",
+            "default_code": "SKU_COMP_B_ONLY",
+            "company_id": self.company_b.id,
+        })
+        self.assertEqual(prod_b.company_id, self.company_b)
+
+        # 1. Lookup for store in company A cannot match prod_b
+        found = store_a._omni_find_product(code="EXT_B_ONLY", sku="SKU_COMP_B_ONLY")
+        self.assertIsNone(found)
+        no_map = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "=", "EXT_B_ONLY"),
+        ])
+        self.assertFalse(no_map)
+
+        # 2. Creating a mapping of store A to company-B product raises ValidationError
+        with self.assertRaises(ValidationError):
+            prod_b._omni_create_mapping(self.store, code="EXT_B_DIRECT")
+
+        with self.assertRaises(ValidationError):
+            self.env["omni.external.mapping"].create({
+                "store_id": self.store.id,
+                "res_model": "product.product",
+                "res_id": prod_b.id,
+                "code": "EXT_B_DIRECT_RAW",
+            })
+
+        # 3. Shared product (company_id=False) maps fine
+        prod_shared = self.env["product.product"].create({
+            "name": "Shared Product",
+            "default_code": "SKU_SHARED_PROD",
+            "company_id": False,
+        })
+        self.assertFalse(prod_shared.company_id)
+        found_shared = store_a._omni_find_product(code="EXT_SHARED", sku="SKU_SHARED_PROD")
+        self.assertEqual(found_shared, prod_shared)
+        shared_map = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "=", "EXT_SHARED"),
+        ])
+        self.assertTrue(shared_map)
+        self.assertEqual(shared_map.res_id, prod_shared.id)
+
+    def test_12_exact_sku_matching_without_trimming(self):
+        """Looking up a SKU compares default_code exactly without stripping spaces."""
+        prod1 = self.env["product.product"].create({
+            "name": "Product Exact 1",
+            "default_code": "SKU_A",
+        })
+        prod2 = self.env["product.product"].create({
+            "name": "Product Exact 2",
+            "default_code": " SKU_A ",
+        })
+
+        # Lookup with ' SKU_A ' matches only prod2
+        found = self.store._omni_find_product(code="EXT_EXACT_SPACES", sku=" SKU_A ")
+        self.assertEqual(found, prod2)
+        mapping = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("code", "=", "EXT_EXACT_SPACES"),
+        ])
+        self.assertEqual(mapping.reference, " SKU_A ")
+
+        # Lookup with 'SKU_A' matches only prod1
+        found1 = self.store._omni_find_product(code="EXT_EXACT_PLAIN", sku="SKU_A")
+        self.assertEqual(found1, prod1)
+
+    def test_13_parent_mapping_validation(self):
+        """Parent of _omni_create_mapping must be an omni.external.mapping record of same store,
+        and for product.product it must map a product.template."""
+        tmpl = self.env["product.template"].create({"name": "Parent Test Tmpl"})
+        tmpl_map = tmpl._omni_create_mapping(self.store, code="TMPL_MAP_10")
+        var = tmpl.product_variant_id
+
+        # 1. Invalid parent type (string, int) raises ValidationError
+        with self.assertRaises(ValidationError):
+            var._omni_create_mapping(self.store, code="VAR_ERR_1", parent="TMPL_MAP_10")
+        with self.assertRaises(ValidationError):
+            var._omni_create_mapping(self.store, code="VAR_ERR_2", parent=123)
+
+        # 2. Parent mapping belonging to a different store raises ValidationError
+        other_store = self.env["omni.store"].create({
+            "name": "Other Store For Parent",
+            "channel": "none",
+            "company_id": self.company.id,
+        })
+        other_tmpl_map = tmpl._omni_create_mapping(other_store, code="OTHER_TMPL_MAP")
+        with self.assertRaises(ValidationError):
+            var._omni_create_mapping(self.store, code="VAR_ERR_STORE", parent=other_tmpl_map)
+
+        # 3. Parent mapping for product.product must map product.template (not partner)
+        partner = self.env["res.partner"].create({"name": "Not A Template"})
+        partner_map = partner._omni_create_mapping(self.store, code="PARTNER_AS_PARENT")
+        with self.assertRaises(ValidationError):
+            var._omni_create_mapping(self.store, code="VAR_ERR_MODEL", parent=partner_map)
+
+        # 4. Valid parent maps successfully
+        valid_map = var._omni_create_mapping(self.store, code="VAR_VALID", parent=tmpl_map)
+        self.assertEqual(valid_map.parent_id, tmpl_map)

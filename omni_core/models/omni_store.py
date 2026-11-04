@@ -268,16 +268,15 @@ class OmniStore(models.Model):
         self.ensure_one()
         if not reference or not str(reference).strip():
             return
-        ref = str(reference).strip()
         existing = self.env["omni.external.mapping"].search([
             ("store_id", "=", self.id),
             ("res_model", "=", model),
-            ("reference", "=", ref),
+            ("reference", "=", reference),
         ])
         for mapping in existing:
             parent_c = mapping.parent_id.code if mapping.parent_id else mapping.code
             if parent_c and parent_code and parent_c != str(parent_code):
-                msg = self._omni_reference_conflict_message(model, ref, parent_code)
+                msg = self._omni_reference_conflict_message(model, reference, parent_code)
                 raise OmniProductNotFound(msg)
 
     def _omni_find_product(self, code: str, sku: str | None = None):
@@ -295,12 +294,12 @@ class OmniStore(models.Model):
                 return product
 
         if sku and str(sku).strip():
-            clean_sku = str(sku).strip()
             products = self.env["product.product"].search([
-                ("default_code", "=", clean_sku),
+                ("default_code", "=", sku),
+                ("company_id", "in", [self.company_id.id, False]),
             ])
             if len(products) == 1:
-                products._omni_create_mapping(self, code=code_str, reference=clean_sku)
+                products._omni_create_mapping(self, code=code_str, reference=sku)
                 return products
 
         return None

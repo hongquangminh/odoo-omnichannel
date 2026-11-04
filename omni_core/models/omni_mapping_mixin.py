@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import psycopg2.errors
 from odoo import api, models
+from odoo.exceptions import ValidationError
 
 from ..exceptions import OmniError, OmniNotMapped, RetryableJobError
 
@@ -54,38 +55,43 @@ class OmniMappingMixin(models.AbstractModel):
         code: str,
         name: str | None = None,
         reference: str | None = None,
-        parent: models.Model | str | None = None,
+        parent: models.Model | None = None,
     ):
         """Upsert external mapping for this record on the specified store."""
         self.ensure_one()
         code_str = str(code)
         name_str = name or getattr(self, "display_name", None) or getattr(self, "name", None) or ""
 
+        # Validate company consistency if resource has company_id
+        if "company_id" in self._fields and self.company_id and self.company_id != store.company_id:
+            raise ValidationError(
+                self.env._(
+                    "Cannot map %(model)s record belonging to company %(rec_comp)s "
+                    "to store %(store)s belonging to company %(store_comp)s.",
+                    model=self._name,
+                    rec_comp=self.company_id.name,
+                    store=store.name,
+                    store_comp=store.company_id.name,
+                )
+            )
+
         ref_str = False
         if isinstance(reference, str):
-            stripped = reference.strip()
-            ref_str = stripped if stripped else False
+            ref_str = reference if reference.strip() else False
         elif reference:
             ref_str = str(reference)
 
         parent_id_val = False
         if parent:
-            if isinstance(parent, models.Model):
-                if parent._name == "omni.external.mapping":
-                    parent_id_val = parent.id
-                else:
-                    parent_map = self.env["omni.external.mapping"].search([
-                        ("store_id", "=", store.id),
-                        ("res_model", "=", parent._name),
-                        ("res_id", "=", parent.id),
-                    ], limit=1)
-                    parent_id_val = parent_map.id if parent_map else False
-            elif isinstance(parent, (str, int)):
-                parent_map = self.env["omni.external.mapping"].search([
-                    ("store_id", "=", store.id),
-                    ("code", "=", str(parent)),
-                ], limit=1)
-                parent_id_val = parent_map.id if parent_map else False
+            if not isinstance(parent, models.Model) or parent._name != "omni.external.mapping":
+                raise ValidationError(self.env._("Parent mapping must be an omni.external.mapping record."))
+            if parent.store_id != store:
+                raise ValidationError(self.env._("Parent mapping must belong to the same store."))
+            if self._name == "product.product" and parent.res_model != "product.template":
+                raise ValidationError(
+                    self.env._("Parent mapping for product.product must map a product.template.")
+                )
+            parent_id_val = parent.id
 
         # Validate that this record does not already have a different external code on this store
         existing_by_res = self.env["omni.external.mapping"].search([
