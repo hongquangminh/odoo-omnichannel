@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    container:
+      image: odoo:20.0-20261102
+      options: --user root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install lint dependencies
+        run: pip3 install --break-system-packages flake8 pylint pylint-odoo==10.0.12
+
+      - name: Run flake8
+        run: flake8 .
+
+      - name: Run pylint
+        run: pylint --rcfile=.pylintrc omni_core
+
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: odoo:20.0-20261102
+      options: --user root
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          path: odoo-omnichannel
+
+      - name: Checkout OCA queue
+        uses: actions/checkout@v4
+        with:
+          repository: OCA/queue
+          ref: 8ef39564c5
+          path: oca-queue
+
+      - name: Install test dependencies
+        run: pip3 install --break-system-packages openupgradelib
+
+      - name: Run Odoo tests
+        run: |
+          odoo --db_host=postgres --db_user=odoo -d omni_test \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
+            -i omni_core --test-enable --test-tags /omni_core --without-demo=all --stop-after-init \
+            --workers=0 --logfile=/tmp/odoo.log
+
+      - name: Inspect and verify Odoo test log
+        if: always()
+        run: |
+          cat /tmp/odoo.log
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 2
