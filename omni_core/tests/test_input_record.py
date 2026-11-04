@@ -6,9 +6,12 @@ from unittest.mock import patch
 import psycopg2.errors
 
 from odoo.exceptions import AccessError
+from odoo.fields import Command
 from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
+
+from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
 from ..exceptions import RetryableJobError
 from .common import OmniCase
@@ -41,6 +44,39 @@ class TestOmniInputRecord(OmniCase):
         self.assertEqual(job_record.channel, f"root.{self.store.channel}")
         self.assertEqual(job_record.company_id, self.store.company_id)
         self.assertEqual(job_record.state, "pending")
+
+    def test_01b_enqueue_company_context_regression(self):
+        """User with active company A retrying store in company B enqueues job with company B."""
+        multi_user = self.env["res.users"].create({
+            "name": "Multi Company User",
+            "login": "multi_user",
+            "email": "multi_user@example.com",
+            "company_id": self.company.id,
+            "company_ids": [Command.set([self.company.id, self.company_b.id])],
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("omni_core.group_omni_user").id,
+            ])],
+        })
+        store_b = self.env["omni.store"].create({
+            "name": "Store Company B",
+            "channel": "none",
+            "state": "active",
+            "company_id": self.company_b.id,
+        })
+        user_store_b = store_b.with_user(multi_user).with_context(
+            allowed_company_ids=[self.company.id, self.company_b.id],
+        )
+        self.assertEqual(user_store_b.env.company, self.company)
+
+        record_b = user_store_b._omni_create_input_record({
+            "id": "ORD_COMP_B",
+            "data": {},
+        })
+        job_b = self.env["queue.job"].sudo().search([("uuid", "=", record_b.job_uuid)])
+        self.assertTrue(job_b)
+        self.assertEqual(job_b.company_id, self.company_b)
+        self.assertEqual(record_b.state, "pending")
 
     def test_02_process_idempotent_when_pending(self):
         """Calling process() again while record state is pending does not create a new job."""
@@ -77,6 +113,28 @@ class TestOmniInputRecord(OmniCase):
 
         self.assertEqual(record.state, "failed")
         self.assertEqual(record.last_error, "External validation failed on checkout")
+
+    def test_03b_matching_done_job_without_order_is_draft_and_order_precedence(self):
+        """A matching done queue job without order_id results in draft state.
+        When order_id is set, state is done regardless of job state."""
+        record = self.store._omni_create_input_record({"id": "ORD_03B", "data": {}})
+        job_record = self.env["queue.job"].sudo().search([("uuid", "=", record.job_uuid)])
+        job_record.write({"state": "done"})
+
+        # Matching job is done, but order_id is not set: must NOT be done (falls back to draft)
+        self.assertEqual(record.state, "draft")
+        self.assertFalse(record.last_error)
+
+        # When order_id is set, state is done regardless of job state (even if job is failed)
+        partner = self.env["res.partner"].create({"name": "Partner ORD_03B"})
+        sale_order = self.env["sale.order"].create({
+            "partner_id": partner.id,
+            "company_id": self.company.id,
+        })
+        job_record.write({"state": "failed", "exc_message": "Some old error"})
+        record.order_id = sale_order.id
+        self.assertEqual(record.state, "done")
+        self.assertFalse(record.last_error)
 
     def test_04_action_retry_creates_second_job_and_recovers_to_done(self):
         """Retrying a failed record enqueues a second job whose success transitions record to done."""
@@ -126,35 +184,44 @@ class TestOmniInputRecord(OmniCase):
         self.assertEqual(old_job.state, "failed")
 
     def test_05_reexecuting_job_when_order_exists_does_not_create_second_order(self):
-        """Re-executing job on record with existing order returns that order without duplication."""
-        record = self.store.with_context(omni_skip_create_order=True)._omni_create_input_record({
-            "id": "ORD_05", "data": {},
+        """Replaying or re-executing job via queue when order already exists returns existing order."""
+        record = self.store._omni_create_input_record({
+            "id": "ORD_05_REPLAY", "data": {},
         })
         partner = self.env["res.partner"].create({"name": "Test Partner ORD_05"})
-        initial_order = self.env["sale.order"].create({
-            "partner_id": partner.id,
-            "company_id": self.company.id,
-        })
-        record.order_id = initial_order.id
+        so_count_start = self.env["sale.order"].search_count([])
 
-        created_count = [0]
-
-        def fake_contract_create_order(store, input_record):
+        def _omni_create_order_from_input(store, input_record):
             del store
             if input_record.order_id:
                 return input_record.order_id
-            created_count[0] += 1
-            return self.env["sale.order"].create({
+            created_so = self.env["sale.order"].create({
                 "partner_id": partner.id,
                 "company_id": self.company.id,
             })
+            input_record.order_id = created_so.id
+            return created_so
 
         store_cls = type(self.store)
-        with patch.object(store_cls, "_omni_create_order_from_input", fake_contract_create_order):
-            result_so = self.store._omni_create_order_from_input(record)
+        with patch.object(store_cls, "_omni_create_order_from_input", _omni_create_order_from_input):
+            # 1. First execution through perform_jobs
+            self.perform_jobs(method_name="_omni_create_order_from_input")
+            self.assertEqual(record.state, "done")
+            self.assertTrue(record.order_id)
+            first_order = record.order_id
+            self.assertEqual(self.env["sale.order"].search_count([]), so_count_start + 1)
 
-        self.assertEqual(result_so, initial_order)
-        self.assertEqual(created_count[0], 0)
+            # 2. Re-execution of the same job via Job.load(...).perform()
+            replay_res = Job.load(self.env, record.job_uuid).perform()
+            self.assertEqual(replay_res, first_order)
+            self.assertEqual(self.env["sale.order"].search_count([]), so_count_start + 1)
+
+            # 3. Action retry enqueues a second job and runs it
+            retry_job = record.action_retry()
+            self.assertTrue(retry_job)
+            self.perform_jobs(method_name="_omni_create_order_from_input")
+            self.assertEqual(record.order_id, first_order)
+            self.assertEqual(self.env["sale.order"].search_count([]), so_count_start + 1)
 
     def test_06_context_omni_skip_create_order(self):
         """Context omni_skip_create_order suppresses job creation."""
@@ -338,6 +405,22 @@ class TestOmniInputRecord(OmniCase):
                 "store_id": self.store.id,
                 "name": "ORD_11_TAMPERED",
                 "job_uuid": "created_uuid",
+            })
+
+        with self.assertRaises(AccessError):
+            self.env["omni.input.record"].with_user(self.user_a).with_context(
+                default_job_uuid="default_tampered"
+            ).create({
+                "store_id": self.store.id,
+                "name": "ORD_11_DEF_1",
+            })
+
+        with self.assertRaises(AccessError):
+            self.env["omni.input.record"].with_user(self.user_a).with_context(
+                default_job_uuid=False
+            ).create({
+                "store_id": self.store.id,
+                "name": "ORD_11_DEF_2",
             })
 
     def test_12_mismatched_or_foreign_job_uuid_ignored_in_state(self):

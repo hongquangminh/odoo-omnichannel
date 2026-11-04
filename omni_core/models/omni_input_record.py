@@ -101,9 +101,6 @@ class OmniInputRecord(models.Model):
                     elif job.state in ("pending", "enqueued", "started", "wait_dependencies"):
                         record.state = "pending"
                         record.last_error = False
-                    elif job.state == "done":
-                        record.state = "done"
-                        record.last_error = False
                     else:
                         record.state = "draft"
                         record.last_error = False
@@ -113,6 +110,8 @@ class OmniInputRecord(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        if "default_job_uuid" in self.env.context:
+            raise AccessError(self.env._("Field 'job_uuid' cannot be set via context defaults."))
         for vals in vals_list:
             if "job_uuid" in vals:
                 raise AccessError(self.env._("Field 'job_uuid' cannot be set directly."))
@@ -149,7 +148,7 @@ class OmniInputRecord(models.Model):
         if self.state == "pending":
             return False
 
-        delayable = self.store_id.with_delay(
+        delayable = self.store_id.with_company(self.store_id.company_id).with_delay(
             channel=f"root.{self.store_id.channel}",
             identity_key=f"omni-create-order-{self.id}",
         )
