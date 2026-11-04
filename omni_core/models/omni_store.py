@@ -18,6 +18,10 @@ class MailActivity(models.Model):
 
     omni_alert_key = fields.Char(index=True)
 
+    _omni_unique_alert_key = models.UniqueIndex(
+        "(res_model, res_id, omni_alert_key) WHERE active IS TRUE AND omni_alert_key IS NOT NULL"
+    )
+
 
 class OmniStore(models.Model):
     """Core omnichannel store configuration and operations."""
@@ -141,20 +145,28 @@ class OmniStore(models.Model):
         adapter_cls = self._omni_adapter_class()  # pylint: disable=assignment-from-no-return
         return adapter_cls(self)  # pylint: disable=not-callable
 
+    @api.private
     def _omni_alert(self, summary: str, note: str, key: str):
         self.ensure_one()
+        self.check_access("read")
         existing = self.activity_ids.filtered(lambda a: a.omni_alert_key == key)
         if existing:
             return None
 
         user = self.alert_user_ids[:1] or self.user_id or self.env.user
-        return self.activity_schedule(
-            act_type_xmlid="mail.mail_activity_data_warning",
-            summary=summary,
-            note=note,
-            user_id=user.id,
-            omni_alert_key=key,
-        )
+        try:
+            with self.env.cr.savepoint():
+                act = self.sudo().activity_schedule(
+                    act_type_xmlid="mail.mail_activity_data_warning",
+                    summary=summary,
+                    note=note,
+                    user_id=user.id,
+                    omni_alert_key=key,
+                )
+                self.env.flush_all()
+                return act
+        except psycopg2.errors.UniqueViolation:
+            return None
 
     @api.private
     def _omni_adapter_settings(self) -> dict:

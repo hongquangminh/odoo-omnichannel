@@ -13,17 +13,25 @@ from ..adapter import OmniAdapter
 
 
 class FakeOmniAdapter(OmniAdapter):
-    """Fake adapter for tests with in-memory order list."""
+    """Fake adapter for tests with shared in-memory order list."""
 
-    def __init__(self, store):
-        super().__init__(store)
-        self.orders = []
+    shared_orders = []
+
+    @property
+    def orders(self):
+        """Shared order fixtures for test assertions."""
+        return self.shared_orders
+
+    @orders.setter
+    def orders(self, value):
+        self.shared_orders.clear()
+        self.shared_orders.extend(value)
 
     def receive_orders(self, page_token=None):
-        return self.orders
+        return list(self.shared_orders)
 
     def receive_order(self, code):
-        for o in self.orders:
+        for o in self.shared_orders:
             if o.get("order_sn") == code or o.get("code") == code:
                 return o
         return None
@@ -108,10 +116,13 @@ class OmniCase(TransactionCase):
             "company_id": cls.company.id,
         })
 
+        FakeOmniAdapter.shared_orders.clear()
         cls.fake_adapter = FakeOmniAdapter(cls.store)
 
     def setUp(self):
         super().setUp()
+        FakeOmniAdapter.shared_orders.clear()
+        self.fake_adapter = FakeOmniAdapter(self.store)
         self.fake_adapter_patcher = patch.object(
             type(self.env["omni.store"]),
             "_omni_adapter_class",

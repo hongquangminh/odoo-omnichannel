@@ -97,6 +97,96 @@ class TestOmniStore(OmniCase):
         self.assertEqual(act3.summary, "Alert Summary 3")
         self.assertNotEqual(act3.id, act1.id)
 
+    def test_05b_omni_alert_user_access(self):
+        """Same-company read-only user creates alerts; foreign company user is blocked."""
+        # Same company user with read-only store access can create an alert
+        act_user_a = self.store.with_user(self.user_a)._omni_alert(
+            "User A Alert", "Created by user A", key="user_a_key"
+        )
+        self.assertTrue(act_user_a)
+        self.assertIn(act_user_a, self.store.activity_ids)
+
+        # Foreign company user calling _omni_alert gets AccessError
+        with self.assertRaises(AccessError):
+            self.store.with_user(self.user_b)._omni_alert(
+                "User B Alert", "Created by user B", key="user_b_key"
+            )
+
+    def test_05c_fake_adapter_shared_orders(self):
+        """Orders appended to fake_adapter are accessible to adapters resolved by store."""
+        self.fake_adapter.orders.append({"code": "ORDER_SHARED_1", "order_sn": "ORDER_SHARED_1"})
+        resolved_adapter = self.store._omni_get_adapter()
+        found = resolved_adapter.receive_order("ORDER_SHARED_1")
+        self.assertEqual(found, {"code": "ORDER_SHARED_1", "order_sn": "ORDER_SHARED_1"})
+
+    def test_05d_concurrent_alert_deduplication(self):
+        """Concurrent transactions attempting same alert key produce exactly one open activity."""
+        # pylint: disable=too-many-locals
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store_rec = setup_env["omni.store"].create({
+            "name": "Store Concurrency Test",
+            "channel": "none",
+            "company_id": self.company.id,
+        })
+        setup_cr.commit()
+        store_id = store_rec.id
+
+        def cleanup_committed_store():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_store = clean_env["omni.store"].browse(store_id)
+            if clean_store.exists():
+                clean_env["mail.activity"].search([
+                    ("res_model", "=", "omni.store"),
+                    ("res_id", "=", store_id),
+                ]).unlink()
+                clean_store.unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_committed_store)
+
+        cr1 = self.registry.cursor()
+        self.addCleanup(cr1.close)
+        cr2 = self.registry.cursor()
+        self.addCleanup(cr2.close)
+
+        env1 = self.env(cr=cr1)
+        env2 = self.env(cr=cr2)
+        s1 = env1["omni.store"].browse(store_id)
+        s2 = env2["omni.store"].browse(store_id)
+
+        act1 = s1._omni_alert("Alert T1", "Note T1", key="concurrent_key")
+        cr1.commit()
+
+        act2 = s2._omni_alert("Alert T2", "Note T2", key="concurrent_key")
+        cr2.commit()
+
+        # Exactly one activity was created across both transactions
+        verify_cr = self.registry.cursor()
+        self.addCleanup(verify_cr.close)
+        verify_env = self.env(cr=verify_cr)
+        open_acts = verify_env["mail.activity"].search([
+            ("res_model", "=", "omni.store"),
+            ("res_id", "=", store_id),
+            ("omni_alert_key", "=", "concurrent_key"),
+            ("active", "=", True),
+        ])
+        self.assertEqual(len(open_acts), 1)
+        self.assertTrue(act1)
+        self.assertIsNone(act2)
+
+        # Mark done and verify new alert with same key is permitted
+        open_acts.action_done()
+        verify_cr.commit()
+
+        act3 = s1._omni_alert("Alert T3", "Note T3", key="concurrent_key")
+        self.assertTrue(act3)
+        self.assertNotEqual(act3.id, open_acts.id)
+        cr1.commit()
+
     def test_06_checkpoint_write_security(self):
         """_omni_write_checkpoint enforces company access and field whitelisting."""
         now = datetime(2026, 11, 4, 10, 0, 0)
