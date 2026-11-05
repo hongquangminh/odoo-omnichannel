@@ -1,22 +1,24 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,duplicate-code,unused-argument
-# pylint: disable=too-many-locals,too-many-return-statements,too-many-statements,broad-exception-raised
+# pylint: disable=too-many-locals,too-many-return-statements,too-many-statements
+# pylint: disable=broad-exception-raised,too-many-branches
 """Shopee OAuth callback controller."""
 
 from datetime import timedelta
 import hashlib
 import hmac
 import logging
-import re
 import time
-import traceback
 
+import psycopg2.errors
 import requests
 from werkzeug.exceptions import BadRequest
 
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.http import Controller, request, route
 from .. import const
+from ..exceptions import ShopeeAPIError
 
 _logger = logging.getLogger(__name__)
 
@@ -67,16 +69,44 @@ class ShopeeOAuth(Controller):
             ('oauth_state', '=', state),
         ], limit=1)
         if not wizard:
-            _logger.warning("Shopee OAuth state %s is invalid for store %s", state, store_id)
+            _logger.warning("Shopee OAuth state is invalid for store %s", store_id)
             return BadRequest('Invalid or expired state')
 
         if not wizard.oauth_state_created_at or (fields.Datetime.now() - wizard.oauth_state_created_at > STATE_MAX_AGE):
-            _logger.warning("Shopee OAuth state %s has expired for store %s", state, store_id)
+            _logger.warning("Shopee OAuth state has expired for store %s", store_id)
             wizard.write({'oauth_state': False, 'oauth_state_created_at': False})
             return BadRequest('Invalid or expired state')
 
-        # Single-use: clear state immediately to protect against replay
-        wizard.write({'oauth_state': False, 'oauth_state_created_at': False})
+        # Atomically claim the state before calling external endpoints
+        claimed = False
+        try:
+            with env.cr.savepoint():
+                env.cr.execute(
+                    """
+                    SELECT id FROM omni_shopee_auth_wizard
+                    WHERE id = %s AND oauth_state = %s
+                    FOR UPDATE NOWAIT
+                    """,
+                    (wizard.id, state),
+                )
+                if env.cr.fetchone():
+                    env.cr.execute(
+                        """
+                        UPDATE omni_shopee_auth_wizard
+                        SET oauth_state = NULL, oauth_state_created_at = NULL
+                        WHERE id = %s
+                        """,
+                        (wizard.id,),
+                    )
+                    claimed = True
+        except (psycopg2.errors.LockNotAvailable, psycopg2.OperationalError):
+            claimed = False
+
+        if not claimed:
+            _logger.warning("Shopee OAuth state is invalid for store %s", store_id)
+            return BadRequest('Invalid or expired state')
+
+        wizard.invalidate_recordset(['oauth_state', 'oauth_state_created_at'])
 
         if not code:
             wizard.write({
@@ -89,7 +119,7 @@ class ShopeeOAuth(Controller):
         try:
             partner_key = wizard.partner_key or store._omni_adapter_settings().get('partner_key')
             if not partner_key:
-                raise Exception('Partner Key is missing')
+                raise UserError(env._('Partner Key is missing'))
 
             endpoint_key = wizard.api_endpoint or 'production_singapore'
             base_api = const.API_PATHS.get(endpoint_key, const.API_PATHS['production_singapore'])
@@ -120,7 +150,9 @@ class ShopeeOAuth(Controller):
             resp.raise_for_status()
             data = resp.json()
             if data.get('error'):
-                raise Exception(data.get('message') or data.get('error'))
+                error_code = data.get('error')
+                request_id = data.get('request_id')
+                raise ShopeeAPIError('get_token', error_code, '', request_id=request_id)
 
             res_data = data.get('response') or data
             access_token = res_data['access_token']
@@ -144,20 +176,21 @@ class ShopeeOAuth(Controller):
             })
 
         except Exception as ex:  # pylint: disable=broad-exception-caught
-            err_msg = type(ex).__name__ if isinstance(ex, requests.exceptions.RequestException) else str(ex)
+            if isinstance(ex, ShopeeAPIError):
+                err_msg = str(ex)
+            elif isinstance(ex, requests.exceptions.RequestException):
+                err_msg = type(ex).__name__
+            elif isinstance(ex, UserError):
+                err_msg = str(ex)
+            else:
+                err_msg = type(ex).__name__
+
             _logger.error("Shopee OAuth token exchange failed for store %s: %s", store_id, err_msg)
-            tb = traceback.format_exc()
-            tb = re.sub(r'(https?://[^\s?\'"<>]+)\?[^\s\'"<>]+', r'\1?<redacted>', tb)
-            tb = re.sub(
-                r'(access_token|refresh_token|sign|code)[\'"]?\s*[:=]\s*[\'"][^\'"]+[\'"]',
-                r'\1: "***"',
-                tb,
-                flags=re.IGNORECASE,
-            )
+            safe_trace = f"{type(ex).__name__}: {err_msg}"
             wizard.write({
                 'access_granted': False,
                 'error_message': err_msg,
-                'error_traceback': tb,
+                'error_traceback': safe_trace,
             })
             return wizard
 

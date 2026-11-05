@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,abstract-method,redefined-outer-name
+# pylint: disable=protected-access,no-member,duplicate-code,abstract-method,redefined-outer-name,too-many-locals
 """Shopee OAuth authentication wizard."""
 
 import hashlib
@@ -33,8 +33,8 @@ class OmniShopeeAuthWizard(models.TransientModel):
         store=True,
         readonly=True,
     )
-    partner_id = fields.Char(string='Partner ID')
-    partner_key = fields.Char()
+    partner_id = fields.Char(string='Partner ID', groups='omni_core.group_omni_manager')
+    partner_key = fields.Char(groups='omni_core.group_omni_manager')
     api_endpoint = fields.Selection(
         selection=[
             ('production_singapore', 'Shopee Production (Vietnam / Global)'),
@@ -47,10 +47,10 @@ class OmniShopeeAuthWizard(models.TransientModel):
         default='production_singapore',
         required=True,
     )
-    shop_id = fields.Char(string='Shopee Shop ID')
-    shop_name = fields.Char(string='Shopee Shop Name')
-    key = fields.Char(string='Access Token')
-    refresh_token = fields.Char()
+    shop_id = fields.Char(string='Shopee Shop ID', groups='omni_core.group_omni_manager')
+    shop_name = fields.Char(string='Shopee Shop Name', groups='omni_core.group_omni_manager')
+    key = fields.Char(string='Access Token', groups='omni_core.group_omni_manager')
+    refresh_token = fields.Char(groups='omni_core.group_omni_manager')
     access_granted = fields.Boolean(default=False)
     oauth_state = fields.Char(string='OAuth State', copy=False)
     oauth_state_created_at = fields.Datetime(string='OAuth State Issued At', copy=False)
@@ -67,6 +67,8 @@ class OmniShopeeAuthWizard(models.TransientModel):
             store = self.env['omni.store'].browse(store_id).exists()
             if store:
                 res['store_id'] = store.id
+                if store.shopee_endpoint:
+                    res['api_endpoint'] = store.shopee_endpoint
                 if store.shopee_partner_id:
                     res['partner_id'] = store.shopee_partner_id
                 else:
@@ -79,12 +81,11 @@ class OmniShopeeAuthWizard(models.TransientModel):
                     ], limit=1)
                     if other:
                         res['partner_id'] = other.shopee_partner_id
-                        res['api_endpoint'] = other.shopee_endpoint or 'production_singapore'
-                if store.shopee_endpoint and 'api_endpoint' not in res:
-                    res['api_endpoint'] = store.shopee_endpoint
-                if store.shopee_shop_id and 'shop_id' not in res:
+                        if not store.shopee_endpoint:
+                            res['api_endpoint'] = other.shopee_endpoint or 'production_singapore'
+                if store.shopee_shop_id:
                     res['shop_id'] = store.shopee_shop_id
-                if store.shopee_shop_name and 'shop_name' not in res:
+                if store.shopee_shop_name:
                     res['shop_name'] = store.shopee_shop_name
 
         # Partner key is NEVER populated in defaults
@@ -180,8 +181,10 @@ class OmniShopeeAuthWizard(models.TransientModel):
 
         data = response.json()
         if data.get('error'):
-            error_msg = data.get('message') or data.get('error')
-            raise UserError(self.env._('Shopee returned error: %s', error_msg))
+            error_code = data.get('error')
+            request_id = data.get('request_id')
+            req_part = f' (request_id={request_id})' if request_id else ''
+            raise UserError(self.env._('Shopee returned error: %s', f'{error_code}{req_part}'))
 
         shop_info = data.get('response') or data
         if not shop_info.get('shop_name'):
@@ -209,12 +212,13 @@ class OmniShopeeAuthWizard(models.TransientModel):
             vals['shopee_shop_name'] = self.shop_name
 
         if vals:
-            store.sudo().write(vals)
+            store.write(vals)
 
         return self.close_form()
 
     def _store_tokens(self, values):
-        self.store_id._shopee_store_tokens(values)
+        with self.store_id._shopee_token_session() as token_rec:
+            token_rec._write_tokens(values)
 
     def close_form(self):
         """Return an action to navigate back to the store form."""
@@ -242,7 +246,7 @@ class OmniShopeeAuthWizard(models.TransientModel):
             'error_traceback': False,
         })
         self._store_tokens(dict.fromkeys(const.TOKEN_SETTING_KEYS, False))
-        self.store_id.sudo().write({
+        self.store_id.write({
             'shopee_partner_key': False,
             'shopee_shop_id': False,
             'shopee_shop_name': False,

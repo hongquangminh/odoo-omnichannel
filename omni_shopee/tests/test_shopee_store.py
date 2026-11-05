@@ -395,4 +395,4 @@ class TestShopeeStore(OmniCase):
             'partner_id': '112233',
             'partner_key': 'KEY_1122',
         })
-        self.assert_company_isolated(wizard, user=self.user_b)
+        self.assert_company_isolated(wizard, user=self.manager_b)

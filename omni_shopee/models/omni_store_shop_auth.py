@@ -5,7 +5,6 @@
 
 from datetime import datetime, timedelta, timezone
 import logging
-import psycopg2.errors
 import requests
 
 from odoo import api, fields, models
@@ -77,8 +76,10 @@ class OmniStore(models.Model):
             })
         return fields_set
 
+    @api.private
     def _shopee_record_shop_auth(self, expire_time, user=None):
         self.ensure_one()
+        self.check_access('read')
         vals = {'shopee_auth_checked_datetime': fields.Datetime.now()}
         if expire_time:
             vals['shopee_auth_expire_datetime'] = datetime.fromtimestamp(
@@ -89,37 +90,12 @@ class OmniStore(models.Model):
         self.sudo().write(vals)
 
     @api.private
-    def _omni_alert(self, summary: str, note: str, key: str):
-        if self.channel == 'shopee':
-            self.ensure_one()
-            self.check_access('read')
-            existing = self.activity_ids.filtered(lambda a: a.omni_alert_key == key)
-            if existing:
-                return None
-            user = (
-                self.shopee_alert_user_id
-                or self.alert_user_ids[:1]
-                or self.create_uid
-                or self.user_id
-                or self.env.user
-            )
-            self.env.flush_all()
-            try:
-                with self.env.cr.savepoint():
-                    act = self.sudo().activity_schedule(
-                        act_type_xmlid='mail.mail_activity_data_warning',
-                        summary=summary,
-                        note=note,
-                        user_id=user.id,
-                        omni_alert_key=key,
-                    )
-                    self.env.flush_all()
-                    return act
-            except psycopg2.errors.UniqueViolation as ex:
-                if ex.diag.constraint_name == 'mail_activity_omni_unique_alert_key':
-                    return None
-                raise
-        return super()._omni_alert(summary, note, key)
+    def _omni_alert_user(self, key: str):
+        self.ensure_one()
+        if self.channel == 'shopee' and key == 'shopee_shop_auth':
+            admin_user = self.env.ref('base.user_admin', raise_if_not_found=False) or self.env.user
+            return self.shopee_alert_user_id or self.create_uid or admin_user
+        return super()._omni_alert_user(key)
 
     def _shopee_warn_auth(self, note):
         self._omni_alert(
@@ -179,6 +155,9 @@ class OmniStore(models.Model):
     def action_shopee_authorize(self):
         """Open Shopee authorization wizard with only default_store_id in context."""
         self.ensure_one()
+        self.check_access('write')
+        if self.channel != 'shopee':
+            raise UserError(self.env._('Only Shopee stores can be authorized via Shopee OAuth.'))
         return {
             'type': 'ir.actions.act_window',
             'name': self.env._('Shopee Authentication'),

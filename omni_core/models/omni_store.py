@@ -146,6 +146,12 @@ class OmniStore(models.Model):
         return adapter_cls(self)  # pylint: disable=not-callable
 
     @api.private
+    def _omni_alert_user(self, key: str):
+        del key
+        self.ensure_one()
+        return self.alert_user_ids[:1] or self.user_id or self.env.user
+
+    @api.private
     def _omni_alert(self, summary: str, note: str, key: str):
         self.ensure_one()
         self.check_access("read")
@@ -153,7 +159,7 @@ class OmniStore(models.Model):
         if existing:
             return None
 
-        user = self.alert_user_ids[:1] or self.user_id or self.env.user
+        user = self._omni_alert_user(key)
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():

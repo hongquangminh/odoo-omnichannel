@@ -239,19 +239,23 @@ class TestShopeeTokenSession(TransactionCase):
         adapter = self.integration.adapter
         with patch.object(ShopeeAPIClient, '_shopee_request_once', side_effect=[
                 ShopeeAPIError('get_order_detail', 'error_auth', 'expired'), {'ok': 1}]) as once, \
-                patch.object(ShopeeAPIClient, 'check_and_refresh_token') as refresh:
+                patch.object(ShopeeAPIClient, 'check_and_refresh_token') as refresh, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
             self.assertEqual(adapter._shopee_request('get_order_detail'), {'ok': 1})
         refresh.assert_called_once_with(force=True)
         self.assertEqual(once.call_count, 2)
+        self.assertTrue(any('rejected the access token' in log for log in cm.output))
 
     def test_second_auth_error_propagates(self):
         adapter = self.integration.adapter
         err = ShopeeAPIError('get_order_detail', 'error_auth', 'expired')
         with patch.object(ShopeeAPIClient, '_shopee_request_once', side_effect=[err, err]), \
-                patch.object(ShopeeAPIClient, 'check_and_refresh_token') as refresh:
+                patch.object(ShopeeAPIClient, 'check_and_refresh_token') as refresh, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
             with self.assertRaises(ShopeeAPIError):
                 adapter._shopee_request('get_order_detail')
         refresh.assert_called_once_with(force=True)
+        self.assertTrue(any('rejected the access token' in log for log in cm.output))
 
 
 class TestShopeeWizardTokens(TransactionCase):
@@ -291,7 +295,8 @@ class TestShopeeWizardTokens(TransactionCase):
             'partner_id': '1',
             'partner_key': 'k',
         })
-        wizard.reset_credentials()
+        with self.enter_registry_test_mode():
+            wizard.reset_credentials()
         token = self.integration._shopee_ensure_token()
         self.assertFalse(token.access_token)
         self.assertFalse(token.refresh_token)

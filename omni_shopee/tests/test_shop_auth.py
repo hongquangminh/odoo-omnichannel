@@ -79,12 +79,16 @@ class TestShopAuth(TransactionCase):
             UserError('Shopee token refresh server error 503. Retrying...'),
         ):
             with self.subTest(error=type(error).__name__):
-                self.check(error=error)
-                self.assertFalse(self.activities())
+                with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_shop_auth', level='WARNING') as cm:
+                    self.check(error=error)
+                    self.assertFalse(self.activities())
+                self.assertTrue(any('shop authorisation not checked' in log for log in cm.output))
 
     def test_retryable_job_error_is_transient(self):
-        self.check(error=RetryableJobError('token refresh timed out', seconds=60))
-        self.assertFalse(self.activities())
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_shop_auth', level='WARNING') as cm:
+            self.check(error=RetryableJobError('token refresh timed out', seconds=60))
+            self.assertFalse(self.activities())
+        self.assertTrue(any('shop authorisation not checked' in log for log in cm.output))
 
     def test_a_programming_error_is_not_swallowed(self):
         """Only the errors of a call to Shopee are retried tomorrow; a bug in the check must not look like one."""
@@ -192,3 +196,24 @@ class TestShopAuth(TransactionCase):
         with patch('requests.post', return_value=resp), self.assertRaises(UserError) as ctx:
             self.refresh_client()._request_token_refresh('rt')
         self.assertNotIsInstance(ctx.exception, ShopeeAuthError)
+
+    def test_unrelated_order_alert_retains_core_recipient(self):
+        user_auth = self.env['res.users'].create({'name': 'Shop Auth Contact', 'login': 'auth_contact_user'})
+        user_core = self.env['res.users'].create({'name': 'Core Store Assigned', 'login': 'core_store_user'})
+        self.integration.write({
+            'shopee_alert_user_id': user_auth.id,
+            'user_id': user_core.id,
+        })
+        act_auth = self.integration._omni_alert(
+            summary='Shop Auth Expiring',
+            note='Shop auth note',
+            key='shopee_shop_auth',
+        )
+        self.assertEqual(act_auth.user_id, user_auth)
+
+        act_order = self.integration._omni_alert(
+            summary='Order sync failed',
+            note='Order note',
+            key='order_status_check_failed',
+        )
+        self.assertEqual(act_order.user_id, user_core)
