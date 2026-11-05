@@ -350,7 +350,7 @@ class TestImportRecovery(ImportCase):
         lines = self.recover(hold)                       # no job fails: drain_recovery would re-raise it
         self.assertEqual(set(lines.mapped('state')), {'open'})
         for line in lines:
-            self.assertIn('too old', line.history_error or '')
+            self.assertIn('error_param', line.history_error or '')
             self.assertTrue(line.recovery_scan_state)
         self.assertTrue(self.env['mail.activity'].search_count([
             ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
@@ -384,12 +384,35 @@ class TestImportRecovery(ImportCase):
         self.refuse_listing_by('update_time')
         line = self.recover(hold)
         self.assertEqual(line.state, 'open')
-        self.assertIn('too old', line.cursor_error or '')
+        self.assertIn('error_param', line.cursor_error or '')
         self.assertTrue(self.input_file('D001'), 'the history scan ran although the cursor walk failed')
         self.fake.on_list = None
         line = self.recover(hold)
         self.assertEqual(line.state, 'resolved', line.blocking_reason)
         self.assertFalse(line.cursor_error)
+
+    def test_secret_in_error_message_does_not_appear_in_hold_reason_or_activity(self):
+        """Item 2: Upstream error secrets must not appear in errors, hold reason, or activity note."""
+        fake_secret = 'SUPER_SECRET_TOKEN_99999'
+        self.add_processed()
+        hold = self.held_run()
+
+        def refuse_with_secret(_fake, _p):
+            raise ShopeeAPIError(
+                'get_order_list', 'error_param', f'Invalid token: {fake_secret}', request_id='req-sec-1'
+            )
+        self.fake.on_list = refuse_with_secret
+        lines = self.recover(hold)
+        for line in lines:
+            self.assertNotIn(fake_secret, line.history_error or '')
+            self.assertNotIn(fake_secret, line.cursor_error or '')
+            self.assertNotIn(fake_secret, line.blocking_reason or '')
+        activity = self.env['mail.activity'].search([
+            ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
+            ('summary', '=', 'Shopee: cửa sổ dày cần kỹ thuật xử lý'),
+        ])
+        for act in activity:
+            self.assertNotIn(fake_secret, act.note or '')
 
     def test_shop_start_after_the_window_sends_no_inverted_range(self):
         """Review of 9.5b, minor 4: L later than the window means no history to scan (an order cannot be created

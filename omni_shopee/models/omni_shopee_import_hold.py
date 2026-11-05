@@ -15,7 +15,8 @@ import uuid
 import psycopg2.errors
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError
+from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const, order_sweep
 from ..exceptions import DenseWindowError, ShopeeAPIError, ShopeeAuthError, reraise_if_transient
@@ -158,6 +159,8 @@ class OmniShopeeImportHold(models.Model):
         lines = self.sudo().line_ids.filtered(lambda line: line.state == 'open' and not line.recovery_pass_id)
         if not lines:
             return False
+        store = self.store_id
+        self.env.flush_all()
         try:
             with self.env.cr.savepoint():
                 lines._shopee_recovery_start()
@@ -165,9 +168,13 @@ class OmniShopeeImportHold(models.Model):
             psycopg2.errors.SerializationFailure,
             psycopg2.errors.DeadlockDetected,
             psycopg2.errors.LockNotAvailable,
+            RetryableJobError,
         ):
             raise
         except Exception as ex:  # noqa: BLE001 - the hold stays and the to-do asks for the button
+            store._omni_reraise_if_transient(ex)
+            if isinstance(ex, RetryableJobError):
+                raise
             _logger.warning(
                 '%s: automatic recovery of hold %s did not start: %s',
                 self.store_id.name,
@@ -213,30 +220,7 @@ class OmniShopeeImportHold(models.Model):
         hold).
         """
         self.ensure_one()
-        hold = self.sudo()
-        hold.release_checks += 1
-        if hold.state != 'held':
-            return False
-        if hold._shopee_reopen_stale():
-            return False
-        if hold.line_ids.filtered(lambda line: line.state != 'resolved'):
-            return False
-        store = hold.store_id
-        target = _epoch(min(
-            hold.t0 - 1,
-            max(hold.t0 - const.ORDER_LIST_RUN_END_MARGIN, max(hold.line_ids.mapped('hi')) + 1),
-        ))
-        if not store.last_receive_orders_datetime or store.last_receive_orders_datetime < target:
-            store.last_receive_orders_datetime = target
-        store.write({'shopee_import_run_id': False, 'shopee_import_run_seq': 0})
-        hold.state = 'resolved'
-        if not self.sudo().search_count([('store_id', '=', store.id), ('state', '=', 'held')]):
-            store._shopee_close_notice(const.HOLD_ACTIVITY_SUMMARY)
-        store._log_order_import(
-            'Import released',
-            f'run {hold.run_id}: dense windows recovered, resume date {store.last_receive_orders_datetime}',
-        )
-        return True
+        return self.store_id._shopee_release_hold(self.id)
 
 
 class OmniShopeeImportHoldCandidate(models.Model):
@@ -426,33 +410,15 @@ class OmniShopeeImportHoldLine(models.Model):
             priority=8,
             eta=const.RECOVERY_JOB_PAUSE_SECONDS,
             channel=f"root.{self.store_id.channel}",
+            identity_key=f"omni-shopee-recovery-{self.id}-{self.recovery_chain_id}-{self.recovery_seq}",
             description=f'{self.store_id.name}: Shopee dense window recovery '
                         f'{self.lo}..{self.hi} {self.order_status}',
         )._shopee_recovery_step(self.recovery_chain_id, self.recovery_seq)
 
     def _shopee_recovery_step(self, chain_id, seq):
         """One bounded piece of a recovery pass (job). Refused unless it is the step the line expects."""
-        line = self.sudo()
-        line.ensure_one()
-        if line.state != 'open' or line.recovery_chain_id != chain_id or line.recovery_seq != seq:
-            raise UserError(_(
-                'Bỏ qua bước đối chiếu cũ hoặc đã chạy (dòng %(line)s, chuỗi %(chain)s, bước %(seq)s).',
-                line=line.id,
-                chain=chain_id,
-                seq=seq,
-            ))
-        if line.recovery_phase == 'done':
-            line.recovery_seq = seq + 1
-            line._shopee_recovery_evaluate()          # its own transaction: a serialisation retry repeats only this
-            line._shopee_recovery_next()
-            return
-        step = {
-            'cursor': line._shopee_recovery_cursor,
-            'classify': line._shopee_recovery_classify_step,
-            'history': line._shopee_recovery_history,
-        }[line.recovery_phase]
-        line.write(dict(step(), recovery_seq=seq + 1))   # checkpoint and seq in one write (spec 3.1a)
-        line._shopee_recovery_enqueue()
+        self.ensure_one()
+        return self.store_id._shopee_execute_recovery_step(self.id, chain_id, seq)
 
     def _shopee_add_pending(self, order_sns, flag):
         """Candidate rows without outcome (no detail call): one row per order_sn and pass, source flag set."""
@@ -518,9 +484,6 @@ class OmniShopeeImportHoldLine(models.Model):
     def _shopee_permanent_error(self, ex):
         """The text to record for a permanent Shopee error; a transient one keeps the queue retry semantics."""
         reraise_if_transient(self.env, ex)
-        msg = getattr(ex, 'error_message', None) or getattr(ex, 'message', None) or getattr(ex, 'raw_message', None)
-        if msg:
-            return f"{ex}: {msg}"[:250]
         return str(ex)[:250]
 
     def _shopee_recovery_classify_step(self):

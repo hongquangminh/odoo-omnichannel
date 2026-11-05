@@ -9,12 +9,13 @@ import psycopg2.errors
 import requests
 
 from odoo import fields
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
 from odoo.addons.omni_core.tests.common import OmniCase
 from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, is_expired_timestamp, is_transient_error
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku, split_product_code
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -750,20 +751,166 @@ class TestShopeeTask10Additional(OmniCase):
         })
         self.assert_company_isolated(hold, user=self.manager_b)
         self.assert_company_isolated(line, user=self.manager_b)
+        wizard = self.env['omni.shopee.dense.window.resolve'].create({
+            'hold_id': hold.id,
+            'pasted_order_sns': 'SN123',
+        })
+        self.assert_company_isolated(wizard, user=self.manager_b)
+
+    def test_adapter_fresh_instance_per_call_and_credential_edit(self):
+        """Item 1: _omni_get_adapter() builds a fresh adapter every time and credential edit is visible."""
+        ad1 = self.integration._omni_get_adapter()
+        ad2 = self.integration._omni_get_adapter()
+        self.assertIsNot(ad1, ad2)
+
+        self.integration.shopee_partner_id = '999999'
+        ad3 = self.integration._omni_get_adapter()
+        self.assertEqual(ad3.get_settings_value('partner_id'), '999999')
+        self.assertNotEqual(ad1.get_settings_value('partner_id'), '999999')
+
+    def test_recovery_job_access_error_when_user_company_access_revoked(self):
+        """Item 4: Queue a recovery step as a user, remove company access, perform job -> AccessError."""
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_elev_test',
+            't0': 1700000000,
+            'time_from': 1700000000,
+        })
+        line = self.env['omni.shopee.import.hold.line'].create({
+            'hold_id': hold.id,
+            'lo': 1700000000,
+            'hi': 1700000000,
+            'order_status': 'PROCESSED',
+            'recovery_chain_id': 'chain_elev',
+            'recovery_seq': 1,
+        })
+        line.with_user(self.user_a)._shopee_recovery_enqueue()
+        job = self.env['queue.job'].search([
+            ('identity_key', '=', f"omni-shopee-recovery-{line.id}-chain_elev-1"),
+        ], limit=1)
+        self.assertTrue(job)
+
+        self.user_a.write({
+            'company_id': self.company_b.id,
+            'company_ids': [fields.Command.set([self.company_b.id])],
+        })
+        user_env = self.env(user=self.user_a)
+        with self.assertRaises(AccessError):
+            Job.load(user_env, job.uuid).perform()
+        line.invalidate_recordset()
+        self.assertEqual(line.recovery_seq, 1)
+
+    def test_recovery_job_identity_deduplicates_duplicate_enqueue(self):
+        """Item 5: Enqueueing the same recovery step twice results in only one pending job."""
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_ident_test',
+            't0': 1700000000,
+            'time_from': 1700000000,
+        })
+        line = self.env['omni.shopee.import.hold.line'].create({
+            'hold_id': hold.id,
+            'lo': 1700000000,
+            'hi': 1700000000,
+            'order_status': 'PROCESSED',
+            'recovery_chain_id': 'chain_ident',
+            'recovery_seq': 1,
+        })
+        line._shopee_recovery_enqueue()
+        line._shopee_recovery_enqueue()
+        expected_key = f"omni-shopee-recovery-{line.id}-chain_ident-1"
+        jobs = self.env['queue.job'].search([
+            ('identity_key', '=', expected_key),
+            ('state', '=', 'pending'),
+        ])
+        self.assertEqual(len(jobs), 1)
 
     def test_omni_user_import_end_to_end(self):
-        """Ordinary omni user (group_omni_user) end-to-end import test with mocked Shopee."""
+        """Item 7: Ordinary omni user (group_omni_user) end-to-end import test with mocked Shopee."""
         group_manager = self.env.ref('omni_core.group_omni_manager')
         self.assertNotIn(group_manager, self.user_a.group_ids)
 
+        partner_manager_group = self.env.ref('base.group_partner_manager')
+        salesman_group = self.env.ref('sales_team.group_sale_salesman')
+        self.user_a.write({
+            'group_ids': [fields.Command.link(partner_manager_group.id), fields.Command.link(salesman_group.id)],
+        })
+        self.assertNotIn(group_manager, self.user_a.group_ids)
+
+        start_dt = fields.Datetime.now() - timedelta(hours=2)
+        t_order = int(datetime.now(timezone.utc).timestamp()) - 3600
+        shipping_product = self.env['product.product'].create({'name': 'Shopee Delivery', 'type': 'service'})
+        carrier = self.env['delivery.carrier'].search([
+            ('name', '=', 'Shopee Shipping'),
+            ('company_id', 'in', [self.integration.company_id.id, False]),
+        ], limit=1)
+        if not carrier:
+            self.env['delivery.carrier'].create({
+                'name': 'Shopee Shipping',
+                'delivery_type': 'fixed',
+                'product_id': shipping_product.id,
+                'company_id': self.integration.company_id.id,
+            })
+        self.integration.write({
+            'shopee_partner_id': '123456',
+            'shopee_partner_key': 'test_partner_key',
+            'shopee_shop_id': '998877',
+            'import_enabled': True,
+            'last_receive_orders_datetime': start_dt,
+            'shipping_product_id': shipping_product.id,
+            'fallback_product_id': shipping_product.id,
+        })
+        self.integration._shopee_store_tokens({'key': 'test_token', 'refresh_token': 'test_rt'})
+        self.product.taxes_id = [fields.Command.clear()]
+        self.product.default_code = 'SKU-USER-E2E'
+        self.product._omni_create_mapping(self.integration, code='101-201', reference='SKU-USER-E2E')
+        self.partner._omni_create_mapping(self.integration, code='1234', name='buyer_test')
+
+        def fake_shopee_request(client, operation, method='GET', params=None, body=None, is_file=False):
+            if operation == 'get_order_list':
+                return {
+                    'order_list': [{'order_sn': 'SN_USER_E2E'}],
+                    'more': False,
+                    'next_cursor': '',
+                }
+            if operation == 'get_order_detail':
+                return {
+                    'order_list': [{
+                        'order_sn': 'SN_USER_E2E',
+                        'order_status': 'READY_TO_SHIP',
+                        'create_time': t_order,
+                        'update_time': t_order,
+                        'total_amount': 50000.0,
+                        'currency': self.company.currency_id.name,
+                        'payment_method': 'ShopeePay',
+                        'buyer_user_id': 1234,
+                        'buyer_username': 'buyer_test',
+                        'item_list': [{
+                            'item_id': 101,
+                            'model_id': 201,
+                            'item_name': 'Test Item',
+                            'model_name': 'Standard',
+                            'model_sku': 'SKU-USER-E2E',
+                            'model_quantity_purchased': 1,
+                            'model_discounted_price': 50000.0,
+                        }],
+                    }],
+                }
+            if operation == 'get_escrow_detail':
+                return {}
+            return {}
+
         store_as_user = self.integration.with_user(self.user_a)
-        raw_order = {
-            'order_sn': 'SN_USER_E2E',
-            'order_status': 'READY_TO_SHIP',
-            'create_time': 1700000000,
-            'update_time': 1700000000,
-        }
-        with patch.object(ShopeeAPIClient, 'receive_order', return_value={'id': 'SN_USER_E2E', 'data': raw_order}):
-            input_rec = store_as_user._omni_import_order('SN_USER_E2E')
-        self.assertTrue(input_rec)
-        self.assertEqual(input_rec.name, 'SN_USER_E2E')
+        with patch.object(ShopeeAPIClient, '_shopee_request', autospec=True, side_effect=fake_shopee_request):
+            started = store_as_user._omni_receive_orders_start()
+            self.assertTrue(started)
+            self.perform_jobs()
+
+        order = self.env['sale.order'].search([('omni_external_ref', '=', 'SN_USER_E2E')])
+        self.assertTrue(order, "Sale order must be created by the job chain under omni_user")
+        self.assertEqual(order.omni_store_id, self.integration)
+        self.integration.invalidate_recordset()
+        self.assertGreater(
+            self.integration.last_receive_orders_datetime,
+            start_dt,
+        )

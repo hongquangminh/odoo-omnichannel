@@ -126,7 +126,9 @@ class TestShopeeOrderAPI(TransactionCase):
             'total_amount': 100000.0,
             'currency': 'VND',
         }
-        parsed = self.client.parse_order(input_file)
+        with self.assertLogs('odoo.addons.omni_shopee.order_parser', level='WARNING') as cm:
+            parsed = self.client.parse_order(input_file)
+        self.assertTrue(any('has no payment_method' in m for m in cm.output))
         self.assertEqual(parsed['id'], 'SN001')
         self.assertEqual(parsed['gift_data'], {})
         self.assertEqual(parsed['discount_data'], {})
@@ -167,13 +169,28 @@ class TestShopeeOrderRunEnd(ImportCase):
         expected = as_dt(self.clock - const.ORDER_LIST_RUN_END_MARGIN)
         self.assertEqual(adapter.run_end_datetime(), expected)
 
+    def capture_run_adapter(self):
+        captured = []
+        orig = type(self.integration)._omni_get_adapter
+
+        def wrapped(*args, **kwargs):
+            ad = orig(*args, **kwargs)
+            captured.append(ad)
+            return ad
+
+        patcher = patch.object(type(self.integration), '_omni_get_adapter', autospec=True, side_effect=wrapped)
+        return patcher, captured
+
     def test_held_run_reports_no_run_end(self):
         self.set_resume(NOW - 100)
         for i in range(150):
             self.fake.add(f'D{i:03d}', NOW - 50, status='READY_TO_SHIP')
-        self.run_import_held()
+        patcher, captured = self.capture_run_adapter()
+        with patcher:
+            self.run_import_held()
         self.assertTrue(self.integration.shopee_import_is_held)
-        self.assertIsNone(self.integration.adapter.run_end_datetime())
+        self.assertTrue(captured)
+        self.assertIsNone(captured[-1].run_end_datetime())
 
     def test_quiet_forty_day_run_ends_at_the_first_page_clock(self):
         """Review of 9.5b, M3: the run end is t0 of the first page, not the clock of the last one, so the resume
@@ -183,9 +200,13 @@ class TestShopeeOrderRunEnd(ImportCase):
         def tick(_fake, _params):
             self.clock += 1000
         self.fake.on_list = tick
-        self.run_import()
+        patcher, captured = self.capture_run_adapter()
+        with patcher, self.assertLogs('odoo.addons.omni_shopee.models.omni_store_import_run', level='WARNING') as cm:
+            self.run_import()
+        self.assertTrue(any('Import backlog' in m for m in cm.output))
         self.assertGreater(self.clock, NOW + 1000, 'the run took several pages')
-        self.assertEqual(self.integration.adapter.run_end_datetime(), as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN))
+        self.assertTrue(captured)
+        self.assertEqual(captured[-1].run_end_datetime(), as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN))
         self.assertLessEqual(self.resume_ts(), NOW - const.ORDER_LIST_RUN_END_MARGIN)
         self.assertGreater(self.resume_ts(), NOW - 40 * DAY)
 
@@ -195,7 +216,10 @@ class TestShopeeOrderRunEnd(ImportCase):
         self.set_resume(NOW - 3600)
         self.fake.add('U1', NOW - 1800, status='UNPAID')
         self.fake.add('U2', NOW - 900, status='UNPAID')
-        self.run_import()
+        patcher, captured = self.capture_run_adapter()
+        with patcher:
+            self.run_import()
         self.assertFalse(self.input_file('U1') or self.input_file('U2'))
-        self.assertEqual(self.integration.adapter.run_end_datetime(), as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN))
+        self.assertTrue(captured)
+        self.assertEqual(captured[-1].run_end_datetime(), as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN))
         self.assertGreater(self.resume_ts(), NOW - 3600)

@@ -7,7 +7,7 @@
 """Import run identity (spec 2026-10-14, 3.1b): a page runs only if it belongs to the current run and is the
 page the run expects next. A stale, requeued or pre-upgrade job is refused before any Shopee call.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from unittest.mock import MagicMock
 import uuid
@@ -15,10 +15,10 @@ import uuid
 from markupsafe import Markup
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import html2plaintext
 
-from .. import order_sweep
+from .. import const, order_sweep
 
 _logger = logging.getLogger(__name__)
 
@@ -225,3 +225,71 @@ class OmniStore(models.Model):
                 'shopee_order_history_floor',
             })
         return fields_set
+
+    @api.private
+    def _shopee_execute_recovery_step(self, line_id, chain_id, seq):
+        """Execute one bounded piece of recovery for a hold line with checked store access."""
+        self.ensure_one()
+        self.check_access('read')
+        line = self.env['omni.shopee.import.hold.line'].sudo().browse(line_id)
+        line.ensure_one()
+        if line.store_id.id != self.id:
+            raise AccessError(self.env._('Dòng đối chiếu không thuộc cửa hàng này.'))
+        if line.state != 'open' or line.recovery_chain_id != chain_id or line.recovery_seq != seq:
+            raise UserError(self.env._(
+                'Bỏ qua bước đối chiếu cũ hoặc đã chạy (dòng %(line)s, chuỗi %(chain)s, bước %(seq)s).',
+                line=line.id,
+                chain=chain_id,
+                seq=seq,
+            ))
+        if line.recovery_phase == 'done':
+            line.recovery_seq = seq + 1
+            line._shopee_recovery_evaluate()
+            line._shopee_recovery_next()
+            return
+        step = {
+            'cursor': line._shopee_recovery_cursor,
+            'classify': line._shopee_recovery_classify_step,
+            'history': line._shopee_recovery_history,
+        }[line.recovery_phase]
+        line.write(dict(step(), recovery_seq=seq + 1))
+        line._shopee_recovery_enqueue()
+
+    @api.private
+    def _shopee_release_hold(self, hold_id):
+        """Release a held run when all lines are resolved, writing checkpoints through the checked interface."""
+        self.ensure_one()
+        self.check_access('read')
+        hold = self.env['omni.shopee.import.hold'].sudo().browse(hold_id)
+        hold.ensure_one()
+        if hold.store_id.id != self.id:
+            raise AccessError(self.env._('Lần nhập giữ mốc không thuộc cửa hàng này.'))
+        hold.release_checks += 1
+        if hold.state != 'held':
+            return False
+        if hold._shopee_reopen_stale():
+            return False
+        if hold.line_ids.filtered(lambda line: line.state != 'resolved'):
+            return False
+        target_ts = min(
+            hold.t0 - 1,
+            max(hold.t0 - const.ORDER_LIST_RUN_END_MARGIN, max(hold.line_ids.mapped('hi')) + 1),
+        )
+        target = datetime.fromtimestamp(target_ts, tz=timezone.utc).replace(tzinfo=None)
+        checkpoint_vals = {
+            'shopee_import_run_id': False,
+            'shopee_import_run_seq': 0,
+        }
+        if not self.last_receive_orders_datetime or self.last_receive_orders_datetime < target:
+            checkpoint_vals['last_receive_orders_datetime'] = target
+        self._omni_write_checkpoint(checkpoint_vals)
+        hold.state = 'resolved'
+        if not self.env['omni.shopee.import.hold'].sudo().search_count([
+            ('store_id', '=', self.id), ('state', '=', 'held')
+        ]):
+            self._shopee_close_notice(const.HOLD_ACTIVITY_SUMMARY)
+        self._log_order_import(
+            'Import released',
+            f'run {hold.run_id}: dense windows recovered, resume date {self.last_receive_orders_datetime}',
+        )
+        return True

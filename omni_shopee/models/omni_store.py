@@ -18,8 +18,6 @@ from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
 
-_ADAPTER_CACHE = {}
-
 
 class OmniStore(models.Model):
     """Extend omni.store with Shopee channel settings, tokens, and adapter configuration."""
@@ -121,13 +119,10 @@ class OmniStore(models.Model):
     def _omni_get_adapter(self):
         self.ensure_one()
         if self.channel == 'shopee':
-            adapter = _ADAPTER_CACHE.get(self.id)
-            if adapter is None:
-                adapter = super()._omni_get_adapter()
-                _ADAPTER_CACHE[self.id] = adapter
-            else:
-                adapter.store = self
-                adapter.env = self.env
+            settings = self._omni_adapter_settings()
+            adapter = ShopeeAPIClient(settings)
+            adapter.store = self
+            adapter.env = self.env
             return adapter
         return super()._omni_get_adapter()
 

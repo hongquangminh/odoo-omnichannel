@@ -14,12 +14,21 @@ class OmniShopeeDenseWindowResolve(models.TransientModel):
 
     _name = 'omni.shopee.dense.window.resolve'
     _description = 'Shopee: đối chiếu cửa sổ dày'
+    _check_company_auto = True
 
     hold_id = fields.Many2one(
         'omni.shopee.import.hold',
         string='Lần nhập giữ mốc',
         required=True,
+        check_company=True,
         domain="[('state', '=', 'held')]",
+    )
+    company_id = fields.Many2one(
+        'res.company',
+        string='Company',
+        related='hold_id.company_id',
+        store=True,
+        readonly=True,
     )
     pasted_order_sns = fields.Text(
         string='Mã đơn từ Seller Center (tuỳ chọn)',

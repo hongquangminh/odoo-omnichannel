@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from odoo.exceptions import UserError
 from odoo.tools import mute_logger
+from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
 from .import_reliability_common import DAY, NOW, ImportCase
@@ -95,6 +96,16 @@ class TestImportAutoRecovery(ImportCase):
         self.assertTrue(self.todos(const.HOLD_ACTIVITY_SUMMARY))
         self.assertFalse(hold.line_ids.recovery_pass_id)
         self.assertFalse(self.pending_jobs())
+
+    def test_recovery_start_raising_retryable_job_error_propagates(self):
+        """Item 3: recovery start raising an OCA RetryableJobError(seconds=...) propagates as the same object."""
+        line_cls = type(self.env['omni.shopee.import.hold.line'])
+        sentinel_error = RetryableJobError('transient rate limit', seconds=45)
+        with patch.object(line_cls, '_shopee_recovery_start', side_effect=sentinel_error):
+            with self.assertRaises(RetryableJobError) as cm:
+                self.held_run()
+            self.assertIs(cm.exception, sentinel_error)
+            self.assertEqual(cm.exception.seconds, 45)
 
     def test_unprovable_scope_stays_held_with_a_technical_todo(self):
         self.integration.sudo().shopee_order_history_floor = date(2026, 6, 1)      # later than L: nothing proves it
