@@ -106,6 +106,10 @@ class FakeOmniAdapter(OmniAdapter):
         type(self).shared_exported_inventory.append(dict(data))
         side_effect = type(self).export_inventory_side_effect
         if side_effect is not None:
+            if isinstance(side_effect, BaseException):
+                raise side_effect
+            if isinstance(side_effect, type) and issubclass(side_effect, BaseException):
+                raise side_effect()
             if callable(side_effect):
                 return side_effect(data)  # pylint: disable=not-callable
             return side_effect

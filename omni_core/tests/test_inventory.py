@@ -2,12 +2,14 @@
 # pylint: disable=protected-access,too-many-lines,too-many-public-methods
 """Tests covering inventory export, stock locations, chunking, and cron lifecycle."""
 import hashlib
+import requests
 
+from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
-from ..exceptions import OmniError
+from ..exceptions import OmniError, RetryableJobError
 from .common import FakeOmniAdapter, OmniCase
 
 
@@ -316,15 +318,74 @@ class TestInventory(OmniCase):
         self.store._omni_export_inventory()
         self.perform_jobs(catch_exceptions=True)
 
-        # A separate job was enqueued for the failed product p1 and executed
-        separate_job = self.env["queue.job"].search([
+        # A separate retry job was enqueued for the failed product p1 and executed
+        retry_job = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-export-inventory-{self.store.id}-{p1.id}"),
         ])
-        self.assertTrue(separate_job)
-        self.assertEqual(separate_job.state, "failed")
-        self.assertIn("Stock locked for promotion", separate_job.exc_message)
+        self.assertTrue(retry_job)
+        self.assertEqual(retry_job.method_name, "_omni_export_inventory_retry_job")
+        self.assertEqual(retry_job.state, "failed")
+        self.assertIn("Stock locked for promotion", retry_job.exc_message)
 
-    # 11. Import locations action
+    # 11. Singleton product group uses normal chunk loop
+    def test_singleton_product_group_enqueues_child_chunk(self):
+        """Single product group enqueues through the normal chunk loop (chunk 0 child job)."""
+        self._create_store_location(self.store, "default", "Default Loc")
+        prod = self._create_product("Single Prod", is_storable=True)
+        prod._omni_create_mapping(self.store, code="SP-01")
+
+        g_hash = hashlib.sha1(str(prod.id).encode()).hexdigest()
+
+        # Enqueue single product
+        self.store._omni_export_inventory(products=prod)
+
+        # Perform ONLY the parent job
+        self.perform_jobs(method_name="_omni_export_inventory_job")
+
+        # Adapter must be untouched
+        self.assertEqual(len(FakeOmniAdapter.shared_exported_inventory), 0)
+
+        # Child job chunk-0 must be pending
+        child_job = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-export-inventory-{self.store.id}-{g_hash}-chunk-0"),
+            ("state", "=", "pending"),
+        ])
+        self.assertTrue(child_job)
+
+        # Now perform the child job
+        self.perform_jobs()
+        self.assertEqual(len(FakeOmniAdapter.shared_exported_inventory), 1)
+        self.assertIn("SP-01", FakeOmniAdapter.shared_exported_inventory[0])
+
+    # 12. Transient adapter error conversion and business error propagation
+    def test_transient_error_conversion_and_business_error_handling(self):
+        """Adapter transient errors convert to RetryableJobError; business errors re-raise unchanged."""
+        self._create_store_location(self.store, "default", "Default Loc")
+        prod = self._create_product("Retry Prod", is_storable=True)
+        prod._omni_create_mapping(self.store, code="RP-01")
+
+        # Enqueue product export
+        self.store._omni_export_inventory(products=prod)
+        self.perform_jobs(method_name="_omni_export_inventory_job")
+
+        chunk_job = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-export-inventory-{self.store.id}-%-chunk-0"),
+            ("state", "=", "pending"),
+        ], limit=1)
+        self.assertTrue(chunk_job)
+
+        # 1. Timeout converts to RetryableJobError
+        FakeOmniAdapter.export_inventory_side_effect = requests.Timeout("Gateway Timeout")
+        with self.assertRaises(RetryableJobError):
+            Job.load(self.env, chunk_job.uuid).perform()
+
+        # 2. Plain business error (ValueError) is re-raised unchanged
+        FakeOmniAdapter.export_inventory_side_effect = ValueError("Business payload error")
+        with self.assertRaises(ValueError) as cm:
+            Job.load(self.env, chunk_job.uuid).perform()
+        self.assertEqual(str(cm.exception), "Business payload error")
+
+    # 13. Import locations action
     def test_import_locations(self):
         """Action import locations fetches and creates omni.store.location records."""
         FakeOmniAdapter.set_locations([

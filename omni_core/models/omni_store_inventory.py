@@ -116,12 +116,13 @@ class OmniStore(models.Model):
         self.ensure_one()
         if not self.inventory_export_enabled:
             return False
-        return self._omni_export_inventory(products=None)
+        self._omni_export_inventory(products=None)
+        return True
 
     def action_omni_export_inventory(self):
         """Manual trigger to export inventory for all mapped storable products."""
         self.ensure_one()
-        return self._omni_export_inventory(products=None)
+        self._omni_export_inventory(products=None)
 
     def action_omni_import_locations(self):
         """Fetch stock locations from external channel and synchronize omni.store.location records."""
@@ -172,11 +173,11 @@ class OmniStore(models.Model):
             identity_key = f"omni-export-inventory-{self.id}"
             product_ids = None
 
-        job = self.with_company(self.company_id).with_delay(
+        self.with_company(self.company_id).with_delay(
             channel=f"root.{self.channel}",
             identity_key=identity_key,
         )._omni_export_inventory_job(product_ids=product_ids)
-        return job.db_record() if hasattr(job, "db_record") else job
+        return None
 
     def _omni_export_inventory_job(self, product_ids: list[int] | None = None):
         """Process parent export job by resolving products and dispatching 50-item chunk sub-jobs."""
@@ -206,10 +207,6 @@ class OmniStore(models.Model):
         if not products:
             return
 
-        if product_ids is not None and len(product_ids) == 1:
-            self._omni_export_inventory_chunk(products, is_single=True)
-            return
-
         products_list = list(products)
         chunks = [products_list[i:i + 50] for i in range(0, len(products_list), 50)]
         for n, chunk in enumerate(chunks):
@@ -223,9 +220,17 @@ class OmniStore(models.Model):
         """Background sub-job executing inventory export for a single chunk of products."""
         self.ensure_one()
         products = self.env["product.product"].browse(product_ids)
-        self._omni_export_inventory_chunk(products, is_single=False)
+        self._omni_export_inventory_chunk(products, is_retry=False)
 
-    def _omni_export_inventory_chunk(self, products, is_single=False):
+    def _omni_export_inventory_retry_job(self, product_id: int):
+        """Isolated retry job for a single product that failed during batch export."""
+        self.ensure_one()
+        product = self.env["product.product"].browse(product_id)
+        if not product.exists() or not product.is_storable or not product._omni_to_external(self):
+            return
+        self._omni_export_inventory_chunk(product, is_retry=True)
+
+    def _omni_export_inventory_chunk(self, products, is_retry=False):
         """Build inventory payload and invoke adapter export_inventory, splitting per-code errors."""
         self.ensure_one()
         store_locs = self.location_ids.filtered(lambda loc: loc.location_ids)
@@ -253,7 +258,12 @@ class OmniStore(models.Model):
             return
 
         adapter = self._omni_get_adapter()
-        results = adapter.export_inventory(data)
+        try:
+            results = adapter.export_inventory(data)
+        except Exception as ex:
+            self._omni_reraise_if_transient(ex)
+            raise
+
         if not results:
             return
 
@@ -270,7 +280,7 @@ class OmniStore(models.Model):
             else:
                 continue
 
-            if is_single:
+            if is_retry:
                 raise OmniError(
                     self.env._(
                         "Export inventory failed for external code %(code)s: %(err)s",
@@ -285,4 +295,4 @@ class OmniStore(models.Model):
                 self.with_company(self.company_id).with_delay(
                     channel=f"root.{self.channel}",
                     identity_key=f"omni-export-inventory-{self.id}-{prod.id}",
-                )._omni_export_inventory_job(product_ids=[prod.id])
+                )._omni_export_inventory_retry_job(product_id=prod.id)
