@@ -656,3 +656,37 @@ class TestOmniOrderBuilder(OmniCase):
         })
         with self.assertRaises((UserError, ValidationError)):
             order_a.omni_store_id = store_b
+
+    def test_16_company_currency_order_without_pricelist_succeeds(self):
+        """When contract currency equals company currency and no pricelist exists, order uses company currency."""
+        company_currency = self.store.company_id.currency_id
+        existing_pricelists = self.env["product.pricelist"].search([
+            ("currency_id", "=", company_currency.id),
+            ("company_id", "in", [self.store.company_id.id, False]),
+        ])
+        existing_pricelists.write({"active": False})
+        self.addCleanup(lambda: existing_pricelists.write({"active": True}))
+
+        contract = {
+            "id": "ORD_COMP_CURR_NO_PL_01",
+            "ref": "ORD_COMP_CURR_NO_PL_01",
+            "currency": company_currency.name,
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_comp_curr",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertEqual(order.currency_id, company_currency)
+        self.assertFalse(order.pricelist_id)

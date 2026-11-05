@@ -194,7 +194,9 @@ class OmniStore(models.Model):
                 ("currency_id", "=", currency.id),
                 ("company_id", "in", [self.company_id.id, False]),
             ], limit=1)
-            if not pricelist:
+            if pricelist:
+                vals["pricelist_id"] = pricelist.id
+            elif currency != self.company_id.currency_id:
                 raise OmniError(
                     self.env._(
                         "No pricelist found for currency '%(currency)s' and company '%(company)s' on store %(store)s.",
@@ -203,8 +205,6 @@ class OmniStore(models.Model):
                         store=self.name,
                     )
                 )
-            vals["pricelist_id"] = pricelist.id
-            vals["currency_id"] = currency.id
 
         return vals
 
