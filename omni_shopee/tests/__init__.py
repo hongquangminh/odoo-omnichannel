@@ -17,3 +17,13 @@ from . import test_sale_integration  # noqa: F401
 from . import test_shopee_auth_wizard  # noqa: F401
 from . import test_shopee_oauth_controller  # noqa: F401
 from . import test_shop_auth  # noqa: F401
+from . import import_reliability_common  # noqa: F401
+from . import test_import_sweep  # noqa: F401
+from . import test_import_run_guard  # noqa: F401
+from . import test_import_dense  # noqa: F401
+from . import test_import_recovery  # noqa: F401
+from . import test_import_auto_recovery  # noqa: F401
+from . import test_import_two_transactions  # noqa: F401
+from . import test_import_views  # noqa: F401
+from . import test_list_order_sns_sweep  # noqa: F401
+from . import test_shopee_order_api  # noqa: F401

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_omni_shopee_dense_window_resolve_form" model="ir.ui.view">
+        <field name="name">omni.shopee.dense.window.resolve.form</field>
+        <field name="model">omni.shopee.dense.window.resolve</field>
+        <field name="arch" type="xml">
+            <form string="Đối chiếu cửa sổ dày">
+                <p>Hệ thống quét lại theo ngày tạo đơn từ "Ngày shop có đơn đầu tiên", lấy chi tiết và nhập từng
+                    đơn. Mốc chỉ tiến khi chứng minh được đủ đơn; nếu không, dòng giữ "Chưa xử lý" và cần kỹ thuật
+                    xử lý. Chạy nền; bấm lại để tiếp tục sau lỗi hoặc sau khi đổi cấu hình.</p>
+                <group>
+                    <field name="hold_id" options="{'no_create': True}"/>
+                    <field name="pasted_order_sns" placeholder="2412XXXXXXX&#10;2412YYYYYYY"/>
+                </group>
+                <footer>
+                    <button name="action_start" type="object" string="Bắt đầu / Tiếp tục" class="btn-primary"/>
+                    <button special="cancel" string="Đóng"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_shopee_dense_window_resolve" model="ir.actions.act_window">
+        <field name="name">Đối chiếu cửa sổ dày</field>
+        <field name="res_model">omni.shopee.dense.window.resolve</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

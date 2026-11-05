@@ -43,12 +43,6 @@ class OmniStore(models.Model):
         string='Uỷ quyền shop',
         compute='_compute_shopee_auth_state',
     )
-    shopee_alert_user_id = fields.Many2one(
-        'res.users',
-        string='Người nhận cảnh báo Shopee',
-        copy=False,
-        check_company=True,
-    )
 
     @api.depends('shopee_auth_expire_datetime')
     def _compute_shopee_auth_state(self):
@@ -72,7 +66,6 @@ class OmniStore(models.Model):
                 'shopee_auth_expire_datetime',
                 'shopee_auth_checked_datetime',
                 'shopee_auth_state',
-                'shopee_alert_user_id',
             })
         return fields_set
 
@@ -85,8 +78,8 @@ class OmniStore(models.Model):
             vals['shopee_auth_expire_datetime'] = datetime.fromtimestamp(
                 int(expire_time), tz=timezone.utc
             ).replace(tzinfo=None)
-        if user and not self.shopee_alert_user_id:
-            vals['shopee_alert_user_id'] = user.id
+        if user and not self.alert_user_ids:
+            vals['alert_user_ids'] = [fields.Command.link(user.id)]
         self.sudo().write(vals)
 
     @api.private
@@ -94,7 +87,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         if self.channel == 'shopee' and key == 'shopee_shop_auth':
             admin_user = self.env.ref('base.user_admin', raise_if_not_found=False) or self.env.user
-            return self.shopee_alert_user_id or self.create_uid or admin_user
+            return self.alert_user_ids[:1] or self.create_uid or admin_user
         return super()._omni_alert_user(key)
 
     def _shopee_warn_auth(self, note):

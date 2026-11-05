@@ -218,7 +218,7 @@ class TestShopeeOAuthController(TransactionCase):
                 state='valid_test_state_123',
             )
 
-        self.assertEqual(self.integration.shopee_alert_user_id, alert_user)
+        self.assertEqual(self.integration.alert_user_ids, alert_user)
 
     def test_failed_token_exchange_logs_and_sets_error(self):
         with patch('requests.post', side_effect=Exception('Connection error')):

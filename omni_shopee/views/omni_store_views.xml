@@ -10,6 +10,13 @@
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page name="shopee_settings" string="Shopee" invisible="channel != 'shopee'">
+                    <field name="shopee_import_is_held" invisible="1"/>
+                    <div class="alert alert-danger" role="alert" invisible="not shopee_import_is_held">
+                        Nhập đơn định kỳ đang bị giữ mốc vì cửa sổ dày.
+                        <button name="action_shopee_open_holds" type="object"
+                                groups="omni_core.group_omni_manager"
+                                string="Xem lần nhập giữ mốc" class="btn-link"/>
+                    </div>
                     <div class="alert alert-warning" role="alert" invisible="shopee_auth_state not in ('expiring', 'expired')">
                         Uỷ quyền shop <field name="shopee_auth_state" readonly="1" class="d-inline"/>:
                         <field name="shopee_auth_expire_datetime" readonly="1" class="d-inline"/>.
@@ -19,7 +26,10 @@
                         <field name="shopee_auth_expire_datetime"/>
                         <field name="shopee_auth_checked_datetime"/>
                         <field name="shopee_auth_state"/>
-                        <field name="shopee_alert_user_id"/>
+                    </group>
+                    <group name="shopee_import_reliability" string="Nhập đơn" groups="omni_core.group_omni_manager">
+                        <field name="shopee_orders_since"/>
+                        <field name="shopee_order_history_floor"/>
                     </group>
                     <group name="shopee_credentials" string="Shopee Credentials" groups="omni_core.group_omni_manager">
                         <field name="shopee_partner_id"/>

@@ -255,21 +255,30 @@ class TestShopeeAPIClient(TransactionCase):
         self.assertIn('error_server', str(cm.exception))
 
     def test_dense_window_without_hold_model_raises_user_error_and_no_run_end(self):
+        store = self.env['omni.store'].create({
+            'name': 'Test Store Dense',
+            'channel': 'shopee',
+        })
         client = ShopeeAPIClient(self.settings)
-        mock_integration = MagicMock()
         t = 1700000000
         mock_state = SweepState(
-            run_id='1', seq=1, time_from=t, t0=t, hi=t, width=1,
+            run_id='run_test_dense_1', seq=1, time_from=t, t0=t, hi=t, width=1,
         )
-        mock_integration._shopee_import_claim_page.return_value = mock_state
-        client.store = mock_integration
+        store._shopee_import_start_run()
+        client.store = store
         client.env = self.env
-        with patch.object(client, '_fetch_whole_window', return_value=([], True)), \
+        with patch.object(type(store), '_shopee_import_claim_page', return_value=mock_state), \
+                patch.object(client, '_fetch_whole_window', return_value=([], True)), \
                 patch.object(client, '_split_by_status', return_value=([], ['PROCESSED'])):
-            with self.assertRaises(UserError) as cm:
-                client.receive_orders()
-            self.assertIn('omni.shopee.import.hold', str(cm.exception))
-            self.assertIsNone(client._run_end)
+            client.receive_orders()
+        hold = self.env['omni.shopee.import.hold'].search([
+            ('store_id', '=', store.id),
+            ('run_id', '=', 'run_test_dense_1'),
+        ])
+        self.assertTrue(hold)
+        self.assertEqual(len(hold.line_ids), 1)
+        self.assertEqual(hold.line_ids.order_status, 'PROCESSED')
+        self.assertIsNone(client._run_end)
 
     def test_export_tracking_user_error_does_not_leak_secret_from_upstream_message(self):
         client = ShopeeAPIClient(self.settings)

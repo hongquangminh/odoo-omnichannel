@@ -1,9 +1,13 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,abstract-method,no-member,duplicate-code
+# pylint: disable=too-many-return-statements,broad-exception-caught,except-pass
 """Shopee channel extension on omni.store."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
+import logging
 from markupsafe import Markup
+import psycopg2.errors
 
 from odoo import api, fields, models
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
@@ -11,6 +15,10 @@ from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable
 from .. import const
 from ..exceptions import is_transient_error
 from ..shopee_api import ShopeeAPIClient
+
+_logger = logging.getLogger(__name__)
+
+_ADAPTER_CACHE = {}
 
 
 class OmniStore(models.Model):
@@ -63,6 +71,7 @@ class OmniStore(models.Model):
         for store in stores:
             if store.channel == 'shopee':
                 store._shopee_ensure_token()
+                store._shopee_ensure_order_states()
         return stores
 
     def write(self, vals):
@@ -70,6 +79,7 @@ class OmniStore(models.Model):
         if vals.get('channel') == 'shopee':
             for store in self:
                 store._shopee_ensure_token()
+                store._shopee_ensure_order_states()
         return res
 
     @api.private
@@ -82,11 +92,44 @@ class OmniStore(models.Model):
             token = self.env['omni.shopee.token'].sudo().create({'store_id': self.id})
         return token
 
+    @api.private
+    def _shopee_ensure_order_states(self):
+        """Ensure default order states exist for Shopee store."""
+        self.ensure_one()
+        existing_codes = set(self.env['omni.order.state'].search([
+            ('store_id', '=', self.id),
+        ]).mapped('code'))
+        state_vals = []
+        for seq, item in enumerate(const.SHOPEE_ORDER_STATUSES, start=1):
+            code = item['id']
+            if code not in existing_codes:
+                state_vals.append({
+                    'store_id': self.id,
+                    'code': code,
+                    'name': item['name'],
+                    'sequence': seq * 10,
+                })
+        if state_vals:
+            self.env['omni.order.state'].create(state_vals)
+
     def _omni_adapter_class(self):
         self.ensure_one()
         if self.channel == 'shopee':
             return ShopeeAPIClient
         return super()._omni_adapter_class()
+
+    def _omni_get_adapter(self):
+        self.ensure_one()
+        if self.channel == 'shopee':
+            adapter = _ADAPTER_CACHE.get(self.id)
+            if adapter is None:
+                adapter = super()._omni_get_adapter()
+                _ADAPTER_CACHE[self.id] = adapter
+            else:
+                adapter.store = self
+                adapter.env = self.env
+            return adapter
+        return super()._omni_get_adapter()
 
     @api.private
     def _omni_adapter_settings(self) -> dict:
@@ -147,6 +190,134 @@ class OmniStore(models.Model):
                     token_cr.rollback()
                     raise
 
+    def _omni_is_importable_status(self, status) -> bool:
+        """Shopee importable status filter hook."""
+        self.ensure_one()
+        if self.channel == 'shopee':
+            if isinstance(status, (list, tuple, set)):
+                return any(s in const.ORDER_STATUSES_TO_SYNC for s in status)
+            return status in const.ORDER_STATUSES_TO_SYNC
+        return super()._omni_is_importable_status(status)
+
+    def _shopee_format_status_time(self, update_time):
+        """Format Shopee timestamp (int, float, str, datetime) to naive UTC datetime."""
+        if not update_time:
+            return False
+        if isinstance(update_time, (int, float)):
+            try:
+                ts = float(update_time)
+                if ts > 1e11:  # ms timestamp
+                    ts /= 1000.0
+                return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
+            except (ValueError, OverflowError, OSError):
+                return False
+        if isinstance(update_time, str):
+            try:
+                ts = float(update_time)
+                if ts > 1e11:
+                    ts /= 1000.0
+                return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
+            except ValueError:
+                pass
+            try:
+                return fields.Datetime.to_datetime(update_time)
+            except (ValueError, TypeError):
+                return False
+        if isinstance(update_time, datetime):
+            if update_time.tzinfo:
+                return update_time.astimezone(timezone.utc).replace(tzinfo=None)
+            return update_time
+        return False
+
+    def _omni_create_input_record(self, order: dict):
+        """Override to update existing input records and apply status transitions on polling."""
+        self.ensure_one()
+        if self.channel != 'shopee':
+            return super()._omni_create_input_record(order)
+
+        name = str(order.get('id') or order.get('order_sn') or order.get('name') or order.get('code') or '')
+        if not name:
+            return super()._omni_create_input_record(order)
+
+        existing = self.env['omni.input.record'].search([
+            ('store_id', '=', self.id),
+            ('name', '=', name),
+        ], limit=1)
+        if not existing:
+            return super()._omni_create_input_record(order)
+
+        new_data = order.get('data') if isinstance(order.get('data'), dict) else order
+        new_status = (new_data or {}).get('order_status')
+        old_data = existing._to_dict()
+        old_status = (old_data or {}).get('order_status')
+        if not new_status or new_status == old_status:
+            return existing
+
+        if not existing.order_id:
+            existing.raw_data = new_data
+            return existing
+
+        update_time = (new_data or {}).get('update_time')
+        status_applied = False
+        try:
+            with self.env.cr.savepoint():
+                status_applied = self._shopee_process_order_status_webhook(
+                    existing.name, new_status, update_time=update_time
+                )
+        except Exception as ex:
+            self._omni_reraise_if_transient(ex)
+            if isinstance(ex, (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable,
+                               psycopg2.errors.DeadlockDetected)):
+                raise
+            _logger.exception(
+                'Shopee "%s": polled status %s for order %s could not be applied',
+                self.name, new_status, existing.name,
+            )
+            self._shopee_flag_status_failure(existing, new_status, ex)
+            status_applied = False
+
+        if status_applied:
+            existing.raw_data = new_data
+        else:
+            if not self.env['mail.activity'].search_count([
+                ('res_model', '=', existing.order_id._name),
+                ('res_id', '=', existing.order_id.id),
+                ('summary', '=', self.env._("Shopee Cập Nhật Trạng Thái Lỗi: %(name)s", name=existing.name)),
+            ]):
+                err = existing.order_id.omni_state_error or self.env._(
+                    "Không áp dụng được trạng thái %(status)s từ Shopee",
+                    status=new_status,
+                )
+                self._shopee_flag_status_failure(existing, new_status, err)
+
+        return existing
+
+    def _shopee_flag_status_failure(self, input_record, status, error):
+        """Post a single activity on the order when a polled status transition fails."""
+        self.ensure_one()
+        order = input_record.order_id
+        if not order:
+            return
+        summary = self.env._("Shopee Cập Nhật Trạng Thái Lỗi: %(name)s", name=input_record.name)
+        if self.env['mail.activity'].search_count([
+            ('res_model', '=', order._name),
+            ('res_id', '=', order.id),
+            ('summary', '=', summary),
+        ]):
+            return
+        self.env['mail.activity'].create({
+            'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
+            'note': self.env._(
+                "Không áp dụng được trạng thái %(status)s từ Shopee: %(error)s",
+                status=status,
+                error=error,
+            ),
+            'res_id': order.id,
+            'res_model_id': self.env['ir.model']._get_id(order._name),
+            'user_id': order.user_id.id or self.env.uid,
+            'summary': summary,
+        })
+
     def _shopee_cancel_messages(self, order, reference):
         """Extensible cancellation message hook."""
         del order
@@ -167,3 +338,80 @@ class OmniStore(models.Model):
                 ref=reference,
             )),
         }
+
+    def _shopee_safe_cancel(self, order, reference):
+        """Cancel an order after a Shopee cancellation, unless goods already left the warehouse."""
+        self.ensure_one()
+        if order.state == 'cancel':
+            return 'already_cancelled'
+
+        messages = self._shopee_cancel_messages(order, reference)
+
+        if hasattr(order, 'picking_ids'):
+            pickings = order.picking_ids.filtered(lambda p: p.state != 'cancel')
+        else:
+            pickings = self.env['stock.picking']
+        if any(p.state == 'done' for p in pickings):
+            summary = messages['blocked_summary']
+            if not self.env['mail.activity'].search_count([
+                ('res_model', '=', order._name),
+                ('res_id', '=', order.id),
+                ('summary', '=', summary),
+            ]):
+                order.message_post(
+                    body=messages['blocked_body'],
+                    message_type='notification',
+                    subtype_xmlid='mail.mt_comment',
+                )
+                self.env['mail.activity'].create({
+                    'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
+                    'note': messages['blocked_note'],
+                    'res_id': order.id,
+                    'res_model_id': self.env['ir.model']._get_id(order._name),
+                    'user_id': order.user_id.id or self.env.uid,
+                    'summary': summary,
+                })
+            return 'blocked_done'
+
+        pickings.action_cancel()
+        if getattr(order, 'locked', False):
+            order.action_unlock()
+        order.with_context(disable_cancel_warning=True)._action_cancel()
+        order.message_post(
+            body=messages['cancelled_body'],
+            message_type='notification',
+            subtype_xmlid='mail.mt_comment',
+        )
+        return 'cancelled'
+
+    def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None):
+        """Process incoming order status webhook notification from Shopee."""
+        self.ensure_one()
+        if not ordersn or not status:
+            return False
+
+        order = self.env['sale.order'].search([
+            ('omni_store_id', '=', self.id),
+            ('omni_external_ref', '=', ordersn),
+        ], limit=1)
+        if not order:
+            input_rec = self.env['omni.input.record'].search([
+                ('store_id', '=', self.id),
+                ('name', '=', ordersn),
+            ], limit=1)
+            if input_rec and input_rec.order_id:
+                order = input_rec.order_id
+
+        if not order:
+            if not self.is_order_import_enabled:
+                return False
+            date_order = None
+            if self.orders_cut_off_datetime:
+                create_time = self.adapter.get_order_detail(ordersn).get('create_time')
+                if create_time:
+                    date_order = self._shopee_format_status_time(create_time)
+            self._omni_import_order_if_eligible(ordersn, status, date_order)
+            return False
+
+        dt = self._shopee_format_status_time(update_time)
+        return order._omni_set_status(status, dt)

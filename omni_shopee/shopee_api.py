@@ -455,11 +455,12 @@ class ShopeeAPIClient(OmniAdapter):
         ).replace(tzinfo=None)
 
     def order_data_from_detail(self, detail, t0):
-        del t0
-        update_ts = detail.get('update_time') or int(time.time())
+        sn = detail.get('order_sn')
+        self._attach_order_escrow(detail, sn)
+        update_ts = detail.get('update_time') or t0 or int(time.time())
         create_ts = detail.get('create_time') or update_ts
         return {
-            'id': detail['order_sn'],
+            'id': sn,
             'data': detail,
             'updated_at': datetime.fromtimestamp(update_ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
             'created_at': datetime.fromtimestamp(create_ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),

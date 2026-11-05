@@ -2,15 +2,18 @@
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-from datetime import timedelta
-from unittest.mock import Mock, patch
+# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,invalid-name
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock, PropertyMock, patch
+import psycopg2.errors
 import requests
 
 from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
+from odoo.tools import mute_logger
 
+from odoo.addons.omni_core.tests.common import OmniCase
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, is_expired_timestamp, is_transient_error
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku, split_product_code
@@ -201,6 +204,24 @@ class TestShopeeHardening(TransactionCase):
             with self.assertRaises(RetryableJobError):
                 self._job_adapter()._fetch_order_escrow('SN-ESCROW')
 
+    def test_cancel_webhook_cancels_locked_order(self):
+        partner = self.env['res.partner'].create({'name': 'Locked Buyer'})
+        product = self.env['product.product'].create({'name': 'Locked Prod', 'type': 'consu'})
+        order = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'CANCEL_SN_LOCKED',
+            'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100})],
+        })
+        order.action_confirm()
+        order.action_lock()
+
+        self.integration._shopee_process_order_status_webhook('CANCEL_SN_LOCKED', 'CANCELLED')
+
+        self.assertEqual(order.state, 'cancel')
+        self.assertTrue(all(p.state == 'cancel' for p in order.picking_ids))
+
 
 class TestShopeeTokenSession(TransactionCase):
 
@@ -301,3 +322,448 @@ class TestShopeeWizardTokens(TransactionCase):
         self.assertFalse(token.access_token)
         self.assertFalse(token.refresh_token)
         self.assertFalse(token.token_expire_datetime)
+
+
+class TestShopeeOrderStatusJob(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.integration = self.env['omni.store'].create({
+            'name': 'Status',
+            'channel': 'shopee',
+            'state': 'active',
+        })
+        partner = self.env['res.partner'].create({'name': 'B'})
+        product = self.env['product.product'].create({'name': 'P', 'type': 'consu'})
+        self.order = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_STATUS',
+            'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        self.order.action_confirm()
+
+    def test_status_unknown_order_import_disabled(self):
+        with patch.object(type(self.integration), 'is_order_import_enabled',
+                          new_callable=PropertyMock, return_value=False), \
+                patch.object(type(self.integration), '_omni_import_order') as fetch, \
+                patch.object(ShopeeAPIClient, 'get_order_detail') as detail:
+            self.integration._shopee_process_order_status_webhook('SN_NEW', 'READY_TO_SHIP')
+        fetch.assert_not_called()
+        detail.assert_not_called()
+
+    def test_is_importable_order_status(self):
+        self.assertTrue(self.integration._omni_is_importable_status(['READY_TO_SHIP']))
+        self.assertTrue(self.integration._omni_is_importable_status(['PROCESSED']))
+        self.assertTrue(self.integration._omni_is_importable_status(['CANCELLED']))
+        self.assertTrue(self.integration._omni_is_importable_status(['TO_CONFIRM_RECEIVE']))
+        self.assertTrue(self.integration._omni_is_importable_status(['TO_RETURN']))
+        self.assertFalse(self.integration._omni_is_importable_status(['UNPAID']))
+        self.assertFalse(self.integration._omni_is_importable_status(['NON_EXISTENT']))
+        self.assertFalse(self.integration._omni_is_importable_status([]))
+
+    def test_status_unknown_order_before_cut_off(self):
+        self.integration.orders_cut_off_datetime = fields.Datetime.now()
+        with patch.object(type(self.integration), 'is_order_import_enabled',
+                          new_callable=PropertyMock, return_value=True), \
+                patch.object(type(self.integration), '_omni_import_order') as fetch, \
+                patch.object(ShopeeAPIClient, 'get_order_detail', return_value={'create_time': 1600000000}) as detail:
+            self.integration._shopee_process_order_status_webhook('SN_OLD', 'READY_TO_SHIP')
+        detail.assert_called_once_with('SN_OLD')
+        fetch.assert_not_called()
+
+    def test_status_existing_order_shipped_updates_workflow(self):
+        with patch.object(type(self.order), '_omni_set_status', return_value=True) as set_status:
+            self.integration._shopee_process_order_status_webhook('SN_STATUS', 'SHIPPED')
+        set_status.assert_called_once_with('SHIPPED', False)
+
+    def test_safe_cancel_outcomes(self):
+        self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'cancelled')
+        self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'already_cancelled')
+
+    def test_safe_cancel_blocked_when_done_creates_one_activity(self):
+        picking = self.order.picking_ids[:1]
+        picking.move_ids.quantity = 1
+        picking.button_validate()
+        for _i in range(2):
+            self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'blocked_done')
+        self.assertEqual(self.env['mail.activity'].search_count([
+            ('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]), 1)
+
+
+class TestShopeePollingStatusUpdate(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.integration = self.env['omni.store'].create({
+            'name': 'Polling',
+            'channel': 'shopee',
+            'state': 'active',
+        })
+        partner = self.env['res.partner'].create({'name': 'Buyer'})
+        self.product = self.env['product.product'].create({'name': 'P', 'type': 'consu'})
+        self.order = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_POLL',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        # Fixture leaves order in draft (no action_confirm)
+        # Enable confirm_order for SHIPPED and COMPLETED
+        for code, name in (('SHIPPED', 'Shipped'), ('COMPLETED', 'Completed')):
+            st = self.env['omni.order.state'].search([
+                ('store_id', '=', self.integration.id), ('code', '=', code)
+            ], limit=1)
+            if st:
+                st.confirm_order = True
+            else:
+                self.env['omni.order.state'].create({
+                    'store_id': self.integration.id,
+                    'code': code,
+                    'name': name,
+                    'confirm_order': True,
+                })
+        self.input_record = self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': 'SN_POLL',
+            'raw_data': {'order_sn': 'SN_POLL', 'order_status': 'READY_TO_SHIP'},
+            'order_id': self.order.id,
+        })
+
+    def _poll(self, status):
+        return self.integration._omni_create_input_record({
+            'id': 'SN_POLL',
+            'data': {'order_sn': 'SN_POLL', 'order_status': status},
+        })
+
+    def test_polled_cancel_cancels_open_order(self):
+        self.order.action_confirm()
+        self._poll('CANCELLED')
+        self.assertEqual(self.order.state, 'cancel')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'CANCELLED')
+
+    def test_cancel_after_done_delivery_is_blocked_and_polling_continues(self):
+        self.order.action_confirm()
+        picking = self.order.picking_ids[:1]
+        picking.move_ids.quantity = 1
+        picking.button_validate()
+        self._poll('CANCELLED')
+        self.assertNotEqual(self.order.state, 'cancel')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'CANCELLED')
+        self.assertEqual(self.env['mail.activity'].search_count([
+            ('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]), 1)
+
+    def test_unchanged_status_is_noop(self):
+        rec = self._poll('READY_TO_SHIP')
+        self.assertEqual(rec.id, self.input_record.id)
+        self.assertEqual(self.order.state, 'draft')
+
+    def test_status_on_uncreated_order_updates_snapshot_without_hook(self):
+        uncreated_record = self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': 'SN_NEW',
+            'raw_data': {'order_sn': 'SN_NEW', 'order_status': 'READY_TO_SHIP'},
+        })
+        self.integration._omni_create_input_record({
+            'id': 'SN_NEW',
+            'data': {'order_sn': 'SN_NEW', 'order_status': 'CANCELLED'},
+        })
+        self.assertEqual(uncreated_record._to_dict()['order_status'], 'CANCELLED')
+
+    def test_failed_handler_keeps_snapshot_and_flags_order_once(self):
+        domain = [('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]
+        with patch.object(type(self.order), 'action_confirm', side_effect=UserError('step failure')) as spy:
+            self._poll('SHIPPED')
+            spy.assert_called()
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'READY_TO_SHIP')
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 1)
+
+        # Polling again with failure does not duplicate activity
+        with patch.object(type(self.order), 'action_confirm', side_effect=UserError('step failure')) as spy:
+            self._poll('SHIPPED')
+            spy.assert_called()
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 1)
+
+    def test_failure_flag_realerts_after_activity_done(self):
+        domain = [('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]
+        with patch.object(type(self.order), 'action_confirm', side_effect=UserError('step failure')) as spy:
+            self._poll('SHIPPED')
+            spy.assert_called()
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 1)
+
+        activity = self.env['mail.activity'].search(domain, limit=1)
+        activity.action_feedback(feedback='fixed')
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 0)
+
+        with patch.object(type(self.order), 'action_confirm', side_effect=UserError('step failure')) as spy:
+            self._poll('COMPLETED')
+            spy.assert_called()
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 1)
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'READY_TO_SHIP')
+
+    def test_concurrency_error_in_handler_propagates_for_retry(self):
+        domain = [('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]
+        with patch.object(type(self.order), 'action_confirm',
+                          side_effect=psycopg2.errors.SerializationFailure()) as spy:
+            with self.assertRaises(psycopg2.errors.SerializationFailure):
+                self._poll('SHIPPED')
+            spy.assert_called()
+        self.assertEqual(self.env['mail.activity'].search_count(domain), 0)
+
+    def test_transient_handler_error_is_retryable(self):
+        with patch.object(type(self.order), 'action_confirm',
+                          side_effect=ShopeeAPIError('x', 'error_server', 'busy')) as spy:
+            with self.assertRaises(RetryableJobError):
+                self.integration.with_context(job_uuid='j')._omni_create_input_record({
+                    'id': 'SN_POLL',
+                    'data': {'order_sn': 'SN_POLL', 'order_status': 'SHIPPED'},
+                })
+            spy.assert_called()
+
+    def test_transient_connection_error_is_retryable(self):
+        with patch.object(type(self.order), 'action_confirm',
+                          side_effect=requests.ConnectionError('Network unreachable')) as spy:
+            with self.assertRaises(RetryableJobError):
+                self.integration.with_context(job_uuid='j')._omni_create_input_record({
+                    'id': 'SN_POLL',
+                    'data': {'order_sn': 'SN_POLL', 'order_status': 'SHIPPED'},
+                })
+            spy.assert_called()
+
+
+class TestShopeeOrderPartnerRace(TransactionCase):
+    """Two order jobs of one buyer may both create the buyer's external record; the later one retries."""
+
+    UNIQ_PARTNER = ('duplicate key value violates unique constraint "omni_external_mapping_code_uniq"\n'
+                    'DETAIL:  Key (store_id, res_model, code)=(1, res.partner, 98552114) already exists.')
+
+    def setUp(self):
+        super().setUp()
+        self.integration = self.env['omni.store'].create({
+            'name': 'Race',
+            'channel': 'shopee',
+        })
+        self.partner = self.env['res.partner'].create({'name': 'Buyer Race'})
+
+    def _create_mapping(self, partner, error):
+        with patch.object(type(self.env['omni.external.mapping']), 'create', side_effect=error):
+            return partner._omni_create_mapping(self.integration, code='98552114', name=partner.name)
+
+    def _make_real_unique_violation(self):
+        try:
+            with self.env.cr.savepoint():
+                self.env.cr.execute(
+                    "INSERT INTO omni_external_mapping (store_id, res_model, res_id, code, name) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (self.integration.id, 'res.partner', self.partner.id, '98552114', 'buyer')
+                )
+                self.env.cr.execute(
+                    "INSERT INTO omni_external_mapping (store_id, res_model, res_id, code, name) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (self.integration.id, 'res.partner', self.partner.id, '98552114', 'buyer')
+                )
+        except psycopg2.errors.UniqueViolation as ex:
+            return ex
+        return None
+
+    @mute_logger('odoo.sql_db')
+    def test_duplicate_partner_external_is_retried(self):
+        error = self._make_real_unique_violation()
+        with self.assertRaises(RetryableJobError):
+            self._create_mapping(self.partner.with_context(job_uuid='race'), error)
+        with self.assertRaises(UserError):
+            self._create_mapping(self.partner, error)
+
+    @mute_logger('odoo.sql_db')
+    def test_real_duplicate_in_the_database_is_retried(self):
+        self.partner._omni_create_mapping(self.integration, code='98552114', name='buyer')
+        partner2 = self.env['res.partner'].create({'name': 'Buyer 2'})
+        empty_mapping = self.env['omni.external.mapping']
+        with patch.object(type(empty_mapping), 'search', return_value=empty_mapping), \
+                self.assertRaises(RetryableJobError):
+            partner2.with_context(job_uuid='race')._omni_create_mapping(
+                self.integration, code='98552114', name='buyer2'
+            )
+
+    def test_other_integrity_errors_are_raised(self):
+        error = psycopg2.errors.UniqueViolation('duplicate key value violates unique constraint "res_partner_ref_uniq"')
+        with self.assertRaises(psycopg2.errors.UniqueViolation):
+            self._create_mapping(self.partner, error)
+
+
+class TestShopeeTask10Additional(OmniCase):
+
+    def setUp(self):
+        super().setUp()
+        self.fake_adapter_patcher.stop()
+        self.integration = self.env['omni.store'].create({
+            'name': 'Additional',
+            'channel': 'shopee',
+            'state': 'active',
+            'company_id': self.company.id,
+        })
+        self.partner = self.env['res.partner'].create({
+            'name': 'Buyer Add',
+            'company_id': self.company.id,
+        })
+        self.product = self.env['product.product'].create({'name': 'P Add', 'type': 'consu'})
+
+    def test_cancelled_cancels_order_without_cancel_order_flag(self):
+        """CANCELLED via polling and webhook cancels order without cancel_order flag."""
+        self.env['omni.order.state'].search([('store_id', '=', self.integration.id)]).write({'cancel_order': False})
+
+        # Test via webhook
+        order1 = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_CANCEL_HOOK',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        order1.action_confirm()
+        self.integration._shopee_process_order_status_webhook('SN_CANCEL_HOOK', 'CANCELLED')
+        self.assertEqual(order1.state, 'cancel')
+
+        # Test via polling
+        order2 = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_CANCEL_POLL',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        order2.action_confirm()
+        self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': 'SN_CANCEL_POLL',
+            'raw_data': {'order_sn': 'SN_CANCEL_POLL', 'order_status': 'READY_TO_SHIP'},
+            'order_id': order2.id,
+        })
+        self.integration._omni_create_input_record({
+            'id': 'SN_CANCEL_POLL',
+            'data': {'order_sn': 'SN_CANCEL_POLL', 'order_status': 'CANCELLED'},
+        })
+        self.assertEqual(order2.state, 'cancel')
+
+    def test_in_cancel_twice_creates_single_activity_order_stays_open(self):
+        """IN_CANCEL twice -> 1 activity, order not cancelled."""
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_INCANCEL',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        order.action_confirm()
+        for _ in range(2):
+            self.integration._shopee_process_order_status_webhook('SN_INCANCEL', 'IN_CANCEL')
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(self.env['mail.activity'].search_count([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', order.id),
+            ('summary', '=', 'Shopee Yêu Cầu Hủy: SN_INCANCEL'),
+        ]), 1)
+
+    def test_polling_error_keeps_old_raw_data_and_updates_after_fix(self):
+        """Polling error keeps old raw_data, subsequent poll after config fix updates raw_data."""
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_FIX_POLL',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        input_rec = self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': 'SN_FIX_POLL',
+            'raw_data': {'order_sn': 'SN_FIX_POLL', 'order_status': 'READY_TO_SHIP'},
+            'order_id': order.id,
+        })
+        st = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'SHIPPED')
+        ], limit=1)
+        st.confirm_order = True
+
+        # First poll with error in action_confirm
+        with patch.object(type(order), 'action_confirm', side_effect=UserError('Cannot confirm')):
+            self.integration._omni_create_input_record({
+                'id': 'SN_FIX_POLL',
+                'data': {'order_sn': 'SN_FIX_POLL', 'order_status': 'SHIPPED'},
+            })
+        self.assertEqual(input_rec._to_dict()['order_status'], 'READY_TO_SHIP')
+
+        # Second poll after fix succeeds
+        self.integration._omni_create_input_record({
+            'id': 'SN_FIX_POLL',
+            'data': {'order_sn': 'SN_FIX_POLL', 'order_status': 'SHIPPED'},
+        })
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(input_rec._to_dict()['order_status'], 'SHIPPED')
+
+    def test_status_webhook_and_polling_both_write_omni_status_time(self):
+        """Status webhook and polling both write omni_status_time from update_time."""
+        t1 = 1700001000
+        t2 = 1700002000
+        dt1 = datetime.fromtimestamp(t1, tz=timezone.utc).replace(tzinfo=None)
+        dt2 = datetime.fromtimestamp(t2, tz=timezone.utc).replace(tzinfo=None)
+
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.integration.company_id.id,
+            'omni_store_id': self.integration.id,
+            'omni_external_ref': 'SN_TIME_TEST',
+            'order_line': [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 10})],
+        })
+        self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': 'SN_TIME_TEST',
+            'raw_data': {'order_sn': 'SN_TIME_TEST', 'order_status': 'READY_TO_SHIP'},
+            'order_id': order.id,
+        })
+
+        # Webhook
+        self.integration._shopee_process_order_status_webhook('SN_TIME_TEST', 'IN_CANCEL', update_time=t1)
+        self.assertEqual(order.omni_status_time, dt1)
+
+        # Polling
+        self.integration._omni_create_input_record({
+            'id': 'SN_TIME_TEST',
+            'data': {'order_sn': 'SN_TIME_TEST', 'order_status': 'CANCELLED', 'update_time': t2},
+        })
+        self.assertEqual(order.omni_status_time, dt2)
+
+    def test_company_isolation_hold_and_lines(self):
+        """assert_company_isolated for omni.shopee.import.hold and omni.shopee.import.hold.line."""
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_comp_test',
+            't0': 1700000000,
+            'time_from': 1700000000,
+        })
+        line = self.env['omni.shopee.import.hold.line'].create({
+            'hold_id': hold.id,
+            'lo': 1700000000,
+            'hi': 1700000000,
+            'order_status': 'PROCESSED',
+        })
+        self.assert_company_isolated(hold, user=self.manager_b)
+        self.assert_company_isolated(line, user=self.manager_b)
+
+    def test_omni_user_import_end_to_end(self):
+        """Ordinary omni user (group_omni_user) end-to-end import test with mocked Shopee."""
+        group_manager = self.env.ref('omni_core.group_omni_manager')
+        self.assertNotIn(group_manager, self.user_a.group_ids)
+
+        store_as_user = self.integration.with_user(self.user_a)
+        raw_order = {
+            'order_sn': 'SN_USER_E2E',
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1700000000,
+            'update_time': 1700000000,
+        }
+        with patch.object(ShopeeAPIClient, 'receive_order', return_value={'id': 'SN_USER_E2E', 'data': raw_order}):
+            input_rec = store_as_user._omni_import_order('SN_USER_E2E')
+        self.assertTrue(input_rec)
+        self.assertEqual(input_rec.name, 'SN_USER_E2E')

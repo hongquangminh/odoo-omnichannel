@@ -21,6 +21,7 @@ class TestShopAuth(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        self.env = self.env(user=self.env.ref('base.user_admin'))
         self.integration = self.env['omni.store'].create({
             'name': 'Shopee Shop Auth Store',
             'channel': 'shopee',
@@ -104,11 +105,11 @@ class TestShopAuth(TransactionCase):
     def test_wizard_records_expiry_and_alert_user(self):
         expire = self.in_days(200)
         self.integration._shopee_record_shop_auth(expire, user=self.env.user)
-        self.assertEqual(self.integration.shopee_alert_user_id, self.env.user)
+        self.assertEqual(self.integration.alert_user_ids, self.env.user)
         other = self.env['res.users'].create({'name': 'Owner', 'login': 'p95b_owner'})
-        self.integration.shopee_alert_user_id = other
+        self.integration.alert_user_ids = other
         self.integration._shopee_record_shop_auth(expire, user=self.env.user)
-        self.assertEqual(self.integration.shopee_alert_user_id, other)
+        self.assertEqual(self.integration.alert_user_ids, other)
         self.assertEqual(order_sweep.utc_ts(self.integration.shopee_auth_expire_datetime), expire)
 
     def test_connection_test_of_the_wizard_records_the_expiry(self):
@@ -127,14 +128,14 @@ class TestShopAuth(TransactionCase):
             wizard._build_and_test_client_from_wizard()
         self.integration.invalidate_recordset()
         self.assertEqual(order_sweep.utc_ts(self.integration.shopee_auth_expire_datetime), expire)
-        self.assertEqual(self.integration.shopee_alert_user_id, self.env.user)
+        self.assertEqual(self.integration.alert_user_ids, self.env.user)
 
     def test_activity_goes_to_the_alert_user_or_the_store_creator(self):
         self.check(self.in_days(10))
         self.assertEqual(self.activities().user_id, self.integration.create_uid)
         self.activities().unlink()
         other = self.env['res.users'].create({'name': 'Owner', 'login': 'p95b_owner2'})
-        self.integration.shopee_alert_user_id = other
+        self.integration.alert_user_ids = other
         self.check(self.in_days(10))
         self.assertEqual(self.activities().user_id, other)
 
@@ -201,7 +202,6 @@ class TestShopAuth(TransactionCase):
         user_auth = self.env['res.users'].create({'name': 'Shop Auth Contact', 'login': 'auth_contact_user'})
         user_core = self.env['res.users'].create({'name': 'Core Store Assigned', 'login': 'core_store_user'})
         self.integration.write({
-            'shopee_alert_user_id': user_auth.id,
             'user_id': user_core.id,
         })
         act_auth = self.integration._omni_alert(
@@ -209,11 +209,19 @@ class TestShopAuth(TransactionCase):
             note='Shop auth note',
             key='shopee_shop_auth',
         )
-        self.assertEqual(act_auth.user_id, user_auth)
+        self.assertEqual(act_auth.user_id, self.integration.create_uid)
+
+        self.integration.write({'alert_user_ids': [fields.Command.set([user_auth.id])]})
+        act_auth_custom = self.integration._omni_alert(
+            summary='Shop Auth Expiring 2',
+            note='Shop auth note 2',
+            key='shopee_shop_auth_2',
+        )
+        self.assertEqual(act_auth_custom.user_id, user_auth)
 
         act_order = self.integration._omni_alert(
             summary='Order sync failed',
             note='Order note',
             key='order_status_check_failed',
         )
-        self.assertEqual(act_order.user_id, user_core)
+        self.assertEqual(act_order.user_id, user_auth)
