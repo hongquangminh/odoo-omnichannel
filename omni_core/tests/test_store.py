@@ -285,13 +285,20 @@ class TestOmniStore(OmniCase):
         self.assertEqual(self.store.last_order_sync_datetime, now)
 
     def test_07_reraise_if_transient(self):
-        """_omni_reraise_if_transient maps transient network errors to RetryableJobError."""
-        # 1. requests.Timeout raises RetryableJobError
+        """_omni_reraise_if_transient maps network errors to RetryableJobError only inside a queue job."""
+        # 1. Inside job context: requests.Timeout / ConnectionError raise RetryableJobError
+        job_store = self.store.with_context(job_uuid="test-uuid")
         with self.assertRaises(RetryableJobError):
+            job_store._omni_reraise_if_transient(requests.Timeout("Connection timed out"))
+
+        with self.assertRaises(RetryableJobError):
+            job_store._omni_reraise_if_transient(requests.ConnectionError("Connection refused"))
+
+        # 2. Outside job context: requests.Timeout / ConnectionError are re-raised unchanged
+        with self.assertRaises(requests.Timeout):
             self.store._omni_reraise_if_transient(requests.Timeout("Connection timed out"))
 
-        # 2. requests.ConnectionError raises RetryableJobError
-        with self.assertRaises(RetryableJobError):
+        with self.assertRaises(requests.ConnectionError):
             self.store._omni_reraise_if_transient(requests.ConnectionError("Connection refused"))
 
         # 3. RetryableJobError is passed through

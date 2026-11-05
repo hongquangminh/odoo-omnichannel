@@ -202,7 +202,7 @@ class TestOmniOrderState(OmniCase):
         self.assertFalse(self.order.omni_state_error)
 
     def test_requests_connection_error_converted_to_retryable_job_error(self):
-        """Network connection or timeout errors during step execution are converted to RetryableJobError."""
+        """Network connection or timeout errors during step execution in a queue job convert to RetryableJobError."""
         state = self._create_state("NET_ERR_STATE", confirm_order=True)
 
         with patch.object(
@@ -211,7 +211,25 @@ class TestOmniOrderState(OmniCase):
             side_effect=requests.ConnectionError("Remote endpoint unreachable"),
         ):
             with self.assertRaises(RetryableJobError):
-                self.order._omni_set_status(state.code, None)
+                self.order.with_context(job_uuid="test-job-uuid")._omni_set_status(state.code, None)
+        self.assertFalse(self.order.omni_state_error)
+
+    def test_synchronous_connection_error_propagates_without_recording_business_error(self):
+        """Synchronous action_omni_retry_status propagates ConnectionError and avoids recording business error."""
+        state = self._create_state("SYNC_NET_ERR", confirm_order=True)
+        self.order.write({
+            "omni_status_code": state.code,
+            "omni_state_error": False,
+        })
+
+        with patch.object(
+            type(self.env["sale.order"]),
+            "_omni_step_confirm_order",
+            side_effect=requests.ConnectionError("Network outage during sync retry"),
+        ):
+            with self.assertRaises(requests.ConnectionError):
+                self.order.action_omni_retry_status()
+
         self.assertFalse(self.order.omni_state_error)
 
     def test_channel_status_hook_returning_true_skips_configuration_steps(self):

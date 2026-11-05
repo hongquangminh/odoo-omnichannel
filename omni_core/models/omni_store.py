@@ -206,7 +206,9 @@ class OmniStore(models.Model):
         ):
             raise ex
         if isinstance(ex, (requests.ConnectionError, requests.Timeout)):
-            raise RetryableJobError(str(ex)) from ex
+            if self.env.context.get("job_uuid"):
+                raise RetryableJobError(str(ex)) from ex
+            raise ex
 
     def _omni_create_order_from_input(self, record):
         """Create or update sale.order from input record. Minimal stub for Task 2."""

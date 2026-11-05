@@ -385,6 +385,11 @@ class TestInventory(OmniCase):
             Job.load(self.env, chunk_job.uuid).perform()
         self.assertEqual(str(cm.exception), "Business payload error")
 
+        # 3. Direct call without queue job context propagates requests.Timeout unchanged
+        FakeOmniAdapter.export_inventory_side_effect = requests.Timeout("Direct call timeout")
+        with self.assertRaises(requests.Timeout):
+            self.store._omni_export_inventory_chunk(prod, is_retry=False)
+
     # 13. Import locations action
     def test_import_locations(self):
         """Action import locations fetches and creates omni.store.location records."""
