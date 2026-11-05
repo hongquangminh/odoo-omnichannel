@@ -67,10 +67,10 @@ class OmniShopeeAuthWizard(models.TransientModel):
             store = self.env['omni.store'].browse(store_id).exists()
             if store:
                 res['store_id'] = store.id
-                if store.shopee_endpoint:
-                    res['api_endpoint'] = store.shopee_endpoint
                 if store.shopee_partner_id:
                     res['partner_id'] = store.shopee_partner_id
+                    if store.shopee_endpoint:
+                        res['api_endpoint'] = store.shopee_endpoint
                 else:
                     # Auto-suggest partner_id and endpoint from another store in same company
                     other = self.env['omni.store'].search([
@@ -81,8 +81,9 @@ class OmniShopeeAuthWizard(models.TransientModel):
                     ], limit=1)
                     if other:
                         res['partner_id'] = other.shopee_partner_id
-                        if not store.shopee_endpoint:
-                            res['api_endpoint'] = other.shopee_endpoint or 'production_singapore'
+                        res['api_endpoint'] = other.shopee_endpoint or 'production_singapore'
+                    elif store.shopee_endpoint:
+                        res['api_endpoint'] = store.shopee_endpoint
                 if store.shopee_shop_id:
                     res['shop_id'] = store.shopee_shop_id
                 if store.shopee_shop_name:

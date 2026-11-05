@@ -409,6 +409,7 @@ class TestShopeeOAuthController(TransactionCase):
         shop_mock = Mock(status_code=200)
         shop_mock.json.return_value = {'response': {'shop_name': 'Dup Shop'}}
 
+        failed = False
         with patch('requests.post', return_value=token_mock), \
                 patch('requests.get', return_value=shop_mock), \
                 mute_logger('odoo.sql_db'):
@@ -420,8 +421,12 @@ class TestShopeeOAuthController(TransactionCase):
                     shop_id='88776655',
                     state='rollback_token_state_xyz',
                 )
+                env_test.flush_all()
             except Exception:
+                failed = True
                 cr_test.rollback()
+
+        self.assertTrue(failed, "Expected duplicate-shop constraint to fail during save_credentials flush")
 
         verify_cr = self.registry.cursor()
         self.addCleanup(verify_cr.close)
