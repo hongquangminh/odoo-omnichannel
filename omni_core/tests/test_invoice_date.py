@@ -79,7 +79,9 @@ class TestOmniInvoiceDate(OmniCase):
         self.assertEqual(invoice_vals["invoice_date"], expected)
 
     def test_invoice_creation_date_uses_today(self):
-        """When invoice_date_source is invoice_creation_date, invoice_date matches today."""
+        """When invoice_date_source is invoice_creation_date, invoice_date uses current context date."""
+        historical_date = fields.Datetime.to_datetime("2020-03-10 09:30:00")
+        self.order.write({"date_order": historical_date})
         status = self._create_status(
             "TEST_CREATION_DATE",
             create_invoice=True,
@@ -88,14 +90,11 @@ class TestOmniInvoiceDate(OmniCase):
         )
         self.order._omni_set_status(status.code, None)
 
-        self.assertNotEqual(
-            fields.Date.to_date(self.order.date_order),
-            fields.Date.context_today(self.order),
-        )
         self.assertEqual(self.order._omni_invoice_date_source(), "invoice_creation_date")
         invoice_vals = self.order._prepare_invoice()
-        expected = fields.Date.context_today(self.order)
-        self.assertEqual(invoice_vals["invoice_date"], expected)
+        today = fields.Date.context_today(self.order)
+        self.assertEqual(invoice_vals["invoice_date"], today)
+        self.assertTrue(invoice_vals["invoice_date"] > fields.Date.to_date("2020-03-10"))
 
     def test_pipeline_defaults_to_order_date_without_sub_status(self):
         """An order with no applied status defaults invoice date source to order_date."""

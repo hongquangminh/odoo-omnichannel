@@ -30,8 +30,16 @@ class SaleOrderState(models.Model):
         "order_id",
         "state_id",
         string="Omnichannel Applied States",
+        check_company=True,
         copy=False,
     )
+
+    def _prepare_confirmation_values(self):
+        """Preserve imported order date during automatic omnichannel confirmation."""
+        vals = super()._prepare_confirmation_values()
+        if self.env.context.get("omni_preserve_date_order") and len(self) == 1 and self.date_order:
+            vals["date_order"] = self.date_order
+        return vals
 
     def _omni_handle_channel_status(self, code: str) -> bool | None:
         """Channel-specific hook for fixed statuses (e.g. Shopee IN_CANCEL, CANCELLED)."""
@@ -130,7 +138,10 @@ class SaleOrderState(models.Model):
                         self._omni_step_validate_picking(pickings)
 
             if any(s.create_invoice for s in self.omni_state_ids):
-                if not self.invoice_ids.filtered(lambda inv: inv.state != "cancel"):
+                for line in self.order_line:
+                    if line.qty_delivered_method == "manual" and not line.qty_delivered:
+                        line.write({"qty_delivered": line.product_uom_qty})
+                if self.invoice_status in ("to invoice", "upselling"):
                     with self.env.cr.savepoint():
                         self._omni_step_create_invoice()
 
@@ -196,9 +207,12 @@ class SaleOrderState(models.Model):
         self.with_context(disable_cancel_warning=True)._action_cancel()
 
     def _omni_step_confirm_order(self):
-        """Execute order confirmation."""
+        """Execute order confirmation preserving historical date_order."""
         self.ensure_one()
-        self.action_confirm()
+        orig_date = self.date_order
+        self.with_context(omni_preserve_date_order=True).action_confirm()
+        if orig_date and self.date_order != orig_date:
+            self.write({"date_order": orig_date})
 
     def _omni_step_validate_picking(self, pickings):
         """Validate outgoing stock transfers automatically."""
@@ -218,7 +232,7 @@ class SaleOrderState(models.Model):
                 )
 
     def _omni_step_create_invoice(self):
-        """Create final invoice for the sales order."""
+        """Create final invoice for the sales order remaining balance."""
         self.ensure_one()
         for line in self.order_line:
             if line.qty_delivered_method == "manual" and not line.qty_delivered:

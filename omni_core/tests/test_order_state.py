@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import psycopg2.errors
 import requests
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
@@ -321,3 +322,87 @@ class TestOmniOrderState(OmniCase):
         self.assertEqual(order.omni_status_code, "READY_TO_SHIP")
         self.assertEqual(order.omni_status_applied_code, "READY_TO_SHIP")
         self.assertEqual(order.state, "sale")
+
+    def test_omni_state_ids_company_check_blocks_mismatch(self):
+        """Linking company B's state to company A's order raises for user allowed in both companies."""
+        store_b = self.env["omni.store"].create({
+            "name": "Store B",
+            "channel": "none",
+            "company_id": self.company_b.id,
+        })
+        state_b = self.env["omni.order.state"].create({
+            "store_id": store_b.id,
+            "code": "STATE_COMP_B",
+            "name": "State Company B",
+        })
+        user_ab = self.env["res.users"].create({
+            "name": "User Both Companies",
+            "login": "user_ab",
+            "email": "user_ab@example.com",
+            "company_id": self.company.id,
+            "company_ids": [Command.set([self.company.id, self.company_b.id])],
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("sales_team.group_sale_manager").id,
+                self.env.ref("omni_core.group_omni_manager").id,
+            ])],
+        })
+        order_env = self.order.with_user(user_ab).with_context(
+            allowed_company_ids=[self.company.id, self.company_b.id]
+        )
+        with self.assertRaises(UserError) as cm:
+            order_env.write({"omni_state_ids": [Command.link(state_b.id)]})
+        self.assertIn("belongs to another company", str(cm.exception))
+
+    def test_confirm_order_preserves_historical_date_order(self):
+        """Automatic confirmation preserves historical date_order and propagates to order_date invoice."""
+        historical_dt = fields.Datetime.to_datetime("2021-03-20 14:15:00")
+        self.order.write({"date_order": historical_dt})
+
+        state = self._create_state(
+            "HISTORICAL_CONFIRM_INV",
+            confirm_order=True,
+            create_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+            invoice_date_source="order_date",
+        )
+        res = self.order._omni_set_status(state.code, None)
+
+        self.assertTrue(res)
+        self.assertEqual(self.order.state, "sale")
+        self.assertEqual(self.order.date_order, historical_dt)
+        self.assertTrue(self.order.invoice_ids)
+        expected_inv_date = fields.Date.context_today(self.order, historical_dt)
+        self.assertEqual(self.order.invoice_ids[0].invoice_date, expected_inv_date)
+
+    def test_invoice_step_with_existing_partial_invoice_invoices_remaining_balance(self):
+        """Applying invoice step invoices remaining balance when a partial invoice exists."""
+        self.order.action_confirm()
+        inv_vals = self.order._prepare_invoice()
+        inv_vals["invoice_line_ids"] = [Command.create({
+            "name": self.product.name,
+            "product_id": self.product.id,
+            "quantity": 1.0,
+            "price_unit": 50.0,
+            "sale_line_ids": [Command.link(self.order.order_line[0].id)],
+        })]
+        partial_inv = self.env["account.move"].create(inv_vals)
+        partial_inv.action_post()
+        self.assertEqual(self.order.invoice_status, "to invoice")
+
+        state = self._create_state(
+            "BALANCE_INVOICE_STATE",
+            create_invoice=True,
+            validate_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+        )
+        res = self.order._omni_set_status(state.code, None)
+        self.assertTrue(res)
+        self.assertEqual(len(self.order.invoice_ids), 2)
+        self.assertEqual(self.order.invoice_status, "invoiced")
+        self.assertTrue(all(inv.state == "posted" for inv in self.order.invoice_ids))
+
+        # Idempotency check: applying again does not create another invoice
+        res2 = self.order.action_omni_retry_status()
+        self.assertTrue(res2)
+        self.assertEqual(len(self.order.invoice_ids), 2)
