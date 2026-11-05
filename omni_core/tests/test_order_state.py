@@ -406,3 +406,65 @@ class TestOmniOrderState(OmniCase):
         res2 = self.order.action_omni_retry_status()
         self.assertTrue(res2)
         self.assertEqual(len(self.order.invoice_ids), 2)
+
+    def test_invoice_step_failure_rolls_back_manual_qty_delivered(self):
+        """Failed invoice creation inside step rolls back manual delivery quantity writes."""
+        service_prod = self.env["product.product"].create({
+            "name": "Manual Delivery Service",
+            "type": "service",
+            "invoice_policy": "delivery",
+            "service_type": "manual",
+            "company_id": self.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "omni_store_id": self.store.id,
+            "company_id": self.company.id,
+            "order_line": [Command.create({
+                "product_id": service_prod.id,
+                "product_uom_qty": 3.0,
+                "price_unit": 40.0,
+                "tax_ids": [Command.clear()],
+            })],
+        })
+        order.action_confirm()
+        self.assertEqual(order.order_line.qty_delivered_method, "manual")
+        self.assertEqual(order.order_line.qty_delivered, 0.0)
+
+        state = self._create_state(
+            "FAIL_INVOICE_ROLLBACK",
+            create_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+        )
+
+        with patch.object(
+            type(self.env["account.move"]),
+            "create",
+            side_effect=UserError("Simulated account.move creation error"),
+        ):
+            res = order._omni_set_status(state.code, None)
+
+        self.assertFalse(res)
+        self.assertIn("Simulated account.move creation error", order.omni_state_error)
+        self.assertFalse(order.omni_status_applied_code)
+        self.assertFalse(order.invoice_ids)
+        self.assertEqual(order.order_line.qty_delivered, 0.0)
+
+    def test_unconfirmed_order_invoice_step_fails_when_nothing_invoiceable(self):
+        """A draft order with create_invoice step fails when nothing can be invoiced yet."""
+        self.assertEqual(self.order.state, "draft")
+        self.assertEqual(self.order.invoice_status, "no")
+
+        state = self._create_state(
+            "DRAFT_INVOICE_ONLY",
+            create_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+        )
+        res = self.order._omni_set_status(state.code, None)
+
+        self.assertFalse(res)
+        self.assertIn("Nothing can be invoiced yet for order", self.order.omni_state_error)
+        self.assertFalse(self.order.omni_status_applied_code)
+        self.assertFalse(self.order.invoice_ids)
+        self.assertEqual(self.order.state, "draft")

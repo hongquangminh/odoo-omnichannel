@@ -138,12 +138,8 @@ class SaleOrderState(models.Model):
                         self._omni_step_validate_picking(pickings)
 
             if any(s.create_invoice for s in self.omni_state_ids):
-                for line in self.order_line:
-                    if line.qty_delivered_method == "manual" and not line.qty_delivered:
-                        line.write({"qty_delivered": line.product_uom_qty})
-                if self.invoice_status in ("to invoice", "upselling"):
-                    with self.env.cr.savepoint():
-                        self._omni_step_create_invoice()
+                with self.env.cr.savepoint():
+                    self._omni_step_create_invoice()
 
             if any(s.validate_invoice for s in self.omni_state_ids):
                 draft_invoices = self.invoice_ids.filtered(lambda inv: inv.state == "draft")
@@ -237,6 +233,10 @@ class SaleOrderState(models.Model):
         for line in self.order_line:
             if line.qty_delivered_method == "manual" and not line.qty_delivered:
                 line.write({"qty_delivered": line.product_uom_qty})
+        if self.invoice_status == "invoiced":
+            return
+        if self.invoice_status not in ("to invoice", "upselling"):
+            raise UserError(self.env._("Nothing can be invoiced yet for order %s.", self.name))
         self._create_invoices(final=True)
         if not self.invoice_ids.filtered(lambda inv: inv.state != "cancel"):
             raise UserError(self.env._("Failed to create invoice for order %s.", self.name))
