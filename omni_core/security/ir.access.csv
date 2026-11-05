@@ -8,3 +8,6 @@ omni_input_record_comp_rule,Omni Input Record multi-company,omni.input.record,,c
 access_omni_external_mapping_user,omni.external.mapping user,omni.external.mapping,omni_core.group_omni_user,crud,
 access_omni_external_mapping_manager,omni.external.mapping manager,omni.external.mapping,omni_core.group_omni_manager,crud,
 omni_external_mapping_comp_rule,Omni External Mapping multi-company,omni.external.mapping,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_order_state_user,omni.order.state user,omni.order.state,omni_core.group_omni_user,crud,
+access_omni_order_state_manager,omni.order.state manager,omni.order.state,omni_core.group_omni_manager,crud,
+omni_order_state_comp_rule,Omni Order State multi-company,omni.order.state,,crud,"[('store_id.company_id', 'in', company_ids)]"

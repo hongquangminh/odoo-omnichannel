@@ -27,4 +27,10 @@
               parent="menu_omni_config"
               action="action_omni_store"
               sequence="10"/>
+
+    <menuitem id="menu_omni_order_state"
+              name="Order States"
+              parent="menu_omni_config"
+              action="action_omni_order_state"
+              sequence="20"/>
 </odoo>

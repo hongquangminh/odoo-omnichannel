@@ -332,6 +332,8 @@ class OmniStore(models.Model):
         # Cancelled orders are created and immediately set to cancelled state
         if data.get("is_cancelled"):
             order._action_cancel()
+        elif data.get("status"):
+            order._omni_set_status(data["status"], data.get("status_time"))
 
         # In the exact same job transaction: mapping and input record link
         order._omni_create_mapping(store, code=record.name, name=order.name)

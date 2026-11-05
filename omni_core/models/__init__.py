@@ -8,3 +8,5 @@ from . import omni_store_receive  # noqa: F401
 from . import sale_order  # noqa: F401
 from . import res_partner  # noqa: F401
 from . import omni_store_order  # noqa: F401
+from . import omni_order_state  # noqa: F401
+from . import sale_order_state  # noqa: F401

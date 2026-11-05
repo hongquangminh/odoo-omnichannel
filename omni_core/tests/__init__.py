@@ -7,3 +7,5 @@ from . import test_mapping  # noqa: F401
 from . import test_receive_orders  # noqa: F401
 from . import test_order_builder  # noqa: F401
 from . import test_partner  # noqa: F401
+from . import test_order_state  # noqa: F401
+from . import test_invoice_date  # noqa: F401
