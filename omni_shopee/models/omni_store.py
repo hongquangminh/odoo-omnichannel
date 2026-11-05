@@ -137,6 +137,7 @@ class OmniStore(models.Model):
         with self.env.registry.cursor() as lock_cr:
             lock_cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, self.id))
             with self.env.registry.cursor() as token_cr:
+                token_cr.execute("SET LOCAL lock_timeout = '2s'")
                 token_env = self.env(cr=token_cr)
                 token_rec = token_env['omni.shopee.token'].sudo().browse(token_id)
                 try:

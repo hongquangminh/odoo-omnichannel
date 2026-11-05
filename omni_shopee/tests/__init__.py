@@ -13,3 +13,7 @@ from . import test_ship_cutoff_decide  # noqa: F401
 from . import test_ship_cutoff_api  # noqa: F401
 from . import test_shopee_hardening  # noqa: F401
 from . import test_shopee_store  # noqa: F401
+from . import test_sale_integration  # noqa: F401
+from . import test_shopee_auth_wizard  # noqa: F401
+from . import test_shopee_oauth_controller  # noqa: F401
+from . import test_shop_auth  # noqa: F401

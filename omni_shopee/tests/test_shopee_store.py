@@ -3,12 +3,15 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-from unittest.mock import patch
+from datetime import timedelta
+from unittest.mock import Mock, patch
 import psycopg2.errors
 from psycopg2 import IntegrityError
 
+from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.service.model import call_kw
+from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
@@ -224,3 +227,172 @@ class TestShopeeStore(OmniCase):
             self.shopee_store.with_user(self.user_a).write({'shopee_shop_id': '999999'})
         with self.assertRaises(AccessError):
             self.shopee_store.with_user(self.user_a).write({'shopee_partner_key': 'HACKED'})
+
+    def test_ordinary_user_can_run_job_and_adapter_fetches_keys(self):
+        """User in omni user group (not manager) can run an import job:
+        adapter reads keys via _omni_adapter_settings.
+        """
+        adapter = self.shopee_store.with_user(self.user_a).adapter
+        self.assertEqual(adapter.get_settings_value('partner_id'), '2001')
+        self.assertEqual(adapter.get_settings_value('partner_key'), 'KEY_2001')
+
+    def test_token_refresh_in_user_job_persists_across_rollback(self):
+        """Token expired in normal user job refreshes via _shopee_token_session;
+        new token persists when job rolls back.
+        """
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        user = new_test_user(
+            setup_env,
+            login='job_worker_user_test_unique',
+            groups='omni_core.group_omni_user',
+            company_id=self.company.id,
+            company_ids=[self.company.id],
+        )
+        store = setup_env['omni.store'].create({
+            'name': 'Shopee Rollback Job Store',
+            'channel': 'shopee',
+            'company_id': self.company.id,
+            'shopee_shop_id': '55667788',
+            'shopee_partner_id': '2001',
+            'shopee_partner_key': 'KEY_2001',
+        })
+        store._shopee_store_tokens({
+            'key': 'INITIAL_ACCESS',
+            'refresh_token': 'INITIAL_REFRESH',
+            'access_token_expiration_date': fields.Datetime.to_string(fields.Datetime.now() - timedelta(minutes=10)),
+        })
+        setup_cr.commit()
+        store_id = store.id
+        user_id = user.id
+
+        def cleanup_committed():
+            clean_cr = self.registry.cursor()
+            self.addCleanup(clean_cr.close)
+            clean_env = self.env(cr=clean_cr)
+            s = clean_env['omni.store'].browse(store_id)
+            if s.exists():
+                s.unlink()
+            u = clean_env['res.users'].browse(user_id)
+            if u.exists():
+                u.unlink()
+            clean_cr.commit()
+        self.addCleanup(cleanup_committed)
+
+        token_resp = Mock(status_code=200)
+        token_resp.json.return_value = {'response': {
+            'access_token': 'NEW_COMMITTED_ACCESS',
+            'refresh_token': 'NEW_COMMITTED_REFRESH',
+            'expire_in': 14400,
+        }}
+
+        job_cr = self.registry.cursor()
+        self.addCleanup(job_cr.close)
+        job_env = self.env(cr=job_cr, user=user_id, context=dict(self.env.context, job_uuid='job-rollback-test'))
+        job_store = job_env['omni.store'].browse(store_id)
+
+        try:
+            with job_cr.savepoint():
+                job_store._omni_write_checkpoint({
+                    'last_receive_orders_datetime': fields.Datetime.now(),
+                })
+                with patch('odoo.addons.omni_shopee.shopee_api.requests.post', return_value=token_resp):
+                    job_store.adapter.check_and_refresh_token(force=True)
+                raise ValueError('Simulated job failure after token rotation')
+        except ValueError:
+            job_cr.rollback()
+
+        verify_cr = self.registry.cursor()
+        self.addCleanup(verify_cr.close)
+        verify_env = self.env(cr=verify_cr)
+        token = verify_env['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
+        store_verify = verify_env['omni.store'].browse(store_id)
+
+        self.assertEqual(token.access_token, 'NEW_COMMITTED_ACCESS')
+        self.assertEqual(token.refresh_token, 'NEW_COMMITTED_REFRESH')
+        self.assertFalse(store_verify.last_receive_orders_datetime)
+
+    def test_two_cursor_checkpoint_lock_does_not_block_token_session(self):
+        """Cursor 1 holds uncommitted lock on omni.store; cursor 2 refreshes token without lock contention."""
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store = setup_env['omni.store'].create({
+            'name': 'Shopee Two Cursor Store',
+            'channel': 'shopee',
+            'company_id': self.company.id,
+            'shopee_shop_id': '99112233',
+            'shopee_partner_id': '2001',
+            'shopee_partner_key': 'KEY_2001',
+        })
+        store._shopee_store_tokens({'key': 'OLD_TOKEN', 'refresh_token': 'OLD_REFRESH'})
+        setup_cr.commit()
+        store_id = store.id
+
+        def cleanup_two_cursor_store():
+            clean_cr = self.registry.cursor()
+            self.addCleanup(clean_cr.close)
+            clean_env = self.env(cr=clean_cr)
+            s = clean_env['omni.store'].browse(store_id)
+            if s.exists():
+                s.unlink()
+                clean_cr.commit()
+        self.addCleanup(cleanup_two_cursor_store)
+
+        token_resp = Mock(status_code=200)
+        token_resp.json.return_value = {'response': {
+            'access_token': 'ROTATED_TWO_CR_ACCESS',
+            'refresh_token': 'ROTATED_TWO_CR_REFRESH',
+            'expire_in': 14400,
+        }}
+
+        # Cursor 1 (job) updates store checkpoint and flushes (holds row lock on omni.store)
+        cr1 = self.registry.cursor()
+        self.addCleanup(cr1.close)
+        env1 = self.env(cr=cr1)
+        store1 = env1['omni.store'].browse(store_id)
+
+        try:
+            with cr1.savepoint():
+                store1._omni_write_checkpoint({
+                    'last_receive_orders_datetime': fields.Datetime.now(),
+                })
+                env1.flush_all()
+
+                # Refresh token via token session (cursor 2) while cursor 1 holds store lock
+                with patch('odoo.addons.omni_shopee.shopee_api.requests.post', return_value=token_resp):
+                    store1.adapter.check_and_refresh_token(force=True)
+
+                # Cursor 1 aborts
+                raise RuntimeError('Rollback cursor 1')
+        except RuntimeError:
+            cr1.rollback()
+
+        # Verify on cursor 3: token was updated and committed, store checkpoint was rolled back
+        cr3 = self.registry.cursor()
+        self.addCleanup(cr3.close)
+        env3 = self.env(cr=cr3)
+        store3 = env3['omni.store'].browse(store_id)
+        token3 = env3['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
+
+        self.assertFalse(store3.last_receive_orders_datetime)
+        self.assertEqual(token3.access_token, 'ROTATED_TWO_CR_ACCESS')
+        self.assertEqual(token3.refresh_token, 'ROTATED_TWO_CR_REFRESH')
+
+    def test_cross_company_token_session_forbidden(self):
+        """User of Company B calling _shopee_token_session on store of Company A gets AccessError."""
+        with patch('odoo.addons.omni_shopee.shopee_api.requests.post') as mock_post:
+            with self.assertRaises(AccessError):
+                with self.shopee_store.with_user(self.user_b)._shopee_token_session():
+                    pass
+            mock_post.assert_not_called()
+
+    def test_wizard_company_isolation(self):
+        """Shopee auth wizard is isolated to the store's company."""
+        wizard = self.env['omni.shopee.auth.wizard'].create({
+            'store_id': self.shopee_store.id,
+            'partner_id': '112233',
+            'partner_key': 'KEY_1122',
+        })
+        self.assert_company_isolated(wizard, user=self.user_b)

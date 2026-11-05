@@ -12,5 +12,8 @@
     ],
     "data": [
         "security/ir.access.csv",
+        "data/ir_cron.xml",
+        "wizard/omni_shopee_auth_wizard_views.xml",
+        "views/omni_store_views.xml",
     ],
 }

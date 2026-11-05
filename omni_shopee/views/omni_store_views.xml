@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_store_form_shopee" model="ir.ui.view">
+        <field name="name">omni.store.form.shopee</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_core.view_omni_store_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_shopee_authorize" string="Connect Shopee" type="object" invisible="channel != 'shopee'"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page name="shopee_settings" string="Shopee" invisible="channel != 'shopee'">
+                    <div class="alert alert-warning" role="alert" invisible="shopee_auth_state not in ('expiring', 'expired')">
+                        Uỷ quyền shop <field name="shopee_auth_state" readonly="1" class="d-inline"/>:
+                        <field name="shopee_auth_expire_datetime" readonly="1" class="d-inline"/>.
+                        Gia hạn bằng "Kết nối Shopee" với tài khoản chủ shop.
+                    </div>
+                    <group name="shopee_shop_auth" string="Uỷ quyền shop">
+                        <field name="shopee_auth_expire_datetime"/>
+                        <field name="shopee_auth_checked_datetime"/>
+                        <field name="shopee_auth_state"/>
+                        <field name="shopee_alert_user_id"/>
+                    </group>
+                    <group name="shopee_credentials" string="Shopee Credentials" groups="omni_core.group_omni_manager">
+                        <field name="shopee_partner_id"/>
+                        <field name="shopee_partner_key" password="True"/>
+                        <field name="shopee_push_partner_key" password="True"/>
+                        <field name="shopee_endpoint"/>
+                        <field name="shopee_shop_id"/>
+                        <field name="shopee_shop_name"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

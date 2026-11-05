@@ -8,3 +8,5 @@ from . import ship_cutoff  # noqa: F401
 from . import order_parser  # noqa: F401
 from . import shopee_api  # noqa: F401
 from . import models  # noqa: F401
+from . import wizard  # noqa: F401
+from . import controllers  # noqa: F401

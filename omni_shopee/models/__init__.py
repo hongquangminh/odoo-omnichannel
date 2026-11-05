@@ -2,3 +2,4 @@
 # pylint: disable=missing-module-docstring
 from . import omni_shopee_token  # noqa: F401
 from . import omni_store  # noqa: F401
+from . import omni_store_shop_auth  # noqa: F401

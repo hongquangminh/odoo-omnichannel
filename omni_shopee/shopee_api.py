@@ -175,7 +175,7 @@ class ShopeeAPIClient(OmniAdapter):
             if is_expired_timestamp(ShopeeAPIError('refresh_token', data.get('error'), error_msg)):
                 raise_transient_error(
                     self._bound_env(),
-                    f'Failed to refresh Shopee access token: {error_code}',
+                    f'Failed to refresh Shopee access token: {error_code}: Timestamp is expired.',
                     seconds=60,
                 )
             raise UserError(f'Failed to refresh Shopee access token: {error_code}')
