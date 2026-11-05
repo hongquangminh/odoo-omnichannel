@@ -14,6 +14,7 @@ class SaleOrder(models.Model):
         string="Omnichannel Store",
         index=True,
         ondelete="set null",
+        check_company=True,
         copy=False,
     )
     omni_external_ref = fields.Char(

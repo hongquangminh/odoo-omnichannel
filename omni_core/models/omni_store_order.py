@@ -124,10 +124,13 @@ class OmniStore(models.Model):
             partner_shipping = partner
 
         billing_info = data.get("billing")
-        if billing_info and billing_info != customer_info and billing_info != shipping_info:
-            partner_invoice = self.env["res.partner"]._omni_find_or_create_partner(
-                self, billing_info, parent_partner=partner, contact_type="invoice"
-            )
+        if billing_info and billing_info != customer_info:
+            if billing_info == shipping_info:
+                partner_invoice = partner_shipping
+            else:
+                partner_invoice = self.env["res.partner"]._omni_find_or_create_partner(
+                    self, billing_info, parent_partner=partner, contact_type="invoice"
+                )
         else:
             partner_invoice = partner
 
@@ -175,14 +178,33 @@ class OmniStore(models.Model):
 
         currency_name = data.get("currency")
         if currency_name:
-            currency = self.env["res.currency"].search([("name", "=", currency_name)], limit=1)
-            if currency:
-                pricelist = self.env["product.pricelist"].search([
-                    ("currency_id", "=", currency.id),
-                    ("company_id", "in", [self.company_id.id, False]),
-                ], limit=1)
-                if pricelist:
-                    vals["pricelist_id"] = pricelist.id
+            currency = self.env["res.currency"].search([
+                ("name", "=ilike", currency_name),
+                ("active", "=", True),
+            ], limit=1)
+            if not currency:
+                raise OmniError(
+                    self.env._(
+                        "Currency '%(currency)s' not found or inactive on store %(store)s.",
+                        currency=currency_name,
+                        store=self.name,
+                    )
+                )
+            pricelist = self.env["product.pricelist"].search([
+                ("currency_id", "=", currency.id),
+                ("company_id", "in", [self.company_id.id, False]),
+            ], limit=1)
+            if not pricelist:
+                raise OmniError(
+                    self.env._(
+                        "No pricelist found for currency '%(currency)s' and company '%(company)s' on store %(store)s.",
+                        currency=currency.name,
+                        company=self.company_id.name,
+                        store=self.name,
+                    )
+                )
+            vals["pricelist_id"] = pricelist.id
+            vals["currency_id"] = currency.id
 
         return vals
 
@@ -197,10 +219,6 @@ class OmniStore(models.Model):
         store = self.with_company(self.company_id)
         if record.order_id:
             return record.order_id
-
-        # Carry job context so mapping races convert to RetryableJobError
-        if record.job_uuid and not store.env.context.get("job_uuid"):
-            store = store.with_context(job_uuid=record.job_uuid)
 
         adapter = store._omni_get_adapter()
         if record.update_required:
@@ -273,8 +291,8 @@ class OmniStore(models.Model):
             order.set_delivery_line(carrier, shipping_amt)
 
         # Amount total difference correction line
-        expected_total = float(data.get("amount_total") or 0.0)
-        if expected_total:
+        if "amount_total" in data and data.get("amount_total") is not None:
+            expected_total = float(data["amount_total"])
             diff = float_round(
                 expected_total - order.amount_total,
                 precision_rounding=order.currency_id.rounding,

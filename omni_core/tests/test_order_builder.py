@@ -4,6 +4,7 @@
 from datetime import datetime
 from unittest.mock import patch
 
+from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
@@ -71,6 +72,27 @@ class TestOmniOrderBuilder(OmniCase):
             "taxes_id": [Command.clear()],
         })
 
+        cls.currency_usd = cls.env["res.currency"].with_context(
+            active_test=False
+        ).search([("name", "=", "USD")], limit=1)
+        if not cls.currency_usd:
+            cls.currency_usd = cls.env["res.currency"].create({
+                "name": "USD",
+                "symbol": "$",
+                "rounding": 0.01,
+            })
+        cls.currency_usd.active = True
+        cls.pricelist_usd = cls.env["product.pricelist"].search([
+            ("currency_id", "=", cls.currency_usd.id),
+            ("company_id", "in", [cls.company.id, False]),
+        ], limit=1)
+        if not cls.pricelist_usd:
+            cls.pricelist_usd = cls.env["product.pricelist"].create({
+                "name": "USD Pricelist",
+                "currency_id": cls.currency_usd.id,
+                "company_id": cls.company.id,
+            })
+
     def test_01_full_order_lines_discounts_delivery_price_difference(self):
         """Order with multiple lines, line discount, order discount, carrier fee, and positive difference."""
         contract = {
@@ -134,6 +156,7 @@ class TestOmniOrderBuilder(OmniCase):
         self.assertEqual(order.omni_payment_method, "ShopeePay")
         self.assertFalse(order.omni_state_error)
         self.assertEqual(order.carrier_id.name, "Shopee Express")
+        self.assertEqual(order.currency_id, self.currency_usd)
 
         # Verify lines
         prod_line_1 = order.order_line.filtered(lambda line: line.product_id == self.product_1)
@@ -288,11 +311,16 @@ class TestOmniOrderBuilder(OmniCase):
 
         self.fake_adapter.orders = [contract]
         record = self.store._omni_create_input_record(contract)
+        order_count = self.env["sale.order"].search_count([])
+        partner_count = self.env["res.partner"].search_count([])
+
         self.perform_jobs(catch_exceptions=True)
 
         self.assertEqual(record.state, "failed")
         self.assertFalse(record.order_id)
         self.assertIn("Product not found", record.last_error or "")
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertEqual(self.env["res.partner"].search_count([]), partner_count)
 
     def test_06_job_idempotency_two_runs_one_order(self):
         """Running order creation job twice on the same record produces exactly one order and mapping."""
@@ -412,12 +440,16 @@ class TestOmniOrderBuilder(OmniCase):
 
         record = self.store._omni_create_input_record(initial_raw)
         self.assertTrue(record.update_required)
+        order_count = self.env["sale.order"].search_count([])
+        partner_count = self.env["res.partner"].search_count([])
 
         self.perform_jobs(catch_exceptions=True)
 
         self.assertEqual(record.state, "failed")
         self.assertFalse(record.order_id)
         self.assertIn("no longer exists on the channel", record.last_error or "")
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertEqual(self.env["res.partner"].search_count([]), partner_count)
 
     def test_09_auto_create_products_hook(self):
         """When auto_create_products is True, _omni_create_product hook is invoked."""
@@ -540,3 +572,87 @@ class TestOmniOrderBuilder(OmniCase):
 
         self.assertEqual(record.state, "done")
         self.assertEqual(record.order_id.date_order, datetime(2024, 11, 4, 9, 50, 0))
+
+    def test_13_zero_amount_total_reconciliation(self):
+        """Order with 100-unit line and amount_total=0 creates -100 diff line making order total 0."""
+        contract = {
+            "id": "ORD_ZERO_TOTAL_01",
+            "ref": "ORD_ZERO_TOTAL_01",
+            "amount_total": 0.0,
+            "lines": [
+                {
+                    "id": "l_zero",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertAlmostEqual(order.amount_total, 0.0, places=2)
+        diff_line = order.order_line.filtered(lambda line: line.product_id == self.neg_diff_product)
+        self.assertEqual(len(diff_line), 1)
+        self.assertEqual(diff_line.price_unit, -100.0)
+        self.assertFalse(diff_line.tax_ids)
+
+    def test_14_missing_pricelist_for_currency_fails_job(self):
+        """When contract currency has no matching pricelist for store company, job fails with OmniError."""
+        vnd_currency = self.env["res.currency"].with_context(
+            active_test=False
+        ).search([("name", "=", "VND")], limit=1)
+        if not vnd_currency:
+            vnd_currency = self.env["res.currency"].create({
+                "name": "VND",
+                "symbol": "₫",
+                "rounding": 1.0,
+            })
+        vnd_currency.active = True
+        self.env["product.pricelist"].search([
+            ("currency_id", "=", vnd_currency.id),
+            ("company_id", "in", [self.company.id, False]),
+        ]).unlink()
+
+        contract = {
+            "id": "ORD_NO_PRICELIST_01",
+            "ref": "ORD_NO_PRICELIST_01",
+            "currency": "VND",
+            "amount_total": 100000.0,
+            "lines": [
+                {
+                    "id": "l_curr",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100000.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        order_count = self.env["sale.order"].search_count([])
+
+        self.perform_jobs(catch_exceptions=True)
+
+        self.assertEqual(record.state, "failed")
+        self.assertFalse(record.order_id)
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertIn("No pricelist found for currency 'VND'", record.last_error or "")
+
+    def test_15_store_check_company_on_sale_order(self):
+        """Assigning a store of Company B to an order of Company A raises ValidationError."""
+        store_b = self.env["omni.store"].create({
+            "name": "Store Company B Check",
+            "channel": "none",
+            "company_id": self.company_b.id,
+        })
+        order_a = self.env["sale.order"].create({
+            "partner_id": self.env["res.partner"].create({"name": "Cust Check Co"}).id,
+            "company_id": self.company.id,
+        })
+        with self.assertRaises((UserError, ValidationError)):
+            order_a.omni_store_id = store_b

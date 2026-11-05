@@ -7,7 +7,7 @@ import psycopg2.errors
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
-from ..exceptions import RetryableJobError
+from ..exceptions import OmniError, RetryableJobError
 from .common import OmniCase
 
 
@@ -230,3 +230,68 @@ class TestOmniPartner(OmniCase):
         self.assertEqual(invoice_partner.parent_id, parent_partner)
         self.assertEqual(invoice_partner.type, "invoice")
         self.assertEqual(invoice_partner.name, "Invoice Entity")
+
+    def test_06_equal_shipping_and_billing_shares_delivery_partner(self):
+        """When billing equals shipping (and differs from customer), invoice contact uses shipping partner."""
+        address_info = {
+            "name": "Same Recipient",
+            "street": "123 Shared Delivery St",
+            "city": "Da Nang",
+            "country_code": "VN",
+        }
+        contract = {
+            "id": "ORD_EQUAL_SHIP_BILL_01",
+            "ref": "ORD_EQUAL_SHIP_BILL_01",
+            "amount_total": 50.0,
+            "customer": {
+                "id": "buyer_shared_addr_01",
+                "name": "Buyer Person",
+                "city": "Hanoi",
+            },
+            "shipping": dict(address_info),
+            "billing": dict(address_info),
+            "lines": [{"id": "l1", "sku": "SKU-PARTNER-PROD", "qty": 1.0, "price_unit": 50.0}],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertNotEqual(order.partner_shipping_id, order.partner_id)
+        self.assertEqual(order.partner_invoice_id, order.partner_shipping_id)
+        self.assertEqual(order.partner_shipping_id.type, "delivery")
+        self.assertEqual(order.partner_shipping_id.name, "Same Recipient")
+
+    def test_07_direct_call_without_job_context_does_not_convert_to_retryable(self):
+        """Direct call on record with stored job_uuid but no job context raises OmniError, not RetryableJobError."""
+        class CodeUniqueViolation(psycopg2.errors.UniqueViolation):
+            """Simulated UniqueViolation for mapping code index."""
+
+            @property
+            def diag(self):
+                """Simulated diagnostic info for unique violation."""
+                diag = MagicMock()
+                diag.constraint_name = "omni_external_mapping_code_uniq"
+                return diag
+
+        contract = {
+            "id": "ORD_DIRECT_NO_CTX_01",
+            "ref": "ORD_DIRECT_NO_CTX_01",
+            "amount_total": 50.0,
+            "customer": {"id": "BUYER_DIRECT_01", "name": "Buyer Direct"},
+            "lines": [{"id": "l1", "sku": "SKU-PARTNER-PROD", "qty": 1.0, "price_unit": 50.0}],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.assertTrue(record.job_uuid)
+
+        # Clear any pending queue job so perform_jobs won't run it
+        self.env["queue.job"].search([("uuid", "=", record.job_uuid)]).unlink()
+
+        # Direct call without job_uuid in env.context
+        self.assertNotIn("job_uuid", self.env.context)
+        with patch.object(type(self.env["omni.external.mapping"]), "create", side_effect=CodeUniqueViolation):
+            with self.assertRaises(OmniError) as cm:
+                self.store._omni_create_order_from_input(record)
+            self.assertNotIsInstance(cm.exception, RetryableJobError)

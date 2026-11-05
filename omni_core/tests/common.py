@@ -176,7 +176,8 @@ class OmniCase(TransactionCase):
         results = []
         for job_record in jobs:
             try:
-                res = Job.load(self.env, job_record.uuid).perform()
+                with self.env.cr.savepoint():
+                    res = Job.load(self.env, job_record.uuid).perform()
                 job_record.state = "done"
                 results.append(res)
             except Exception as ex:  # pylint: disable=broad-exception-caught
