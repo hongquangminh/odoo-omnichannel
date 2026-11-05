@@ -659,7 +659,31 @@ class TestOmniOrderBuilder(OmniCase):
 
     def test_16_company_currency_order_without_pricelist_succeeds(self):
         """When contract currency equals company currency and no pricelist exists, order uses company currency."""
+        # Enable pricelist group for test user
+        pricelist_group = self.env.ref("product.group_product_pricelist", raise_if_not_found=False)
+        if pricelist_group:
+            self.env.user.write({"group_ids": [Command.link(pricelist_group.id)]})
+
         company_currency = self.store.company_id.currency_id
+        foreign_curr_name = "EUR" if company_currency.name == "USD" else "USD"
+        foreign_currency = self.env["res.currency"].with_context(active_test=False).search(
+            [("name", "=", foreign_curr_name)], limit=1
+        )
+        if not foreign_currency:
+            foreign_currency = self.env["res.currency"].create({
+                "name": foreign_curr_name,
+                "symbol": "€" if foreign_curr_name == "EUR" else "$",
+                "rounding": 0.01,
+            })
+        foreign_currency.active = True
+
+        foreign_pricelist = self.env["product.pricelist"].create({
+            "name": f"Foreign {foreign_curr_name} Pricelist",
+            "currency_id": foreign_currency.id,
+            "company_id": self.store.company_id.id,
+        })
+
+        # Archive any pricelists for company in company_currency
         existing_pricelists = self.env["product.pricelist"].search([
             ("currency_id", "=", company_currency.id),
             ("company_id", "in", [self.store.company_id.id, False]),
@@ -667,10 +691,21 @@ class TestOmniOrderBuilder(OmniCase):
         existing_pricelists.write({"active": False})
         self.addCleanup(lambda: existing_pricelists.write({"active": True}))
 
+        # Pre-create mapped buyer with foreign pricelist assigned
+        buyer_partner = self.env["res.partner"].create({
+            "name": "Buyer With Foreign Pricelist",
+            "property_product_pricelist": foreign_pricelist.id,
+        })
+        buyer_partner._omni_create_mapping(self.store, code="buyer_comp_curr_01")
+
         contract = {
             "id": "ORD_COMP_CURR_NO_PL_01",
             "ref": "ORD_COMP_CURR_NO_PL_01",
             "currency": company_currency.name,
+            "customer": {
+                "id": "buyer_comp_curr_01",
+                "name": "Buyer With Foreign Pricelist",
+            },
             "amount_total": 100.0,
             "lines": [
                 {

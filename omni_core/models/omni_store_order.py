@@ -196,7 +196,9 @@ class OmniStore(models.Model):
             ], limit=1)
             if pricelist:
                 vals["pricelist_id"] = pricelist.id
-            elif currency != self.company_id.currency_id:
+            elif currency == self.company_id.currency_id:
+                vals["pricelist_id"] = False
+            else:
                 raise OmniError(
                     self.env._(
                         "No pricelist found for currency '%(currency)s' and company '%(company)s' on store %(store)s.",
