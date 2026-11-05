@@ -3,6 +3,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+from unittest.mock import patch
 import psycopg2.errors
 from psycopg2 import IntegrityError
 
@@ -96,6 +97,20 @@ class TestShopeeStore(OmniCase):
         self.assertEqual(settings['key'], 'ACC_TOK_1')
         self.assertEqual(settings['refresh_token'], 'REF_TOK_1')
         self.assertEqual(settings['access_token_expiration_date'], '2026-12-01 12:00:00')
+
+    def test_shopee_store_tokens_delegates_to_token_write_tokens(self):
+        token = self.shopee_store._shopee_ensure_token()
+        with patch.object(type(token), '_write_tokens', wraps=token._write_tokens) as mock_write:
+            self.shopee_store._shopee_store_tokens({
+                'key': 'ACC_TOK_DELEGATED',
+                'refresh_token': 'REF_TOK_DELEGATED',
+            })
+            mock_write.assert_called_once_with({
+                'key': 'ACC_TOK_DELEGATED',
+                'refresh_token': 'REF_TOK_DELEGATED',
+            })
+        self.assertEqual(token.access_token, 'ACC_TOK_DELEGATED')
+        self.assertEqual(token.refresh_token, 'REF_TOK_DELEGATED')
 
     def test_shopee_reraise_if_transient_job_boundary(self):
         err = ShopeeAPIError('get_order_detail', 'error_server', 'Shopee busy')

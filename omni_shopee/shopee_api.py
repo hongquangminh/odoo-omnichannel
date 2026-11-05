@@ -937,9 +937,10 @@ class ShopeeAPIClient(OmniAdapter):
                 except ShopeeAPIError as ex:
                     err_text = (ex.error_message or '').lower()
                     if 'reserved' in err_text or 'promotion' in err_text:
+                        req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
                         _logger.warning(
-                            'Shopee "%s": item %s stock update restricted by active promotion (%s). Skipping.',
-                            self._integration_name, item_id, ex.error_message,
+                            'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
+                            self._integration_name, item_id, ex.error_code, req_info,
                         )
                         for m_id in chunk_model_ids:
                             for code in items_code_map[item_id].get(m_id, []):
@@ -1056,12 +1057,14 @@ class ShopeeAPIClient(OmniAdapter):
                             'Retrying...',
                             seconds=60,
                         )
+                    req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
                     raise UserError(
                         f'Cannot arrange shipment for Shopee order {order_sn}. '
-                        f'Current Shopee status is "{shopee_status}": {ex.error_message}'
+                        f'Current Shopee status is "{shopee_status}" ({ex.error_code}){req_info}'
                     ) from ex
                 else:
-                    raise UserError(f'Shopee ship_order failed ({ex.error_code}): {ex.error_message}') from ex
+                    req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
+                    raise UserError(f'Shopee ship_order failed ({ex.error_code}){req_info}') from ex
 
         for _attempt in range(3):
             track_res = self.get_tracking_number(order_sn)

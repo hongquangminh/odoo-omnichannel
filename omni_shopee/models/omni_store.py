@@ -124,17 +124,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.check_access('read')
         token = self._shopee_ensure_token()
-        vals = {}
-        if 'key' in values or 'access_token' in values:
-            vals['access_token'] = values.get('key') or values.get('access_token') or False
-        if 'refresh_token' in values:
-            vals['refresh_token'] = values['refresh_token'] or False
-        if 'access_token_expiration_date' in values:
-            exp = values['access_token_expiration_date']
-            vals['token_expire_datetime'] = fields.Datetime.from_string(exp) if exp else False
-        elif 'token_expire_datetime' in values:
-            vals['token_expire_datetime'] = values['token_expire_datetime']
-        token.write(vals)
+        token._write_tokens(values)
 
     @api.private
     @contextmanager
