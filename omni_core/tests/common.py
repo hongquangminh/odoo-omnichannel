@@ -167,7 +167,7 @@ class OmniCase(TransactionCase):
         self.fake_adapter_patcher.start()
         self.addCleanup(self.fake_adapter_patcher.stop)
 
-    def perform_jobs(self, method_name=None):
+    def perform_jobs(self, method_name=None, catch_exceptions=False):
         """Execute pending jobs using Job.load(...).perform()."""
         domain = [("state", "=", "pending")]
         if method_name:
@@ -175,8 +175,17 @@ class OmniCase(TransactionCase):
         jobs = self.env["queue.job"].search(domain, order="id")
         results = []
         for job_record in jobs:
-            job_record.state = "done"
-            results.append(Job.load(self.env, job_record.uuid).perform())
+            try:
+                res = Job.load(self.env, job_record.uuid).perform()
+                job_record.state = "done"
+                results.append(res)
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                job_record.write({
+                    "state": "failed",
+                    "exc_message": str(ex),
+                })
+                if not catch_exceptions:
+                    raise
         return results
 
     def assert_company_isolated(self, record, user=None):

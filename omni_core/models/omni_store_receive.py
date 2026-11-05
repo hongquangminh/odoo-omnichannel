@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,too-many-locals
+# pylint: disable=abstract-method,no-member,protected-access,too-many-locals,consider-merging-classes-inherited
 """Paged order import, resume date calculation, run guard, and cron management."""
 from datetime import datetime, timedelta
 import logging
