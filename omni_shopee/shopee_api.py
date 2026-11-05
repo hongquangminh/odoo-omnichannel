@@ -175,10 +175,10 @@ class ShopeeAPIClient(OmniAdapter):
             if is_expired_timestamp(ShopeeAPIError('refresh_token', data.get('error'), error_msg)):
                 raise_transient_error(
                     self._bound_env(),
-                    f'Failed to refresh Shopee access token: {error_msg}',
+                    f'Failed to refresh Shopee access token: {error_code}',
                     seconds=60,
                 )
-            raise UserError(f'Failed to refresh Shopee access token: {error_msg}')
+            raise UserError(f'Failed to refresh Shopee access token: {error_code}')
 
         expire_in = res_data.get('expire_in', 14400)
         return {
@@ -201,19 +201,41 @@ class ShopeeAPIClient(OmniAdapter):
         if not integration:
             return False
 
-        with integration._shopee_token_session() as token_integration:
-            stored = {k: token_integration.get_settings_value(k) for k in const.TOKEN_SETTING_KEYS}
+        with integration._shopee_token_session() as token_rec:
+            stored_refresh = getattr(token_rec, 'refresh_token', None) or ''
+            stored_key = getattr(token_rec, 'access_token', None) or ''
+            stored_exp_dt = getattr(token_rec, 'token_expire_datetime', None)
+            stored_exp = fields.Datetime.to_string(stored_exp_dt) if stored_exp_dt else ''
+            if not stored_refresh and hasattr(token_rec, '_get_settings_value'):
+                stored_refresh = token_rec._get_settings_value('refresh_token')
+                stored_key = token_rec._get_settings_value('key')
+                stored_exp = token_rec._get_settings_value('access_token_expiration_date')
             if (
-                stored['key'] != self.get_settings_value('key')
-                and self._token_is_fresh(stored['access_token_expiration_date'])
+                stored_key
+                and stored_key != self.get_settings_value('key')
+                and self._token_is_fresh(stored_exp)
             ):
-                values = stored
+                values = {
+                    'key': stored_key,
+                    'refresh_token': stored_refresh,
+                    'access_token_expiration_date': stored_exp,
+                }
             else:
-                values = self._request_token_refresh(stored['refresh_token'])
+                values = self._request_token_refresh(stored_refresh or self.get_settings_value('refresh_token'))
                 if not values:
                     return False
-                for k, v in values.items():
-                    token_integration.set_settings_value(k, v)
+                if hasattr(token_rec, '_write_tokens'):
+                    token_rec._write_tokens(values)
+                elif hasattr(token_rec, 'write'):
+                    vals = {
+                        'access_token': values.get('key') or False,
+                        'refresh_token': values.get('refresh_token') or False,
+                    }
+                    if values.get('access_token_expiration_date'):
+                        vals['token_expire_datetime'] = fields.Datetime.from_string(
+                            values['access_token_expiration_date']
+                        )
+                    token_rec.write(vals)
         self._load_tokens(values)
         return True
 
@@ -276,8 +298,7 @@ class ShopeeAPIClient(OmniAdapter):
                     f'Shopee API server error {status_code} ({operation}). Retrying...',
                     seconds=120,
                 )
-            error_detail = response.text if response is not None else type(ex).__name__
-            raise UserError(f'Shopee API HTTP {status_code} ({operation}): {error_detail}') from None
+            raise UserError(f'Shopee API HTTP {status_code} ({operation})') from None
 
         headers = getattr(resp, 'headers', None)
         content_type = ''
@@ -508,9 +529,13 @@ class ShopeeAPIClient(OmniAdapter):
                     log_level='warning',
                 )
         if state.is_terminal:
-            if self._bound_env() and 'shopee.order.import.hold' in self.env:
-                hold = self.env['shopee.order.import.hold']._shopee_for_run(integration, state)
-                hold._shopee_mark_held()
+            env = self._bound_env()
+            if not env or 'omni.shopee.import.hold' not in env:
+                raise UserError(
+                    "Import state is terminal with holds, but omni.shopee.import.hold model is not available."
+                )
+            hold = env['omni.shopee.import.hold']._shopee_for_run(integration, state)
+            hold._shopee_mark_held()
             integration._shopee_import_finish_page(None)
             self._run_held = True
             return [], page_token
@@ -526,21 +551,28 @@ class ShopeeAPIClient(OmniAdapter):
                 integration._shopee_import_finish_page(narrowed)
                 return [], order_sweep.encode(narrowed)
             sns, dense = self._split_by_status(lo, hi)
-            if dense and self._bound_env() and 'shopee.order.import.hold' in self.env:
-                hold = self.env['shopee.order.import.hold']._shopee_for_run(integration, state)
+            if dense:
+                env = self._bound_env()
+                if not env or 'omni.shopee.import.hold' not in env:
+                    raise UserError(
+                        f"Dense window [{lo}, {hi}] has overflowing statuses {dense}, "
+                        "but omni.shopee.import.hold model is not available."
+                    )
+                hold = env['omni.shopee.import.hold']._shopee_for_run(integration, state)
                 for status in dense:
                     hold._shopee_add_line(lo, hi, status)
         orders_data = self._orders_data_for(sns, state.t0)
         nxt = order_sweep.after_complete(state, lo, len(sns))
-        if (
-            nxt is None
-            and self._bound_env()
-            and 'shopee.order.import.hold' in self.env
-            and self.env['shopee.order.import.hold'].sudo().search_count([
-                ('store_id', '=', integration.id), ('run_id', '=', state.run_id)
-            ])
-        ):
-            nxt = order_sweep.terminal(state)
+        if nxt is None:
+            env = self._bound_env()
+            if (
+                env
+                and 'omni.shopee.import.hold' in env
+                and env['omni.shopee.import.hold'].sudo().search_count([
+                    ('store_id', '=', integration.id), ('run_id', '=', state.run_id)
+                ])
+            ):
+                nxt = order_sweep.terminal(state)
         integration._shopee_import_finish_page(nxt)
         if nxt is None:
             self._run_end = state.t0

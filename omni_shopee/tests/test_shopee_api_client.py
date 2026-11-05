@@ -12,7 +12,10 @@ from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
+from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.omni_shopee import const
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.order_sweep import SweepState
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
@@ -92,9 +95,12 @@ class TestShopeeAPIClient(TransactionCase):
         self.settings['fields']['access_token_expiration_date']['value'] = past_date
 
         client = ShopeeAPIClient(self.settings)
+        mock_token = MagicMock()
+        mock_token.refresh_token = 'test_refresh_token'
+        mock_token.access_token = 'test_access_token'
+        mock_token.token_expire_datetime = False
         mock_integration = MagicMock()
-        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_integration
-        mock_integration.get_settings_value.side_effect = client.get_settings_value
+        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_token
         client._integration_id = 1
         with patch.object(ShopeeAPIClient, 'integration', new=mock_integration):
             with patch('requests.post') as mock_post:
@@ -112,8 +118,7 @@ class TestShopeeAPIClient(TransactionCase):
                 refreshed = client.check_and_refresh_token()
                 self.assertTrue(refreshed)
                 mock_post.assert_called_once()
-                mock_integration.set_settings_value.assert_any_call('key', 'new_access_token_123')
-                mock_integration.set_settings_value.assert_any_call('refresh_token', 'new_refresh_token_456')
+                mock_token._write_tokens.assert_called_once()
                 # Verify in-memory settings cache synchronization
                 self.assertEqual(client.get_settings_value('key'), 'new_access_token_123')
                 self.assertEqual(client.get_settings_value('refresh_token'), 'new_refresh_token_456')
@@ -146,9 +151,12 @@ class TestShopeeAPIClient(TransactionCase):
         self.settings['fields']['shop_id']['value'] = ''
 
         client = ShopeeAPIClient(self.settings)
+        mock_token = MagicMock()
+        mock_token.refresh_token = 'test_refresh_token'
+        mock_token.access_token = 'test_access_token'
+        mock_token.token_expire_datetime = False
         mock_integration = MagicMock()
-        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_integration
-        mock_integration.get_settings_value.side_effect = client.get_settings_value
+        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_token
         client._integration_id = 1
         with patch.object(ShopeeAPIClient, 'integration', new=mock_integration):
             with patch('requests.post') as mock_post:
@@ -209,3 +217,56 @@ class TestShopeeAPIClient(TransactionCase):
         tb_str = ''.join(traceback.format_exception(type(cm.exception), cm.exception, cm.exception.__traceback__))
         self.assertNotIn(fake_secret, tb_str)
         self.assertNotIn(fake_secret, str(cm.exception))
+
+    def test_http_403_response_body_with_token_does_not_leak_in_exception(self):
+        client = ShopeeAPIClient(self.settings)
+        fake_token = 'SECRET_TOKEN_LEAK_BODY_99999'
+        resp = Mock(status_code=403, text=f'{{"error": "denied", "access_token": "{fake_token}"}}')
+        resp.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            '403 Client Error', response=resp,
+        )
+        with patch.object(client, 'check_and_refresh_token', return_value=True), \
+                patch('requests.get', return_value=resp):
+            with self.assertRaises(UserError) as cm:
+                client._shopee_request('get_order_detail', 'GET', params={'order_sn_list': '123'})
+        self.assertNotIn(fake_token, str(cm.exception))
+        self.assertIn('HTTP 403 (get_order_detail)', str(cm.exception))
+
+    def test_business_error_message_with_secret_does_not_leak_in_exception_or_str(self):
+        fake_token = 'SECRET_TOKEN_IN_MESSAGE_88888'
+        err = ShopeeAPIError(
+            'get_order_detail', 'error_auth', f'Invalid token: {fake_token}', request_id='req123',
+        )
+        self.assertNotIn(fake_token, str(err))
+        self.assertIn('[get_order_detail] error_auth', str(err))
+        self.assertIn('req123', str(err))
+        self.assertEqual(err.error_message, f'Invalid token: {fake_token}')
+
+    def test_transient_error_through_queued_path_does_not_leak_secret_in_retryable_job_error(self):
+        fake_token = 'SECRET_TOKEN_IN_JOB_77777'
+        err = ShopeeAPIError('get_order_detail', 'error_server', f'Server busy with {fake_token}')
+        store = self.env['omni.store'].create({
+            'name': 'Shopee Job Test',
+            'channel': 'shopee',
+        })
+        with self.assertRaises(RetryableJobError) as cm:
+            store.with_context(job_uuid='job-12345')._omni_reraise_if_transient(err)
+        self.assertNotIn(fake_token, str(cm.exception))
+        self.assertIn('error_server', str(cm.exception))
+
+    def test_dense_window_without_hold_model_raises_user_error_and_no_run_end(self):
+        client = ShopeeAPIClient(self.settings)
+        mock_integration = MagicMock()
+        t = 1700000000
+        mock_state = SweepState(
+            run_id='1', seq=1, time_from=t, t0=t, hi=t, width=1,
+        )
+        mock_integration._shopee_import_claim_page.return_value = mock_state
+        client.store = mock_integration
+        client.env = self.env
+        with patch.object(client, '_fetch_whole_window', return_value=([], True)), \
+                patch.object(client, '_split_by_status', return_value=([], ['PROCESSED'])):
+            with self.assertRaises(UserError) as cm:
+                client.receive_orders()
+            self.assertIn('omni.shopee.import.hold', str(cm.exception))
+            self.assertIsNone(client._run_end)

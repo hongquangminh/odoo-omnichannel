@@ -321,21 +321,29 @@ class TestShopeeOrderParser(TransactionCase):
         self.assertFalse(parser_ic.parse()['is_cancelled'])
 
     def test_parse_fulfillment_flags(self):
-        parser_fbm = ShopeeOrderParser({'order_sn': '240921FBM1', 'fulfillment_flag': 'fulfilled_by_local_seller'})
-        vals_fbm = parser_fbm.parse()
-        self.assertEqual(vals_fbm['shopee_fulfillment_type'], 'fbm')
+        with self.assertLogs('odoo.addons.omni_shopee.order_parser', level='WARNING') as cm:
+            parser_fbm = ShopeeOrderParser(
+                {'order_sn': '240921FBM1', 'fulfillment_flag': 'fulfilled_by_local_seller'}
+            )
+            vals_fbm = parser_fbm.parse()
+            self.assertEqual(vals_fbm['shopee_fulfillment_type'], 'fbm')
 
-        parser_fbs = ShopeeOrderParser({'order_sn': '240921FBS1', 'fulfillment_flag': 'fulfilled_by_shopee'})
-        vals_fbs = parser_fbs.parse()
-        self.assertEqual(vals_fbs['shopee_fulfillment_type'], 'fbs')
+            parser_fbs = ShopeeOrderParser(
+                {'order_sn': '240921FBS1', 'fulfillment_flag': 'fulfilled_by_shopee'}
+            )
+            vals_fbs = parser_fbs.parse()
+            self.assertEqual(vals_fbs['shopee_fulfillment_type'], 'fbs')
 
-        parser_cb = ShopeeOrderParser({'order_sn': '240921CB1', 'fulfillment_flag': 'fulfilled_by_cb_seller'})
-        vals_cb = parser_cb.parse()
-        self.assertEqual(vals_cb['shopee_fulfillment_type'], 'hybrid')
+            parser_cb = ShopeeOrderParser(
+                {'order_sn': '240921CB1', 'fulfillment_flag': 'fulfilled_by_cb_seller'}
+            )
+            vals_cb = parser_cb.parse()
+            self.assertEqual(vals_cb['shopee_fulfillment_type'], 'hybrid')
 
-        parser_default = ShopeeOrderParser({'order_sn': '240921DEF1'})
-        vals_default = parser_default.parse()
-        self.assertEqual(vals_default['shopee_fulfillment_type'], 'fbm')
+            parser_default = ShopeeOrderParser({'order_sn': '240921DEF1'})
+            vals_default = parser_default.parse()
+            self.assertEqual(vals_default['shopee_fulfillment_type'], 'fbm')
+        self.assertTrue(any('has no payment_method' in m for m in cm.output))
 
     def test_parse_split_package_rejection(self):
         multi_pkg_order = {
@@ -343,12 +351,14 @@ class TestShopeeOrderParser(TransactionCase):
             'package_list': [
                 {'package_number': 'PKG1'},
                 {'package_number': 'PKG2'},
-            ]
+            ],
         }
         parser = ShopeeOrderParser(multi_pkg_order)
-        with self.assertRaises(ValidationError) as cm:
-            parser.parse()
-        self.assertIn('multiple packages', str(cm.exception))
+        with self.assertLogs('odoo.addons.omni_shopee.order_parser', level='WARNING') as cm:
+            with self.assertRaises(ValidationError) as ex_cm:
+                parser.parse()
+        self.assertIn('multiple packages', str(ex_cm.exception))
+        self.assertTrue(any('Phase 3 only supports single-package fulfillment' in m for m in cm.output))
 
     def test_payment_method_requested_and_fallback(self):
         self.assertIn('payment_method', const.ORDER_OPTIONAL_FIELDS.split(','))

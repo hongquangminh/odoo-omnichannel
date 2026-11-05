@@ -72,9 +72,11 @@ class OmniStore(models.Model):
                 store._shopee_ensure_token()
         return res
 
+    @api.private
     def _shopee_ensure_token(self):
         """Ensure an omni.shopee.token row exists for this store."""
         self.ensure_one()
+        self.check_access('read')
         token = self.env['omni.shopee.token'].sudo().search([('store_id', '=', self.id)], limit=1)
         if not token:
             token = self.env['omni.shopee.token'].sudo().create({'store_id': self.id})
@@ -108,6 +110,8 @@ class OmniStore(models.Model):
 
     def _omni_reraise_if_transient(self, ex: Exception) -> None:
         if self.channel == 'shopee':
+            if isinstance(ex, RetryableJobError):
+                raise ex
             if is_transient_error(ex):
                 if self.env.context.get('job_uuid'):
                     raise RetryableJobError(str(ex)) from ex
@@ -151,30 +155,6 @@ class OmniStore(models.Model):
                 except Exception:
                     token_cr.rollback()
                     raise
-
-    def get_settings_value(self, key: str):
-        """Compatibility helper for retrieving settings by legacy key."""
-        self.ensure_one()
-        settings = self._omni_adapter_settings()
-        return settings.get(key)
-
-    def set_settings_value(self, key: str, value):
-        """Compatibility helper for updating settings by legacy key."""
-        self.ensure_one()
-        if key in ('key', 'refresh_token', 'access_token_expiration_date'):
-            self._shopee_store_tokens({key: value})
-        elif key == 'shop_id':
-            self.sudo().shopee_shop_id = value
-        elif key == 'shop_name':
-            self.sudo().shopee_shop_name = value
-        elif key == 'partner_id':
-            self.sudo().shopee_partner_id = value
-        elif key == 'partner_key':
-            self.sudo().shopee_partner_key = value
-        elif key == 'push_partner_key':
-            self.sudo().shopee_push_partner_key = value
-        elif key == 'api_endpoint':
-            self.sudo().shopee_endpoint = value
 
     def _shopee_cancel_messages(self, order, reference):
         """Extensible cancellation message hook."""

@@ -89,9 +89,11 @@ class TestShopeeErrorClassification(TransactionCase):
                 adapter.get_categories()
 
     def test_get_locations_permanent_error_falls_back(self):
-        with patch.object(ShopeeAPIClient, 'get_warehouse_detail',
-                          side_effect=ShopeeAPIError('op', 'error_not_found', 'n/a')):
-            self.assertEqual(self.integration.adapter.get_locations()[0]['id'], 'default')
+        with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
+            with patch.object(ShopeeAPIClient, 'get_warehouse_detail',
+                              side_effect=ShopeeAPIError('op', 'error_not_found', 'n/a')):
+                self.assertEqual(self.integration.adapter.get_locations()[0]['id'], 'default')
+        self.assertTrue(any('falling back to default warehouse' in msg for msg in cm.output))
 
 
 class TestShopeeTransientRequestErrors(TransactionCase):
@@ -99,9 +101,14 @@ class TestShopeeTransientRequestErrors(TransactionCase):
 
     def setUp(self):
         super().setUp()
-        self.integration = self.env['omni.store'].create({'name': 'Clock', 'channel': 'shopee'})
-        for key, value in (('shop_id', '1'), ('partner_id', '2'), ('partner_key', 'k'), ('key', 'token')):
-            self.integration.set_settings_value(key, value)
+        self.integration = self.env['omni.store'].create({
+            'name': 'Clock',
+            'channel': 'shopee',
+            'shopee_shop_id': '1',
+            'shopee_partner_id': '2',
+            'shopee_partner_key': 'k',
+        })
+        self.integration._shopee_store_tokens({'key': 'token'})
 
     def _request(self, integration, error, message):
         response = Mock(status_code=200, headers={'Content-Type': 'application/json'})

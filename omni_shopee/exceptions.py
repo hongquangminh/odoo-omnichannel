@@ -16,13 +16,17 @@ class ShopeeAPIError(Exception):
         self.operation = operation
         self.error_code = error_code
         self.error_message = message
+        self.raw_message = message
         self.message = message
         self.request_id = request_id
         self.response = response
-        super().__init__(operation, error_code, message, request_id, response)
+        req_part = f" (request_id: {request_id})" if request_id else ""
+        safe_text = f"[{operation}] {error_code}{req_part}"
+        super().__init__(safe_text)
 
     def __str__(self):
-        return f"[{self.operation}] {self.error_code}: {self.message}"
+        req_part = f" (request_id: {self.request_id})" if self.request_id else ""
+        return f"[{self.operation}] {self.error_code}{req_part}"
 
     @property
     def base_code(self):
@@ -36,16 +40,17 @@ class ShopeeAPIError(Exception):
 class ShopeeAuthError(UserError):
     """Shopee refused the token refresh with an authorisation error: the shop authorisation is gone."""
 
-    def __init__(self, error_code, message):
+    def __init__(self, error_code, message=None):
         self.error_code = error_code
-        super().__init__(f'Shopee từ chối làm mới token ({error_code}): {message}')
+        self.raw_message = message
+        super().__init__(f'Shopee từ chối làm mới token ({error_code})')
 
 
 def raise_transient_error(env, message, seconds=60):
     """Use queue retry semantics in jobs and a readable UserError in UI calls."""
     if env and env.context.get('job_uuid'):
-        raise RetryableJobError(message, seconds=seconds) from None
-    raise UserError(message) from None
+        raise RetryableJobError(str(message), seconds=seconds) from None
+    raise UserError(str(message)) from None
 
 
 def is_expired_timestamp(ex):
@@ -53,7 +58,7 @@ def is_expired_timestamp(ex):
     return (
         isinstance(ex, ShopeeAPIError)
         and ex.base_code == 'error_param'
-        and 'timestamp is expired' in (ex.message or '').lower()
+        and 'timestamp is expired' in (ex.error_message or '').lower()
     )
 
 

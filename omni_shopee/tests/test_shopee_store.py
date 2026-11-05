@@ -7,6 +7,7 @@ import psycopg2.errors
 from psycopg2 import IntegrityError
 
 from odoo.exceptions import AccessError, ValidationError
+from odoo.service.model import call_kw
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
@@ -131,9 +132,11 @@ class TestShopeeStore(OmniCase):
         self.addCleanup(cleanup_committed_store)
 
         with store._shopee_token_session() as token_rec:
-            token_rec.set_settings_value('key', 'SESSION_ACC_TOKEN')
-            token_rec.set_settings_value('refresh_token', 'SESSION_REF_TOKEN')
-            token_rec.set_settings_value('access_token_expiration_date', '2026-12-05 08:00:00')
+            token_rec._write_tokens({
+                'key': 'SESSION_ACC_TOKEN',
+                'refresh_token': 'SESSION_REF_TOKEN',
+                'access_token_expiration_date': '2026-12-05 08:00:00',
+            })
 
         verify_cr = self.registry.cursor()
         self.addCleanup(verify_cr.close)
@@ -141,4 +144,68 @@ class TestShopeeStore(OmniCase):
         token = verify_env['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
         self.assertEqual(token.access_token, 'SESSION_ACC_TOKEN')
         self.assertEqual(token.refresh_token, 'SESSION_REF_TOKEN')
-        self.assertEqual(token.get_settings_value('key'), 'SESSION_ACC_TOKEN')
+        self.assertEqual(token._get_settings_value('key'), 'SESSION_ACC_TOKEN')
+
+    def test_shopee_reraise_if_transient_preserves_retryable_job_error(self):
+        orig = RetryableJobError("Shopee delay", seconds=300, ignore_retry=True)
+        # Inside job: preserved unchanged
+        with self.assertRaises(RetryableJobError) as cm:
+            self.shopee_store.with_context(job_uuid="test-uuid")._omni_reraise_if_transient(orig)
+        self.assertIs(cm.exception, orig)
+        self.assertEqual(cm.exception.seconds, 300)
+        self.assertTrue(cm.exception.ignore_retry)
+
+        # Outside job: preserved unchanged
+        with self.assertRaises(RetryableJobError) as cm:
+            self.shopee_store._omni_reraise_if_transient(orig)
+        self.assertIs(cm.exception, orig)
+        self.assertEqual(cm.exception.seconds, 300)
+        self.assertTrue(cm.exception.ignore_retry)
+
+    def test_ordinary_user_cannot_read_or_write_shopee_secrets_or_call_shims_rpc(self):
+        # 1. get_settings_value and set_settings_value do not exist as public methods
+        self.assertFalse(hasattr(self.env['omni.store'], 'get_settings_value'))
+        self.assertFalse(hasattr(self.env['omni.store'], 'set_settings_value'))
+        self.assertFalse(hasattr(self.env['omni.shopee.token'], 'get_settings_value'))
+        self.assertFalse(hasattr(self.env['omni.shopee.token'], 'set_settings_value'))
+
+        # 1b. get_settings_value cannot be called over RPC
+        with self.assertRaises(AttributeError):
+            call_kw(
+                self.env['omni.store'].with_user(self.user_a),
+                'get_settings_value',
+                [[self.shopee_store.id], 'partner_key'],
+                {},
+            )
+
+        # 2. _shopee_ensure_token is private and cannot be called over RPC
+        with self.assertRaises(AccessError):
+            call_kw(
+                self.env['omni.store'].with_user(self.user_a),
+                '_shopee_ensure_token',
+                [[self.shopee_store.id]],
+                {},
+            )
+
+        # 3. Store sensitive fields are restricted to omni manager (reading raises AccessError)
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.user_a).read(['shopee_partner_key'])
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.user_a).read(['shopee_partner_id'])
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.user_a).read(['shopee_push_partner_key'])
+
+        # Ordinary user can read non-sensitive store fields
+        store_user_read = self.shopee_store.with_user(self.user_a).read(['name'])[0]
+        self.assertEqual(store_user_read.get('name'), self.shopee_store.name)
+
+        # 4. Ordinary user cannot read omni.shopee.token
+        token = self.env['omni.shopee.token'].sudo().search([('store_id', '=', self.shopee_store.id)], limit=1)
+        with self.assertRaises(AccessError):
+            token.with_user(self.user_a).read(['access_token', 'refresh_token'])
+
+        # 5. Ordinary user cannot alter shopee_shop_id or store configuration
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.user_a).write({'shopee_shop_id': '999999'})
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.user_a).write({'shopee_partner_key': 'HACKED'})

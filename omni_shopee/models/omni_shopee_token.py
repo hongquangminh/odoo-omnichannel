@@ -2,7 +2,7 @@
 # pylint: disable=abstract-method,duplicate-code
 """Shopee OAuth token storage model."""
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class OmniShopeeToken(models.Model):
@@ -25,16 +25,33 @@ class OmniShopeeToken(models.Model):
         store=True,
         readonly=True,
     )
-    access_token = fields.Char()
-    refresh_token = fields.Char()
-    token_expire_datetime = fields.Datetime()
+    access_token = fields.Char(groups='omni_core.group_omni_manager')
+    refresh_token = fields.Char(groups='omni_core.group_omni_manager')
+    token_expire_datetime = fields.Datetime(groups='omni_core.group_omni_manager')
 
     _store_id_uniq = models.Constraint(
         'UNIQUE (store_id)',
         'Store token must be unique.',
     )
 
-    def get_settings_value(self, key: str):
+    @api.private
+    def _write_tokens(self, values: dict):
+        """Update token values from dict."""
+        self.ensure_one()
+        vals = {}
+        if 'key' in values or 'access_token' in values:
+            vals['access_token'] = values.get('key') or values.get('access_token') or False
+        if 'refresh_token' in values:
+            vals['refresh_token'] = values['refresh_token'] or False
+        if 'access_token_expiration_date' in values:
+            exp = values['access_token_expiration_date']
+            vals['token_expire_datetime'] = fields.Datetime.from_string(exp) if exp else False
+        elif 'token_expire_datetime' in values:
+            vals['token_expire_datetime'] = values['token_expire_datetime']
+        self.write(vals)
+
+    @api.private
+    def _get_settings_value(self, key: str):
         """Retrieve token setting by legacy framework key name."""
         self.ensure_one()
         if key == 'key':
@@ -45,7 +62,8 @@ class OmniShopeeToken(models.Model):
             return fields.Datetime.to_string(self.token_expire_datetime) if self.token_expire_datetime else ''
         return False
 
-    def set_settings_value(self, key: str, value):
+    @api.private
+    def _set_settings_value(self, key: str, value):
         """Update token setting by legacy framework key name."""
         self.ensure_one()
         if key == 'key':
