@@ -20,6 +20,10 @@ class FakeOmniAdapter(OmniAdapter):
     shared_run_end = None
     shared_run_is_held = False
     receive_orders_side_effect = None
+    shared_locations = []
+    shared_exported_inventory = []
+    shared_export_inventory_errors = []
+    export_inventory_side_effect = None
 
     @classmethod
     def reset(cls):
@@ -29,6 +33,10 @@ class FakeOmniAdapter(OmniAdapter):
         cls.shared_run_end = None
         cls.shared_run_is_held = False
         cls.receive_orders_side_effect = None
+        cls.shared_locations.clear()
+        cls.shared_exported_inventory.clear()
+        cls.shared_export_inventory_errors.clear()
+        cls.export_inventory_side_effect = None
 
     @classmethod
     def set_pages(cls, pages):
@@ -44,6 +52,16 @@ class FakeOmniAdapter(OmniAdapter):
     def set_held(cls, held=True):
         """Configure adapter hold state."""
         cls.shared_run_is_held = held
+
+    @classmethod
+    def set_locations(cls, locations):
+        """Configure prepared locations returned by get_locations()."""
+        cls.shared_locations = list(locations)
+
+    @classmethod
+    def set_export_errors(cls, errors):
+        """Configure prepared per-code error tuples returned by export_inventory()."""
+        cls.shared_export_inventory_errors = list(errors)
 
     @property
     def orders(self):
@@ -82,10 +100,16 @@ class FakeOmniAdapter(OmniAdapter):
         return bool(self.shared_run_is_held)
 
     def get_locations(self) -> list[dict]:
-        return []
+        return list(type(self).shared_locations)
 
     def export_inventory(self, data: dict) -> list[tuple]:
-        return []
+        type(self).shared_exported_inventory.append(dict(data))
+        side_effect = type(self).export_inventory_side_effect
+        if side_effect is not None:
+            if callable(side_effect):
+                return side_effect(data)  # pylint: disable=not-callable
+            return side_effect
+        return list(type(self).shared_export_inventory_errors)
 
 
 class OmniCase(TransactionCase):
@@ -172,21 +196,26 @@ class OmniCase(TransactionCase):
         domain = [("state", "=", "pending")]
         if method_name:
             domain.append(("method_name", "=", method_name))
-        jobs = self.env["queue.job"].search(domain, order="id")
         results = []
-        for job_record in jobs:
-            try:
-                with self.env.cr.savepoint():
-                    res = Job.load(self.env, job_record.uuid).perform()
-                job_record.state = "done"
-                results.append(res)
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                job_record.write({
-                    "state": "failed",
-                    "exc_message": str(ex),
-                })
-                if not catch_exceptions:
-                    raise
+        for _ in range(20):
+            jobs = self.env["queue.job"].search(domain, order="id")
+            if not jobs:
+                break
+            for job_record in jobs:
+                try:
+                    with self.env.cr.savepoint():
+                        res = Job.load(self.env, job_record.uuid).perform()
+                    job_record.state = "done"
+                    results.append(res)
+                except Exception as ex:  # pylint: disable=broad-exception-caught
+                    job_record.write({
+                        "state": "failed",
+                        "exc_message": str(ex),
+                    })
+                    if not catch_exceptions:
+                        raise
+            if method_name:
+                break
         return results
 
     def assert_company_isolated(self, record, user=None):

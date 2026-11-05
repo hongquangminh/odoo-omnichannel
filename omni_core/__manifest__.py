@@ -19,6 +19,7 @@
         "security/ir.access.csv",
         "data/ir_cron.xml",
         "views/omni_store_views.xml",
+        "views/omni_store_location_views.xml",
         "views/omni_input_record_views.xml",
         "views/omni_order_state_views.xml",
         "views/menus.xml",

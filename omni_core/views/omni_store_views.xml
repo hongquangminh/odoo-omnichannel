@@ -19,6 +19,8 @@
         <field name="arch" type="xml">
             <form string="Store">
                 <header>
+                    <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="oe_highlight"/>
+                    <button name="action_omni_import_locations" type="object" string="Import Locations"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,active,inactive"/>
                 </header>
                 <sheet>
@@ -65,6 +67,22 @@
                                 <field name="last_order_sync_datetime" readonly="1"/>
                                 <field name="receive_orders_cron_id" groups="base.group_no_one"/>
                             </group>
+                        </page>
+                        <page string="Inventory &amp; Locations" name="inventory">
+                            <group>
+                                <group string="Inventory Export">
+                                    <field name="inventory_export_enabled"/>
+                                    <field name="inventory_qty_field"/>
+                                    <field name="inventory_cron_id" groups="base.group_no_one"/>
+                                </group>
+                            </group>
+                            <field name="location_ids">
+                                <list editable="bottom">
+                                    <field name="external_location_id"/>
+                                    <field name="name"/>
+                                    <field name="location_ids" widget="many2many_tags"/>
+                                </list>
+                            </field>
                         </page>
                     </notebook>
                 </sheet>
