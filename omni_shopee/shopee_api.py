@@ -1137,8 +1137,17 @@ class ShopeeAPIClient(OmniAdapter):
             resp = requests.get(src, timeout=20)
             resp.raise_for_status()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
-            raise_transient_error(self._bound_env(), str(ex))
+            _logger.info(
+                'Shopee "%s": image download transient network error: [%s]',
+                self._integration_name,
+                ex.__class__.__name__,
+            )
+            raise_transient_error(
+                self._bound_env(),
+                f"Shopee image download transient network error: [{ex.__class__.__name__}]",
+            )
         except requests.exceptions.HTTPError as ex:
-            _logger.warning('Shopee "%s": image %s not downloadable: %s', self._integration_name, src, ex)
+            status = getattr(ex.response, 'status_code', 'HTTP error')
+            _logger.warning('Shopee "%s": image not downloadable (status %s)', self._integration_name, status)
             return False
         return base64.b64encode(resp.content)

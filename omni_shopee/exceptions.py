@@ -77,6 +77,8 @@ def reraise_if_transient(env, ex):
     """Re-raise transient errors with queue retry semantics; return for permanent ones."""
     if isinstance(ex, RetryableJobError):
         raise ex
+    if isinstance(ex, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
+        raise_transient_error(env, f"Shopee transient network error: [{ex.__class__.__name__}]")
     if is_transient_error(ex):
         raise_transient_error(env, str(ex))
 

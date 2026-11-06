@@ -10,8 +10,10 @@ import json
 import logging
 from markupsafe import Markup
 import psycopg2.errors
+import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
+from odoo.exceptions import UserError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -161,6 +163,11 @@ class OmniStore(models.Model):
         if self.channel == 'shopee':
             if isinstance(ex, RetryableJobError):
                 raise ex
+            if isinstance(ex, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
+                msg = f"Shopee transient network error: [{ex.__class__.__name__}]"
+                if self.env.context.get('job_uuid'):
+                    raise RetryableJobError(msg) from None
+                raise UserError(msg) from None
             if is_transient_error(ex):
                 if self.env.context.get('job_uuid'):
                     raise RetryableJobError(str(ex)) from ex

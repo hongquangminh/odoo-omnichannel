@@ -343,6 +343,7 @@ class TestShopeeProductCreation(TransactionCase):
             'item_id': 7001,
             'item_name': 'Shopee Jersey',
             'item_sku': 'JERSEY-RED',
+            'has_model': True,
             'price_info': [{'original_price': 200000.0}],
             'weight': 0.3,
             'image': {'image_url_list': []},
@@ -358,14 +359,29 @@ class TestShopeeProductCreation(TransactionCase):
         }
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [item_data], 'failure_list': []}), \
-                patch.object(ShopeeAPIClient, 'get_model_list', return_value=models_data), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=models_data) as mock_model, \
                 patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
             self.integration._import_external_product(['7001'], raise_error=True)
+
+        mock_model.assert_called_once_with('7001')
 
         # After import: BLUE still exists, is active, and is mapped!
         self.assertTrue(var_blue.exists())
         self.assertTrue(var_blue.active)
         self.assertEqual(var_blue.product_tmpl_id, template)
+        blue_mapping = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('code', '=', 'BLUE_MAPPING'),
+        ])
+        self.assertEqual(blue_mapping.res_id, var_blue.id)
+
+        # RED was imported and mapped
+        red_mapping = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('code', '=', '7001-8001'),
+        ])
+        self.assertTrue(red_mapping)
+        self.assertEqual(red_mapping.res_id, var_red.id)
         self.assertTrue(var_red.exists())
         self.assertTrue(var_red.active)
 
@@ -615,7 +631,6 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             'fallback_product_id': self.fallback.id,
             'auto_create_products': True,
         })
-        self.job_integration = self.integration.with_context(job_uuid='race-job')
 
     def _line(self, integration, code='3001-9001', sku='HELMET-RED-L'):
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
@@ -637,10 +652,16 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         try:
             other.execute('SELECT pg_advisory_xact_lock(%s, hashtext(%s))',
                           self.integration._shopee_product_create_lock_key('3001'))
+            job_rec = self.integration.with_delay(
+                channel="root.shopee", identity_key="race-advisory-page"
+            )._shopee_import_products_page_job(1, ['3001'])
+            job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
-                self._line(self.job_integration)
-            with self.assertRaises(UserError):
-                self._line(self.integration)
+                job.perform()
+            with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING') as cm:
+                with self.assertRaises(UserError):
+                    self._line(self.integration)
+            self.assertTrue(any('cannot create product 3001-9001, using the fallback' in log for log in cm.output))
         finally:
             other.rollback()
             other.close()
@@ -654,7 +675,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         finally:
             other.rollback()
             other.close()
-        product = self._line(self.job_integration)
+        product = self._line(self.integration)
         self.assertEqual(product.default_code, 'HELMET-RED-L')
 
     def test_external_updated_by_a_committed_job_retries(self):
@@ -674,15 +695,24 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             return original_execute(cr, query, *args, **kwargs)
 
         with patch.object(cursor_cls, 'execute', autospec=True, side_effect=execute):
+            job_rec = self.integration.with_delay(
+                channel="root.shopee", identity_key="serial-fail-page"
+            )._shopee_import_products_page_job(1, ['3001'])
+            job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
-                self._line(self.job_integration)
+                job.perform()
+            with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING') as cm:
+                with self.assertRaises(UserError):
+                    self._line(self.integration)
+            self.assertTrue(any('cannot create product 3001-9001, using the fallback' in log for log in cm.output))
         self.assertFalse(self.env['product.product'].search([('default_code', '=', 'HELMET-RED-L')]))
 
-    def test_external_row_locked_by_another_transaction_retries(self):
-        """Real row lock from a second session; commits mapping in own cursor and cleans up with addCleanup."""
+    def test_catalog_page_job_locked_row_retries_with_fresh_channel_data(self):
+        """Real row lock from a second session on catalog page path; commits mapping and retries in fresh cursor."""
         init_cr = self.env.registry.cursor()
         created_store_id = None
         created_mapping_id = None
+        created_tmpl_id = None
         try:
             init_env = api.Environment(init_cr, self.env.uid, self.env.context)
             store = init_env['omni.store'].create({
@@ -690,15 +720,25 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 'channel': 'shopee',
                 'state': 'active',
                 'shopee_shop_id': '888888',
+                'auto_create_products': True,
             })
             created_store_id = store.id
+            tmpl = init_env['product.template'].create({
+                'name': 'Shopee Helmet V1',
+                'list_price': 100000.0,
+            })
+            created_tmpl_id = tmpl.id
             mapping = init_env['omni.external.mapping'].create({
                 'store_id': store.id,
                 'res_model': 'product.template',
-                'res_id': 1,
-                'code': 'LOCKED_3001',
+                'res_id': tmpl.id,
+                'code': '3001',
             })
             created_mapping_id = mapping.id
+            job_rec = store.with_delay(
+                channel="root.shopee", identity_key="lock-test-page"
+            )._shopee_import_products_page_job(1, ['3001'])
+            job_uuid = job_rec.uuid if hasattr(job_rec, 'uuid') else str(job_rec)
             init_cr.commit()
         finally:
             init_cr.close()
@@ -707,71 +747,342 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             cleanup_cr = self.env.registry.cursor()
             try:
                 cleanup_env = api.Environment(cleanup_cr, self.env.uid, self.env.context)
-                if created_mapping_id:
-                    cleanup_env['omni.external.mapping'].browse(created_mapping_id).unlink()
                 if created_store_id:
-                    cleanup_env['omni.store'].browse(created_store_id).unlink()
+                    cleanup_env['queue.job'].search([('identity_key', '=', 'lock-test-page')]).unlink()
+                    cleanup_env['omni.external.mapping'].search([('store_id', '=', created_store_id)]).unlink()
+                    store_rec = cleanup_env['omni.store'].browse(created_store_id)
+                    if store_rec.exists():
+                        store_rec.unlink()
+                if created_tmpl_id:
+                    tmpl_rec = cleanup_env['product.template'].browse(created_tmpl_id)
+                    if tmpl_rec.exists():
+                        tmpl_rec.unlink()
                 cleanup_cr.commit()
             finally:
                 cleanup_cr.close()
 
         self.addCleanup(cleanup_committed)
 
-        job_cr = self.env.registry.cursor()
-        try:
-            job_env = api.Environment(job_cr, self.env.uid, self.env.context)
-            store = job_env['omni.store'].browse(created_store_id)
-            other = self._other_transaction()
-            try:
-                other.execute('SELECT id, store_id, code FROM omni_external_mapping WHERE id = %s FOR UPDATE',
-                              (created_mapping_id,))
-                row = other.fetchone()
-                self.assertTrue(row, 'Committed external mapping must exist')
-
-                # Real queue job execution triggers RetryableJobError under row lock
-                job_rec = store.with_delay(
-                    channel="root.shopee", identity_key="lock-test-page"
-                )._shopee_import_products_page_job(1, [row[2]])
-                job = Job.load(job_env, job_rec.uuid)
-                with self.assertRaises(RetryableJobError):
-                    job.perform()
-            finally:
-                other.rollback()
-                other.close()
-
-            # Once lock is released, retrying the job succeeds and reads updated channel data
-            with patch.object(ShopeeAPIClient, 'get_item_base_info',
-                              return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
-                    patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
-                    patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
-                job.perform()
-                self.assertTrue(job_env['product.template']._omni_from_external(store, row[2]))
-        finally:
-            job_cr.close()
-
-    def test_real_creation_hook_locked_row_retries(self):
-        """Creation hook path retries when row is locked under a real job."""
+        # Hold row lock in other session
         other = self._other_transaction()
         try:
-            other.execute('SELECT pg_advisory_xact_lock(%s, hashtext(%s))',
-                          self.integration._shopee_product_create_lock_key('3001'))
-            job_rec = self.integration.with_delay(
-                channel="root.shopee", identity_key="hook-test-page"
-            )._shopee_import_products_page_job(1, ['3001'])
-            job = Job.load(self.env, job_rec.uuid)
-            with self.assertRaises(RetryableJobError):
-                job.perform()
+            other.execute('SELECT id, store_id, code FROM omni_external_mapping WHERE id = %s FOR UPDATE',
+                          (created_mapping_id,))
+            row = other.fetchone()
+            self.assertTrue(row, 'Committed external mapping must exist')
+
+            job_cr = self.env.registry.cursor()
+            try:
+                job_env = api.Environment(job_cr, self.env.uid, self.env.context)
+                job = Job.load(job_env, job_uuid)
+                v1_item = dict(SIMPLE_ITEM, item_id=3001, item_name='Shopee Helmet V1')
+                with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                                  return_value={'item_list': [v1_item], 'failure_list': []}), \
+                        patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                        patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+                    with self.assertRaises(RetryableJobError):
+                        job.perform()
+            finally:
+                job_cr.close()
         finally:
             other.rollback()
             other.close()
 
-        # Retry after unlock succeeds
+        # Retry with updated channel response in fresh transaction
+        v2_item = dict(
+            SIMPLE_ITEM,
+            item_id=3001,
+            item_name='Shopee Helmet V2 Updated',
+            price_info=[{'original_price': 500000.0}],
+        )
+        retry_cr = self.env.registry.cursor()
+        try:
+            retry_env = api.Environment(retry_cr, self.env.uid, self.env.context)
+            retry_job = Job.load(retry_env, job_uuid)
+            with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                              return_value={'item_list': [v2_item], 'failure_list': []}), \
+                    patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                    patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+                retry_job.perform()
+            retry_cr.commit()
+
+            mapping = retry_env['omni.external.mapping'].browse(created_mapping_id)
+            tmpl = retry_env['product.template'].browse(mapping.res_id)
+            self.assertEqual(tmpl.name, 'Shopee Helmet V2 Updated')
+            self.assertEqual(tmpl.list_price, 500000.0)
+
+            mappings = retry_env['omni.external.mapping'].search([
+                ('store_id', '=', created_store_id),
+                ('code', '=', '3001'),
+            ])
+            self.assertEqual(len(mappings), 1)
+        finally:
+            retry_cr.close()
+
+    def test_order_creation_hook_locked_row_retries_with_fresh_channel_data(self):
+        """Real row lock from a second session on order creation hook;
+        commits input record and retries in fresh cursor.
+        """
+        init_cr = self.env.registry.cursor()
+        created_store_id = None
+        created_mapping_id = None
+        created_input_id = None
+        created_ship_id = None
+        created_diff_id = None
+        try:
+            init_env = api.Environment(init_cr, self.env.uid, self.env.context)
+            shipping_prod = init_env['product.product'].create({'name': 'Shipping', 'default_code': 'SHIP'})
+            created_ship_id = shipping_prod.id
+            diff_prod = init_env['product.product'].create({'name': 'Diff', 'default_code': 'DIFF'})
+            created_diff_id = diff_prod.id
+            store = init_env['omni.store'].create({
+                'name': 'Locked Hook Store',
+                'channel': 'shopee',
+                'state': 'active',
+                'shopee_shop_id': '777777',
+                'auto_create_products': True,
+                'shipping_product_id': shipping_prod.id,
+                'fallback_product_id': diff_prod.id,
+                'positive_price_difference_product_id': diff_prod.id,
+                'negative_price_difference_product_id': diff_prod.id,
+            })
+            created_store_id = store.id
+            tmpl = init_env['product.template'].create({
+                'name': 'Initial Helmet Template',
+                'list_price': 200000.0,
+            })
+            created_tmpl_id = tmpl.id
+            mapping = init_env['omni.external.mapping'].create({
+                'store_id': store.id,
+                'res_model': 'product.template',
+                'res_id': tmpl.id,
+                'code': '3001',
+            })
+            created_mapping_id = mapping.id
+            contract = {
+                'order_sn': 'ORDER_LOCK_TEST_SN',
+                'order_status': 'READY_TO_SHIP',
+                'currency': store.company_id.currency_id.name,
+                'buyer_username': 'Buyer One',
+                'payment_method': 'Shopee',
+                'item_list': [{
+                    'item_id': 3001,
+                    'model_id': 0,
+                    'item_name': 'Shopee Helmet',
+                    'item_sku': 'HELMET-NEW-3001',
+                    'model_quantity_purchased': 1,
+                    'model_original_price': 200000.0,
+                    'model_discounted_price': 200000.0,
+                }],
+                'total_amount': 200000.0,
+            }
+            input_rec = init_env['omni.input.record'].create({
+                'store_id': store.id,
+                'name': 'ORDER_LOCK_TEST_SN',
+                'raw_data': contract,
+                'update_required': False,
+            })
+            created_input_id = input_rec.id
+            job_rec = input_rec.process()
+            job_uuid = job_rec.uuid if hasattr(job_rec, 'uuid') else str(job_rec)
+            init_cr.commit()
+        finally:
+            init_cr.close()
+
+        def cleanup_committed_hook():
+            cleanup_cr = self.env.registry.cursor()
+            try:
+                cleanup_env = api.Environment(cleanup_cr, self.env.uid, self.env.context)
+                if created_input_id:
+                    rec = cleanup_env['omni.input.record'].browse(created_input_id)
+                    if rec.exists():
+                        if rec.order_id:
+                            rec.order_id.unlink()
+                        rec.unlink()
+                if created_store_id:
+                    cleanup_env['queue.job'].search([
+                        ('identity_key', '=', f'omni-create-order-{created_input_id}')
+                    ]).unlink()
+                    cleanup_env['omni.external.mapping'].search([('store_id', '=', created_store_id)]).unlink()
+                    store_rec = cleanup_env['omni.store'].browse(created_store_id)
+                    if store_rec.exists():
+                        store_rec.unlink()
+                if created_tmpl_id:
+                    tmpl_rec = cleanup_env['product.template'].browse(created_tmpl_id)
+                    if tmpl_rec.exists():
+                        tmpl_rec.unlink()
+                if created_ship_id:
+                    cleanup_env['delivery.carrier'].search([('product_id', '=', created_ship_id)]).unlink()
+                    ship_rec = cleanup_env['product.product'].browse(created_ship_id)
+                    if ship_rec.exists():
+                        ship_rec.unlink()
+                if created_diff_id:
+                    diff_rec = cleanup_env['product.product'].browse(created_diff_id)
+                    if diff_rec.exists():
+                        diff_rec.unlink()
+                cleanup_cr.commit()
+            finally:
+                cleanup_cr.close()
+
+        self.addCleanup(cleanup_committed_hook)
+
+        other = self._other_transaction()
+        try:
+            other.execute('SELECT id, store_id, code FROM omni_external_mapping WHERE id = %s FOR UPDATE',
+                          (created_mapping_id,))
+            row = other.fetchone()
+            self.assertTrue(row)
+
+            job_cr = self.env.registry.cursor()
+            try:
+                job_env = api.Environment(job_cr, self.env.uid, self.env.context)
+                job = Job.load(job_env, job_uuid)
+                v1_item = dict(SIMPLE_ITEM, item_id=3001, item_name='Shopee Helmet V1', item_sku='HELMET-NEW-3001')
+                with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                                  return_value={'item_list': [v1_item], 'failure_list': []}), \
+                        patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                        patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+                    with self.assertRaises(RetryableJobError):
+                        job.perform()
+            finally:
+                job_cr.close()
+        finally:
+            other.rollback()
+            other.close()
+
+        # Retry with updated channel response in fresh transaction
+        v2_item = dict(
+            SIMPLE_ITEM,
+            item_id=3001,
+            item_name='Shopee Helmet Hook Updated',
+            item_sku='HELMET-NEW-3001',
+            price_info=[{'original_price': 200000.0}],
+        )
+        retry_cr = self.env.registry.cursor()
+        try:
+            retry_env = api.Environment(retry_cr, self.env.uid, self.env.context)
+            retry_job = Job.load(retry_env, job_uuid)
+            with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                              return_value={'item_list': [v2_item], 'failure_list': []}), \
+                    patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                    patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+                retry_job.perform()
+            retry_cr.commit()
+
+            input_rec_retry = retry_env['omni.input.record'].browse(created_input_id)
+            self.assertTrue(input_rec_retry.order_id, 'Sale order must be created after retry')
+
+            mappings = retry_env['omni.external.mapping'].search([
+                ('store_id', '=', created_store_id),
+                ('code', '=', '3001-0'),
+            ])
+            self.assertEqual(len(mappings), 1)
+
+            prod = input_rec_retry.order_id.order_line.mapped('product_id').filtered(lambda p: p.id == mappings.res_id)
+            self.assertTrue(prod)
+            self.assertEqual(prod.default_code, 'HELMET-NEW-3001')
+            self.assertEqual(prod.name, 'Shopee Helmet Hook Updated')
+            self.assertEqual(prod.list_price, 200000.0)
+        finally:
+            retry_cr.close()
+
+    def test_existing_template_fetches_and_maps_newly_requested_model(self):
+        """When template and model 9001 are mapped, requesting 9002 fetches channel and returns 9002 variant."""
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [VARIANT_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value=VARIANT_MODELS), \
                 patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
-            job.perform()
-            self.assertTrue(self.env['product.template']._omni_from_external(self.integration, '3001'))
+            self.integration._import_external_product(['3001'], raise_error=True)
+
+        # Unlink 9002 mapping to simulate 9001 mapped but 9002 unmapped
+        map_9002 = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('code', '=', '3001-9002'),
+        ])
+        self.assertTrue(map_9002)
+        map_9002.unlink()
+
+        map_9001 = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('code', '=', '3001-9001'),
+        ])
+        self.assertTrue(map_9001)
+
+        line_data = {
+            'product_code': '3001-9002',
+            'reference': 'HELMET-BLACK-XL',
+            'name': 'Shopee Helmet Black XL',
+        }
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [VARIANT_ITEM], 'failure_list': []}) as mock_base, \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=VARIANT_MODELS) as mock_models, \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+            product = self.integration._omni_create_product(line_data)
+
+        mock_base.assert_called_once_with(['3001'])
+        mock_models.assert_called_once_with('3001')
+
+        self.assertTrue(product)
+        self.assertEqual(product.default_code, 'HELMET-BLACK-XL')
+        self.assertNotEqual(product.id, map_9001.res_id)
+
+        new_map_9002 = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('code', '=', '3001-9002'),
+        ])
+        self.assertTrue(new_map_9002)
+        self.assertEqual(new_map_9002.res_id, product.id)
+
+    def test_page_job_get_product_for_import_retryable_propagates(self):
+        """When get_product_for_import raises RetryableJobError inside a page job, retry metadata is preserved."""
+        with patch.object(ShopeeAPIClient, 'get_product_for_import',
+                          side_effect=RetryableJobError('Shopee rate limit exceeded', seconds=150)):
+            job_record = self.integration.with_delay(
+                channel="root.shopee", identity_key="test-import-retry-page"
+            )._shopee_import_products_page_job(1, ['5001'])
+            job = Job.load(self.env, job_record.uuid)
+            with self.assertRaises(RetryableJobError) as ctx:
+                job.perform()
+            self.assertEqual(ctx.exception.seconds, 150)
+            self.assertIn('Shopee rate limit exceeded', str(ctx.exception))
+
+    def test_real_page_job_image_timeout_never_leaks_token(self):
+        """Verify fake token in image download timeout is not leaked into job exception text or logs."""
+        fake_token = "SECRET_TOKEN_DO_NOT_LEAK_TIMEOUT_9988"
+        timeout_err = requests.exceptions.Timeout(f"https://shopee.example.com/img?token={fake_token}")
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(requests, 'get', side_effect=timeout_err):
+            job_record = self.integration.with_delay(
+                channel="root.shopee", identity_key="test-image-timeout-leak"
+            )._shopee_import_products_page_job(1, ['5001'])
+            job = Job.load(self.env, job_record.uuid)
+            with self.assertLogs('odoo.addons.omni_shopee', level='INFO') as cm:
+                with self.assertRaises(RetryableJobError) as ctx:
+                    job.perform()
+            self.assertNotIn(fake_token, str(ctx.exception))
+            full_log = "\n".join(cm.output)
+            self.assertNotIn(fake_token, full_log)
+
+    def test_real_page_job_image_connection_error_never_leaks_token(self):
+        """Verify fake token in image download connection error is not leaked into job exception text or logs."""
+        fake_token = "SECRET_TOKEN_DO_NOT_LEAK_CONN_7766"
+        conn_err = requests.exceptions.ConnectionError(f"Failed to connect to url with token {fake_token}")
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(requests, 'get', side_effect=conn_err):
+            job_record = self.integration.with_delay(
+                channel="root.shopee", identity_key="test-image-conn-leak"
+            )._shopee_import_products_page_job(1, ['5001'])
+            job = Job.load(self.env, job_record.uuid)
+            with self.assertLogs('odoo.addons.omni_shopee', level='INFO') as cm:
+                with self.assertRaises(RetryableJobError) as ctx:
+                    job.perform()
+            self.assertNotIn(fake_token, str(ctx.exception))
+            full_log = "\n".join(cm.output)
+            self.assertNotIn(fake_token, full_log)
 
     def test_page_job_image_retryable_error_propagates(self):
         """When image download raises RetryableJobError inside a page job, the page job raises it."""
@@ -813,7 +1124,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
     def test_resolved_lines_take_no_lock(self):
         self.env['product.product'].create({'name': 'Known', 'default_code': 'HELMET-RED-L'})
         with patch.object(type(self.integration), '_shopee_lock_product_creation') as lock:
-            product = self._line(self.job_integration)
+            product = self._line(self.integration)
         self.assertEqual(product.default_code, 'HELMET-RED-L')
         lock.assert_not_called()
 
@@ -821,13 +1132,18 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         unique_err = psycopg2.errors.UniqueViolation(
             "duplicate key value violates unique constraint omni_external_mapping_code_uniq"
         )
-        with patch.object(type(self.env['omni.external.mapping']), 'create', side_effect=unique_err):
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [dict(SIMPLE_ITEM, item_id=3001)], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False), \
+                patch.object(type(self.env['omni.external.mapping']), 'create', side_effect=unique_err) as mock_create:
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="uniq-test-page"
             )._shopee_import_products_page_job(1, ['3001'])
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
+            mock_create.assert_called()
 
     def test_duplicate_external_reference_keeps_fallback(self):
         message = UNIQ_CODE_MESSAGE.replace('code_uniq', 'reference_uniq')
@@ -835,14 +1151,22 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                           side_effect=ValidationError(message)):
             with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING'):
                 with self.assertRaises(OmniProductNotFound):
-                    self._line(self.job_integration)
+                    self._line(self.integration)
 
     def test_parallel_mapping_of_an_existing_sku_is_retried(self):
         self.env['product.product'].create({'name': 'Existing', 'default_code': 'HELMET-RED-L'})
-        error = psycopg2.IntegrityError(UNIQ_CODE_MESSAGE)
-        with patch.object(type(self.env['product.product']), '_omni_create_mapping', side_effect=error):
+        error = psycopg2.errors.UniqueViolation(UNIQ_CODE_MESSAGE)
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [dict(SIMPLE_ITEM, item_id=3001)], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False), \
+                patch.object(type(self.env['product.product']), '_omni_create_mapping', side_effect=error):
+            job_rec = self.integration.with_delay(
+                channel="root.shopee", identity_key="parallel-mapping-sku-retry"
+            )._shopee_import_products_page_job(1, ['3001'])
+            job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
-                self._line(self.job_integration)
+                job.perform()
             with self.assertRaises(UserError):
                 self._line(self.integration)
 

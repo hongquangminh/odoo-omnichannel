@@ -11,6 +11,7 @@ import re
 from markupsafe import Markup
 
 import psycopg2.errors
+import requests
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -358,12 +359,17 @@ class OmniStore(models.Model):
             return super()._omni_create_product(line)
 
         complex_code = str(line.get('product_code') or line.get('product_id') or '')
-        item_id, _model_id = split_product_code(complex_code)
+        item_id, model_id = split_product_code(complex_code)
         if item_id == 0:
             return None
 
         template_code = str(item_id)
-        self._import_external_product(template_code, try_to_map=True, raise_error=True)
+        if complex_code:
+            product = self.env['product.product']._omni_from_external(self, complex_code)
+            if product:
+                return product
+
+        self._import_external_product(template_code, target_code=complex_code, raise_error=True)
 
         if complex_code:
             product = self.env['product.product']._omni_from_external(self, complex_code)
@@ -376,15 +382,18 @@ class OmniStore(models.Model):
             if product:
                 return product
 
-        template = self.env['product.template']._omni_from_external(self, template_code)
-        if template:
-            return template.product_variant_id or template.product_variant_ids[:1]
+        # Only for simple products (model_id == 0), if template has a single variant
+        if model_id == 0:
+            template = self.env['product.template']._omni_from_external(self, template_code)
+            if template and len(template.product_variant_ids) <= 1:
+                return template.product_variant_id or template.product_variant_ids[:1]
 
         return None
 
-    def _import_external_product(self, template_ids, try_to_map=True, raise_error=False):
+    def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
+        del try_to_map
         if isinstance(template_ids, (str, int)):
             template_ids = [template_ids]
         template_ids = [str(x) for x in template_ids]
@@ -402,10 +411,10 @@ class OmniStore(models.Model):
             # Common creation locking path
             self._shopee_lock_product_creation(template_code)
 
-            # If already mapped by another transaction, skip re-import
-            if try_to_map:
-                existing_tmpl = self.env['product.template']._omni_from_external(self, template_code)
-                if existing_tmpl:
+            # If target_code is given and already mapped by another concurrent transaction, return early
+            if target_code:
+                p = self.env['product.product']._omni_from_external(self, target_code)
+                if p:
                     tmpl_mapping = self.env['omni.external.mapping'].search([
                         ('store_id', '=', self.id),
                         ('res_model', '=', 'product.template'),
@@ -415,7 +424,7 @@ class OmniStore(models.Model):
                         ext_templates |= tmpl_mapping
                         ext_variants |= self.env['omni.external.mapping'].search([
                             ('store_id', '=', self.id),
-                            ('parent_id', '=', tmpl_mapping.id),
+                            ('code', '=', target_code),
                         ])
                         continue
 
@@ -427,23 +436,11 @@ class OmniStore(models.Model):
                             template_code
                         )
                     except Exception as fetch_ex:
-                        # Compatibility fallback for tests mocking get_product_templates
-                        try:
-                            tmpl_dict, _boms_dict, _fails = adapter.get_product_templates([template_code])
-                        except Exception:
-                            tmpl_dict = {}
-                        if template_code in tmpl_dict:
-                            raw_tmpl = dict(tmpl_dict[template_code])
-                            variants_list = raw_tmpl.pop('variants', [])
-                            template_data = raw_tmpl
-                            external_images = (
-                                adapter._shopee_external_images(template_data, variants_list)
-                                if hasattr(adapter, '_shopee_external_images')
-                                else []
-                            )
-                        else:
-                            reraise_if_transient(self.env, fetch_ex)
-                            raise
+                        if isinstance(fetch_ex, RetryableJobError):
+                            raise fetch_ex
+                        self._omni_reraise_if_transient(fetch_ex)
+                        reraise_if_transient(self.env, fetch_ex)
+                        raise
 
                     tmpl_sku = (
                         template_data.get('sku') or template_data.get('external_reference') or ''
@@ -532,9 +529,14 @@ class OmniStore(models.Model):
                         else:
                             if not template.attribute_line_ids and attribute_lines:
                                 template.write({'attribute_line_ids': attribute_lines})
-                            template.write({
+                            write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
-                            })
+                            }
+                            if template_data.get('name'):
+                                write_vals['name'] = template_data['name']
+                            if template_data.get('price'):
+                                write_vals['list_price'] = float(template_data['price'])
+                            template.write(write_vals)
 
                         for var in variants_list:
                             expected_val_ids = set()
@@ -610,9 +612,14 @@ class OmniStore(models.Model):
                                 and not template.product_variant_id.default_code
                             ):
                                 template.product_variant_id.default_code = tmpl_sku
-                            template.write({
+                            write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
-                            })
+                            }
+                            if template_data.get('name'):
+                                write_vals['name'] = template_data['name']
+                            if template_data.get('price'):
+                                write_vals['list_price'] = float(template_data['price'])
+                            template.write(write_vals)
                             if template.product_variant_id:
                                 template.product_variant_id.write({
                                     'weight': float(template_data.get('weight') or template.weight or 0.0),
@@ -623,10 +630,22 @@ class OmniStore(models.Model):
                         if img.ttype == ProductType.PRODUCT_TEMPLATE:
                             try:
                                 img_b64 = adapter.get_image_data(img.src)
-                            except (RetryableJobError, psycopg2.errors.SerializationFailure,
-                                    psycopg2.errors.LockNotAvailable):
+                            except RetryableJobError:
+                                raise
+                            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+                                _logger.info(
+                                    'Shopee "%s": transient image download retry for template %s',
+                                    self.name, template_code,
+                                )
+                                raise RetryableJobError(
+                                    f'Shopee image download transient network error for template {template_code}'
+                                ) from None
+                            except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                 raise
                             except Exception as img_err:
+                                if isinstance(img_err, RetryableJobError):
+                                    raise img_err
+                                self._omni_reraise_if_transient(img_err)
                                 reraise_if_transient(self.env, img_err)
                                 _logger.info(
                                     'Shopee "%s": image not downloadable for template %s',
@@ -659,10 +678,22 @@ class OmniStore(models.Model):
                             if p and not p.image_variant_1920:
                                 try:
                                     img_b64 = adapter.get_image_data(img.src)
-                                except (RetryableJobError, psycopg2.errors.SerializationFailure,
-                                        psycopg2.errors.LockNotAvailable):
+                                except RetryableJobError:
+                                    raise
+                                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+                                    _logger.info(
+                                        'Shopee "%s": transient image download retry for variant %s',
+                                        self.name, v_id,
+                                    )
+                                    raise RetryableJobError(
+                                        f'Shopee image download transient network error for variant {v_id}'
+                                    ) from None
+                                except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                     raise
                                 except Exception as img_err:
+                                    if isinstance(img_err, RetryableJobError):
+                                        raise img_err
+                                    self._omni_reraise_if_transient(img_err)
                                     reraise_if_transient(self.env, img_err)
                                     _logger.info(
                                         'Shopee "%s": image not downloadable for variant %s',
@@ -733,15 +764,17 @@ class OmniStore(models.Model):
                             ext_variants |= v_mapping
 
             except Exception as ex:
+                if isinstance(ex, RetryableJobError):
+                    raise ex
+                self._omni_reraise_if_transient(ex)
                 reraise_if_transient(self.env, ex)
                 if isinstance(ex, (
-                    RetryableJobError,
                     psycopg2.errors.SerializationFailure,
                     psycopg2.errors.LockNotAvailable,
                     psycopg2.errors.DeadlockDetected,
                 )):
                     raise
-                if isinstance(ex, psycopg2.errors.UniqueViolation):
+                if isinstance(ex, (psycopg2.errors.UniqueViolation, psycopg2.IntegrityError)):
                     if self.env.context.get('job_uuid'):
                         raise RetryableJobError(str(ex)) from ex
                     raise

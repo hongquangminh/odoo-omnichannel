@@ -263,20 +263,17 @@ class TestShopeeProductSync(TransactionCase):
             'default_code': 'SKU-EXISTING-01',
         })
 
-        mock_templates_data = {
-            '8888': {
-                'id': '8888',
-                'name': 'Existing Odoo Bike',
-                'external_reference': 'SKU-EXISTING-01',
-                'barcode': '',
-                'price': 100.0,
-                'variants': [],
-            }
+        mock_template = {
+            'id': '8888',
+            'name': 'Existing Odoo Bike',
+            'sku': 'SKU-EXISTING-01',
+            'external_reference': 'SKU-EXISTING-01',
+            'barcode': '',
+            'price': 100.0,
+            'weight': 0.0,
         }
 
-        with patch.object(ShopeeAPIClient, 'get_product_templates') as mock_tmpl:
-            mock_tmpl.return_value = (mock_templates_data, [], [])
-
+        with patch.object(ShopeeAPIClient, 'get_product_for_import', return_value=(mock_template, [], [], [])):
             ext_tmpls, _ext_vars, errors, failed_ids = self.integration._import_external_product(['8888'])
 
             self.assertEqual(len(ext_tmpls), 1)
@@ -323,20 +320,18 @@ class TestShopeeProductSync(TransactionCase):
         """F4: importing an item with models must not raise TypeError in the import wizard."""
         odoo_product = self.env['product.product'].create({
             'name': 'Helmet Red L', 'default_code': 'HELMET-RED-L'})
-        data = {
-            '3001': {
-                'id': '3001', 'name': 'Mu Bao Hiem', 'external_reference': 'SKU-HELMET',
-                'barcode': '', 'description': '', 'category_id': False, 'images': [],
-                'weight': 0.0, 'dimension': {}, 'price': 300000.0,
-                'variants': [{
-                    'id': '3001-9001', 'name': 'Mu Bao Hiem (Do, L)',
-                    'external_reference': 'HELMET-RED-L', 'barcode': '',
-                    'ext_product_template_id': '3001', 'price': 320000.0,
-                    'attribute_value_ids': [],
-                }],
-            }
+        mock_template = {
+            'id': '3001', 'name': 'Mu Bao Hiem', 'external_reference': 'SKU-HELMET',
+            'price': 300000.0, 'weight': 0.0,
         }
-        with patch.object(ShopeeAPIClient, 'get_product_templates', return_value=(data, [], [])):
+        mock_variants = [{
+            'id': '3001-9001', 'name': 'Mu Bao Hiem (Do, L)',
+            'external_reference': 'HELMET-RED-L', 'price': 320000.0,
+            'attribute_value_ids': [],
+        }]
+        with patch.object(
+            ShopeeAPIClient, 'get_product_for_import', return_value=(mock_template, mock_variants, [], [])
+        ):
             _ext_tmpls, ext_vars, errors, _failed = self.integration._import_external_product(
                 ['3001'], raise_error=False)
         self.assertNotIn('unhashable', ' '.join(errors))
