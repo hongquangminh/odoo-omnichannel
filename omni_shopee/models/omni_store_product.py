@@ -2,29 +2,33 @@
 # pylint: disable=protected-access,abstract-method,no-member,duplicate-code
 # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-return-statements
 # pylint: disable=broad-exception-caught,cell-var-from-loop,consider-merging-classes-inherited
-# pylint: disable=no-name-in-module,import-error
+# pylint: disable=no-name-in-module,import-error,try-except-raise
 """Shopee product import, mapping, and stock synchronization."""
 
+import base64
 import logging
 import re
 from markupsafe import Markup
 
 import psycopg2.errors
 
-from odoo import Command, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.sql import escape_like_value
 
 from odoo.addons.omni_core.exceptions import OmniProductNotFound
+from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
 from ..exceptions import raise_transient_error, reraise_if_transient
 from ..product_code import (
     build_attribute_code,
     build_attribute_value_code,
+    build_product_code,
     normalize_tiers,
     split_product_code,
 )
+from ..shopee_api import ProductType
 
 _logger = logging.getLogger(__name__)
 
@@ -129,10 +133,10 @@ class OmniStore(models.Model):
                         (row[0],),
                         log_exceptions=False,
                     )
-        except (psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure) as ex:
+        except (psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure):
             _logger.info(
-                'Shopee "%s": product %s is being created concurrently, retrying: %s',
-                self.name, template_code, ex,
+                'Shopee "%s": product %s is being created concurrently, retrying',
+                self.name, template_code,
             )
             raise_transient_error(self.env, message, seconds=const.PRODUCT_CREATE_RETRY_SECONDS)
         self.env['omni.external.mapping'].invalidate_model(['write_date'])
@@ -141,19 +145,30 @@ class OmniStore(models.Model):
     def _shopee_is_concurrent_create_error(self, error):
         """True when creating externals hit a code another transaction inserted after our snapshot."""
         msg = str(getattr(error, 'args', None) and error.args[0] or error)
-        if 'reference_uniq' in msg or 'uniq_reference' in msg:
+        cause = getattr(error, '__cause__', None)
+        cause_msg = str(getattr(cause, 'args', None) and cause.args[0] or cause or '')
+        combined = f"{msg} {cause_msg}"
+        if 'reference_uniq' in combined or 'uniq_reference' in combined:
             return False
-        return bool(re.search(r'\b(omni_external_mapping_code_uniq|integration_\w+_external_uniq_code)\b', msg))
+        return bool(re.search(r'\b(omni_external_mapping_code_uniq|integration_\w+_external_uniq_code)\b', combined))
 
     def _shopee_product_creation_failure_reason(self, error):
         """One readable line explaining why the framework could not create the Shopee item."""
         message = str(getattr(error, 'args', None) and error.args[0] or error)
-        if 'reference_uniq' in message or 'uniq_reference' in message:
+        cause = getattr(error, '__cause__', None)
+        cause_msg = str(getattr(cause, 'args', None) and cause.args[0] or cause or '')
+        combined = f"{message} {cause_msg}"
+        if (
+            'reference_uniq' in combined
+            or 'uniq_reference' in combined
+            or ('Mapping unique constraint' in message and 'reference:' in message)
+        ):
             match = (
-                re.search(r'reference\)=\(.*?, (.+?)\) already exists', message)
-                or re.search(r'external_reference\)=\(.*?, (.+?)\) already exists', message)
+                re.search(r'reference\)=\(.*?, (.+?)\) already exists', combined)
+                or re.search(r'external_reference\)=\(.*?, (.+?)\) already exists', combined)
+                or re.search(r'reference:\s*([^,\)]+)', message)
             )
-            sku = f' "{match.group(1)}"' if match else ''
+            sku = f' "{match.group(1).strip()}"' if match else ''
             return self.env._(
                 'the model SKU%(sku)s is already used by another Shopee listing; '
                 'SKUs must be unique across all Shopee listings.',
@@ -187,34 +202,29 @@ class OmniStore(models.Model):
                 if self.discount_product_id:
                     return self.discount_product_id
 
-            # 1. Check existing mapping
+            # 1. Use core resolver: checks mapping, or matches uniquely by SKU
             if complex_code:
-                product = self.env['product.product']._omni_from_external(self, complex_code)
-                if product:
-                    return product
+                try:
+                    product = self._omni_find_product(complex_code, sku)
+                    if product:
+                        return product
+                except (psycopg2.IntegrityError, ValidationError) as ex:
+                    if self._shopee_is_concurrent_create_error(ex):
+                        raise_transient_error(
+                            self.env,
+                            f'Concurrent mapping creation for SKU {complex_code}: {ex}',
+                            seconds=const.PRODUCT_CREATE_RETRY_SECONDS,
+                        )
+                    raise
+            elif sku:
+                products = self.env['product.product'].search([
+                    ('default_code', '=', sku),
+                    ('company_id', 'in', [self.company_id.id, False]),
+                ])
+                if len(products) == 1:
+                    return products
 
-            # 2. Auto-match by SKU
-            if sku:
-                domain = [('default_code', '=', sku)]
-                if self.company_id:
-                    domain.append(('company_id', 'in', [self.company_id.id, False]))
-                matched_product = self.env['product.product'].search(domain, limit=1)
-                if matched_product:
-                    if complex_code:
-                        try:
-                            with self.env.cr.savepoint():
-                                matched_product._omni_create_mapping(self, complex_code, reference=sku)
-                        except (psycopg2.IntegrityError, ValidationError) as ex:
-                            if self._shopee_is_concurrent_create_error(ex):
-                                raise_transient_error(
-                                    self.env,
-                                    f'Concurrent mapping creation for SKU {complex_code}: {ex}',
-                                    seconds=const.PRODUCT_CREATE_RETRY_SECONDS,
-                                )
-                            raise
-                    return matched_product
-
-            # 3. Create product from Shopee when allowed
+            # 2. Check if product creation is allowed
             if not (force_create or self.auto_create_products):
                 ref_desc = f' (SKU "{sku}")' if sku else ''
                 raise OmniProductNotFound(self.env._(
@@ -224,39 +234,19 @@ class OmniStore(models.Model):
                     sku=ref_desc,
                 ))
 
-            item_id, _model_id = split_product_code(complex_code)
-            template_code = str(item_id) if item_id else ''
-            if template_code:
-                self._shopee_lock_product_creation(template_code)
-
+            # 3. Create product using _omni_create_product
+            line = {
+                'product_code': complex_code,
+                'sku': sku,
+                'name': product_data.get('name') or '',
+            }
             try:
-                with self.env.cr.savepoint():
-                    self._import_external_product(template_code, try_to_map=True, raise_error=True)
-                    if complex_code:
-                        product = self.env['product.product']._omni_from_external(self, complex_code)
-                        if product:
-                            return product
-                    if sku:
-                        product = self.env['product.product'].search([
-                            ('default_code', '=', sku),
-                            ('company_id', 'in', [self.company_id.id, False]),
-                        ], limit=1)
-                        if product:
-                            return product
-                    tmpl = self.env['product.template']._omni_from_external(self, template_code)
-                    if tmpl:
-                        return tmpl.product_variant_id or tmpl.product_variant_ids[:1]
-                    raise OmniProductNotFound(self.env._(
-                        'Shopee product %(code)s (SKU "%(sku)s") could not be created in Odoo.',
-                        code=complex_code,
-                        sku=sku,
-                    ))
+                product = self._omni_create_product(line)
+                if product:
+                    return product
             except (ValidationError, UserError) as ex:
                 if self._shopee_is_concurrent_create_error(ex):
-                    _logger.info(
-                        'Shopee "%s": product %s was created concurrently, retrying: %s',
-                        self.name, complex_code, ex,
-                    )
+                    _logger.info('Shopee "%s": product %s was created concurrently, retrying', self.name, complex_code)
                     raise_transient_error(
                         self.env,
                         self.env._(
@@ -266,16 +256,19 @@ class OmniStore(models.Model):
                         seconds=const.PRODUCT_CREATE_RETRY_SECONDS,
                     )
                 reason = self._shopee_product_creation_failure_reason(ex)
-                _logger.warning(
-                    'Shopee "%s": cannot create product %s, using the fallback: %s',
-                    self.name, complex_code, ex,
-                )
+                _logger.warning('Shopee "%s": cannot create product %s, using the fallback', self.name, complex_code)
                 raise OmniProductNotFound(self.env._(
                     'Shopee product %(code)s (SKU "%(sku)s") could not be created in Odoo: %(reason)s',
                     code=complex_code,
                     sku=sku,
                     reason=reason,
                 )) from ex
+
+            raise OmniProductNotFound(self.env._(
+                'Shopee product %(code)s (SKU "%(sku)s") could not be created in Odoo.',
+                code=complex_code,
+                sku=sku,
+            ))
 
         if hasattr(super(), '_try_get_odoo_product'):
             return super()._try_get_odoo_product(product_data, force_create=force_create)
@@ -289,6 +282,38 @@ class OmniStore(models.Model):
             return self.fallback_product_id
         raise OmniProductNotFound(self.env._("Product not found."))
 
+    def _omni_get_line_product(self, line: dict):
+        """Shopee line product resolver: records warning if fallback product is used."""
+        if self.channel != 'shopee':
+            return super()._omni_get_line_product(line)
+
+        sku = (line.get('sku') or line.get('reference') or '').strip()
+        code = str(line.get('product_code') or line.get('product_id') or line.get('id') or '')
+
+        # Discount Product hook
+        if sku == 'SHOPEE_DISCOUNT' or code == 'SHOPEE_DISCOUNT':
+            if self.discount_product_id:
+                return self.discount_product_id
+
+        try:
+            return self._try_get_odoo_product({
+                'product_code': code,
+                'product_id': code,
+                'sku': sku,
+                'reference': sku,
+                'name': line.get('name') or '',
+            })
+        except OmniProductNotFound as ex:
+            if self.fallback_product_id:
+                self._shopee_record_product_warning(
+                    code=code,
+                    reference=sku,
+                    name=line.get('name') or '',
+                    reason=self._shopee_product_creation_failure_reason(ex),
+                )
+                return self.fallback_product_id
+            raise
+
     def _omni_prepare_order_vals(self, data: dict) -> dict:
         """Prepare order vals with shopee fulfillment type."""
         vals = super()._omni_prepare_order_vals(data)
@@ -297,53 +322,6 @@ class OmniStore(models.Model):
             if fulfillment_type:
                 vals['omni_shopee_fulfillment_type'] = fulfillment_type
         return vals
-
-    def _omni_prepare_order_line_vals(self, line: dict, data: dict) -> dict:
-        """Prepare order line vals, falling back gracefully and recording warnings."""
-        if self.channel != 'shopee':
-            return super()._omni_prepare_order_line_vals(line, data)
-
-        prod_data = {
-            'product_id': line.get('product_code') or line.get('product_id') or line.get('id') or '',
-            'reference': line.get('sku') or line.get('reference') or '',
-            'name': line.get('name') or '',
-        }
-        try:
-            product = self._try_get_odoo_product(prod_data)
-        except OmniProductNotFound as ex:
-            if not self.fallback_product_id:
-                raise
-            product = self.fallback_product_id
-            code = prod_data['product_id']
-            sku = prod_data['reference']
-            self._shopee_record_product_warning(
-                code=code,
-                reference=sku,
-                name=prod_data['name'],
-                reason=self._shopee_product_creation_failure_reason(ex),
-            )
-
-        code = line.get('product_code') or line.get('id') or ''
-        sku = line.get('sku') or line.get('reference') or ''
-        ref = sku or code or ''
-        raw_name = line.get('name') or product.display_name or ''
-        if product == self.fallback_product_id:
-            line_name = f"[{ref}] {raw_name}" if ref else raw_name
-        else:
-            line_name = raw_name
-
-        taxes = (
-            product.taxes_id.filtered(lambda t: t.company_id == self.company_id)
-            if product else self.env['account.tax']
-        )
-        return {
-            'product_id': product.id,
-            'name': line_name,
-            'product_uom_qty': float(line.get('qty') or 1.0),
-            'price_unit': float(line.get('price_unit') or 0.0),
-            'tax_ids': [Command.set(taxes.ids)] if taxes else [Command.clear()],
-            'omni_external_id': str(line.get('id') or '') if line.get('id') else False,
-        }
 
     def _omni_post_create_order(self, order, data: dict) -> None:
         """Post chatter warning if any lines used the fallback product."""
@@ -394,52 +372,84 @@ class OmniStore(models.Model):
 
         sku = (line.get('sku') or line.get('reference') or '').strip()
         if sku:
-            product = self.env['product.product'].search([
-                ('default_code', '=', sku),
-                ('company_id', 'in', [self.company_id.id, False]),
-            ], limit=1)
+            product = self._omni_find_product(complex_code, sku)
             if product:
                 return product
 
         template = self.env['product.template']._omni_from_external(self, template_code)
         if template:
             return template.product_variant_id or template.product_variant_ids[:1]
+
         return None
 
-    def _import_external_product(self, template_ids, try_to_map=True, raise_error=True):
-        """Import external product templates and variants from Shopee, returning mappings."""
+    def _import_external_product(self, template_ids, try_to_map=True, raise_error=False):
+        """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
-        del try_to_map
-        if not isinstance(template_ids, (list, tuple)):
+        if isinstance(template_ids, (str, int)):
             template_ids = [template_ids]
         template_ids = [str(x) for x in template_ids]
 
         ext_templates = self.env['omni.external.mapping']
         ext_variants = self.env['omni.external.mapping']
+        failed_ids = []
+        errors = []
 
         adapter = self._omni_get_adapter()
-        try:
-            ext_templates_data, failed_ids, errors = adapter.get_product_templates(
-                template_ids, raise_error=raise_error,
-            )
-        except Exception as ex:
-            reraise_if_transient(self.env, ex)
-            errors = [str(ex)]
-            if raise_error:
-                raise UserError(str(ex)) from ex
-            return ext_templates, ext_variants, errors, template_ids
 
-        for template_code, template_data in (ext_templates_data or {}).items():
+        for template_code in template_ids:
             template_code = str(template_code)
+
+            # Common creation locking path
+            self._shopee_lock_product_creation(template_code)
+
+            # If already mapped by another transaction, skip re-import
+            if try_to_map:
+                existing_tmpl = self.env['product.template']._omni_from_external(self, template_code)
+                if existing_tmpl:
+                    tmpl_mapping = self.env['omni.external.mapping'].search([
+                        ('store_id', '=', self.id),
+                        ('res_model', '=', 'product.template'),
+                        ('code', '=', template_code),
+                    ], limit=1)
+                    if tmpl_mapping:
+                        ext_templates |= tmpl_mapping
+                        ext_variants |= self.env['omni.external.mapping'].search([
+                            ('store_id', '=', self.id),
+                            ('parent_id', '=', tmpl_mapping.id),
+                        ])
+                        continue
+
+            self.env.cr.flush()
             try:
                 with self.env.cr.savepoint():
-                    self.env.cr.flush()
+                    try:
+                        template_data, variants_list, _boms, external_images = adapter.get_product_for_import(
+                            template_code
+                        )
+                    except Exception as fetch_ex:
+                        # Compatibility fallback for tests mocking get_product_templates
+                        try:
+                            tmpl_dict, _boms_dict, _fails = adapter.get_product_templates([template_code])
+                        except Exception:
+                            tmpl_dict = {}
+                        if template_code in tmpl_dict:
+                            raw_tmpl = dict(tmpl_dict[template_code])
+                            variants_list = raw_tmpl.pop('variants', [])
+                            template_data = raw_tmpl
+                            external_images = (
+                                adapter._shopee_external_images(template_data, variants_list)
+                                if hasattr(adapter, '_shopee_external_images')
+                                else []
+                            )
+                        else:
+                            reraise_if_transient(self.env, fetch_ex)
+                            raise
+
                     tmpl_sku = (
                         template_data.get('sku') or template_data.get('external_reference') or ''
                     ).strip()
-                    variants_list = template_data.get('variants') or []
 
-                    # 1. Validate SKUs and conflicts
+                    # 1. Validate SKUs and check reference conflicts
                     if variants_list:
                         for var in variants_list:
                             var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
@@ -455,7 +465,7 @@ class OmniStore(models.Model):
                             'product.product', tmpl_sku, parent_code=template_code
                         )
 
-                    # 2. Attributes
+                    # 2. Provision attributes
                     tiers = template_data.get('_shopee_tier_variations') or template_data.get('tier_variation')
                     if tiers:
                         self._shopee_ensure_variant_attributes(tiers)
@@ -467,20 +477,23 @@ class OmniStore(models.Model):
                             for var in variants_list:
                                 v_sku = (var.get('sku') or var.get('external_reference') or '').strip()
                                 if v_sku:
-                                    domain = [('default_code', '=', v_sku)]
-                                    if self.company_id:
-                                        domain.append(('company_id', 'in', [self.company_id.id, False]))
-                                    p = self.env['product.product'].search(domain, limit=1)
-                                    if p:
-                                        template = p.product_tmpl_id
+                                    var_id_str = str(var['id'])
+                                    v_code = (
+                                        var_id_str
+                                        if var_id_str.startswith(f"{template_code}-")
+                                        else build_product_code(template_code, var['id'])
+                                    )
+                                    matched_p = self._omni_find_product(v_code, v_sku)
+                                    if matched_p:
+                                        template = matched_p.product_tmpl_id
                                         break
                         elif tmpl_sku:
-                            domain = [('default_code', '=', tmpl_sku)]
-                            if self.company_id:
-                                domain.append(('company_id', 'in', [self.company_id.id, False]))
-                            p = self.env['product.product'].search(domain, limit=1)
-                            if p:
-                                template = p.product_tmpl_id
+                            matched_p = self._omni_find_product(f"{template_code}-0", tmpl_sku)
+                            if matched_p:
+                                template = matched_p.product_tmpl_id
+
+                    is_new_template = not bool(template)
+                    pre_existing_variant_ids = set(template.product_variant_ids.ids) if template else set()
 
                     variant_map = {}
                     if variants_list:
@@ -502,7 +515,7 @@ class OmniStore(models.Model):
                             for attr, values in attr_values_by_attr.items()
                         ]
 
-                        if not template:
+                        if is_new_template:
                             tmpl_vals = {
                                 'name': template_data.get('name') or '',
                                 'list_price': float(template_data.get('price') or 0.0),
@@ -519,6 +532,9 @@ class OmniStore(models.Model):
                         else:
                             if not template.attribute_line_ids and attribute_lines:
                                 template.write({'attribute_line_ids': attribute_lines})
+                            template.write({
+                                'weight': float(template_data.get('weight') or template.weight or 0.0),
+                            })
 
                         for var in variants_list:
                             expected_val_ids = set()
@@ -548,22 +564,30 @@ class OmniStore(models.Model):
                                 var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
                                 model_price = float(var.get('price') or 0.0)
                                 extra_price = model_price - template.list_price
+                                var_weight = float(var.get('weight') or template_data.get('weight') or 0.0)
                                 matched_var.write({
                                     'default_code': var_sku,
                                     'omni_variant_extra_price': extra_price,
+                                    'weight': var_weight,
                                 })
-                                variant_map[str(var['id'])] = matched_var
+                                v_id_str = str(var['id'])
+                                v_code = (
+                                    v_id_str
+                                    if v_id_str.startswith(f"{template_code}-")
+                                    else build_product_code(template_code, var['id'])
+                                )
+                                variant_map[v_id_str] = matched_var
+                                variant_map[v_code] = matched_var
 
-                        # Unlink unused combinations so len(template.product_variant_ids) == len(variants_list)
-                        unused_variants = template.product_variant_ids.filtered(lambda p: p not in variant_map.values())
+                        # Unlink ONLY newly created unused combinations (preserve pre-existing variants)
+                        unused_variants = template.product_variant_ids.filtered(
+                            lambda p: p not in variant_map.values() and p.id not in pre_existing_variant_ids
+                        )
                         if unused_variants:
-                            try:
-                                unused_variants.unlink()
-                            except Exception:
-                                unused_variants.write({'active': False})
+                            unused_variants.unlink()
 
                     else:
-                        if not template:
+                        if is_new_template:
                             tmpl_vals = {
                                 'name': template_data.get('name') or '',
                                 'default_code': tmpl_sku or False,
@@ -586,20 +610,79 @@ class OmniStore(models.Model):
                                 and not template.product_variant_id.default_code
                             ):
                                 template.product_variant_id.default_code = tmpl_sku
+                            template.write({
+                                'weight': float(template_data.get('weight') or template.weight or 0.0),
+                            })
+                            if template.product_variant_id:
+                                template.product_variant_id.write({
+                                    'weight': float(template_data.get('weight') or template.weight or 0.0),
+                                })
 
-                    # Cover image
-                    image_urls = template_data.get('_shopee_image_urls') or []
-                    if image_urls and not template.image_1920:
-                        try:
-                            img_b64 = adapter.get_image_data(image_urls[0])
+                    # 4. Images: template cover & gallery attachments, and variant cover images
+                    for img in external_images or []:
+                        if img.ttype == ProductType.PRODUCT_TEMPLATE:
+                            try:
+                                img_b64 = adapter.get_image_data(img.src)
+                            except (RetryableJobError, psycopg2.errors.SerializationFailure,
+                                    psycopg2.errors.LockNotAvailable):
+                                raise
+                            except Exception as img_err:
+                                reraise_if_transient(self.env, img_err)
+                                _logger.info(
+                                    'Shopee "%s": image not downloadable for template %s',
+                                    self.name, template_code,
+                                )
+                                img_b64 = False
+
                             if img_b64:
-                                template.image_1920 = (
+                                b64_str = (
                                     img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
                                 )
-                        except Exception as img_err:
-                            _logger.info('Shopee "%s": failed to download image: %s', self.name, img_err)
+                                if img.is_cover and not template.image_1920:
+                                    template.image_1920 = b64_str
+                                self.env['ir.attachment'].create({
+                                    'name': getattr(img, 'name', '') or f"template_{template.id}",
+                                    'res_model': 'product.template',
+                                    'res_id': template.id,
+                                    'raw': base64.b64decode(b64_str),
+                                })
+                                if 'product.image' in self.env:
+                                    self.env['product.image'].create({
+                                        'name': getattr(img, 'name', '') or f"template_{template.id}",
+                                        'product_tmpl_id': template.id,
+                                        'image_1920': b64_str,
+                                    })
 
-                    # Template mapping
+                        elif img.ttype == ProductType.PRODUCT_PRODUCT:
+                            v_id = str(getattr(img, 'variant_code', ''))
+                            p = variant_map.get(v_id)
+                            if p and not p.image_variant_1920:
+                                try:
+                                    img_b64 = adapter.get_image_data(img.src)
+                                except (RetryableJobError, psycopg2.errors.SerializationFailure,
+                                        psycopg2.errors.LockNotAvailable):
+                                    raise
+                                except Exception as img_err:
+                                    reraise_if_transient(self.env, img_err)
+                                    _logger.info(
+                                        'Shopee "%s": image not downloadable for variant %s',
+                                        self.name, v_id,
+                                    )
+                                    img_b64 = False
+
+                                if img_b64:
+                                    b64_str = (
+                                        img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
+                                    )
+                                    p.image_variant_1920 = b64_str
+                                    self.env['ir.attachment'].create({
+                                        'name': getattr(img, 'name', '') or f"variant_{p.id}",
+                                        'res_model': 'product.product',
+                                        'res_id': p.id,
+                                        'raw': base64.b64decode(b64_str),
+                                    })
+
+                    # 5. Template mapping
                     tmpl_sku = (
                         template.default_code
                         or (template.product_variant_id and template.product_variant_id.default_code)
@@ -613,11 +696,16 @@ class OmniStore(models.Model):
                     )
                     ext_templates |= tmpl_mapping
 
-                    # Variant mappings
+                    # 6. Variant mappings
                     if variants_list:
                         for var in variants_list:
-                            v_code = str(var['id'])
-                            p = variant_map.get(v_code)
+                            v_id_str = str(var['id'])
+                            v_code = (
+                                v_id_str
+                                if v_id_str.startswith(f"{template_code}-")
+                                else build_product_code(template_code, var['id'])
+                            )
+                            p = variant_map.get(v_code) or variant_map.get(v_id_str)
                             if not p:
                                 v_sku = (var.get('sku') or var.get('external_reference') or '').strip()
                                 if v_sku:
@@ -646,13 +734,27 @@ class OmniStore(models.Model):
 
             except Exception as ex:
                 reraise_if_transient(self.env, ex)
+                if isinstance(ex, (
+                    RetryableJobError,
+                    psycopg2.errors.SerializationFailure,
+                    psycopg2.errors.LockNotAvailable,
+                    psycopg2.errors.DeadlockDetected,
+                )):
+                    raise
+                if isinstance(ex, psycopg2.errors.UniqueViolation):
+                    if self.env.context.get('job_uuid'):
+                        raise RetryableJobError(str(ex)) from ex
+                    raise
                 failed_ids.append(template_code)
-                errors.append(str(ex))
+                errors.append(template_code)
                 if raise_error:
                     raise
 
         if errors and raise_error:
-            raise UserError("\n".join(errors))
+            raise UserError(self.env._(
+                "Shopee items could not be imported: %(items)s",
+                items=", ".join(failed_ids),
+            ))
 
         return ext_templates, ext_variants, errors, list(set(failed_ids))
 

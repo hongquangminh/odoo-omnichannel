@@ -1102,9 +1102,7 @@ class ShopeeAPIClient(OmniAdapter):
             res = self.get_item_base_info([item_id])
             item = next((x for x in (res.get('item_list') or []) if str(x.get('item_id')) == item_id), None)
             if not item:
-                reasons = [x.get('failed_reason') for x in (res.get('failure_list') or []) if x.get('failed_reason')]
-                reason_str = ", ".join(reasons) or "not returned by Shopee"
-                raise UserError(f'Shopee item {item_id} cannot be imported: {reason_str}')
+                raise UserError(f'Shopee item {item_id} cannot be imported')
             model_res = self.get_model_list(item_id) if item.get('has_model') else None
         except UserError:
             raise
@@ -1122,9 +1120,9 @@ class ShopeeAPIClient(OmniAdapter):
                 integration_id=self._integration_id, code=url, name=url.rsplit('/', 1)[-1], src=url,
                 is_cover=(idx == 0), template_code=item_id, ttype=ProductType.PRODUCT_TEMPLATE,
             )
-            for idx, url in enumerate(template['_shopee_image_urls'])
+            for idx, url in enumerate(template.get('_shopee_image_urls') or [])
         ]
-        for variant in variants:
+        for variant in (variants or []):
             url = variant.get('_shopee_image_url')
             if url:
                 images.append(ExternalImage(
