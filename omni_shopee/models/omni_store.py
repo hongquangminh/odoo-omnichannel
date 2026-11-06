@@ -1,15 +1,17 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,abstract-method,no-member,duplicate-code
-# pylint: disable=too-many-return-statements,broad-exception-caught,except-pass
+# pylint: disable=too-many-return-statements,broad-exception-caught,except-pass,no-name-in-module
 """Shopee channel extension on omni.store."""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
+import json
 import logging
 from markupsafe import Markup
 import psycopg2.errors
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -56,6 +58,15 @@ class OmniStore(models.Model):
     _shopee_shop_id_uniq = models.Constraint(
         'UNIQUE (shopee_shop_id)',
         'Shopee Shop ID must be unique across the entire database.',
+    )
+
+    shopee_webhook_order_status = fields.Boolean(
+        default=True,
+        string='Shopee Order Status Webhook',
+    )
+    shopee_webhook_tracking = fields.Boolean(
+        default=True,
+        string='Shopee Tracking Webhook',
     )
 
     @property
@@ -318,20 +329,18 @@ class OmniStore(models.Model):
         del order
         return {
             'blocked_body': Markup(self.env._(
-                "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %(ref)s, "
-                "nhưng Phiếu xuất kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!",
-                ref=reference,
-            )),
+                "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %s, "
+                "nhưng Phiếu xuất kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!"
+            )) % reference,
             'blocked_note': self.env._(
-                "Khách hủy đơn %(ref)s trên Shopee nhưng kho đã đóng hàng. Kiểm tra giữ hàng khẩn cấp!",
-                ref=reference,
+                "Khách hủy đơn %s trên Shopee nhưng kho đã đóng hàng. Kiểm tra giữ hàng khẩn cấp!",
+                reference,
             ),
-            'blocked_summary': self.env._("Shopee Hủy Đơn: %(ref)s", ref=reference),
+            'blocked_summary': self.env._("Shopee Hủy Đơn: %s", reference),
             'cancelled_body': Markup(self.env._(
                 "ℹ️ Đơn hàng và Phiếu xuất kho đã được tự động HỦY "
-                "theo thông báo hủy từ Shopee (Mã: <code>%(ref)s</code>).",
-                ref=reference,
-            )),
+                "theo thông báo hủy từ Shopee (Mã: <code>%s</code>)."
+            )) % reference,
         }
 
     def _shopee_safe_cancel(self, order, reference):
@@ -379,6 +388,128 @@ class OmniStore(models.Model):
         )
         return 'cancelled'
 
+    @api.private
+    def _shopee_push_secret(self):
+        self.ensure_one()
+        return self.shopee_push_partner_key or self.shopee_partner_key or ''
+
+    def get_shopee_push_secret(self):
+        """Compatibility helper for push secret."""
+        return self._shopee_push_secret()
+
+    def get_base_url_config(self):
+        """Return public base URL configured for web client."""
+        self.ensure_one()
+        base_url = self.env['ir.config_parameter'].sudo().get_str('web.base.url') or self.get_base_url() or ''
+        return base_url.rstrip('/')
+
+    def _shopee_webhook_handlers(self):
+        """{push_code: (topic, label, method_name)}. Extend with super() to support more codes."""
+        return {
+            3: ('order_status_update', 'Order Status Update', '_shopee_process_order_status_webhook'),
+            4: ('order_tracking_no', 'Order Tracking No', '_shopee_process_tracking_webhook'),
+        }
+
+    def _retrieve_webhook_routes(self):
+        if self.channel == 'shopee':
+            return {'webhook': [(label, topic) for topic, label, _method in self._shopee_webhook_handlers().values()]}
+        return {'webhook': []}
+
+    def _shopee_webhook_job_kwargs(self, code, payload):
+        if code == 3:
+            return {
+                'ordersn': payload.get('ordersn'),
+                'status': payload.get('status'),
+                'update_time': payload.get('update_time'),
+            }
+        if code == 4:
+            return {
+                'ordersn': payload.get('ordersn'),
+                'tracking_no': payload.get('tracking_no'),
+                'package_number': payload.get('package_number'),
+            }
+        return {}
+
+    def _shopee_dispatch_webhook_event(self, code, payload_data):
+        self.ensure_one()
+        if not self.is_active:
+            return
+        try:
+            code = int(code)
+        except (TypeError, ValueError):
+            _logger.info('Shopee "%s": ignoring push with invalid code %r', self.name, code)
+            return
+        handler = self._shopee_webhook_handlers().get(code)
+        if not handler:
+            _logger.info('Shopee "%s": ignoring unsupported push code %s', self.name, code)
+            return
+        topic, _label, method_name = handler
+        if topic == 'order_status_update' and not self.shopee_webhook_order_status:
+            return
+        if topic == 'order_tracking_no' and not self.shopee_webhook_tracking:
+            return
+
+        payload_data = payload_data or {}
+        digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()
+        # Documented elevation: webhook runs unauthenticated from public HTTP, but must process orders
+        # under superuser inside store's company.
+        store_job = self.with_user(SUPERUSER_ID).with_company(self.company_id)
+        delayed = store_job.with_delay(
+            channel='root.shopee',
+            identity_key=f'shopee:{self.id}:{code}:{digest}',
+            description=f'{self.name}: Shopee Webhook {topic}',
+        )
+        getattr(delayed, method_name)(**self._shopee_webhook_job_kwargs(code, payload_data))
+
+    def _shopee_process_tracking_webhook(self, ordersn, tracking_no, package_number=None):
+        self.ensure_one()
+        if not ordersn or not tracking_no:
+            return
+
+        order = self.env['sale.order'].search([
+            ('omni_store_id', '=', self.id),
+            ('omni_external_ref', '=', ordersn),
+        ], limit=1)
+        if not order:
+            order = self.env['sale.order']._omni_from_external(self, ordersn, raise_error=False)
+        if not order:
+            input_rec = self.env['omni.input.record'].search([
+                ('store_id', '=', self.id),
+                ('name', '=', ordersn),
+            ], limit=1)
+            if input_rec and input_rec.order_id:
+                order = input_rec.order_id
+
+        if not order:
+            return
+
+        if not order.omni_store_id:
+            order.omni_store_id = self.id
+
+        self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
+
+    def _shopee_apply_tracking(self, order, tracking_no, package_number=None):
+        self.ensure_one()
+        del package_number
+        if not tracking_no:
+            return
+
+        if order.omni_shopee_tracking_ref != tracking_no:
+            order.omni_shopee_tracking_ref = tracking_no
+
+        pickings = order.picking_ids.filtered(
+            lambda p: p.state not in ('cancel', 'done') and p.picking_type_code != 'incoming'
+        )
+        for picking in pickings:
+            if not picking.carrier_tracking_ref:
+                picking.carrier_tracking_ref = tracking_no
+                picking.message_post(
+                    body=Markup(self.env._(
+                        "Đã cập nhật mã vận đơn Shopee: <code>%s</code> qua Webhook."
+                    )) % tracking_no,
+                    message_type='notification',
+                )
+
     def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None):
         """Process incoming order status webhook notification from Shopee."""
         self.ensure_one()
@@ -390,6 +521,8 @@ class OmniStore(models.Model):
             ('omni_external_ref', '=', ordersn),
         ], limit=1)
         if not order:
+            order = self.env['sale.order']._omni_from_external(self, ordersn, raise_error=False)
+        if not order:
             input_rec = self.env['omni.input.record'].search([
                 ('store_id', '=', self.id),
                 ('name', '=', ordersn),
@@ -398,7 +531,7 @@ class OmniStore(models.Model):
                 order = input_rec.order_id
 
         if not order:
-            if not self.is_order_import_enabled:
+            if not self.is_order_import_enabled or not self._omni_is_importable_status(status):
                 return False
             date_order = None
             if self.orders_cut_off_datetime:
@@ -408,5 +541,9 @@ class OmniStore(models.Model):
             self._omni_import_order_if_eligible(ordersn, status, date_order)
             return False
 
+        if not order.omni_store_id:
+            order.omni_store_id = self.id
+        if not order.omni_external_ref:
+            order.omni_external_ref = ordersn
         dt = self._shopee_format_status_time(update_time)
-        return order._omni_set_status(status, dt)
+        return order.with_context(omni_external_ref=ordersn)._omni_set_status(status, dt)

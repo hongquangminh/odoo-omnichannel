@@ -53,7 +53,12 @@ class SaleOrder(models.Model):
         if self.omni_store_id.channel != 'shopee':
             return super()._omni_handle_channel_status(code)
 
-        ordersn = self.omni_external_ref or self.client_order_ref or self.name
+        ordersn = (
+            self.env.context.get('omni_external_ref')
+            or self.omni_external_ref
+            or self.client_order_ref
+            or self.name
+        )
         if code == 'IN_CANCEL':
             # Buyer cancellation request: seller can accept/reject, order stays open.
             summary = self.env._("Shopee Yêu Cầu Hủy: %(ordersn)s", ordersn=ordersn)

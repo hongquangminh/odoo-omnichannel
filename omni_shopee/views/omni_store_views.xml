@@ -31,6 +31,10 @@
                         <field name="shopee_orders_since"/>
                         <field name="shopee_order_history_floor"/>
                     </group>
+                    <group name="shopee_webhooks" string="Webhooks" groups="omni_core.group_omni_manager">
+                        <field name="shopee_webhook_order_status"/>
+                        <field name="shopee_webhook_tracking"/>
+                    </group>
                     <group name="shopee_credentials" string="Shopee Credentials" groups="omni_core.group_omni_manager">
                         <field name="shopee_partner_id"/>
                         <field name="shopee_partner_key" password="True"/>

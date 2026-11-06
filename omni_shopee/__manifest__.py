@@ -12,6 +12,7 @@
     ],
     "data": [
         "security/ir.access.csv",
+        "data/queue_job_data.xml",
         "data/ir_cron.xml",
         "wizard/omni_shopee_auth_wizard_views.xml",
         "wizard/omni_shopee_dense_window_resolve_views.xml",

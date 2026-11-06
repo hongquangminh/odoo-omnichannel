@@ -3,10 +3,16 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,invalid-name
+# pylint: disable=import-outside-toplevel
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
 from unittest.mock import Mock, PropertyMock, patch
 import psycopg2.errors
 import requests
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
@@ -222,6 +228,96 @@ class TestShopeeHardening(TransactionCase):
 
         self.assertEqual(order.state, 'cancel')
         self.assertTrue(all(p.state == 'cancel' for p in order.picking_ids))
+
+    # -- Webhook acknowledgement -----------------------------------------------
+
+    def _post_store_webhook(self, payload_dict, secret='test_primary_partner_key'):
+        from ..controllers.webhook import ShopeeWebhook
+        controller = ShopeeWebhook()
+        payload = json.dumps(payload_dict)
+        path = f'/omni/shopee/webhook/{self.integration.id}'
+        signature = hmac.new(
+            secret.encode('utf-8'),
+            f'https://odoo.example.com{path}|{payload}'.encode('utf-8'),
+            hashlib.sha256,
+        ).hexdigest()
+        fake_request = Request(EnvironBuilder(
+            path=path,
+            base_url='https://odoo.example.com',
+            method='POST',
+            data=payload,
+            headers={'Authorization': signature, 'Content-Type': 'application/json'},
+        ).get_environ())
+        mock_req = Mock(
+            httprequest=fake_request,
+            env=self.env,
+            db=self.env.cr.dbname,
+        )
+        with patch('odoo.addons.omni_shopee.controllers.webhook.request', mock_req), \
+                patch('odoo.addons.omni_core.controllers.webhook_base.request', mock_req), \
+                patch.object(type(self.integration), 'get_base_url_config', return_value='https://odoo.example.com'), \
+                patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as mock_dispatch:
+            resp = controller.receive_store_webhook(store_id=self.integration.id)
+        return resp, mock_dispatch
+
+    def test_webhook_unknown_push_code_is_acknowledged_without_dispatch(self):
+        resp, mock_dispatch = self._post_store_webhook({'code': 99, 'shop_id': 123456, 'data': {}})
+        self.assertEqual(resp.status_code, 200)
+        mock_dispatch.assert_not_called()
+
+    def test_webhook_muted_topic_is_acknowledged_without_dispatch(self):
+        self.integration.shopee_webhook_order_status = False
+        resp, mock_dispatch = self._post_store_webhook(
+            {'code': 3, 'shop_id': 123456, 'data': {'ordersn': 'SN1', 'status': 'READY_TO_SHIP'}},
+        )
+        self.assertEqual(resp.status_code, 200)
+        mock_dispatch.assert_not_called()
+
+    def test_webhook_unknown_push_code_with_bad_signature_is_rejected(self):
+        resp, mock_dispatch = self._post_store_webhook(
+            {'code': 99, 'shop_id': 123456, 'data': {}}, secret='wrong_secret'
+        )
+        self.assertEqual(resp.status_code, 401)
+        mock_dispatch.assert_not_called()
+
+
+class TestShopeeWebhookRegistry(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.integration = self.env['omni.store'].create({
+            'name': 'Reg', 'channel': 'shopee', 'state': 'active',
+            'shopee_shop_id': '123456',
+        })
+
+    def test_registry_drives_routes(self):
+        topics = [t for _label, t in self.integration._retrieve_webhook_routes()['webhook']]
+        self.assertEqual(topics, [h[0] for h in self.integration._shopee_webhook_handlers().values()])
+
+    def test_same_push_enqueued_once(self):
+        payload = {'ordersn': 'SN1', 'status': 'READY_TO_SHIP', 'update_time': 1}
+        self.integration._shopee_dispatch_webhook_event(3, payload)
+        self.integration._shopee_dispatch_webhook_event(3, dict(payload))
+        jobs = self.env['queue.job'].search([('identity_key', 'like', f'shopee:{self.integration.id}:3:%')])
+        self.assertEqual(len(jobs), 1)
+
+    def test_dispatch_string_and_invalid_codes(self):
+        with patch.object(type(self.integration), 'with_delay', return_value=self.integration), \
+                patch.object(type(self.integration), '_shopee_process_order_status_webhook') as handler:
+            self.integration._shopee_dispatch_webhook_event('3', {'ordersn': 'SN', 'status': 'SHIPPED'})
+            for bad in (None, 'abc', 99):
+                self.integration._shopee_dispatch_webhook_event(bad, {'ordersn': 'SN'})
+        handler.assert_called_once_with(ordersn='SN', status='SHIPPED', update_time=None)
+
+
+class TestShopeeQueueChannel(TransactionCase):
+
+    def test_webhook_jobs_bound_to_shopee_channel(self):
+        channel = self.env.ref('omni_shopee.channel_shopee')
+        for method in ('_shopee_process_order_status_webhook', '_shopee_process_tracking_webhook'):
+            function = self.env['queue.job.function'].search([
+                ('model_id.model', '=', 'omni.store'), ('method', '=', method)])
+            self.assertEqual(function.channel_id, channel, method)
 
 
 class TestShopeeTokenSession(TransactionCase):
