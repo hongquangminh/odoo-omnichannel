@@ -27,7 +27,11 @@ class WebhookBaseController(Controller):
             raw = self._get_raw_body()
             if not raw:
                 return {}
-            return json.loads(raw.decode('utf-8'))
+            data = json.loads(raw.decode('utf-8'))
+            if not isinstance(data, dict):
+                _logger.info("Webhook JSON payload is not an object (got %s)", type(data).__name__)
+                return {}
+            return data
         except (ValueError, UnicodeDecodeError) as ex:
             _logger.info("Failed to decode webhook JSON body: %s", ex)
             return {}

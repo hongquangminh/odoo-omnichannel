@@ -45,18 +45,14 @@ class ShopeeWebhook(WebhookBaseController):
         handler = handlers.get(code)
         return handler[0] if handler else 'unknown'
 
-    def _check_webhook_digital_sign(self, store):
+    def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
-        headers = request.httprequest.headers
-        received_sign = (headers.get('Authorization') or headers.get('authorization') or '').strip()
-        if not received_sign:
+        if not signature or not isinstance(signature, str) or not signature.isascii():
             return False
 
         secret_key = store.sudo()._shopee_push_secret()
         if not secret_key:
             return False
-
-        body = request.httprequest.get_data(as_text=True)
 
         candidate_urls = [request.httprequest.url]
         base_url = store.sudo().get_base_url_config()
@@ -65,17 +61,29 @@ class ShopeeWebhook(WebhookBaseController):
             if canonical_url not in candidate_urls:
                 candidate_urls.append(canonical_url)
 
+        raw_body_str = raw_body if isinstance(raw_body, str) else (raw_body or b'').decode('utf-8', errors='replace')
+
         for url in candidate_urls:
-            base_string = f"{url}|{body}"
+            base_string = f"{url}|{raw_body_str}"
             expected_sign = hmac.new(
                 secret_key.encode('utf-8'),
                 base_string.encode('utf-8'),
                 hashlib.sha256
             ).hexdigest()
-            if hmac.compare_digest(expected_sign, received_sign):
-                return True
+            try:
+                if hmac.compare_digest(expected_sign.lower(), signature.strip().lower()):
+                    return True
+            except (TypeError, ValueError):
+                return False
 
         return False
+
+    def _check_webhook_digital_sign(self, store):
+        """Compatibility wrapper delegating to _verify_channel_signature."""
+        headers = request.httprequest.headers
+        received_sign = (headers.get('Authorization') or headers.get('authorization') or '').strip()
+        body = request.httprequest.get_data(as_text=True)
+        return self._verify_channel_signature(store, body, received_sign)
 
     @route([
         '/omni/shopee/webhook/<int:store_id>',
@@ -88,22 +96,37 @@ class ShopeeWebhook(WebhookBaseController):
         if self._get_missing_headers():
             return self._json_response({'error': 'Missing Authorization header'}, status=401)
 
+        auth_header = (
+            request.httprequest.headers.get('Authorization')
+            or request.httprequest.headers.get('authorization')
+            or ''
+        ).strip()
+        if not auth_header or not auth_header.isascii():
+            return self._json_response({'error': 'Wrong digital signature'}, status=401)
+
         store = request.env['omni.store'].sudo().browse(store_id).exists()
         if not store or store.channel != 'shopee':
             return self._json_response({'error': 'Store not found'}, status=404)
 
+        raw = self._get_raw_body()
         post_data = self._get_post_data()
+        if raw and not post_data:
+            return self._json_response({'error': 'Malformed JSON body'}, status=400)
+
         payload_shop_id = post_data.get('shop_id')
-        if payload_shop_id and store.shopee_shop_id and str(payload_shop_id) != str(store.shopee_shop_id):
-            _logger.info("Shopee webhook shop_id %s mismatch with store %s (%s)",
-                         payload_shop_id, store.id, store.shopee_shop_id)
+        if not payload_shop_id or not store.shopee_shop_id or str(payload_shop_id) != str(store.shopee_shop_id):
+            _logger.info(
+                "Shopee webhook shop_id %s rejected for store %s (configured: %s)",
+                payload_shop_id, store.id, store.shopee_shop_id,
+            )
             return self._json_response({'error': 'Payload shop_id does not match store'}, status=401)
 
         secret_key = store.sudo()._shopee_push_secret()
         if not secret_key:
             return self._json_response({'error': 'Push secret not configured'}, status=401)
 
-        if not self._check_webhook_digital_sign(store):
+        raw_body_text = request.httprequest.get_data(as_text=True)
+        if not self._verify_channel_signature(store, raw_body_text, auth_header):
             return self._json_response({'error': 'Wrong digital signature'}, status=401)
 
         if not store.is_active:
@@ -125,7 +148,10 @@ class ShopeeWebhook(WebhookBaseController):
         if topic == 'order_tracking_no' and not store.shopee_webhook_tracking:
             return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
 
-        payload_data = post_data.get('data') or {}
+        payload_data = post_data.get('data')
+        if not isinstance(payload_data, dict):
+            return self._json_response({'error': 'Event data must be an object'}, status=400)
+
         store._shopee_dispatch_webhook_event(code, payload_data)
         return self._json_response({'code': 0, 'message': 'Success'}, status=200)
 
@@ -134,7 +160,22 @@ class ShopeeWebhook(WebhookBaseController):
     ], type='http', auth='public', methods=['POST'], csrf=False)
     def receive_app_webhook(self, **kw):
         """App-level webhook endpoint resolving store by shop_id."""
+        if self._get_missing_headers():
+            return self._json_response({'error': 'Missing Authorization header'}, status=401)
+
+        auth_header = (
+            request.httprequest.headers.get('Authorization')
+            or request.httprequest.headers.get('authorization')
+            or ''
+        ).strip()
+        if not auth_header or not auth_header.isascii():
+            return self._json_response({'error': 'Wrong digital signature'}, status=401)
+
+        raw = self._get_raw_body()
         post_data = self._get_post_data()
+        if raw and not post_data:
+            return self._json_response({'error': 'Malformed JSON body'}, status=400)
+
         shop_id = post_data.get('shop_id')
         if not shop_id:
             return self._json_response({'error': 'Missing shop_id in payload'}, status=400)
@@ -144,6 +185,6 @@ class ShopeeWebhook(WebhookBaseController):
             ('shopee_shop_id', '=', str(shop_id)),
         ], limit=1)
         if not store:
-            return self._json_response({'error': f'No active store for shop_id {shop_id}'}, status=404)
+            return self._json_response({'error': 'Store not found'}, status=404)
 
         return self.receive_store_webhook(store_id=store.id, **kw)

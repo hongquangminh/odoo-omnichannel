@@ -209,39 +209,53 @@ class TestShopeeWebhooks(TransactionCase):
             self.assertEqual(resp_data, {'code': 0, 'message': 'Success'})
 
     def test_11_app_route_missing_or_unknown_shop_id(self):
-        """Verify app route returns 400 for missing shop_id and 404 for unknown shop_id."""
+        """Verify app route requires Authorization first, returns 400 for missing shop_id,
+        and 404 for unknown shop_id."""
         from ..controllers.webhook import ShopeeWebhook
         controller = ShopeeWebhook()
 
-        # Missing shop_id -> 400
-        payload_no_shop = json.dumps({'code': 3, 'data': {'ordersn': 'SN123'}})
+        # Unsigned request -> 401 before any shop_id validation or lookup
+        payload_no_auth = json.dumps({'code': 3, 'data': {'ordersn': 'SN123'}})
         builder = EnvironBuilder(
             path='/omni/shopee/webhook',
             base_url='https://odoo.example.com',
             method='POST',
-            data=payload_no_shop,
+            data=payload_no_auth,
             headers={'Content-Type': 'application/json'},
         )
         fake_request = Request(builder.get_environ())
-
         with self._mock_request(fake_request):
+            resp = controller.receive_app_webhook()
+            self.assertEqual(resp.status_code, 401)
+
+        # Authorized, but missing shop_id -> 400
+        builder_no_shop = EnvironBuilder(
+            path='/omni/shopee/webhook',
+            base_url='https://odoo.example.com',
+            method='POST',
+            data=payload_no_auth,
+            headers={'Authorization': 'any_valid_auth_header', 'Content-Type': 'application/json'},
+        )
+        fake_request_no_shop = Request(builder_no_shop.get_environ())
+        with self._mock_request(fake_request_no_shop):
             resp = controller.receive_app_webhook()
             self.assertEqual(resp.status_code, 400)
 
-        # Unknown shop_id -> 404
+        # Authorized, but unknown shop_id -> 404 (body must not echo shop_id)
         payload_unknown_shop = json.dumps({'code': 3, 'shop_id': 999999, 'data': {'ordersn': 'SN123'}})
-        builder2 = EnvironBuilder(
+        builder_unknown = EnvironBuilder(
             path='/omni/shopee/webhook',
             base_url='https://odoo.example.com',
             method='POST',
             data=payload_unknown_shop,
-            headers={'Content-Type': 'application/json'},
+            headers={'Authorization': 'any_valid_auth_header', 'Content-Type': 'application/json'},
         )
-        fake_request2 = Request(builder2.get_environ())
-
-        with self._mock_request(fake_request2):
-            resp2 = controller.receive_app_webhook()
-            self.assertEqual(resp2.status_code, 404)
+        fake_request_unknown = Request(builder_unknown.get_environ())
+        with self._mock_request(fake_request_unknown):
+            resp = controller.receive_app_webhook()
+            self.assertEqual(resp.status_code, 404)
+            resp_data = json.loads(resp.get_data(as_text=True))
+            self.assertNotIn('999999', str(resp_data))
 
     def test_12_proxy_url_normalization_signature(self):
         """Verify signature verification succeeds when behind reverse proxy with mismatched scheme/host."""
@@ -511,6 +525,22 @@ class TestShopeeWebhookSecurity(HttpCase):
         )
         self.assertEqual(res.status_code, 401)
 
+    def test_anonymous_app_route_missing_authorization_header_401(self):
+        """Item 1: Anonymous app-route request with no Authorization returns 401, no job and no write."""
+        jobs_before = self.env['queue.job'].search_count([])
+        payload = json.dumps({
+            'code': 3, 'shop_id': '990011',
+            'data': {'ordersn': 'SN_ANON_APP', 'status': 'READY_TO_SHIP'},
+        })
+        res = self.url_open(
+            "/omni/shopee/webhook",
+            data=payload,
+            headers={'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res.status_code, 401)
+        jobs_after = self.env['queue.job'].search_count([])
+        self.assertEqual(jobs_after, jobs_before)
+
     def test_unknown_shop_id_returns_404(self):
         """Spec 4.2.2: Unknown shop_id on app webhook endpoint returns 404."""
         payload = json.dumps({
@@ -526,6 +556,117 @@ class TestShopeeWebhookSecurity(HttpCase):
             headers={'Authorization': sign, 'Content-Type': 'application/json'},
         )
         self.assertEqual(res.status_code, 404)
+        self.assertNotIn('UNKNOWN_99999', res.text)
+
+    def test_store_route_missing_or_empty_shop_id_401_no_job(self):
+        """Item 2: Store route requires payload shop_id matching configured store; missing/empty returns 401."""
+        jobs_before = self.env['queue.job'].search_count([])
+        # Signed correctly with store's push key, but payload has NO shop_id
+        payload_no_shop = json.dumps({
+            'code': 3,
+            'data': {'ordersn': 'SN_NO_SHOP', 'status': 'READY_TO_SHIP'},
+        })
+        url = f"{self.base_url()}/omni/shopee/webhook/{self.store.id}"
+        sign = self._sign(url, payload_no_shop, 'PUSH_KEY_SECURITY_TEST_456')
+
+        res = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload_no_shop,
+            headers={'Authorization': sign, 'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res.status_code, 401)
+        jobs_after = self.env['queue.job'].search_count([])
+        self.assertEqual(jobs_after, jobs_before)
+
+        # Also store with no shopee_shop_id configured returns 401
+        self.store.shopee_shop_id = False
+        payload_with_shop = json.dumps({
+            'code': 3, 'shop_id': '990011',
+            'data': {'ordersn': 'SN_SHOP_UNSET', 'status': 'READY_TO_SHIP'},
+        })
+        sign2 = self._sign(url, payload_with_shop, 'PUSH_KEY_SECURITY_TEST_456')
+        res2 = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload_with_shop,
+            headers={'Authorization': sign2, 'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res2.status_code, 401)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+    def test_malformed_input_json_array_4xx_no_job(self):
+        """Item 3: Non-dict JSON array body produces controlled 4xx and never 500, no job, no write."""
+        jobs_before = self.env['queue.job'].search_count([])
+        payload_array = json.dumps([{'code': 3, 'shop_id': '990011'}])
+        url = f"{self.base_url()}/omni/shopee/webhook/{self.store.id}"
+        sign = self._sign(url, payload_array, 'PUSH_KEY_SECURITY_TEST_456')
+
+        # With Authorization -> 400
+        res = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload_array,
+            headers={'Authorization': sign, 'Content-Type': 'application/json'},
+        )
+        self.assertIn(res.status_code, (400, 401))
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+        # Without Authorization -> 401 precedence preserved
+        res_no_auth = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload_array,
+            headers={'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res_no_auth.status_code, 401)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+    def test_malformed_input_non_ascii_authorization_401_no_job(self):
+        """Item 3: Non-ASCII Authorization header produces 401 (not 500), no job, no write."""
+        jobs_before = self.env['queue.job'].search_count([])
+        payload = json.dumps({
+            'code': 3, 'shop_id': '990011',
+            'data': {'ordersn': 'SN_NON_ASCII', 'status': 'READY_TO_SHIP'},
+        })
+        res = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload,
+            headers={'Authorization': 'invalid_sig_é', 'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+    def test_malformed_input_non_dict_event_data_400_no_job(self):
+        """Item 3: Non-dict event data produces controlled 400 Bad Request, no job, no write."""
+        jobs_before = self.env['queue.job'].search_count([])
+        payload = json.dumps({
+            'code': 3, 'shop_id': '990011',
+            'data': 'invalid_string_not_dict',
+        })
+        url = f"{self.base_url()}/omni/shopee/webhook/{self.store.id}"
+        sign = self._sign(url, payload, 'PUSH_KEY_SECURITY_TEST_456')
+
+        res = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload,
+            headers={'Authorization': sign, 'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+    def test_channel_signature_hook_rejection_no_dispatch(self):
+        """Item 4: Rejecting channel signature hook prevents dispatch and returns 401."""
+        from ..controllers.webhook import ShopeeWebhook
+        with patch.object(ShopeeWebhook, '_verify_channel_signature', return_value=False):
+            jobs_before = self.env['queue.job'].search_count([])
+            payload = json.dumps({
+                'code': 3, 'shop_id': '990011',
+                'data': {'ordersn': 'SN_HOOK_REJECT', 'status': 'READY_TO_SHIP'},
+            })
+            res = self.url_open(
+                f"/omni/shopee/webhook/{self.store.id}",
+                data=payload,
+                headers={'Authorization': 'mock_sign', 'Content-Type': 'application/json'},
+            )
+            self.assertEqual(res.status_code, 401)
+            self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
 
     def test_shared_app_key_wrong_store_route_401_no_job(self):
         """Spec 4.2.2: Two stores share app key; push for shop A to store route B is rejected with 401."""

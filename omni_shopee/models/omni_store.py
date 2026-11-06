@@ -393,10 +393,6 @@ class OmniStore(models.Model):
         self.ensure_one()
         return self.shopee_push_partner_key or self.shopee_partner_key or ''
 
-    def get_shopee_push_secret(self):
-        """Compatibility helper for push secret."""
-        return self._shopee_push_secret()
-
     def get_base_url_config(self):
         """Return public base URL configured for web client."""
         self.ensure_one()
@@ -449,7 +445,10 @@ class OmniStore(models.Model):
         if topic == 'order_tracking_no' and not self.shopee_webhook_tracking:
             return
 
-        payload_data = payload_data or {}
+        if not isinstance(payload_data, dict):
+            _logger.info('Shopee "%s": ignoring push with non-dict payload_data %r', self.name, payload_data)
+            return
+
         digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()
         # Documented elevation: webhook runs unauthenticated from public HTTP, but must process orders
         # under superuser inside store's company.
