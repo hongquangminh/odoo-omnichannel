@@ -446,7 +446,10 @@ class OmniStore(models.Model):
             return
 
         if not isinstance(payload_data, dict):
-            _logger.info('Shopee "%s": ignoring push with non-dict payload_data %r', self.name, payload_data)
+            _logger.info(
+                'Shopee "%s": ignoring push code %s with non-dict payload type %s',
+                self.name, code, type(payload_data).__name__,
+            )
             return
 
         digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()

@@ -78,13 +78,6 @@ class ShopeeWebhook(WebhookBaseController):
 
         return False
 
-    def _check_webhook_digital_sign(self, store):
-        """Compatibility wrapper delegating to _verify_channel_signature."""
-        headers = request.httprequest.headers
-        received_sign = (headers.get('Authorization') or headers.get('authorization') or '').strip()
-        body = request.httprequest.get_data(as_text=True)
-        return self._verify_channel_signature(store, body, received_sign)
-
     @route([
         '/omni/shopee/webhook/<int:store_id>',
     ], type='http', auth='public', methods=['POST'], csrf=False)
@@ -108,9 +101,8 @@ class ShopeeWebhook(WebhookBaseController):
         if not store or store.channel != 'shopee':
             return self._json_response({'error': 'Store not found'}, status=404)
 
-        raw = self._get_raw_body()
-        post_data = self._get_post_data()
-        if raw and not post_data:
+        post_data, is_valid_dict = self._parse_post_json()
+        if not is_valid_dict:
             return self._json_response({'error': 'Malformed JSON body'}, status=400)
 
         payload_shop_id = post_data.get('shop_id')
@@ -125,8 +117,7 @@ class ShopeeWebhook(WebhookBaseController):
         if not secret_key:
             return self._json_response({'error': 'Push secret not configured'}, status=401)
 
-        raw_body_text = request.httprequest.get_data(as_text=True)
-        if not self._verify_channel_signature(store, raw_body_text, auth_header):
+        if not self._omni_check_signature(store, auth_header):
             return self._json_response({'error': 'Wrong digital signature'}, status=401)
 
         if not store.is_active:
@@ -171,9 +162,8 @@ class ShopeeWebhook(WebhookBaseController):
         if not auth_header or not auth_header.isascii():
             return self._json_response({'error': 'Wrong digital signature'}, status=401)
 
-        raw = self._get_raw_body()
-        post_data = self._get_post_data()
-        if raw and not post_data:
+        post_data, is_valid_dict = self._parse_post_json()
+        if not is_valid_dict:
             return self._json_response({'error': 'Malformed JSON body'}, status=400)
 
         shop_id = post_data.get('shop_id')

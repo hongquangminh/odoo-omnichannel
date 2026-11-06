@@ -21,20 +21,25 @@ class WebhookBaseController(Controller):
         """Read raw body bytes from current HTTP request."""
         return request.httprequest.get_data()
 
-    def _get_post_json(self) -> dict:
-        """Parse raw request body as JSON dict."""
+    def _parse_post_json(self) -> tuple[dict, bool]:
+        """Parse raw request body into (dict, is_valid_json_object)."""
+        raw = self._get_raw_body()
+        if not raw:
+            return {}, True
         try:
-            raw = self._get_raw_body()
-            if not raw:
-                return {}
             data = json.loads(raw.decode('utf-8'))
-            if not isinstance(data, dict):
-                _logger.info("Webhook JSON payload is not an object (got %s)", type(data).__name__)
-                return {}
-            return data
+            if isinstance(data, dict):
+                return data, True
+            _logger.info("Webhook JSON payload is not an object (got %s)", type(data).__name__)
+            return {}, False
         except (ValueError, UnicodeDecodeError) as ex:
             _logger.info("Failed to decode webhook JSON body: %s", ex)
-            return {}
+            return {}, False
+
+    def _get_post_json(self) -> dict:
+        """Parse raw request body as JSON dict."""
+        data, _valid = self._parse_post_json()
+        return data
 
     def _json_response(self, data: dict, status: int = 200) -> Response:
         """Create JSON HTTP Response."""
@@ -47,3 +52,8 @@ class WebhookBaseController(Controller):
     def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
         """Hook for channels to verify signature against the store secret."""
         raise NotImplementedError
+
+    def _omni_check_signature(self, store, signature: str) -> bool:
+        """Verify signature for current request using the channel hook."""
+        raw_body_text = request.httprequest.get_data(as_text=True)
+        return self._verify_channel_signature(store, raw_body_text, signature)

@@ -108,7 +108,7 @@ class TestShopeeWebhooks(TransactionCase):
 
         with self._mock_request(fake_request), \
                 patch.object(type(self.integration), 'get_base_url_config', return_value='https://odoo.example.com'):
-            is_valid = controller._check_webhook_digital_sign(self.integration)
+            is_valid = controller._omni_check_signature(self.integration, signature)
             self.assertTrue(is_valid)
 
     def test_07_signature_verification_invalid(self):
@@ -131,7 +131,7 @@ class TestShopeeWebhooks(TransactionCase):
 
         with self._mock_request(fake_request), \
                 patch.object(type(self.integration), 'get_base_url_config', return_value='https://odoo.example.com'):
-            is_valid = controller._check_webhook_digital_sign(self.integration)
+            is_valid = controller._omni_check_signature(self.integration, signature)
             self.assertFalse(is_valid)
 
     def test_08_dispatch_webhook_event_enqueues_handler(self):
@@ -151,6 +151,15 @@ class TestShopeeWebhooks(TransactionCase):
         with patch.object(type(self.integration), 'with_delay') as mock_delay:
             self.integration._shopee_dispatch_webhook_event(3, {'ordersn': 'SN123', 'status': 'READY_TO_SHIP'})
             mock_delay.assert_not_called()
+
+    def test_08c_dispatch_non_dict_payload_does_not_log_secret(self):
+        """Important N1: Dispatcher rejects non-dict payload without leaking payload content/secret in logs."""
+        fake_secret = 'SUPER_SECRET_TOKEN_DO_NOT_LOG_XYZ123'
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store', level='INFO') as cm:
+            self.integration._shopee_dispatch_webhook_event(3, f"invalid_payload_{fake_secret}")
+        output = ' '.join(cm.output)
+        self.assertIn('non-dict payload type str', output)
+        self.assertNotIn(fake_secret, output)
 
     def test_09_store_route_dispatches_successfully(self):
         """Verify store-specific endpoint verifies webhook and dispatches event."""
@@ -278,7 +287,7 @@ class TestShopeeWebhooks(TransactionCase):
 
         with self._mock_request(fake_request), \
                 patch.object(type(self.integration), 'get_base_url_config', return_value=public_base_url):
-            is_valid = controller._check_webhook_digital_sign(self.integration)
+            is_valid = controller._omni_check_signature(self.integration, signature)
             self.assertTrue(is_valid)
 
     def test_10_code3_new_order_enqueues_import(self):
@@ -577,6 +586,17 @@ class TestShopeeWebhookSecurity(HttpCase):
         self.assertEqual(res.status_code, 401)
         jobs_after = self.env['queue.job'].search_count([])
         self.assertEqual(jobs_after, jobs_before)
+
+        # Signed correctly with store's push key, but payload is empty dict {} (Finding 2)
+        payload_empty = json.dumps({})
+        sign_empty = self._sign(url, payload_empty, 'PUSH_KEY_SECURITY_TEST_456')
+        res_empty = self.url_open(
+            f"/omni/shopee/webhook/{self.store.id}",
+            data=payload_empty,
+            headers={'Authorization': sign_empty, 'Content-Type': 'application/json'},
+        )
+        self.assertEqual(res_empty.status_code, 401)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
 
         # Also store with no shopee_shop_id configured returns 401
         self.store.shopee_shop_id = False
