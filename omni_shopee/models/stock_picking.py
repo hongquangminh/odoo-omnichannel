@@ -42,34 +42,6 @@ class StockPicking(models.Model):
         readonly=True,
     )
 
-    @property
-    def is_shopee_picking(self):
-        """Compatibility property for Shopee picking check."""
-        return self.omni_shopee_is_picking
-
-    @property
-    def shopee_label_status(self):
-        """Compatibility property for Shopee label status."""
-        return self.omni_shopee_label_status
-
-    @shopee_label_status.setter
-    def shopee_label_status(self, value):
-        self.omni_shopee_label_status = value
-
-    @property
-    def shopee_awb_attachment_id(self):
-        """Compatibility property for Shopee AWB attachment."""
-        return self.omni_shopee_awb_attachment_id
-
-    @shopee_awb_attachment_id.setter
-    def shopee_awb_attachment_id(self, value):
-        self.omni_shopee_awb_attachment_id = value
-
-    @property
-    def shopee_fulfillment_type(self):
-        """Compatibility property for Shopee fulfillment type."""
-        return self.omni_shopee_fulfillment_type
-
     @api.depends('sale_id.omni_store_id')
     def _compute_omni_shopee_is_picking(self):
         for picking in self:
@@ -239,3 +211,21 @@ class StockPicking(models.Model):
         self.omni_shopee_awb_attachment_id = False
         self.omni_shopee_label_status = 'not available'
         return self.action_shopee_print_awb()
+
+
+class StockMove(models.Model):
+    """Propagate cached tracking to picking after move assignment."""
+
+    _inherit = 'stock.move'
+
+    def _assign_picking_post_process(self, new=False):
+        res = super()._assign_picking_post_process(new=new)
+        for picking in self.picking_id:
+            if (
+                picking.omni_shopee_is_picking
+                and picking.picking_type_code != 'incoming'
+                and picking.sale_id.omni_shopee_tracking_ref
+                and not picking.carrier_tracking_ref
+            ):
+                picking.carrier_tracking_ref = picking.sale_id.omni_shopee_tracking_ref
+        return res

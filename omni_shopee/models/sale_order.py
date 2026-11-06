@@ -100,6 +100,7 @@ class SaleOrder(models.Model):
         if not store or store.channel != 'shopee':
             return False
         if self.omni_shopee_tracking_ref:
+            store._shopee_apply_tracking(self, self.omni_shopee_tracking_ref, include_done=True)
             return self.omni_shopee_tracking_ref
 
         order_sn = self._omni_to_external(store) or self.omni_external_ref or self.client_order_ref
@@ -113,7 +114,7 @@ class SaleOrder(models.Model):
             _logger.info('Shopee FBS order %s has no tracking number yet; waiting for push code 4.', self.name)
             return False
 
-        store._shopee_apply_tracking(self, tracking_number)
+        store._shopee_apply_tracking(self, tracking_number, include_done=True)
         return tracking_number
 
     def _omni_after_status_applied(self, code: str) -> None:

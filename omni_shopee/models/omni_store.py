@@ -547,7 +547,7 @@ class OmniStore(models.Model):
 
         self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
 
-    def _shopee_apply_tracking(self, order, tracking_no, package_number=None):
+    def _shopee_apply_tracking(self, order, tracking_no, package_number=None, include_done=False):
         self.ensure_one()
         del package_number
         if not tracking_no:
@@ -556,8 +556,9 @@ class OmniStore(models.Model):
         if order.omni_shopee_tracking_ref != tracking_no:
             order.omni_shopee_tracking_ref = tracking_no
 
+        excluded_states = ('cancel',) if include_done else ('cancel', 'done')
         pickings = order.picking_ids.filtered(
-            lambda p: p.state not in ('cancel', 'done') and p.picking_type_code != 'incoming'
+            lambda p: p.state not in excluded_states and p.picking_type_code != 'incoming'
         )
         for picking in pickings:
             if not picking.carrier_tracking_ref:
@@ -637,10 +638,6 @@ class OmniStore(models.Model):
                     picking.carrier_tracking_ref = tracking_number
 
         return bool(result)
-
-    def export_tracking(self, pickings):
-        """Compatibility alias for _shopee_export_tracking."""
-        return self._shopee_export_tracking(pickings)
 
     def try_get_odoo_tax(self, external_tax_ids):
         """Hook for mapping external tax IDs to Odoo account.tax records."""

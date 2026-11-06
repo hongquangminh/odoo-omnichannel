@@ -5,6 +5,7 @@
 from unittest.mock import MagicMock, patch
 
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tests.common import TransactionCase
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -88,7 +89,7 @@ class TestShopeePickingFulfillment(TransactionCase):
         mock_adapter.get_tracking_number.return_value = {}
         with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter):
             self.order.omni_shopee_fulfillment_type = 'fbs'
-            res = self.order.with_context(job_uuid='job-fbs-1234')._shopee_sync_fbs_tracking()
+            res = self.order._shopee_sync_fbs_tracking()
             self.assertFalse(res)
             self.assertFalse(self.order.omni_shopee_tracking_ref)
 
@@ -96,8 +97,10 @@ class TestShopeePickingFulfillment(TransactionCase):
         mock_adapter = MagicMock()
         self.order.write({'omni_shopee_fulfillment_type': 'fbs', 'omni_shopee_tracking_ref': 'CACHED'})
         with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter):
-            self.order._shopee_sync_fbs_tracking()
+            res = self.order._shopee_sync_fbs_tracking()
+        self.assertEqual(res, 'CACHED')
         mock_adapter.get_tracking_number.assert_not_called()
+        self.assertEqual(self.picking.carrier_tracking_ref, 'CACHED')
 
     def test_fbs_tracking_sync_does_not_run_before_shipped(self):
         mock_adapter = MagicMock()
@@ -146,9 +149,59 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.assertEqual(self.order.omni_shopee_tracking_ref, 'FBS_JUMP_COMPLETED_001')
             self.assertEqual(self.picking.carrier_tracking_ref, 'FBS_JUMP_COMPLETED_001')
 
+    def test_fbs_tracking_sync_fills_done_delivery_on_status_workflow(self):
+        mock_adapter = MagicMock()
+        mock_adapter.get_tracking_number.return_value = {'tracking_number': 'FBS_SHIPPED_DONE_TRK_01'}
+
+        self.order.omni_shopee_fulfillment_type = 'fbs'
+        self.picking.state = 'done'
+        self.assertFalse(self.picking.carrier_tracking_ref)
+
+        with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter):
+            self.order._omni_set_status('SHIPPED')
+
+        self.assertEqual(self.order.omni_shopee_tracking_ref, 'FBS_SHIPPED_DONE_TRK_01')
+        self.assertEqual(self.picking.carrier_tracking_ref, 'FBS_SHIPPED_DONE_TRK_01')
+
+    def test_fbs_tracking_sync_fills_done_delivery_on_direct_completed(self):
+        mock_adapter = MagicMock()
+        mock_adapter.get_tracking_number.return_value = {'tracking_number': 'FBS_COMPLETED_DONE_TRK_01'}
+
+        self.order.omni_shopee_fulfillment_type = 'fbs'
+        self.picking.state = 'done'
+        self.assertFalse(self.picking.carrier_tracking_ref)
+
+        with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter):
+            self.order._omni_set_status('COMPLETED')
+
+        self.assertEqual(self.order.omni_shopee_tracking_ref, 'FBS_COMPLETED_DONE_TRK_01')
+        self.assertEqual(self.picking.carrier_tracking_ref, 'FBS_COMPLETED_DONE_TRK_01')
+
+    def test_fbs_tracking_propagates_to_picking_on_order_confirmation(self):
+        product = self.env['product.product'].create({
+            'name': 'FBS Stock Item',
+            'is_storable': True,
+        })
+        order = self.env['sale.order'].create({
+            'name': 'SO-SHOPEE-FBS-CONFIRM',
+            'partner_id': self.partner.id,
+            'omni_store_id': self.store.id,
+            'omni_shopee_fulfillment_type': 'fbs',
+            'omni_shopee_tracking_ref': 'FBS_CONFIRM_TRK_001',
+            'order_line': [Command.create({
+                'product_id': product.id,
+                'product_uom_qty': 1.0,
+                'price_unit': 150000.0,
+            })],
+        })
+        order.action_confirm()
+        self.assertTrue(order.picking_ids)
+        delivery = order.picking_ids.filtered(lambda p: p.picking_type_code != 'incoming')
+        self.assertTrue(delivery)
+        self.assertEqual(delivery.carrier_tracking_ref, 'FBS_CONFIRM_TRK_001')
+
     def test_is_shopee_picking_compute(self):
         self.assertTrue(self.picking.omni_shopee_is_picking)
-        self.assertTrue(self.picking.is_shopee_picking)
 
         non_shopee_order = self.env['sale.order'].create({
             'name': 'SO-NON-SHOPEE',
@@ -161,7 +214,6 @@ class TestShopeePickingFulfillment(TransactionCase):
             'sale_id': non_shopee_order.id,
         })
         self.assertFalse(non_shopee_picking.omni_shopee_is_picking)
-        self.assertFalse(non_shopee_picking.is_shopee_picking)
 
     def test_stock_picking_create_auto_propagates_shopee_tracking_ref(self):
         self.order.omni_shopee_fulfillment_type = 'fbs'
