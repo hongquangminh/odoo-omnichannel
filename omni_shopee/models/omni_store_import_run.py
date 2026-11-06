@@ -227,10 +227,10 @@ class OmniStore(models.Model):
         return fields_set
 
     @api.private
-    def _shopee_execute_recovery_step(self, line_id, chain_id, seq):
+    def _shopee_recovery_step(self, line_id, chain_id, seq):
         """Execute one bounded piece of recovery for a hold line with checked store access."""
         self.ensure_one()
-        self.check_access('read')
+        self.sudo(False).check_access('read')
         line = self.env['omni.shopee.import.hold.line'].sudo().browse(line_id)
         line.ensure_one()
         if line.store_id.id != self.id:
@@ -255,11 +255,13 @@ class OmniStore(models.Model):
         line.write(dict(step(), recovery_seq=seq + 1))
         line._shopee_recovery_enqueue()
 
+    _shopee_execute_recovery_step = _shopee_recovery_step
+
     @api.private
     def _shopee_release_hold(self, hold_id):
         """Release a held run when all lines are resolved, writing checkpoints through the checked interface."""
         self.ensure_one()
-        self.check_access('read')
+        self.sudo(False).check_access('read')
         hold = self.env['omni.shopee.import.hold'].sudo().browse(hold_id)
         hold.ensure_one()
         if hold.store_id.id != self.id:
@@ -282,7 +284,7 @@ class OmniStore(models.Model):
         }
         if not self.last_receive_orders_datetime or self.last_receive_orders_datetime < target:
             checkpoint_vals['last_receive_orders_datetime'] = target
-        self._omni_write_checkpoint(checkpoint_vals)
+        self.sudo(False)._omni_write_checkpoint(checkpoint_vals)
         hold.state = 'resolved'
         if not self.env['omni.shopee.import.hold'].sudo().search_count([
             ('store_id', '=', self.id), ('state', '=', 'held')

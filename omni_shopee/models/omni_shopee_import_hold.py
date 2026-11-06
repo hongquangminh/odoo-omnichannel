@@ -220,7 +220,7 @@ class OmniShopeeImportHold(models.Model):
         hold).
         """
         self.ensure_one()
-        return self.store_id._shopee_release_hold(self.id)
+        return self.store_id.sudo(False)._shopee_release_hold(self.id)
 
 
 class OmniShopeeImportHoldCandidate(models.Model):
@@ -406,19 +406,19 @@ class OmniShopeeImportHoldLine(models.Model):
 
     def _shopee_recovery_enqueue(self):
         self.ensure_one()
-        self.with_company(self.company_id).with_delay(
+        self.store_id.sudo(False).with_company(self.company_id).with_delay(
             priority=8,
             eta=const.RECOVERY_JOB_PAUSE_SECONDS,
             channel=f"root.{self.store_id.channel}",
             identity_key=f"omni-shopee-recovery-{self.id}-{self.recovery_chain_id}-{self.recovery_seq}",
             description=f'{self.store_id.name}: Shopee dense window recovery '
                         f'{self.lo}..{self.hi} {self.order_status}',
-        )._shopee_recovery_step(self.recovery_chain_id, self.recovery_seq)
+        )._shopee_recovery_step(self.id, self.recovery_chain_id, self.recovery_seq)
 
     def _shopee_recovery_step(self, chain_id, seq):
         """One bounded piece of a recovery pass (job). Refused unless it is the step the line expects."""
         self.ensure_one()
-        return self.store_id._shopee_execute_recovery_step(self.id, chain_id, seq)
+        return self.store_id._shopee_recovery_step(self.id, chain_id, seq)
 
     def _shopee_add_pending(self, order_sns, flag):
         """Candidate rows without outcome (no detail call): one row per order_sn and pass, source flag set."""

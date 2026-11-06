@@ -768,37 +768,79 @@ class TestShopeeTask10Additional(OmniCase):
         self.assertEqual(ad3.get_settings_value('partner_id'), '999999')
         self.assertNotEqual(ad1.get_settings_value('partner_id'), '999999')
 
-    def test_recovery_job_access_error_when_user_company_access_revoked(self):
-        """Item 4: Queue a recovery step as a user, remove company access, perform job -> AccessError."""
+    def test_recovery_job_access_error_when_manager_company_access_revoked(self):
+        """Item 4: Start recovery via real producer _shopee_recovery_start() as authorized manager;
+        revoke company access; perform job -> AccessError, no progress write, no checkpoint write.
+        """
+        checkpoint_before = fields.Datetime.to_datetime('2026-01-01 00:00:00')
+        self.integration.write({'last_receive_orders_datetime': checkpoint_before})
         hold = self.env['omni.shopee.import.hold'].create({
             'store_id': self.integration.id,
             'run_id': 'run_elev_test',
             't0': 1700000000,
             'time_from': 1700000000,
+            'state': 'held',
         })
         line = self.env['omni.shopee.import.hold.line'].create({
             'hold_id': hold.id,
             'lo': 1700000000,
             'hi': 1700000000,
             'order_status': 'PROCESSED',
-            'recovery_chain_id': 'chain_elev',
-            'recovery_seq': 1,
         })
-        line.with_user(self.user_a)._shopee_recovery_enqueue()
-        job = self.env['queue.job'].search([
-            ('identity_key', '=', f"omni-shopee-recovery-{line.id}-chain_elev-1"),
-        ], limit=1)
-        self.assertTrue(job)
+        # Real producer call as authorized manager
+        line.with_user(self.manager_a)._shopee_recovery_start()
+        line.invalidate_recordset()
+        initial_seq = line.recovery_seq
+        initial_phase = line.recovery_phase
+        self.assertEqual(initial_seq, 1)
 
-        self.user_a.write({
+        job = self.env['queue.job'].search([
+            ('identity_key', '=', f"omni-shopee-recovery-{line.id}-{line.recovery_chain_id}-1"),
+            ('state', '=', 'pending'),
+        ], limit=1)
+        self.assertTrue(job, 'Recovery job must be enqueued by real producer _shopee_recovery_start')
+
+        # Revoke manager's company access
+        self.manager_a.write({
             'company_id': self.company_b.id,
             'company_ids': [fields.Command.set([self.company_b.id])],
         })
-        user_env = self.env(user=self.user_a)
+
         with self.assertRaises(AccessError):
-            Job.load(user_env, job.uuid).perform()
+            Job.load(self.env, job.uuid).perform()
+
         line.invalidate_recordset()
-        self.assertEqual(line.recovery_seq, 1)
+        self.assertEqual(line.recovery_seq, initial_seq)
+        self.assertEqual(line.recovery_phase, initial_phase)
+        self.integration.invalidate_recordset()
+        self.assertEqual(self.integration.last_receive_orders_datetime, checkpoint_before)
+
+    def test_release_hold_access_error_when_user_company_access_revoked(self):
+        """Item 4: Release hold check authorizes as real user without sudo; revoking company access -> AccessError."""
+        checkpoint_before = fields.Datetime.to_datetime('2026-01-01 00:00:00')
+        self.integration.write({'last_receive_orders_datetime': checkpoint_before})
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_rel_elev_test',
+            't0': 1700000000,
+            'time_from': 1700000000,
+            'state': 'held',
+        })
+        self.env['omni.shopee.import.hold.line'].create({
+            'hold_id': hold.id,
+            'lo': 1700000000,
+            'hi': 1700000000,
+            'order_status': 'PROCESSED',
+            'state': 'resolved',
+        })
+        # manager_b has only company_b access, not store's company
+        with self.assertRaises(AccessError):
+            hold.with_user(self.manager_b)._shopee_try_release()
+
+        hold.invalidate_recordset()
+        self.assertEqual(hold.state, 'held')
+        self.integration.invalidate_recordset()
+        self.assertEqual(self.integration.last_receive_orders_datetime, checkpoint_before)
 
     def test_recovery_job_identity_deduplicates_duplicate_enqueue(self):
         """Item 5: Enqueueing the same recovery step twice results in only one pending job."""
