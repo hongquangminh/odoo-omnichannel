@@ -13,7 +13,7 @@ import psycopg2.errors
 import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -70,6 +70,56 @@ class OmniStore(models.Model):
         default=True,
         string='Shopee Tracking Webhook',
     )
+    shopee_handover_mode = fields.Selection(
+        selection=[
+            ('auto', 'Automatic (Prefer Dropoff, fallback Pickup)'),
+            ('dropoff', 'Dropoff Only (Seller brings to carrier branch)'),
+            ('pickup', 'Pickup Only (Carrier collects at warehouse)'),
+        ],
+        default='auto',
+        required=True,
+    )
+    shopee_sale_tax_id = fields.Many2one(
+        comodel_name='account.tax',
+        string='Thuế GTGT đơn bán Shopee (đã gồm thuế)',
+        check_company=True,
+        domain=[('type_tax_use', '=', 'sale'), ('amount_type', '=', 'percent')],
+        help='Thuế gắn cho dòng sản phẩm, giảm giá, voucher người bán và phí ship của đơn Shopee khi Shopee '
+             'không gửi thuế. Phải là thuế bán, tính theo phần trăm, đã gồm trong giá. '
+             'Để trống: dòng không có thuế như trước.',
+    )
+
+    @api.constrains('shopee_sale_tax_id', 'company_id')
+    def _check_shopee_sale_tax(self):
+        for rec in self:
+            tax = rec.shopee_sale_tax_id
+            if not tax:
+                continue
+            if tax.type_tax_use != 'sale':
+                msg = self.env._('Thuế %(tax)s phải là thuế bán.', tax=tax.display_name)
+            elif tax.amount_type != 'percent':
+                msg = self.env._('Thuế %(tax)s phải tính theo phần trăm.', tax=tax.display_name)
+            elif not tax.price_include:
+                msg = self.env._(
+                    'Thuế %(tax)s phải đã gồm trong giá: giá Shopee là giá đã gồm thuế.',
+                    tax=tax.display_name,
+                )
+            elif rec.company_id and tax.company_id != rec.company_id:
+                msg = self.env._(
+                    'Thuế %(tax)s không thuộc công ty %(co)s.',
+                    tax=tax.display_name,
+                    co=rec.company_id.name,
+                )
+            elif any(ln.repartition_type == 'tax' and not ln.account_id
+                     for ln in tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids):
+                msg = self.env._(
+                    'Thuế %(tax)s thiếu tài khoản thuế trên dòng phân bổ (hoá đơn hoặc hoàn tiền): '
+                    'hãy nhân bản thuế 8%% đã kiểm chứng thay vì tạo mới.',
+                    tax=tax.display_name,
+                )
+            else:
+                continue
+            raise ValidationError(msg)
 
     @property
     def adapter(self):
@@ -556,3 +606,81 @@ class OmniStore(models.Model):
             order.omni_external_ref = ordersn
         dt = self._shopee_format_status_time(update_time)
         return order.with_context(omni_external_ref=ordersn)._omni_set_status(status, dt)
+
+    def _shopee_export_tracking(self, pickings) -> bool:
+        """Export tracking to Shopee for the pickings of a single sales order."""
+        self.ensure_one()
+        order = pickings.mapped('sale_id')
+        assert len(order) == 1, 'Export tracking expects pickings from a single sales order.'
+
+        carrier = pickings.carrier_id[:1] or order.carrier_id
+        tracking_data = [{'carrier': carrier.name}] if carrier else []
+
+        order_sn = (
+            order._omni_to_external(self)
+            or order.omni_external_ref
+            or order.client_order_ref
+        )
+
+        adapter = self._omni_get_adapter()
+        result = adapter.export_tracking(
+            order_sn,
+            tracking_data,
+            shopee_fulfillment_type=order.omni_shopee_fulfillment_type,
+            shopee_handover_mode=self.shopee_handover_mode,
+        )
+
+        if result and isinstance(result, list):
+            tracking_number = result[0].get('tracking')
+            if tracking_number:
+                for picking in pickings.filtered(lambda p: not p.carrier_tracking_ref):
+                    picking.carrier_tracking_ref = tracking_number
+
+        return bool(result)
+
+    def export_tracking(self, pickings):
+        """Compatibility alias for _shopee_export_tracking."""
+        return self._shopee_export_tracking(pickings)
+
+    def try_get_odoo_tax(self, external_tax_ids):
+        """Hook for mapping external tax IDs to Odoo account.tax records."""
+        del external_tax_ids
+        return False
+
+    def get_taxes_from_external_list(self, product, external_tax_ids):
+        """Resolve Odoo account.tax for product given external tax IDs."""
+        self.ensure_one()
+        del product
+        if self.channel == 'shopee':
+            if not external_tax_ids and self.shopee_sale_tax_id:
+                return self.shopee_sale_tax_id
+            if external_tax_ids:
+                odoo_tax = self.try_get_odoo_tax(external_tax_ids)
+                if odoo_tax:
+                    return odoo_tax
+            return self.env['account.tax']
+        if external_tax_ids:
+            odoo_tax = self.try_get_odoo_tax(external_tax_ids)
+            if odoo_tax:
+                return odoo_tax
+        return self.env['account.tax']
+
+    def _omni_line_taxes(self, line: dict, data: dict):
+        """Shopee line taxes resolution hook: uses shopee_sale_tax_id if no external taxes."""
+        self.ensure_one()
+        if self.channel == 'shopee':
+            product = self._omni_get_line_product(line)
+            external_tax_ids = line.get('taxes') or []
+            return self.get_taxes_from_external_list(product, external_tax_ids)
+        return super()._omni_line_taxes(line, data)
+
+    def _omni_post_create_order(self, order, data: dict) -> None:
+        """Post order creation hook: sync FBS tracking when created in SHIPPED or COMPLETED."""
+        super()._omni_post_create_order(order, data)
+        if self.channel != 'shopee':
+            return
+        states = data.get('integration_workflow_states') or []
+        status = data.get('status') or data.get('order_status') or (states[0] if states else False)
+        fulfillment_type = data.get('shopee_fulfillment_type') or order.omni_shopee_fulfillment_type
+        if fulfillment_type == 'fbs' and status in ('SHIPPED', 'COMPLETED'):
+            order._shopee_sync_fbs_tracking()

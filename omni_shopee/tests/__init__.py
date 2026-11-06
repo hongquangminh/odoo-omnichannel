@@ -32,3 +32,5 @@ from . import test_shopee_product_sync  # noqa: F401
 from . import test_shopee_inventory  # noqa: F401
 from . import test_shopee_order_pipeline  # noqa: F401
 from . import test_shopee_product_create  # noqa: F401
+from . import test_shopee_picking_fulfillment  # noqa: F401
+from . import test_shopee_sale_tax  # noqa: F401

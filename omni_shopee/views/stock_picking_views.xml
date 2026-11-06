@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_inherit_shopee" model="ir.ui.view">
+        <field name="name">stock.picking.form.inherit.shopee</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="omni_shopee_is_picking" invisible="1"/>
+                <field name="omni_shopee_fulfillment_type" invisible="1"/>
+                <button name="action_shopee_ship_order"
+                        string="Ship to Shopee"
+                        type="object"
+                        class="oe_highlight"
+                        invisible="not omni_shopee_is_picking or state not in ('assigned', 'done') or carrier_tracking_ref or omni_shopee_fulfillment_type == 'fbs'"/>
+                <button name="action_shopee_print_awb"
+                        string="Print Shopee AWB"
+                        type="object"
+                        class="btn-primary"
+                        invisible="not omni_shopee_is_picking or not carrier_tracking_ref"/>
+                <button name="action_shopee_regenerate_awb"
+                        string="Regenerate AWB"
+                        type="object"
+                        invisible="not omni_shopee_is_picking or not omni_shopee_awb_attachment_id"/>
+            </xpath>
+            <xpath expr="//page[@name='extra']" position="inside">
+                <group string="Shopee Fulfillment" invisible="not omni_shopee_is_picking">
+                    <field name="omni_shopee_label_status"/>
+                    <field name="omni_shopee_awb_attachment_id"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -2,7 +2,12 @@
 # pylint: disable=protected-access,no-member,duplicate-code,abstract-method
 """Shopee channel extension on sale.order."""
 
+import logging
+
 from odoo import fields, models
+from odoo.fields import Command
+
+_logger = logging.getLogger(__name__)
 
 
 class SaleOrder(models.Model):
@@ -88,6 +93,48 @@ class SaleOrder(models.Model):
 
         return super()._omni_handle_channel_status(code)
 
+    def _shopee_sync_fbs_tracking(self):
+        """Fetch tracking number from Shopee for FBS order and apply to order and pickings."""
+        self.ensure_one()
+        store = self.omni_store_id
+        if not store or store.channel != 'shopee':
+            return False
+        if self.omni_shopee_tracking_ref:
+            return self.omni_shopee_tracking_ref
+
+        order_sn = self._omni_to_external(store) or self.omni_external_ref or self.client_order_ref
+        if not order_sn:
+            return False
+
+        adapter = store._omni_get_adapter()
+        track_res = adapter.get_tracking_number(order_sn)
+        tracking_number = track_res.get('tracking_number') if isinstance(track_res, dict) else False
+        if not tracking_number:
+            _logger.info('Shopee FBS order %s has no tracking number yet; waiting for push code 4.', self.name)
+            return False
+
+        store._shopee_apply_tracking(self, tracking_number)
+        return tracking_number
+
+    def _omni_after_status_applied(self, code: str) -> None:
+        """Sync FBS tracking when order reaches SHIPPED or COMPLETED status."""
+        super()._omni_after_status_applied(code)
+        if self.omni_store_id.channel != 'shopee':
+            return
+        if self.omni_shopee_fulfillment_type == 'fbs' and code in ('SHIPPED', 'COMPLETED'):
+            self._shopee_sync_fbs_tracking()
+
+    def set_delivery_line(self, carrier, amount):
+        """Override to apply store shopee_sale_tax_id to delivery lines."""
+        res = super().set_delivery_line(carrier, amount)
+        for order in self:
+            if order.omni_store_id.channel == 'shopee' and order.omni_store_id.shopee_sale_tax_id:
+                delivery_lines = order.order_line.filtered('is_delivery')
+                if delivery_lines:
+                    delivery_lines.tax_ids = [Command.set(order.omni_store_id.shopee_sale_tax_id.ids)]
+                    delivery_lines.price_unit = amount
+        return res
+
     def _apply_values_from_external(self, external_data: dict):
         """Update order fields from external data dictionary."""
         self.ensure_one()
@@ -98,4 +145,9 @@ class SaleOrder(models.Model):
             vals['omni_shopee_tracking_ref'] = external_data['shopee_tracking_ref']
         if vals:
             self.write(vals)
+
+        states = external_data.get('integration_workflow_states') or []
+        status = external_data.get('order_status') or (states[0] if states else False)
+        if self.omni_shopee_fulfillment_type == 'fbs' and status in ('SHIPPED', 'COMPLETED'):
+            self._shopee_sync_fbs_tracking()
         return self
