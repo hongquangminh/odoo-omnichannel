@@ -2,7 +2,7 @@
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,too-many-statements
 """Tests for Shopee product creation, variant attributes, order auto-create, and concurrency."""
 
 import base64
@@ -16,6 +16,7 @@ from odoo import api
 from odoo.exceptions import UserError, ValidationError
 from odoo.sql_db import db_connect
 from odoo.tests.common import TransactionCase
+from odoo.tools import mute_logger
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
@@ -1144,6 +1145,27 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             with self.assertRaises(RetryableJobError):
                 job.perform()
             mock_create.assert_called()
+
+    @mute_logger('odoo.sql_db')
+    def test_real_page_job_not_null_violation_propagates_unchanged(self):
+        """Permanent NotNullViolation in page job propagates unchanged, not converted to RetryableJobError."""
+        orig_create = type(self.env['product.template']).create
+
+        def failing_create(records, vals_list):
+            self.env.cr.execute("INSERT INTO product_template (name) VALUES (NULL)")
+            return orig_create(records, vals_list)
+
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [dict(SIMPLE_ITEM, item_id=3002)], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False), \
+                patch.object(type(self.env['product.template']), 'create', failing_create):
+            job_rec = self.integration.with_delay(
+                channel="root.shopee", identity_key="not-null-test-page"
+            )._shopee_import_products_page_job(1, ['3002'])
+            job = Job.load(self.env, job_rec.uuid)
+            with self.assertRaises(psycopg2.errors.NotNullViolation):
+                job.perform()
 
     def test_duplicate_external_reference_keeps_fallback(self):
         message = UNIQ_CODE_MESSAGE.replace('code_uniq', 'reference_uniq')

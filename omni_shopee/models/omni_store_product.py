@@ -11,7 +11,6 @@ import re
 from markupsafe import Markup
 
 import psycopg2.errors
-import requests
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -632,14 +631,6 @@ class OmniStore(models.Model):
                                 img_b64 = adapter.get_image_data(img.src)
                             except RetryableJobError:
                                 raise
-                            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
-                                _logger.info(
-                                    'Shopee "%s": transient image download retry for template %s',
-                                    self.name, template_code,
-                                )
-                                raise RetryableJobError(
-                                    f'Shopee image download transient network error for template {template_code}'
-                                ) from None
                             except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                 raise
                             except Exception as img_err:
@@ -680,14 +671,6 @@ class OmniStore(models.Model):
                                     img_b64 = adapter.get_image_data(img.src)
                                 except RetryableJobError:
                                     raise
-                                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
-                                    _logger.info(
-                                        'Shopee "%s": transient image download retry for variant %s',
-                                        self.name, v_id,
-                                    )
-                                    raise RetryableJobError(
-                                        f'Shopee image download transient network error for variant {v_id}'
-                                    ) from None
                                 except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                     raise
                                 except Exception as img_err:
@@ -774,9 +757,11 @@ class OmniStore(models.Model):
                     psycopg2.errors.DeadlockDetected,
                 )):
                     raise
-                if isinstance(ex, (psycopg2.errors.UniqueViolation, psycopg2.IntegrityError)):
+                if isinstance(ex, psycopg2.errors.UniqueViolation):
                     if self.env.context.get('job_uuid'):
                         raise RetryableJobError(str(ex)) from ex
+                    raise
+                if isinstance(ex, psycopg2.IntegrityError):
                     raise
                 failed_ids.append(template_code)
                 errors.append(template_code)
