@@ -2,7 +2,8 @@
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,too-many-statements
+# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals
+# pylint: disable=broad-exception-caught,too-many-statements
 """Tests for Shopee product creation, variant attributes, order auto-create, and concurrency."""
 
 import base64
