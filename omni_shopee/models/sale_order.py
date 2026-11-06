@@ -87,3 +87,15 @@ class SaleOrder(models.Model):
             return True
 
         return super()._omni_handle_channel_status(code)
+
+    def _apply_values_from_external(self, external_data: dict):
+        """Update order fields from external data dictionary."""
+        self.ensure_one()
+        vals = {}
+        if 'shopee_fulfillment_type' in external_data:
+            vals['omni_shopee_fulfillment_type'] = external_data['shopee_fulfillment_type']
+        if 'shopee_tracking_ref' in external_data:
+            vals['omni_shopee_tracking_ref'] = external_data['shopee_tracking_ref']
+        if vals:
+            self.write(vals)
+        return self

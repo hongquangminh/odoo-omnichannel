@@ -211,6 +211,20 @@ class TestShopeeHardening(TransactionCase):
             with self.assertRaises(RetryableJobError):
                 self._job_adapter()._fetch_order_escrow('SN-ESCROW')
 
+    def test_export_inventory_rate_limit_is_retried(self):
+        with patch.object(ShopeeAPIClient, 'update_stock', side_effect=RetryableJobError('HTTP 429')):
+            with self.assertRaises(RetryableJobError):
+                self._job_adapter().export_inventory({
+                    '1000-1': [{'qty': 5.0, 'external_reference': 'SKU', 'external_location_id': 'default'}],
+                })
+
+    def test_product_model_list_transient_error_is_retried(self):
+        base_info = {'item_list': [{'item_id': 3001, 'item_name': 'Helmet', 'has_model': True}]}
+        with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value=base_info), \
+                patch.object(ShopeeAPIClient, 'get_model_list', side_effect=RetryableJobError('HTTP 503')):
+            with self.assertRaises(RetryableJobError):
+                self._job_adapter().get_product_templates(['3001'])
+
     def test_cancel_webhook_cancels_locked_order(self):
         partner = self.env['res.partner'].create({'name': 'Locked Buyer'})
         product = self.env['product.product'].create({'name': 'Locked Prod', 'type': 'consu'})

@@ -28,3 +28,7 @@ from . import test_import_views  # noqa: F401
 from . import test_list_order_sns_sweep  # noqa: F401
 from . import test_shopee_order_api  # noqa: F401
 from . import test_shopee_webhooks  # noqa: F401
+from . import test_shopee_product_sync  # noqa: F401
+from . import test_shopee_inventory  # noqa: F401
+from . import test_shopee_order_pipeline  # noqa: F401
+from . import test_shopee_product_create  # noqa: F401

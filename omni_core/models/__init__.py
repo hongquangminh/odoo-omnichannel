@@ -12,3 +12,4 @@ from . import omni_order_state  # noqa: F401
 from . import sale_order_state  # noqa: F401
 from . import omni_store_location  # noqa: F401
 from . import omni_store_inventory  # noqa: F401
+from . import product_product  # noqa: F401

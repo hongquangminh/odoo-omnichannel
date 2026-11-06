@@ -134,3 +134,17 @@ class OmniExternalMapping(models.Model):
         if "reference" in vals:
             vals["reference"] = normalize_mapping_reference(vals["reference"])
         return super().write(vals)
+
+    @property
+    def template_id(self):
+        """Return mapped product.template record if res_model is product.template."""
+        if self.res_model == "product.template":
+            return self.env["product.template"].browse(self.res_id)
+        return self.env["product.template"]
+
+    @property
+    def product_id(self):
+        """Return mapped product.product record if res_model is product.product."""
+        if self.res_model == "product.product":
+            return self.env["product.product"].browse(self.res_id)
+        return self.env["product.product"]

@@ -7,6 +7,7 @@
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
                 <button name="action_shopee_authorize" string="Connect Shopee" type="object" invisible="channel != 'shopee'"/>
+                <button name="action_shopee_import_products" string="Import Shopee Products" type="object" invisible="channel != 'shopee' or state != 'active'"/>
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page name="shopee_settings" string="Shopee" invisible="channel != 'shopee'">
@@ -22,6 +23,9 @@
                         <field name="shopee_auth_expire_datetime" readonly="1" class="d-inline"/>.
                         Gia hạn bằng "Kết nối Shopee" với tài khoản chủ shop.
                     </div>
+                    <group name="shopee_products" string="Sản phẩm Shopee" groups="omni_core.group_omni_manager">
+                        <field name="shopee_default_categ_id"/>
+                    </group>
                     <group name="shopee_shop_auth" string="Uỷ quyền shop">
                         <field name="shopee_auth_expire_datetime"/>
                         <field name="shopee_auth_checked_datetime"/>
