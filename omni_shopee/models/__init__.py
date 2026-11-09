@@ -8,3 +8,5 @@ from . import omni_store_import_run  # noqa: F401
 from . import omni_store_product  # noqa: F401
 from . import sale_order  # noqa: F401
 from . import stock_picking  # noqa: F401
+from . import omni_store_ship_cutoff  # noqa: F401
+from . import omni_shopee_order_skipped  # noqa: F401

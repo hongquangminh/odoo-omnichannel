@@ -1,0 +1,47 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
+# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
+# pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
+# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=abstract-method
+from odoo import api, fields, models
+
+
+class OmniShopeeOrderSkippedConfirm(models.TransientModel):
+    _name = 'omni.shopee.order.skipped.confirm'
+    _description = 'Xác nhận đơn Shopee thuộc hệ thống cũ'
+    _check_company_auto = True
+
+    skipped_ids = fields.Many2many(
+        'omni.shopee.order.skipped',
+        string='Đơn',
+        required=True,
+        check_company=True,
+    )
+    company_id = fields.Many2one(
+        'res.company',
+        compute='_compute_company_id',
+        store=True,
+        readonly=True,
+    )
+    mode = fields.Selection(
+        [('confirm', 'Xác nhận thuộc hệ thống cũ'), ('unconfirm', 'Huỷ xác nhận')],
+        string='Thao tác',
+        required=True,
+        default='confirm',
+    )
+    note = fields.Text(string='Căn cứ đối chiếu / lý do', required=True)
+
+    @api.depends('skipped_ids.company_id')
+    def _compute_company_id(self):
+        for rec in self:
+            rec.company_id = rec.skipped_ids[:1].company_id or self.env.company
+
+    def action_apply(self):
+        self.ensure_one()
+        self.skipped_ids.check_access('read')
+        if self.mode == 'confirm':
+            self.skipped_ids._shopee_confirm_legacy(self.note)
+        else:
+            self.skipped_ids._shopee_unconfirm_legacy(self.note)
+        return {'type': 'ir.actions.act_window_close'}

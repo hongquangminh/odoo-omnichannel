@@ -9,6 +9,7 @@
     "license": "OPL-1",
     "depends": [
         "omni_core",
+        "mail_tracking",
     ],
     "data": [
         "security/ir.access.csv",
@@ -16,7 +17,9 @@
         "data/ir_cron.xml",
         "wizard/omni_shopee_auth_wizard_views.xml",
         "wizard/omni_shopee_dense_window_resolve_views.xml",
+        "wizard/omni_shopee_order_skipped_confirm_views.xml",
         "views/omni_shopee_import_hold_views.xml",
+        "views/omni_shopee_order_skipped_views.xml",
         "views/omni_store_views.xml",
         "views/stock_picking_views.xml",
     ],

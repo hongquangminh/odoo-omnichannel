@@ -34,6 +34,7 @@
                     <group name="shopee_import_reliability" string="Nhập đơn" groups="omni_core.group_omni_manager">
                         <field name="shopee_orders_since"/>
                         <field name="shopee_order_history_floor"/>
+                        <field name="shopee_ship_cutoff_datetime"/>
                     </group>
                     <group name="shopee_webhooks" string="Webhooks" groups="omni_core.group_omni_manager">
                         <field name="shopee_webhook_order_status"/>
