@@ -209,6 +209,23 @@ class OmniStore(models.Model):
             ),
         }
 
+    @api.private
+    def _shopee_shop_id_taken(self, shop_id: str) -> bool:
+        """Check whether shop_id is bound to another store in any company.
+
+        Enforces caller's read access on self before elevated lookup across companies.
+        """
+        self.ensure_one()
+        self.sudo(False).check_access('read')
+        if not shop_id:
+            return False
+        return bool(
+            self.sudo().search_count([
+                ('id', '!=', self.id),
+                ('shopee_shop_id', '=', str(shop_id)),
+            ])
+        )
+
     def _omni_reraise_if_transient(self, ex: Exception) -> None:
         if self.channel == 'shopee':
             if isinstance(ex, RetryableJobError):

@@ -159,20 +159,13 @@ class ShopeeOAuth(Controller):
             refresh_token = res_data.get('refresh_token')
             expire_in = res_data.get('expire_in', 14400)
 
-            wizard.key = access_token
-            wizard.refresh_token = refresh_token
             if shop_id:
                 wizard.shop_id = str(shop_id)
-                existing_store = env['omni.store'].sudo().search([
-                    ('id', '!=', store_id),
-                    ('shopee_shop_id', '=', str(shop_id)),
-                ], limit=1)
-                if existing_store:
-                    raise UserError(env._(
-                        'Shop ID %(shop_id)s is already connected to store %(store)s.',
-                        shop_id=shop_id,
-                        store=existing_store.name,
-                    ))
+                if store._shopee_shop_id_taken(shop_id):
+                    raise UserError(env._('This Shopee shop is already connected to another store.'))
+
+            wizard.key = access_token
+            wizard.refresh_token = refresh_token
 
             # Smoke test shop info
             wizard._build_and_test_client_from_wizard()
@@ -202,6 +195,8 @@ class ShopeeOAuth(Controller):
             _logger.error("Shopee OAuth token exchange failed for store %s: %s", store_id, err_msg)
             safe_trace = f"{type(ex).__name__}: {err_msg}"
             wizard.write({
+                'key': False,
+                'refresh_token': False,
                 'access_granted': False,
                 'error_message': err_msg,
                 'error_traceback': safe_trace,

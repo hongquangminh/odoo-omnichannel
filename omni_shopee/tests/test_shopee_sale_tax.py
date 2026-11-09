@@ -274,6 +274,7 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
         raw_order = {
             'order_sn': '240921VATVOUCHER1',
             'order_status': 'PROCESSED',
+            'payment_method': 'ShopeePay',
             'recipient_address': {
                 'name': 'Shopee VAT buyer',
                 'full_address': '123 Le Loi, Ben Nghe, Quan 1, TP HCM',

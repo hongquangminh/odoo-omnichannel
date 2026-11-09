@@ -3,7 +3,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments,too-many-statements
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,invalid-name
-# pylint: disable=import-outside-toplevel
+# pylint: disable=import-outside-toplevel,except-pass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
@@ -430,69 +430,101 @@ class TestShopeeTokenSession(TransactionCase):
                 clean_cr.commit()
         self.addCleanup(cleanup_contention_store)
 
-        cr_b = self.registry.cursor()
-        self.addCleanup(cr_b.close)
-        env_b = self.env(cr=cr_b)
-        store_b = env_b['omni.store'].browse(store_id)
-        adapter_b = store_b.adapter
-
         thread_started = threading.Event()
         thread_finished = threading.Event()
         thread_b_result = {}
         thread_b_error = []
 
         def worker_b():
+            worker_cr = None
             try:
                 thread_started.set()
+                worker_cr = self.registry.cursor()
+                env_b = self.env(cr=worker_cr)
+                store_b = env_b['omni.store'].browse(store_id)
+                adapter_b = store_b.adapter
                 with patch('odoo.addons.omni_shopee.shopee_api.requests.post') as mock_post:
                     res = adapter_b.check_and_refresh_token(force=True)
                     thread_b_result['res'] = res
                     thread_b_result['key'] = adapter_b.get_settings_value('key')
                     thread_b_result['mock_post_called'] = mock_post.called
             except Exception as e:
-                import traceback
-                traceback.print_exc()
                 thread_b_error.append(e)
             finally:
+                if worker_cr:
+                    try:
+                        worker_cr.close()
+                    except Exception:
+                        pass
                 thread_finished.set()
 
         cr_a = self.registry.cursor()
-        self.addCleanup(cr_a.close)
-        env_a = self.env(cr=cr_a)
+        cr_obs = self.registry.cursor()
+        th_b = None
+        try:
+            # 1. Cursor A acquires transaction-level advisory lock
+            cr_a.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
 
-        # 1. Cursor A acquires transaction-level advisory lock
-        cr_a.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
+            # 2. Cursor A writes fresh token
+            env_a = self.env(cr=cr_a)
+            token_a = env_a['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
+            fresh_exp = fields.Datetime.now() + timedelta(hours=4)
+            token_a.write({
+                'access_token': 'FRESH_TOKEN_FROM_A',
+                'refresh_token': 'REFRESH_TOKEN_FROM_A',
+                'token_expire_datetime': fresh_exp,
+            })
+            env_a.flush_all()
 
-        # 2. Cursor A writes fresh token
-        token_a = env_a['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
-        fresh_exp = fields.Datetime.now() + timedelta(hours=4)
-        token_a.write({
-            'access_token': 'FRESH_TOKEN_FROM_A',
-            'refresh_token': 'REFRESH_TOKEN_FROM_A',
-            'token_expire_datetime': fresh_exp,
-        })
-        env_a.flush_all()
+            with patch.object(Registry, '_lock', DummyRLock()):
+                try:
+                    # 3. Start worker B in thread
+                    th_b = threading.Thread(target=worker_b, daemon=True)
+                    th_b.start()
+                    self.assertTrue(thread_started.wait(timeout=5.0), "Thread B failed to start")
 
-        with patch.object(Registry, '_lock', DummyRLock()):
-            # 3. Start worker B in thread
-            th_b = threading.Thread(target=worker_b, daemon=True)
-            th_b.start()
-            thread_started.wait(timeout=5.0)
+                    # 4. Prove B is actually waiting on the advisory lock via pg_locks
+                    b_waiting = False
+                    for _ in range(100):
+                        cr_obs.execute(
+                            """
+                            SELECT 1 FROM pg_locks
+                            WHERE locktype = 'advisory'
+                              AND classid = %s
+                              AND objid = %s
+                              AND objsubid = 2
+                              AND NOT granted
+                            """,
+                            (const.TOKEN_LOCK_NAMESPACE, store_id),
+                        )
+                        if cr_obs.fetchone():
+                            b_waiting = True
+                            break
+                        if thread_finished.wait(0.05):
+                            break
+                    self.assertTrue(b_waiting, "Thread B was never observed waiting on the advisory lock in pg_locks")
 
-            # 4. Thread B must block while Cursor A holds advisory lock
-            self.assertFalse(
-                thread_finished.wait(timeout=0.3),
-                "Thread B must block while Cursor A holds advisory lock",
-            )
-            self.assertTrue(th_b.is_alive(), "Thread B must still be running (blocked)")
+                    # 5. Cursor A commits, releasing advisory lock
+                    cr_a.commit()
 
-            # 5. Cursor A commits, releasing advisory lock
-            cr_a.commit()
-            cr_a.close()
-
-            # 6. Thread B should now unblock and finish promptly
-            self.assertTrue(thread_finished.wait(timeout=5.0), "Thread B must finish after Cursor A commits")
-            th_b.join(timeout=5.0)
+                    # 6. Thread B should now unblock and finish promptly
+                    self.assertTrue(thread_finished.wait(timeout=5.0), "Thread B must finish after Cursor A commits")
+                finally:
+                    if th_b and th_b.is_alive():
+                        th_b.join(timeout=5.0)
+        finally:
+            try:
+                cr_a.rollback()
+            except Exception:
+                pass
+            try:
+                cr_a.close()
+            except Exception:
+                pass
+            try:
+                cr_obs.close()
+            except Exception:
+                pass
 
         if thread_b_error:
             raise thread_b_error[0]

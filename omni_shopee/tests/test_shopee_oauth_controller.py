@@ -431,8 +431,8 @@ class TestShopeeOAuthController(TransactionCase):
             env_test.flush_all()
 
         self.assertFalse(res.access_granted)
-        self.assertIn('already connected to store', res.error_message)
-        self.assertTrue(any('already connected to store' in log for log in cm.output))
+        self.assertIn('already connected to another store', res.error_message)
+        self.assertTrue(any('already connected to another store' in log for log in cm.output))
 
         verify_cr = self.registry.cursor()
         self.addCleanup(verify_cr.close)
@@ -443,3 +443,82 @@ class TestShopeeOAuthController(TransactionCase):
         self.assertFalse(store_after.shopee_shop_id)
         self.assertFalse(token_after.access_token)
         self.assertFalse(token_after.refresh_token)
+
+    def test_cross_company_duplicate_shop_rejected_without_leaking_store_name(self):
+        """Cross-company regression:
+        Manager in Company A authorizes shop_id bound to Store in Company B;
+        rejected before token storage; B's store name appears nowhere in error or logs;
+        wizard has no token left.
+        """
+        company_a = self.env['res.company'].create({'name': 'Company A OAuth'})
+        company_b = self.env['res.company'].create({'name': 'Company B OAuth'})
+        manager_a = new_test_user(
+            self.env,
+            login='manager_a_oauth',
+            groups='omni_core.group_omni_manager',
+            company_id=company_a.id,
+            company_ids=[fields.Command.set([company_a.id])],
+        )
+
+        secret_store_name = 'Confidential Store Company B 999'
+        self.env['omni.store'].sudo().create({
+            'name': secret_store_name,
+            'channel': 'shopee',
+            'company_id': company_b.id,
+            'shopee_partner_id': '5001',
+            'shopee_partner_key': 'KEY_5001',
+            'shopee_shop_id': '99112233',
+        })
+
+        store_a = self.env['omni.store'].sudo().create({
+            'name': 'Store Company A',
+            'channel': 'shopee',
+            'company_id': company_a.id,
+            'shopee_partner_id': '5002',
+            'shopee_partner_key': 'KEY_5002',
+        })
+        wizard_a = self.env['omni.shopee.auth.wizard'].sudo().create({
+            'store_id': store_a.id,
+            'partner_id': '5002',
+            'partner_key': 'KEY_5002',
+            'api_endpoint': 'production_singapore',
+            'oauth_state': 'cross_company_oauth_state_123',
+            'oauth_state_created_at': fields.Datetime.now(),
+        })
+
+        env_a = self.env(user=manager_a, context=dict(self.env.context, allowed_company_ids=[company_a.id]))
+
+        token_mock = Mock(status_code=200)
+        token_mock.json.return_value = {
+            'response': {
+                'access_token': 'SECRET_OAUTH_TOKEN_NEVER_SAVED',
+                'refresh_token': 'SECRET_REFRESH_NEVER_SAVED',
+                'expire_in': 14400,
+            }
+        }
+        shop_mock = Mock(status_code=200)
+        shop_mock.json.return_value = {'response': {'shop_name': 'Shop In B'}}
+
+        with patch('requests.post', return_value=token_mock), \
+                patch('requests.get', return_value=shop_mock), \
+                self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
+            res = self.controller._process_callback(
+                env_a,
+                store_a.id,
+                code='code_cross_a',
+                shop_id='99112233',
+                state='cross_company_oauth_state_123',
+            )
+
+        self.assertFalse(res.access_granted)
+        self.assertEqual(res.error_message, 'This Shopee shop is already connected to another store.')
+        self.assertNotIn(secret_store_name, res.error_message)
+        self.assertNotIn(secret_store_name, res.error_traceback or '')
+        for log_line in cm.output:
+            self.assertNotIn(secret_store_name, log_line)
+        self.assertFalse(res.key)
+        self.assertFalse(res.refresh_token)
+        self.assertFalse(wizard_a.key)
+        self.assertFalse(wizard_a.refresh_token)
+        token_rec = self.env['omni.shopee.token'].sudo().search([('store_id', '=', store_a.id)], limit=1)
+        self.assertFalse(token_rec.access_token)
