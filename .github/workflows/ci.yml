@@ -21,7 +21,7 @@ jobs:
         run: flake8 .
 
       - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core
+        run: pylint --rcfile=.pylintrc omni_core omni_shopee
 
   test:
     runs-on: ubuntu-latest
@@ -60,11 +60,12 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core --test-enable --test-tags /omni_core --without-demo=all --stop-after-init \
+            -i omni_core,omni_shopee --test-enable --test-tags /omni_core,/omni_shopee --without-demo=all --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 2
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 176
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 688
