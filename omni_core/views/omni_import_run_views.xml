@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_import_run_list" model="ir.ui.view">
+        <field name="name">omni.import.run.list</field>
+        <field name="model">omni.import.run</field>
+        <field name="arch" type="xml">
+            <list string="Import Runs" create="false" edit="false" delete="false">
+                <field name="id"/>
+                <field name="store_id"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'running'"
+                       decoration-success="state == 'done'"
+                       decoration-muted="state == 'stopped'"/>
+                <field name="stop_reason"/>
+                <field name="seq"/>
+                <field name="orders_seen"/>
+                <field name="newest_change"/>
+                <field name="started_at"/>
+                <field name="ended_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_import_run_form" model="ir.ui.view">
+        <field name="name">omni.import.run.form</field>
+        <field name="model">omni.import.run</field>
+        <field name="arch" type="xml">
+            <form string="Import Run" create="false" edit="false" delete="false">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="running,done,stopped"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="id" string="Import Run"/>
+                        <h1>
+                            <field name="id" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="store_id" readonly="1"/>
+                            <field name="seq" readonly="1"/>
+                            <field name="cursor" readonly="1"/>
+                            <field name="orders_seen" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="stop_reason" readonly="1" invisible="state != 'stopped'"/>
+                            <field name="newest_change" readonly="1"/>
+                            <field name="started_at" readonly="1"/>
+                            <field name="ended_at" readonly="1"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_import_run" model="ir.actions.act_window">
+        <field name="name">Import Runs</field>
+        <field name="res_model">omni.import.run</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No import runs recorded yet.
+            </p>
+        </field>
+    </record>
+</odoo>

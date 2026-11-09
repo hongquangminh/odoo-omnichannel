@@ -13,7 +13,6 @@ from ..exceptions import OmniError
 
 _logger = logging.getLogger(__name__)
 
-RECEIVE_ORDERS_MAX_PAGES = 10_000
 RECEIVE_ORDERS_STALE_JOB_MINUTES = 30
 
 
@@ -37,6 +36,27 @@ class OmniStore(models.Model):
         string="Order Import Enabled",
         compute="_compute_is_order_import_enabled",
     )
+    import_run_ids = fields.One2many(
+        "omni.import.run",
+        "store_id",
+        string="Import Runs",
+    )
+    import_run_count = fields.Integer(
+        compute="_compute_import_run_count",
+    )
+
+    @api.depends("import_run_ids")
+    def _compute_import_run_count(self):
+        for store in self:
+            store.import_run_count = len(store.import_run_ids)
+
+    def action_view_import_runs(self):
+        """Open the list/form view of import runs for this store."""
+        self.ensure_one()
+        action = self.env["ir.actions.act_window"]._for_xml_id("omni_core.action_omni_import_run")
+        action["domain"] = [("store_id", "=", self.id)]
+        action["context"] = {"default_store_id": self.id}
+        return action
 
     @api.depends("is_active", "import_enabled")
     def _compute_is_order_import_enabled(self):
@@ -133,11 +153,72 @@ class OmniStore(models.Model):
             return False
         if self._omni_receive_orders_run_in_progress():
             return True
-        job = self.with_company(self.company_id).with_delay(
+        run = self._omni_import_open_run()
+        job = run.with_company(self.company_id).with_delay(
             channel=f"root.{self.channel}",
             identity_key=f"omni-receive-orders-{self.id}",
-        )._omni_receive_orders_page()
+        )._omni_import_run_page(1)
         return job.db_record() if hasattr(job, "db_record") else job
+
+    @api.private
+    def _omni_import_open_run(self):
+        """Open a new import run, superseding any currently running runs."""
+        self.ensure_one()
+        self.sudo(False).check_access("read")
+        run_model = self.env["omni.import.run"].sudo()
+        running_runs = run_model.search([
+            ("store_id", "=", self.id),
+            ("state", "=", "running"),
+        ])
+        now = fields.Datetime.now()
+        if running_runs:
+            running_runs.write({
+                "state": "stopped",
+                "stop_reason": "superseded",
+                "ended_at": now,
+            })
+        run = run_model.create({
+            "store_id": self.id,
+            "state": "running",
+            "seq": 1,
+            "cursor": False,
+            "started_at": now,
+            "orders_seen": 0,
+        })
+        first_cursor = self._omni_import_first_cursor(run)
+        if first_cursor:
+            run.write({"cursor": first_cursor})
+        return run
+
+    def _omni_import_first_cursor(self, run) -> str | bool:
+        """Hook for channels to determine initial cursor. Core returns False."""
+        del run
+        self.ensure_one()
+        return False
+
+    def _omni_import_cursor_moved(self, old, new) -> bool:
+        """Hook to determine if the cursor has progressed. Core default: new != old."""
+        self.ensure_one()
+        return bool(new != old)
+
+    def _omni_import_resume_after(self, run, adapter) -> datetime | None:
+        """Compute resume date for the store after a successful run, or None if no forward progress."""
+        self.ensure_one()
+        current = self.last_receive_orders_datetime
+        if run.newest_change:
+            cand_dt = run.newest_change - timedelta(seconds=1)
+            if not current or cand_dt > current:
+                return cand_dt
+
+        run_end = adapter.run_end_datetime()
+        if isinstance(run_end, datetime):
+            end_dt = self._omni_parse_datetime(run_end)
+            if end_dt:
+                end_dt = end_dt - timedelta(seconds=1)
+                if not current or end_dt > current:
+                    return end_dt
+
+        return None
 
     def _omni_filter_received_orders(self, orders: list[dict]) -> list[dict]:
         """Hook for channels to filter incoming orders. Core returns all."""
@@ -151,9 +232,11 @@ class OmniStore(models.Model):
         return True
 
     def _omni_parse_datetime(self, val) -> datetime | None:
-        """Parse string or datetime to naive UTC datetime."""
+        """Parse string, numeric timestamp, or datetime to naive UTC datetime."""
         if not val:
             return None
+        if isinstance(val, (int, float)):
+            return datetime.fromtimestamp(val, tz=pytz.utc).replace(tzinfo=None)
         if isinstance(val, str):
             try:
                 val = parser.isoparse(val)
@@ -169,35 +252,6 @@ class OmniStore(models.Model):
         if not isinstance(order, dict):
             return None
         return order.get("updated_at") or order.get("update_time")
-
-    def _omni_max_updated_at(self, current_max, updated_at_list):
-        candidates = [x for x in [current_max, *updated_at_list] if x is not None]
-        if not candidates:
-            return None
-        try:
-            return max(candidates, key=lambda x: self._omni_parse_datetime(x) or datetime.min)
-        except (TypeError, ValueError):
-            return max(candidates)
-
-    def _omni_resume_date_after_run(self, adapter, max_updated_at) -> datetime | None:
-        """Compute resume date for the next run after a complete one, or None if no forward progress."""
-        current = self.last_receive_orders_datetime
-        if max_updated_at is not None:
-            cand_dt = self._omni_parse_datetime(max_updated_at)
-            if cand_dt:
-                cand_dt = cand_dt - timedelta(seconds=1)
-                if not current or cand_dt > current:
-                    return cand_dt
-
-        run_end = adapter.run_end_datetime()
-        if isinstance(run_end, datetime):
-            end_dt = self._omni_parse_datetime(run_end)
-            if end_dt:
-                end_dt = end_dt - timedelta(seconds=1)
-                if not current or end_dt > current:
-                    return end_dt
-
-        return None
 
     def action_omni_import_orders_now(self):
         """Queue an asynchronous order import run for this store."""
@@ -218,94 +272,6 @@ class OmniStore(models.Model):
                 "sticky": False,
             },
         }
-
-    def _omni_fetch_order_page(self, adapter, page_token) -> tuple[list[dict], object]:
-        """Retrieve and normalise a single page response into (orders, next_token)."""
-        self.ensure_one()
-        res = adapter.receive_orders(page_token=page_token)
-        if isinstance(res, tuple):
-            orders, next_page_token = res
-        else:
-            orders, next_page_token = res, None
-        return orders, next_page_token
-
-    def _omni_record_input_orders(self, orders: list[dict]) -> None:
-        """Filter incoming orders and persist eligible input records."""
-        self.ensure_one()
-        filtered_orders = self._omni_filter_received_orders(orders)
-        for order in filtered_orders:
-            self._omni_create_input_record(order)
-
-    def _omni_decide_page_transition(
-        self, adapter, current_token, next_token, page_no: int
-    ) -> tuple[str, object]:
-        """Determine next state: ('continue', next_token), ('finish', None), or ('stop_hold', reason)."""
-        self.ensure_one()
-        if next_token is None:
-            return "finish", None
-
-        if next_token == current_token:
-            if not bool(adapter.run_is_held()):
-                _logger.error(
-                    "%s: import run stopped at page %s (token_repeat); resume date kept.",
-                    self.name,
-                    page_no,
-                )
-            return "stop_hold", "token_repeat"
-
-        if page_no >= RECEIVE_ORDERS_MAX_PAGES:
-            _logger.error(
-                "%s: import run stopped at page %s (page_limit); resume date kept.",
-                self.name,
-                page_no,
-            )
-            return "stop_hold", "page_limit"
-
-        return "continue", next_token
-
-    def _omni_receive_orders_page(
-        self,
-        page_token=None,
-        page_no=0,
-        max_updated_at=None,
-        update_dt=True,
-    ) -> None:
-        """Fetch and process a page of orders in the background."""
-        self.ensure_one()
-        adapter = self._omni_get_adapter()
-        current_page_no = page_no if page_no > 0 else 1
-
-        orders, candidate_next_token = self._omni_fetch_order_page(adapter, page_token)
-        self._omni_record_input_orders(orders)
-        self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
-
-        updated_at_list = [
-            self._omni_extract_order_updated_at(o)
-            for o in orders
-            if self._omni_extract_order_updated_at(o) is not None
-        ]
-        running_max = self._omni_max_updated_at(max_updated_at, updated_at_list)
-
-        action, param = self._omni_decide_page_transition(
-            adapter, page_token, candidate_next_token, current_page_no
-        )
-
-        if action == "continue":
-            next_page_no = current_page_no + 1
-            self.with_company(self.company_id).with_delay(
-                channel=f"root.{self.channel}",
-                identity_key=f"omni-receive-orders-{self.id}-page-{next_page_no}",
-            )._omni_receive_orders_page(
-                page_token=param,
-                page_no=next_page_no,
-                max_updated_at=running_max,
-                update_dt=update_dt,
-            )
-        elif action == "finish":
-            if update_dt and not bool(adapter.run_is_held()):
-                new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
-                if new_resume_date:
-                    self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
 
     def _omni_import_order(self, code: str, raise_error=False):
         """Import a single order by external code."""

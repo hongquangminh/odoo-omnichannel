@@ -28,6 +28,11 @@
                 </header>
                 <sheet>
                     <field name="is_order_import_enabled" invisible="1"/>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_import_runs" type="object" class="oe_stat_button" icon="fa-history" groups="omni_core.group_omni_user">
+                            <field name="import_run_count" widget="statinfo" string="Import Runs"/>
+                        </button>
+                    </div>
                     <div class="oe_title">
                         <label for="name"/>
                         <h1>
