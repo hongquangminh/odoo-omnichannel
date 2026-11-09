@@ -39,16 +39,16 @@
             <form string="Đơn Shopee bỏ qua" create="0" delete="0">
                 <header>
                     <button name="action_import_order" type="object" string="Nhập đơn này"
-                            groups="account.group_account_user"
+                            groups="omni_core.group_omni_user,omni_core.group_omni_manager"
                             invisible="state not in ('pending_review', 'auto_legacy')"/>
                     <button name="action_retry_import" type="object" string="Thử lại"
-                            groups="account.group_account_user"
+                            groups="omni_core.group_omni_user,omni_core.group_omni_manager"
                             invisible="import_status not in ('fetch_failed', 'failed_create_order', 'failed_pipeline')"/>
                     <button name="action_open_confirm_wizard" type="object" string="Xác nhận thuộc hệ thống cũ"
-                            groups="account.group_account_user"
+                            groups="account.group_account_user,omni_core.group_omni_manager"
                             invisible="state not in ('pending_review', 'auto_legacy')"/>
                     <button name="action_open_unconfirm_wizard" type="object" string="Huỷ xác nhận"
-                            groups="account.group_account_user" invisible="state != 'confirmed_legacy'"/>
+                            groups="account.group_account_user,omni_core.group_omni_manager" invisible="state != 'confirmed_legacy'"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -73,6 +73,8 @@
                             <field name="input_record_id"/>
                             <field name="import_status" invisible="state != 'import_requested'"/>
                             <field name="import_fetch_error" invisible="not import_fetch_error"/>
+                            <field name="input_record_last_error" invisible="not input_record_last_error"/>
+                            <field name="order_state_error" invisible="not order_state_error"/>
                         </group>
                     </group>
                 </sheet>

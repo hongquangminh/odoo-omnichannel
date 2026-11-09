@@ -5,6 +5,7 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 # pylint: disable=abstract-method
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 
 class OmniShopeeOrderSkippedConfirm(models.TransientModel):
@@ -39,7 +40,10 @@ class OmniShopeeOrderSkippedConfirm(models.TransientModel):
 
     def action_apply(self):
         self.ensure_one()
-        self.skipped_ids.check_access('read')
+        if not (self.env.user.has_group('account.group_account_user')
+                or self.env.user.has_group('omni_core.group_omni_manager')):
+            raise AccessError(self.env._('Chỉ kế toán hoặc quản trị viên được thực hiện thao tác này.'))
+        self.skipped_ids.sudo(False).check_access('read')
         if self.mode == 'confirm':
             self.skipped_ids._shopee_confirm_legacy(self.note)
         else:

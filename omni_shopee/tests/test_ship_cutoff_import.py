@@ -8,6 +8,10 @@ from unittest.mock import patch
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 
+from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
+
+from ..exceptions import ShopeeAPIError
 from ..shopee_api import ShopeeAPIClient
 from .ship_cutoff_common import ShipCutoffCase, fake_create_order_from_input
 
@@ -16,15 +20,23 @@ class TestShipCutoffImport(ShipCutoffCase):
 
     def setUp(self):
         super().setUp()
-        self.accountant = new_test_user(self.env, login='kt_import',
-                                        groups='base.group_user,account.group_account_user')
+        self.omni_user = new_test_user(
+            self.env, login='omni_import', groups='base.group_user,omni_core.group_omni_user'
+        )
+        self.accountant = new_test_user(
+            self.env, login='kt_import', groups='base.group_user,account.group_account_user'
+        )
 
     def skipped(self, sn, state='auto_legacy'):
-        return self.make_row(sn, state).with_user(self.accountant)
+        return self.make_row(sn, state).with_user(self.omni_user)
 
     def press(self, row, returned):
-        with patch.object(ShopeeAPIClient, 'receive_order', return_value=returned):
-            row.action_import_order()
+        if isinstance(returned, Exception):
+            with patch.object(ShopeeAPIClient, 'receive_order', side_effect=returned):
+                row.action_import_order()
+        else:
+            with patch.object(ShopeeAPIClient, 'receive_order', return_value=returned):
+                row.action_import_order()
         row.invalidate_recordset()
 
     def create_jobs(self, sn):
@@ -39,10 +51,13 @@ class TestShipCutoffImport(ShipCutoffCase):
     def test_import_button(self):
         row = self.skipped('IMP')
         self.press(row, self.order('IMP', 'SHIPPED', pickup=self.before))
-        self.assertRecordValues(row, [{'state': 'import_requested', 'import_requested_by': self.accountant.id,
+        self.assertRecordValues(row, [{'state': 'import_requested', 'import_requested_by': self.omni_user.id,
                                        'import_fetch_error': False}])
         self.assertEqual(row.input_file_id, self.input_file('IMP'))
-        self.assertEqual(len(self.create_jobs('IMP')), 1)
+        jobs = self.create_jobs('IMP')
+        self.assertEqual(len(jobs), 1)
+        # Test that enqueued job's recordset is not superuser
+        self.assertFalse(jobs[0].records.env.su)
         self.assertEqual(self.status(row), 'in_progress')
         # the next update of that order is not skipped any more (it has an input record)
         kept = self.integration._omni_filter_received_orders([self.order('IMP', 'COMPLETED', pickup=self.before)])
@@ -56,17 +71,20 @@ class TestShipCutoffImport(ShipCutoffCase):
         with self.assertRaises(UserError):
             self.press(row, self.order('CONF', 'SHIPPED', pickup=self.before))
 
-    def test_import_needs_an_accountant_of_the_company(self):
+    def test_import_needs_an_operational_user_of_the_company(self):
         sales = new_test_user(self.env, login='sales_import', groups='base.group_user,sales_team.group_sale_salesman')
         row = self.make_row('NOPE', 'auto_legacy')
         with self.assertRaises(AccessError):
             row.with_user(sales).action_import_order()
         other = self.env['res.company'].create({'name': 'Other Co (import)'})
-        outsider = new_test_user(self.env, login='kt_other_import',
-                                 groups='base.group_user,account.group_account_user',
+        outsider = new_test_user(self.env, login='omni_other_import',
+                                 groups='base.group_user,omni_core.group_omni_user',
                                  company_id=other.id, company_ids=[(6, 0, other.ids)])
         with self.assertRaises(AccessError):
             row.with_user(outsider).action_import_order()
+        # An accountant without omni user permissions cannot import
+        with self.assertRaises(AccessError):
+            row.with_user(self.accountant).action_import_order()
         self.assertEqual(row.state, 'auto_legacy')
 
     def test_fetch_failure_then_polling_imports_the_order(self):
@@ -118,6 +136,18 @@ class TestShipCutoffImport(ShipCutoffCase):
         self.assertEqual(len(self.create_jobs('BUSY')), 1)
 
     def test_failed_pipeline_wins_and_retry_runs_the_step_to_the_end(self):
+        st = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'SHIPPED')
+        ], limit=1)
+        if st:
+            st.confirm_order = True
+        else:
+            self.env['omni.order.state'].create({
+                'name': 'Shipped Status',
+                'store_id': self.integration.id,
+                'code': 'SHIPPED',
+                'confirm_order': True,
+            })
         row = self.skipped('PIPE')
         self.press(row, self.order('PIPE', 'SHIPPED', pickup=self.before))
         with patch.object(type(self.integration), '_omni_create_order_from_input', fake_create_order_from_input):
@@ -126,14 +156,71 @@ class TestShipCutoffImport(ShipCutoffCase):
         input_record = self.input_file('PIPE')
         order = input_record.order_id
         self.assertTrue(order)
-        order.write({'omni_state_error': 'Failed step validation error'})
+        order.write({
+            'omni_status_code': 'SHIPPED',
+            'omni_state_error': 'Failed step validation error',
+            'state': 'draft',
+            'omni_status_applied_code': False,
+        })
         self.assertEqual(self.status(row), 'failed_pipeline')
-        with patch.object(
-            type(order), 'action_omni_retry_status', side_effect=lambda: order.write({'omni_state_error': False})
-        ):
-            row.action_retry_import()
+        # Calling row.action_retry_import() invokes order.action_omni_retry_status()
+        row.action_retry_import()
         self.assertFalse(order.omni_state_error)
+        self.assertEqual(order.state, 'sale')
         self.assertEqual(self.status(row), 'imported')
+
+    def test_transient_error_inside_job_propagates_as_retryable_job_error(self):
+        row = self.skipped('TRANS_JOB')
+        row.with_delay()._shopee_fetch_order()
+        job_record = self.env['queue.job'].search(
+            [('method_name', '=', '_shopee_fetch_order')], order='id desc', limit=1
+        )
+        self.assertTrue(job_record)
+        job = Job.load(self.env, job_record.uuid)
+        err = ShopeeAPIError('get_order_detail', 'error_server', 'Shopee busy')
+        with patch.object(ShopeeAPIClient, 'receive_order', side_effect=err):
+            with self.assertRaises(RetryableJobError):
+                job.perform()
+
+    def test_existing_retryable_job_error_passes_through(self):
+        row = self.skipped('RETRY_PASS')
+        orig = RetryableJobError('Shopee retry', seconds=120)
+        with patch.object(ShopeeAPIClient, 'receive_order', side_effect=orig):
+            with self.assertRaises(RetryableJobError) as cm:
+                row.action_import_order()
+            self.assertIs(cm.exception, orig)
+
+    def test_transient_error_outside_job_recorded_on_row(self):
+        row = self.skipped('TRANS_UI')
+        err = ShopeeAPIError('get_order_detail', 'error_server', 'Shopee busy')
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_shopee_order_skipped', level='WARNING'):
+            self.press(row, err)
+        self.assertEqual(self.status(row), 'fetch_failed')
+        self.assertIn('error_server', row.import_fetch_error)
+
+    def test_failure_diagnostics_exposed_for_both_stages(self):
+        """Accountant without input record ACL can view failure diagnostics."""
+        # Stage 1: failed_create_order exposes input_record_last_error
+        row1 = self.skipped('DIAG1')
+        self.press(row1, self.order('DIAG1', 'SHIPPED', pickup=self.before))
+        job1 = self.create_jobs('DIAG1')
+        job1.write({'state': 'failed', 'exc_message': 'Product barcode missing on line 1'})
+        row1.env.invalidate_all()
+        self.assertEqual(row1.import_status, 'failed_create_order')
+        self.assertIn('Product barcode missing on line 1', row1.with_user(self.accountant).input_record_last_error)
+
+        # Stage 2: failed_pipeline exposes order_state_error
+        row2 = self.skipped('DIAG2')
+        self.press(row2, self.order('DIAG2', 'SHIPPED', pickup=self.before))
+        with patch.object(type(self.integration), '_omni_create_order_from_input', fake_create_order_from_input):
+            self.perform(self.create_jobs('DIAG2'))
+        input_record = self.input_file('DIAG2')
+        order = input_record.order_id
+        self.assertTrue(order)
+        order.write({'omni_state_error': 'Invoice date outside fiscal period'})
+        row2.env.invalidate_all()
+        self.assertEqual(row2.import_status, 'failed_pipeline')
+        self.assertEqual(row2.with_user(self.accountant).order_state_error, 'Invoice date outside fiscal period')
 
     def test_webhook_code_3_skipped_before_cutoff(self):
         """Webhook code 3 for new order shipped before cutoff -> no input record, has skipped row."""

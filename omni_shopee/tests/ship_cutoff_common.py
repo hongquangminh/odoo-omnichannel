@@ -78,7 +78,7 @@ class ShipCutoffCase(OmniCase):
 
 def fake_create_order_from_input(store, record):
     """Stand-in for store._omni_create_order_from_input (no Shopee parsing)."""
-    env = store.env
+    env = store.sudo().env
     partner = env['res.partner'].create({'name': f'Buyer {record.name}'})
     product = env['product.product'].create({'name': f'P {record.name}', 'is_storable': True})
     order = env['sale.order'].create({
@@ -87,7 +87,7 @@ def fake_create_order_from_input(store, record):
         'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 10})],
     })
     order._omni_create_mapping(store, record.name)
-    record.write({'order_id': order.id})
+    record.sudo().write({'order_id': order.id})
     return order
 
 

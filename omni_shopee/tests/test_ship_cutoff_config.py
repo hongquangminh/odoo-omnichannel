@@ -55,6 +55,20 @@ class TestShipCutoffConfig(TransactionCase):
         self.integration.shopee_ship_cutoff_datetime = '2026-11-30 17:00:00'
         self.assertEqual(self.integration._shopee_cutoff_ts(), 1796058000)  # 2026-12-01 00:00 ICT
 
+    def test_native_import_enabled_toggle_refused_before_cutoff(self):
+        self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)
+        with self.assertRaises(ValidationError):
+            self.integration.write({'import_enabled': True})
+
+    def test_create_store_with_import_enabled_refused_before_cutoff(self):
+        with self.assertRaises(ValidationError):
+            self.env['omni.store'].create({
+                'name': 'Future Cutoff Store',
+                'channel': 'shopee',
+                'shopee_ship_cutoff_datetime': self.now + timedelta(days=1),
+                'import_enabled': True,
+            })
+
     def test_cutoff_change_is_tracked(self):
         self.env.cr.precommit.run()  # settle the creation-time tracking data of setUp
         for days in (2, 1):

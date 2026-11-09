@@ -146,3 +146,50 @@ class TestShipCutoffFilter(ShipCutoffCase):
         self.make_row('L_ASKED', 'import_requested')
         self.assertEqual(self.integration._shopee_legacy_order_sources(),
                          {'L_AUTO': 'auto', 'L_CONF': 'confirmed'})
+
+    def test_dense_window_recovery_with_shipped_before_cutoff_order(self):
+        """Spec 9.1 / 9.5: an order shipped before cutoff resolves line with skipped_9_1 and releases hold."""
+        t0 = int(fields.Datetime.to_datetime(self.cutoff).timestamp())
+        today = fields.Date.today()
+        self.integration.sudo().write({'shopee_orders_since': today, 'shopee_order_history_floor': today})
+        hold = self.env['omni.shopee.import.hold'].sudo().create({
+            'store_id': self.integration.id,
+            'run_id': 'run_dense_cutoff',
+            't0': t0,
+            'state': 'held',
+        })
+        line = self.env['omni.shopee.import.hold.line'].sudo().create({
+            'hold_id': hold.id,
+            'lo': self.before,
+            'hi': self.before,
+            'order_status': 'SHIPPED',
+            'state': 'open',
+            'recovery_phase': 'done',
+            'recovery_pass_id': 'pass_1',
+            'pin_orders_since': today,
+            'pin_history_floor': today,
+        })
+        order_sn = 'DENSE_CUTOFF_1'
+        order_data = self.order(order_sn, 'SHIPPED', pickup=self.before)
+        detail = order_data['data']
+        fake_adapter = type('FakeAdapter', (), {
+            'order_data_from_detail': lambda self_adapt, d, t: order_data,
+        })()
+        outcome, error = line._shopee_import(self.integration, fake_adapter, detail, t0)
+        self.assertEqual(outcome, 'skipped_9_1')
+        self.assertFalse(error)
+        row = self.row(order_sn)
+        self.assertTrue(row)
+        self.assertEqual(row.reason, 'shipped_before_cutoff')
+
+        self.env['omni.shopee.import.hold.candidate'].sudo().create({
+            'line_id': line.id,
+            'pass_id': 'pass_1',
+            'order_sn': order_sn,
+            'from_history': True,
+            'outcome': outcome,
+            'update_time': self.before,
+        })
+        line._shopee_recovery_evaluate()
+        self.assertEqual(line.state, 'resolved')
+        self.assertEqual(hold.state, 'resolved')

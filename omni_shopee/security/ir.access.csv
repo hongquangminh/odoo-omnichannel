@@ -11,6 +11,7 @@ access_omni_shopee_import_hold_candidate_manager,omni.shopee.import.hold.candida
 omni_shopee_import_hold_candidate_comp_rule,Omni Shopee Import Hold Candidate multi-company,omni.shopee.import.hold.candidate,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_dense_window_resolve_manager,omni.shopee.dense.window.resolve manager,omni.shopee.dense.window.resolve,omni_core.group_omni_manager,crud,
 omni_shopee_dense_window_resolve_comp_rule,Omni Shopee Dense Window Resolve multi-company,omni.shopee.dense.window.resolve,,crud,"[('hold_id.store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_order_skipped_user,omni.shopee.order.skipped user,omni.shopee.order.skipped,omni_core.group_omni_user,r,
 access_omni_shopee_order_skipped_account,omni.shopee.order.skipped account,omni.shopee.order.skipped,account.group_account_user,r,
 access_omni_shopee_order_skipped_manager,omni.shopee.order.skipped manager,omni.shopee.order.skipped,omni_core.group_omni_manager,r,
 omni_shopee_order_skipped_comp_rule,Omni Shopee Order Skipped multi-company,omni.shopee.order.skipped,,crud,"[('store_id.company_id', 'in', company_ids)]"

@@ -12,6 +12,7 @@ from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
 
 from .. import ship_cutoff
 from .ship_cutoff_common import ShipCutoffCase
@@ -69,9 +70,62 @@ class TestShipCutoffSkipped(ShipCutoffCase):
         with patch.object(type(self.Skipped), 'search', return_value=self.Skipped.browse()):
             with self.assertRaises(UserError):
                 self.record('SN3', AUTO)
-            with self.assertRaises(RetryableJobError):
-                self.Skipped.with_context(job_uuid='job-x')._shopee_record_skip(
-                    self.integration, 'SN3', self.order('SN3', 'SHIPPED', pickup=self.before)['data'], AUTO)
+
+        # In a real queue job performed via Job.load(...).perform(), RetryableJobError is raised
+        order_detail = self.order('SN3', 'SHIPPED', pickup=self.before)
+        with patch.object(type(self.integration), '_omni_get_adapter') as mock_adapter_cls:
+            mock_adapter = mock_adapter_cls.return_value
+            mock_adapter.receive_order.return_value = order_detail
+            self.integration.with_delay()._omni_import_order('SN3')
+            job_record = self.env['queue.job'].search(
+                [('method_name', '=', '_omni_import_order')], order='id desc', limit=1
+            )
+            self.assertTrue(job_record)
+            job = Job.load(self.env, job_record.uuid)
+            with patch.object(type(self.Skipped), 'search', return_value=self.Skipped.browse()):
+                with self.assertRaises(RetryableJobError):
+                    job.perform()
+
+    def test_acl_roles_omni_user_and_manager(self):
+        row = self.make_row('SN_ACL', 'auto_legacy')
+        omni_user = new_test_user(
+            self.env, login='omni_u', groups='base.group_user,omni_core.group_omni_user'
+        )
+        manager = new_test_user(
+            self.env, login='omni_m', groups='base.group_user,omni_core.group_omni_manager'
+        )
+        accountant = new_test_user(
+            self.env, login='kt_u', groups='base.group_user,account.group_account_user'
+        )
+
+        # 1. Omni User can read and import, but cannot confirm legacy
+        self.assertEqual(row.with_user(omni_user).order_sn, 'SN_ACL')
+        with self.assertRaises(AccessError):
+            row.with_user(omni_user)._shopee_confirm_legacy('evidence')
+        with self.assertRaises(AccessError):
+            row.with_user(omni_user).action_open_confirm_wizard()
+
+        # 2. Accountant can confirm legacy, but cannot import/retry
+        with self.assertRaises(AccessError):
+            row.with_user(accountant).action_import_order()
+        with self.assertRaises(AccessError):
+            row.with_user(accountant).action_retry_import()
+        row.with_user(accountant)._shopee_confirm_legacy('evidence-kt')
+        self.assertEqual(row.state, 'confirmed_legacy')
+
+        # 3. Manager can unconfirm legacy and import/retry
+        row.with_user(manager)._shopee_unconfirm_legacy('undo')
+        self.assertEqual(row.state, 'pending_review')
+        with patch.object(type(self.integration), '_omni_get_adapter') as mock_adapter_cls:
+            mock_adapter = mock_adapter_cls.return_value
+            mock_adapter.receive_order.return_value = self.order('SN_ACL', 'SHIPPED', pickup=self.after)
+            row.with_user(manager).action_import_order()
+        self.assertEqual(row.state, 'import_requested')
+
+        # 4. Direct write refused for all
+        for user in (omni_user, accountant, manager):
+            with self.assertRaises(AccessError):
+                row.with_user(user).write({'state': 'auto_legacy'})
 
     def test_input_file_link_is_looked_up(self):
         row = self.make_row('SN4', 'import_requested')

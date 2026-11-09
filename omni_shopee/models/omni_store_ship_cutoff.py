@@ -4,6 +4,7 @@
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 # pylint: disable=consider-merging-classes-inherited,abstract-method,prefer-env-translation,translation-not-lazy
+# pylint: disable=try-except-raise
 """Ship cut-off at go-live (spec 9.1)."""
 from collections import Counter
 from datetime import timedelta, timezone
@@ -11,8 +12,12 @@ import logging
 import math
 import time
 
+import psycopg2.errors
+
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
+
+from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const, ship_cutoff
 
@@ -46,9 +51,24 @@ class OmniStore(models.Model):
                     'Cửa hàng "%s": không đặt cùng lúc "Bỏ qua đơn đã giao vận chuyển trước" và ngày cắt theo '
                     'ngày tạo đơn; thời điểm cắt giao vận chuyển thay cho ngày cắt theo ngày tạo đơn.') % rec.name)
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        for rec in records:
+            if (
+                rec.channel == 'shopee'
+                and (rec.receive_orders_cron_id_active or rec.import_enabled)
+                and rec._shopee_before_ship_cutoff()
+            ):
+                raise ValidationError(_(
+                    'Cửa hàng "%(store)s": không bật nhập đơn trước thời điểm cắt giao vận chuyển '
+                    '(%(cutoff)s UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
+        return records
+
     def write(self, vals):
+        watched = {'shopee_ship_cutoff_datetime', 'receive_orders_cron_id_active', 'import_enabled'} & set(vals)
         result = super().write(vals)
-        if {'shopee_ship_cutoff_datetime', 'receive_orders_cron_id_active', 'import_enabled'} & set(vals):
+        if watched:
             for rec in self:
                 if (
                     rec.channel == 'shopee'
@@ -68,6 +88,7 @@ class OmniStore(models.Model):
     def _shopee_ship_cutoff_gate(self):
         """Rule 0: nothing is imported before the cut-off."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         if self._shopee_before_ship_cutoff():
             raise UserError(_(
                 'Cửa hàng "%(store)s": chưa đến thời điểm cắt giao vận chuyển (%(cutoff)s UTC), chưa nhập đơn nào.',
@@ -81,6 +102,7 @@ class OmniStore(models.Model):
 
     def _omni_filter_received_orders(self, orders: list[dict]) -> list[dict]:
         """Override core filter: skip orders shipped before cutoff."""
+        self.sudo(False).check_access('read')
         orders = super()._omni_filter_received_orders(orders)
         if self.channel != 'shopee' or not self.shopee_ship_cutoff_datetime or not orders:
             return orders
@@ -113,9 +135,11 @@ class OmniStore(models.Model):
                 skipped_model._shopee_record_skip(self, sn, detail, decision, row=row)
         return kept
 
+    @api.private
     def _shopee_existing_order_sns(self, sns):
         """Order numbers that already have an input record or a mapped sales order in this store."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         if not sns:
             return set()
         sns_list = [str(sn) for sn in sns]
@@ -137,14 +161,17 @@ class OmniStore(models.Model):
             | set(orders.mapped('client_order_ref'))
         )
 
+    @api.private
     def _shopee_legacy_order_sources(self):
         """Orders that belong to the legacy system: order_sn -> 'auto' or 'confirmed'."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         rows = self.env['omni.shopee.order.skipped'].sudo().search([
             ('store_id', '=', self.id), ('state', 'in', LEGACY_STATES),
         ])
         return {row.order_sn: 'confirmed' if row.state == 'confirmed_legacy' else 'auto' for row in rows}
 
+    @api.private
     def _shopee_ship_cutoff_dry_run(self, days=14, cutoff=None, mode='current'):
         """Read-only dry run of the ship cut-off rules on recently updated orders."""
         self.ensure_one()
@@ -210,9 +237,11 @@ class OmniStore(models.Model):
             'estimated_import_get_calls': fetched['list_calls'] + detail_calls + synced,
         }
 
+    @api.private
     def _shopee_collect_unshipped(self, history_days):
         """Read-only: every order Shopee still shows READY_TO_SHIP or PROCESSED."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         adapter = self._omni_get_adapter()
         window = const.ORDER_LIST_MAX_DAYS_RANGE * 86400
         end = int(time.time())
@@ -229,11 +258,13 @@ class OmniStore(models.Model):
             end = start
         return {'windows': windows, 'orders': orders}
 
+    @api.private
     def _shopee_ship_cutoff_backlog_scan(
         self, history_days, snapshot_sns=(), legacy_unshipped_sns=(), commit_each=False
     ):
         """After cut-off: import unshipped backlog orders through normal filter and report coverage."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         if not self.shopee_ship_cutoff_datetime:
             raise UserError(_('Chưa đặt thời điểm cắt giao vận chuyển.'))
         self._shopee_ship_cutoff_gate()
@@ -250,7 +281,15 @@ class OmniStore(models.Model):
             try:
                 with self.env.cr.savepoint():
                     self._omni_import_order(sn)
+            except (
+                RetryableJobError,
+                psycopg2.errors.SerializationFailure,
+                psycopg2.errors.DeadlockDetected,
+                psycopg2.errors.LockNotAvailable,
+            ):
+                raise
             except Exception as ex:  # noqa: BLE001 - reported, the scan goes on
+                self._omni_reraise_if_transient(ex)
                 errors[sn] = str(ex)
             else:
                 if commit_each:
@@ -277,9 +316,11 @@ class OmniStore(models.Model):
             'errors': errors,
         }
 
+    @api.private
     def _shopee_ship_cutoff_preflight(self):
         """Spec 5, step 2b: check readiness before starting import after cut-off."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         problems = []
         if not self.shopee_ship_cutoff_datetime:
             problems.append(_('chưa đặt thời điểm cắt giao vận chuyển'))
@@ -308,9 +349,11 @@ class OmniStore(models.Model):
                               store=self.name, problems='; '.join(problems)))
         return True
 
+    @api.private
     def _shopee_go_live_enable_import(self):
         """Spec 5, step 4: after 00:00, check, then switch the import on."""
         self.ensure_one()
+        self.sudo(False).check_access('write')
         self._shopee_ship_cutoff_preflight()
         self._shopee_ship_cutoff_gate()
         self.receive_orders_cron_id_active = True
