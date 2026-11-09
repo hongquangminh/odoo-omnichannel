@@ -510,8 +510,16 @@ class TestShopeeTokenSession(TransactionCase):
                     # 6. Thread B should now unblock and finish promptly
                     self.assertTrue(thread_finished.wait(timeout=5.0), "Thread B must finish after Cursor A commits")
                 finally:
+                    try:
+                        cr_a.rollback()
+                    except Exception:
+                        pass
                     if th_b and th_b.is_alive():
                         th_b.join(timeout=5.0)
+                    self.assertFalse(
+                        th_b.is_alive(),
+                        "Worker B failed to terminate before leaving Registry._lock patch",
+                    )
         finally:
             try:
                 cr_a.rollback()
