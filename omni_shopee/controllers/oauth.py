@@ -163,6 +163,16 @@ class ShopeeOAuth(Controller):
             wizard.refresh_token = refresh_token
             if shop_id:
                 wizard.shop_id = str(shop_id)
+                existing_store = env['omni.store'].sudo().search([
+                    ('id', '!=', store_id),
+                    ('shopee_shop_id', '=', str(shop_id)),
+                ], limit=1)
+                if existing_store:
+                    raise UserError(env._(
+                        'Shop ID %(shop_id)s is already connected to store %(store)s.',
+                        shop_id=shop_id,
+                        store=existing_store.name,
+                    ))
 
             # Smoke test shop info
             wizard._build_and_test_client_from_wizard()
@@ -173,6 +183,10 @@ class ShopeeOAuth(Controller):
                 'key': access_token,
                 'refresh_token': refresh_token,
                 'access_token_expiration_date': exp_date_str,
+            })
+            wizard.write({
+                'key': False,
+                'refresh_token': False,
             })
 
         except Exception as ex:  # pylint: disable=broad-exception-caught

@@ -9,7 +9,7 @@ import psycopg2.errors
 from psycopg2 import IntegrityError
 
 from odoo import fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.service.model import call_kw
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
@@ -121,9 +121,10 @@ class TestShopeeStore(OmniCase):
         with self.assertRaises(RetryableJobError):
             self.shopee_store.with_context(job_uuid='job-uuid-abc')._omni_reraise_if_transient(err)
 
-        # Outside job: re-raised unchanged as ShopeeAPIError
-        with self.assertRaises(ShopeeAPIError):
+        # Outside job: surfaces as UserError with no "Retrying..." wording
+        with self.assertRaises(UserError) as cm:
             self.shopee_store._omni_reraise_if_transient(err)
+        self.assertNotIn("Retrying...", str(cm.exception))
 
     def test_shopee_token_session_updates_token(self):
         # Create store on independent committed cursor so token session cursor can see it

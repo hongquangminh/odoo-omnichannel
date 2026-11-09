@@ -221,7 +221,8 @@ class OmniStore(models.Model):
             if is_transient_error(ex):
                 if self.env.context.get('job_uuid'):
                     raise RetryableJobError(str(ex)) from ex
-                raise ex
+                msg = str(ex).replace(' Retrying...', '').replace('. Retrying...', '.')
+                raise UserError(msg) from ex
         return super()._omni_reraise_if_transient(ex)
 
     @api.private
@@ -558,7 +559,7 @@ class OmniStore(models.Model):
 
         excluded_states = ('cancel',) if include_done else ('cancel', 'done')
         pickings = order.picking_ids.filtered(
-            lambda p: p.state not in excluded_states and p.picking_type_code != 'incoming'
+            lambda p: p.state not in excluded_states and p.picking_type_code == 'outgoing'
         )
         for picking in pickings:
             if not picking.carrier_tracking_ref:
@@ -612,7 +613,8 @@ class OmniStore(models.Model):
         """Export tracking to Shopee for the pickings of a single sales order."""
         self.ensure_one()
         order = pickings.mapped('sale_id')
-        assert len(order) == 1, 'Export tracking expects pickings from a single sales order.'
+        if len(order) != 1:
+            raise UserError(self.env._('Export tracking expects pickings from a single sales order.'))
 
         carrier = pickings.carrier_id[:1] or order.carrier_id
         tracking_data = [{'carrier': carrier.name}] if carrier else []
@@ -634,7 +636,9 @@ class OmniStore(models.Model):
         if result and isinstance(result, list):
             tracking_number = result[0].get('tracking')
             if tracking_number:
-                for picking in pickings.filtered(lambda p: not p.carrier_tracking_ref):
+                for picking in pickings.filtered(
+                    lambda p: not p.carrier_tracking_ref and p.picking_type_code == 'outgoing'
+                ):
                     picking.carrier_tracking_ref = tracking_number
 
         return bool(result)
@@ -650,7 +654,8 @@ class OmniStore(models.Model):
         del product
         if self.channel == 'shopee':
             if not external_tax_ids and self.shopee_sale_tax_id:
-                return self.shopee_sale_tax_id
+                if not self.shopee_sale_tax_id.company_id or self.shopee_sale_tax_id.company_id == self.company_id:
+                    return self.shopee_sale_tax_id
             if external_tax_ids:
                 odoo_tax = self.try_get_odoo_tax(external_tax_ids)
                 if odoo_tax:
@@ -670,6 +675,14 @@ class OmniStore(models.Model):
             external_tax_ids = line.get('taxes') or []
             return self.get_taxes_from_external_list(product, external_tax_ids)
         return super()._omni_line_taxes(line, data)
+
+    def _omni_discount_taxes(self, disc: dict, data: dict):
+        """Shopee discount taxes hook: uses shopee_sale_tax_id (same company) when set."""
+        self.ensure_one()
+        if self.channel == 'shopee':
+            external_tax_ids = disc.get('taxes') or []
+            return self.get_taxes_from_external_list(self.discount_product_id, external_tax_ids)
+        return super()._omni_discount_taxes(disc, data)
 
     def _omni_post_create_order(self, order, data: dict) -> None:
         """Post order creation hook: sync FBS tracking when created in SHIPPED or COMPLETED."""

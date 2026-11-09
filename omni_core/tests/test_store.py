@@ -329,3 +329,22 @@ class TestOmniStore(OmniCase):
                 self.store._omni_adapter_class()
         finally:
             self.fake_adapter_patcher.start()
+
+    def test_10_action_activate_and_deactivate(self):
+        """action_omni_activate / action_omni_deactivate allow managers to transition store state,
+        while plain group_omni_user gets AccessError.
+        """
+        self.store.state = 'draft'
+        # Manager can activate
+        self.store.with_user(self.manager_a).action_omni_activate()
+        self.assertEqual(self.store.state, 'active')
+
+        # Manager can deactivate
+        self.store.with_user(self.manager_a).action_omni_deactivate()
+        self.assertEqual(self.store.state, 'inactive')
+
+        # Plain user gets AccessError
+        with self.assertRaises(AccessError):
+            self.store.with_user(self.user_a).action_omni_activate()
+        with self.assertRaises(AccessError):
+            self.store.with_user(self.user_a).action_omni_deactivate()

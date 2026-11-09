@@ -9,7 +9,6 @@ page the run expects next. A stale, requeued or pre-upgrade job is refused befor
 """
 from datetime import datetime, timezone
 import logging
-from unittest.mock import MagicMock
 import uuid
 
 from markupsafe import Markup
@@ -132,8 +131,8 @@ class OmniStore(models.Model):
             run_id = self.env.context.get(MANUAL_RUN_CONTEXT_KEY)
             if not run_id or run_id != self.shopee_import_run_id:
                 raise UserError(_(
-                    'Cửa hàng "%s": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước khi nâng cấp, hoặc nút '
-                    '"Import Orders" ở tab Kiểm thử). Dùng nút "Import Orders Now" của cửa hàng.',
+                    'Cửa hàng "%s": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước khi nâng cấp, '
+                    'hoặc nút "Import Orders" ở tab Kiểm thử). Chạy tác vụ định kỳ "Import Orders" của cửa hàng.',
                     self.name,
                 ))
             return self._shopee_import_first_state(run_id)
@@ -209,7 +208,7 @@ class OmniStore(models.Model):
         if adapter.run_is_held() is True:
             return None
         end = adapter.run_end_datetime()
-        if isinstance(end, datetime) and not isinstance(end, MagicMock):
+        if isinstance(end, datetime):
             if not self.last_receive_orders_datetime or end > self.last_receive_orders_datetime:
                 return end
         return None
@@ -221,8 +220,6 @@ class OmniStore(models.Model):
             fields_set.update({
                 'shopee_import_run_id',
                 'shopee_import_run_seq',
-                'shopee_orders_since',
-                'shopee_order_history_floor',
             })
         return fields_set
 
@@ -254,8 +251,6 @@ class OmniStore(models.Model):
         }[line.recovery_phase]
         line.write(dict(step(), recovery_seq=seq + 1))
         line._shopee_recovery_enqueue()
-
-    _shopee_execute_recovery_step = _shopee_recovery_step
 
     @api.private
     def _shopee_release_hold(self, hold_id):

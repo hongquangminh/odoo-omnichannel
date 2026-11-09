@@ -48,9 +48,11 @@ class ShopeeAuthError(UserError):
 
 def raise_transient_error(env, message, seconds=60):
     """Use queue retry semantics in jobs and a readable UserError in UI calls."""
+    msg = str(message)
     if env and env.context.get('job_uuid'):
-        raise RetryableJobError(str(message), seconds=seconds) from None
-    raise UserError(str(message)) from None
+        raise RetryableJobError(msg, seconds=seconds) from None
+    msg = msg.replace(' Retrying...', '').replace('. Retrying...', '.')
+    raise UserError(msg) from None
 
 
 def is_expired_timestamp(ex):

@@ -67,5 +67,5 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 176
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 689
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 177
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 699

@@ -19,6 +19,8 @@
         <field name="arch" type="xml">
             <form string="Store">
                 <header>
+                    <button name="action_omni_activate" type="object" string="Activate" class="oe_highlight" invisible="state == 'active'" groups="omni_core.group_omni_manager"/>
+                    <button name="action_omni_deactivate" type="object" string="Deactivate" invisible="state != 'active'" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="oe_highlight"/>
                     <button name="action_omni_import_locations" type="object" string="Import Locations"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,active,inactive"/>

@@ -1,11 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,abstract-method,no-member,duplicate-code
 # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-return-statements
+# pylint: disable=too-many-nested-blocks
 # pylint: disable=broad-exception-caught,cell-var-from-loop,consider-merging-classes-inherited
 # pylint: disable=no-name-in-module,import-error,try-except-raise
 """Shopee product import, mapping, and stock synchronization."""
 
-import base64
 import logging
 import re
 from markupsafe import Markup
@@ -528,6 +528,24 @@ class OmniStore(models.Model):
                         else:
                             if not template.attribute_line_ids and attribute_lines:
                                 template.write({'attribute_line_ids': attribute_lines})
+                            elif template.attribute_line_ids and attr_values_by_attr:
+                                for attr, values in attr_values_by_attr.items():
+                                    existing_line = template.attribute_line_ids.filtered(
+                                        lambda line: line.attribute_id == attr
+                                    )
+                                    if existing_line:
+                                        missing_vals = values - existing_line.value_ids
+                                        if missing_vals:
+                                            existing_line.write({
+                                                'value_ids': [fields.Command.link(v.id) for v in missing_vals]
+                                            })
+                                    else:
+                                        template.write({
+                                            'attribute_line_ids': [fields.Command.create({
+                                                'attribute_id': attr.id,
+                                                'value_ids': [fields.Command.set(values.ids)],
+                                            })],
+                                        })
                             write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
                             }
@@ -624,9 +642,11 @@ class OmniStore(models.Model):
                                     'weight': float(template_data.get('weight') or template.weight or 0.0),
                                 })
 
-                    # 4. Images: template cover & gallery attachments, and variant cover images
+                    # 4. Images: template cover & variant cover images
                     for img in external_images or []:
                         if img.ttype == ProductType.PRODUCT_TEMPLATE:
+                            if not (img.is_cover and not template.image_1920):
+                                continue
                             try:
                                 img_b64 = adapter.get_image_data(img.src)
                             except RetryableJobError:
@@ -648,20 +668,7 @@ class OmniStore(models.Model):
                                 b64_str = (
                                     img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
                                 )
-                                if img.is_cover and not template.image_1920:
-                                    template.image_1920 = b64_str
-                                self.env['ir.attachment'].create({
-                                    'name': getattr(img, 'name', '') or f"template_{template.id}",
-                                    'res_model': 'product.template',
-                                    'res_id': template.id,
-                                    'raw': base64.b64decode(b64_str),
-                                })
-                                if 'product.image' in self.env:
-                                    self.env['product.image'].create({
-                                        'name': getattr(img, 'name', '') or f"template_{template.id}",
-                                        'product_tmpl_id': template.id,
-                                        'image_1920': b64_str,
-                                    })
+                                template.image_1920 = b64_str
 
                         elif img.ttype == ProductType.PRODUCT_PRODUCT:
                             v_id = str(getattr(img, 'variant_code', ''))
@@ -689,12 +696,6 @@ class OmniStore(models.Model):
                                         img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
                                     )
                                     p.image_variant_1920 = b64_str
-                                    self.env['ir.attachment'].create({
-                                        'name': getattr(img, 'name', '') or f"variant_{p.id}",
-                                        'res_model': 'product.product',
-                                        'res_id': p.id,
-                                        'raw': base64.b64decode(b64_str),
-                                    })
 
                     # 5. Template mapping
                     tmpl_sku = (

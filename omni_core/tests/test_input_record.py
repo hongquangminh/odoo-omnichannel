@@ -13,7 +13,7 @@ from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
-from ..exceptions import RetryableJobError
+from ..exceptions import OmniError, RetryableJobError
 from .common import OmniCase
 
 
@@ -315,7 +315,10 @@ class TestOmniInputRecord(OmniCase):
         def worker_b():
             try:
                 with mute_logger("odoo.sql_db"):
-                    store_b.with_context(omni_skip_create_order=True)._omni_create_input_record({
+                    store_b.with_context(
+                        omni_skip_create_order=True,
+                        job_uuid="test-input-race-uuid",
+                    )._omni_create_input_record({
                         "id": "ORD_RACE_CONCURRENT",
                         "data": {"v": 2},
                     })
@@ -346,11 +349,28 @@ class TestOmniInputRecord(OmniCase):
         self.assertIsInstance(
             thread_result["exception"],
             RetryableJobError,
-            f"Expected RetryableJobError, got {thread_result['exception']!r}",
+            f"Expected RetryableJobError inside job, got {thread_result['exception']!r}",
         )
         self.assertTrue(thread_result["query_ok"], "Transaction B should remain usable")
 
-        # Other UniqueViolation constraint errors must NOT be converted to RetryableJobError
+        # Outside a job (no job_uuid), UniqueViolation on omni_input_record_store_name_uniq raises OmniError
+        class UniqViolation(psycopg2.errors.UniqueViolation):
+            """Simulated UniqueViolation for input record uniqueness."""
+
+            @property
+            def diag(self):
+                """Return simulated diagnostic error record."""
+                return type("Diag", (), {"constraint_name": "omni_input_record_store_name_uniq"})()
+
+        uniq_error = UniqViolation("duplicate key violates omni_input_record_store_name_uniq")
+        with patch.object(input_record_cls, "create", side_effect=uniq_error):
+            with self.assertRaises(OmniError):
+                self.store.with_context(omni_skip_create_order=True)._omni_create_input_record({
+                    "id": "ORD_NO_JOB_RACE",
+                    "data": {},
+                })
+
+        # Other UniqueViolation constraint errors must NOT be converted to RetryableJobError or OmniError
         class OtherUniqueViolation(psycopg2.errors.UniqueViolation):
             """Simulated UniqueViolation with custom constraint name."""
 

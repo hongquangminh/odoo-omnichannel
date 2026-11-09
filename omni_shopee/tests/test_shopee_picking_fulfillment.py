@@ -62,6 +62,11 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.assertTrue(res)
             self.assertEqual(self.picking.carrier_tracking_ref, 'SPX_REVERSE_123')
 
+    def test_shopee_export_tracking_invalid_order_count_raises_user_error(self):
+        empty_pickings = self.env['stock.picking']
+        with self.assertRaises(UserError):
+            self.store._shopee_export_tracking(empty_pickings)
+
     def test_fbs_tracking_sync_on_shipped_order_update(self):
         mock_adapter = MagicMock()
         mock_adapter.get_tracking_number.return_value = {'tracking_number': 'FBS_TRK_AUTO_999'}
@@ -240,6 +245,20 @@ class TestShopeePickingFulfillment(TransactionCase):
         self.order.omni_shopee_tracking_ref = 'OUT_TRK_1'
         receipt = self._return_receipt()
         self.assertFalse(receipt.carrier_tracking_ref)
+
+    def _internal_picking(self):
+        """Internal transfer for 2-step / 3-step delivery flows (e.g. Pick -> Ship)."""
+        return self.env['stock.picking'].create({
+            'picking_type_id': self.env.ref('stock.picking_type_internal').id,
+            'location_id': self.env.ref('stock.stock_location_stock').id,
+            'location_dest_id': self.env.ref('stock.stock_location_output').id,
+            'sale_id': self.order.id,
+        })
+
+    def test_internal_picking_does_not_take_the_delivery_tracking(self):
+        self.order.omni_shopee_tracking_ref = 'OUT_TRK_INTERNAL_TEST'
+        internal_picking = self._internal_picking()
+        self.assertFalse(internal_picking.carrier_tracking_ref)
 
     def test_tracking_push_skips_return_receipts(self):
         receipt = self._return_receipt()

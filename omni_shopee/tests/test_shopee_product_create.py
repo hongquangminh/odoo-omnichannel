@@ -262,12 +262,13 @@ class TestShopeeProductCreation(TransactionCase):
             'auto_create_products': True,
         })
 
-    def _create(self, item, models=None):
+    def _create(self, item, models=None, image_data=TINY_PNG_B64):
         """Run product creation for one item."""
+        img_kw = {'side_effect': image_data} if callable(image_data) else {'return_value': image_data}
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [item], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value=models or {}), \
-                patch.object(ShopeeAPIClient, 'get_image_data', return_value=TINY_PNG_B64):
+                patch.object(ShopeeAPIClient, 'get_image_data', **img_kw):
             item_id = str(item['item_id'])
             code = f"{item_id}-0" if not models else f"{item_id}-{models['model'][0]['model_id']}"
             sku = item.get('item_sku') or (models and models['model'][0].get('model_sku')) or ''
@@ -305,6 +306,98 @@ class TestShopeeProductCreation(TransactionCase):
         self.assertTrue(template.image_1920)
         self.assertTrue(red_l.image_variant_1920)
         self.assertTrue(black_xl.image_variant_1920)
+
+    def test_catalog_growth_adds_new_variant_to_existing_template(self):
+        """When an existing mapped template gains a third Shopee model, the new variant
+        is created, mapped, and priced, while old variants are untouched.
+        """
+        template = self._create(VARIANT_ITEM, VARIANT_MODELS)
+        old_v1 = self.env['product.product']._omni_from_external(self.integration, '3001-9001')
+        old_v2 = self.env['product.product']._omni_from_external(self.integration, '3001-9002')
+        self.assertTrue(old_v1)
+        self.assertTrue(old_v2)
+
+        # Listing gains a 3rd model: Size M, Red
+        models_v3 = {
+            'tier_variation': [
+                {'name': 'Mau sac', 'option_list': [
+                    {'option': 'Do', 'image': {'image_url': 'https://cf.shopee.vn/file/red'}},
+                    {'option': 'Den', 'image': {'image_url': 'https://cf.shopee.vn/file/black'}},
+                ]},
+                {'name': 'Size', 'option_list': [{'option': 'L'}, {'option': 'XL'}, {'option': 'M'}]},
+            ],
+            'model': [
+                {'model_id': 9001, 'model_sku': 'HELMET-RED-L', 'tier_index': [0, 0],
+                 'price_info': [{'original_price': 320000.0}]},
+                {'model_id': 9002, 'model_sku': 'HELMET-BLACK-XL', 'tier_index': [1, 1],
+                 'price_info': [{'original_price': 350000.0}]},
+                {'model_id': 9003, 'model_sku': 'HELMET-RED-M', 'tier_index': [0, 2],
+                 'price_info': [{'original_price': 310000.0}]},
+            ],
+        }
+
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [VARIANT_ITEM], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=models_v3), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=TINY_PNG_B64):
+            created_prod = self.integration._omni_create_product({
+                'product_code': '3001-9003',
+                'sku': 'HELMET-RED-M',
+                'name': 'Mu bao hiem Do M',
+            })
+
+        self.assertTrue(created_prod, "New model should be resolved to a product")
+        self.assertEqual(created_prod.default_code, 'HELMET-RED-M')
+        self.assertEqual(created_prod.lst_price, 310000.0)
+        self.assertEqual(created_prod.product_tmpl_id, template)
+
+        # Mapped via omni external mapping
+        mapped_v3 = self.env['product.product']._omni_from_external(self.integration, '3001-9003')
+        self.assertEqual(mapped_v3, created_prod)
+
+        # Old variants untouched
+        self.assertTrue(old_v1.exists())
+        self.assertTrue(old_v2.exists())
+        self.assertIn(old_v1.id, template.product_variant_ids.ids)
+        self.assertIn(old_v2.id, template.product_variant_ids.ids)
+
+    def test_reimport_item_leaves_attachment_count_unchanged_and_no_second_image_get(self):
+        """Importing the same item twice leaves template attachment count unchanged
+        and makes no second image GET for template cover or gallery images.
+        """
+        get_image_calls = []
+
+        def spy_get_image(url):
+            get_image_calls.append(url)
+            return TINY_PNG_B64
+
+        item_id = str(SIMPLE_ITEM['item_id'])
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(ShopeeAPIClient, 'get_image_data', side_effect=spy_get_image):
+            self.integration._import_external_product(item_id)
+
+            tmpl = self.env['product.template']._omni_from_external(self.integration, item_id)
+            self.assertTrue(tmpl)
+            att_count_first = self.env['ir.attachment'].search_count([
+                ('res_model', '=', 'product.template'),
+                ('res_id', '=', tmpl.id),
+            ])
+            first_call_count = len(get_image_calls)
+            self.assertGreater(first_call_count, 0)
+
+            # Re-import the exact same item via _import_external_product
+            self.integration._import_external_product(item_id)
+
+            att_count_second = self.env['ir.attachment'].search_count([
+                ('res_model', '=', 'product.template'),
+                ('res_id', '=', tmpl.id),
+            ])
+            second_call_count = len(get_image_calls)
+
+            self.assertEqual(att_count_second, att_count_first, "Attachment count must not grow on re-import")
+            self.assertEqual(second_call_count, first_call_count, "No second image GET should be made on re-import")
 
     def test_reused_template_keeps_preexisting_variants(self):
         """A reused template keeps every pre-existing variant, even if Shopee lists only a subset."""

@@ -61,6 +61,12 @@ class OmniStore(models.Model):
             return product.taxes_id.filtered(lambda t: not t.company_id or t.company_id == self.company_id)
         return self.env["account.tax"]
 
+    def _omni_discount_taxes(self, disc: dict, data: dict):
+        """Determine taxes for an order-level discount line. Hook for channel overrides."""
+        self.ensure_one()
+        del disc, data
+        return self.env["account.tax"]
+
     def _omni_prepare_order_line_vals(self, line: dict, data: dict) -> dict:
         """Prepare values dictionary for creating a sale.order.line."""
         self.ensure_one()
@@ -272,12 +278,13 @@ class OmniStore(models.Model):
                     raise OmniError(
                         store.env._("Store %(store)s has no discount product configured.", store=store.name)
                     )
+                disc_taxes = store._omni_discount_taxes(disc, data)
                 disc_vals = {
                     "product_id": store.discount_product_id.id,
                     "name": disc.get("name") or store.discount_product_id.display_name,
                     "product_uom_qty": 1.0,
                     "price_unit": -disc_amt,
-                    "tax_ids": [Command.clear()],
+                    "tax_ids": [Command.set(disc_taxes.ids)] if disc_taxes else [Command.clear()],
                 }
                 lines_vals.append(Command.create(disc_vals))
 

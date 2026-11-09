@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
+# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments,too-many-statements
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,invalid-name
 # pylint: disable=import-outside-toplevel
@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+import threading
 from unittest.mock import Mock, PropertyMock, patch
 import psycopg2.errors
 import requests
@@ -22,6 +23,7 @@ from odoo.tools import mute_logger
 from odoo.addons.omni_core.tests.common import OmniCase
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
+from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, is_expired_timestamp, is_transient_error
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku, split_product_code
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -64,7 +66,9 @@ class TestShopeeErrorClassification(TransactionCase):
             requests.exceptions.ConnectionError(),
             ShopeeAPIError('op', 'error_server', 'm'),
             ShopeeAPIError('op', 'error_rate_limit', 'm'),
+            ShopeeAPIError('op', 'error_busy', 'm'),
             ShopeeAPIError('op', 'common.error_server', 'm'),
+            ShopeeAPIError('op', 'common.error_busy', 'm'),
         ]
         permanent = [
             ShopeeAPIError('op', 'error_param', 'm'),
@@ -388,6 +392,114 @@ class TestShopeeTokenSession(TransactionCase):
                 adapter._shopee_request('get_order_detail')
         refresh.assert_called_once_with(force=True)
         self.assertTrue(any('rejected the access token' in log for log in cm.output))
+
+    def test_concurrent_advisory_lock_contention_blocks_and_reuses_token(self):
+        """Cursor A holds the advisory lock and writes a fresh token;
+        session B in a thread on its own cursor blocks until A commits,
+        then reuses A's token with no HTTP refresh.
+        """
+        from odoo.tests.common import DummyRLock
+        from odoo.modules.registry import Registry
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store = setup_env['omni.store'].create({
+            'name': 'Contention Tok Store',
+            'channel': 'shopee',
+            'shopee_shop_id': '99887766',
+            'shopee_partner_id': '3001',
+            'shopee_partner_key': 'KEY_3001',
+        })
+        store._shopee_store_tokens({
+            'key': 'STALE_ACCESS',
+            'refresh_token': 'STALE_REFRESH',
+            'access_token_expiration_date': fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=10)
+            ),
+        })
+        setup_cr.commit()
+        store_id = store.id
+
+        def cleanup_contention_store():
+            clean_cr = self.registry.cursor()
+            self.addCleanup(clean_cr.close)
+            clean_env = self.env(cr=clean_cr)
+            s = clean_env['omni.store'].browse(store_id)
+            if s.exists():
+                s.unlink()
+                clean_cr.commit()
+        self.addCleanup(cleanup_contention_store)
+
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
+        env_b = self.env(cr=cr_b)
+        store_b = env_b['omni.store'].browse(store_id)
+        adapter_b = store_b.adapter
+
+        thread_started = threading.Event()
+        thread_finished = threading.Event()
+        thread_b_result = {}
+        thread_b_error = []
+
+        def worker_b():
+            try:
+                thread_started.set()
+                with patch('odoo.addons.omni_shopee.shopee_api.requests.post') as mock_post:
+                    res = adapter_b.check_and_refresh_token(force=True)
+                    thread_b_result['res'] = res
+                    thread_b_result['key'] = adapter_b.get_settings_value('key')
+                    thread_b_result['mock_post_called'] = mock_post.called
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                thread_b_error.append(e)
+            finally:
+                thread_finished.set()
+
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        env_a = self.env(cr=cr_a)
+
+        # 1. Cursor A acquires transaction-level advisory lock
+        cr_a.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
+
+        # 2. Cursor A writes fresh token
+        token_a = env_a['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
+        fresh_exp = fields.Datetime.now() + timedelta(hours=4)
+        token_a.write({
+            'access_token': 'FRESH_TOKEN_FROM_A',
+            'refresh_token': 'REFRESH_TOKEN_FROM_A',
+            'token_expire_datetime': fresh_exp,
+        })
+        env_a.flush_all()
+
+        with patch.object(Registry, '_lock', DummyRLock()):
+            # 3. Start worker B in thread
+            th_b = threading.Thread(target=worker_b, daemon=True)
+            th_b.start()
+            thread_started.wait(timeout=5.0)
+
+            # 4. Thread B must block while Cursor A holds advisory lock
+            self.assertFalse(
+                thread_finished.wait(timeout=0.3),
+                "Thread B must block while Cursor A holds advisory lock",
+            )
+            self.assertTrue(th_b.is_alive(), "Thread B must still be running (blocked)")
+
+            # 5. Cursor A commits, releasing advisory lock
+            cr_a.commit()
+            cr_a.close()
+
+            # 6. Thread B should now unblock and finish promptly
+            self.assertTrue(thread_finished.wait(timeout=5.0), "Thread B must finish after Cursor A commits")
+            th_b.join(timeout=5.0)
+
+        if thread_b_error:
+            raise thread_b_error[0]
+
+        self.assertTrue(thread_b_result.get('res'))
+        self.assertEqual(thread_b_result.get('key'), 'FRESH_TOKEN_FROM_A')
+        self.assertFalse(thread_b_result.get('mock_post_called'), "Thread B must reuse A's token without HTTP POST")
 
 
 class TestShopeeWizardTokens(TransactionCase):
@@ -955,9 +1067,9 @@ class TestShopeeTask10Additional(OmniCase):
             'order_status': 'PROCESSED',
             'state': 'resolved',
         })
-        # manager_b has only company_b access, not store's company
+        # manager_b has only company_b access, not store's company; sudo() simulates inherited sudo
         with self.assertRaises(AccessError):
-            hold.with_user(self.manager_b)._shopee_try_release()
+            hold.with_user(self.manager_b).sudo()._shopee_try_release()
 
         hold.invalidate_recordset()
         self.assertEqual(hold.state, 'held')
@@ -1078,3 +1190,20 @@ class TestShopeeTask10Additional(OmniCase):
             self.integration.last_receive_orders_datetime,
             start_dt,
         )
+
+    def test_checkpoint_whitelist_excludes_config_date_fields(self):
+        """M10: shopee_orders_since and shopee_order_history_floor cannot be written via checkpoint."""
+        with self.assertRaises(AccessError):
+            self.integration._omni_write_checkpoint({'shopee_orders_since': fields.Date.today()})
+        with self.assertRaises(AccessError):
+            self.integration._omni_write_checkpoint({'shopee_order_history_floor': fields.Date.today()})
+
+
+class TestShopeeImportClaimPageMessages(OmniCase):
+
+    def test_claim_page_none_without_run_id_message(self):
+        store = self.env['omni.store'].create({'name': 'Claim Msg Store', 'channel': 'shopee'})
+        with self.assertRaises(UserError) as cm:
+            store._shopee_import_claim_page(None)
+        self.assertIn('Chạy tác vụ định kỳ "Import Orders" của cửa hàng.', str(cm.exception))
+        self.assertNotIn('Import Orders Now', str(cm.exception))

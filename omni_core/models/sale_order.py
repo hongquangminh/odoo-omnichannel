@@ -23,7 +23,7 @@ class SaleOrder(models.Model):
         copy=False,
     )
     omni_payment_method = fields.Char(
-        string="Payment Method",
+        string="Channel Payment Method",
         copy=False,
     )
     omni_state_error = fields.Text(

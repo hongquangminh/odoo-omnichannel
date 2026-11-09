@@ -52,10 +52,10 @@ class StockPicking(models.Model):
     def create(self, vals_list):
         pickings = super().create(vals_list)
         for picking in pickings:
-            # a return receipt brings goods back: the delivery's tracking number is not its reference
+            # only outgoing deliveries take the sales order's tracking reference
             if (
                 picking.omni_shopee_is_picking
-                and picking.picking_type_code != 'incoming'
+                and picking.picking_type_code == 'outgoing'
                 and picking.sale_id.omni_shopee_tracking_ref
                 and not picking.carrier_tracking_ref
             ):
@@ -223,7 +223,7 @@ class StockMove(models.Model):
         for picking in self.picking_id:
             if (
                 picking.omni_shopee_is_picking
-                and picking.picking_type_code != 'incoming'
+                and picking.picking_type_code == 'outgoing'
                 and picking.sale_id.omni_shopee_tracking_ref
                 and not picking.carrier_tracking_ref
             ):

@@ -85,7 +85,9 @@ class TestShopeeOAuthController(TransactionCase):
         self.assertIn('Shopee did not return an authorization code', res.error_message)
 
     def test_successful_token_exchange(self):
-        with patch('requests.post') as mock_post, patch('requests.get') as mock_get:
+        with patch('requests.post') as mock_post, \
+                patch('requests.get') as mock_get, \
+                patch.object(type(self.wizard), '_store_tokens') as mock_store:
             token_resp = Mock()
             token_resp.status_code = 200
             token_resp.json.return_value = {
@@ -113,8 +115,12 @@ class TestShopeeOAuthController(TransactionCase):
             )
             self.assertEqual(res.id, self.wizard.id)
             self.assertTrue(res.access_granted)
-            self.assertEqual(res.key, 'auth_token_received_123')
-            self.assertEqual(res.refresh_token, 'refresh_token_received_456')
+            # M7: tokens on wizard row are cleared after storing
+            self.assertFalse(res.key)
+            self.assertFalse(res.refresh_token)
+            mock_store.assert_called_once()
+            self.assertEqual(mock_store.call_args[0][0]['key'], 'auth_token_received_123')
+            self.assertEqual(mock_store.call_args[0][0]['refresh_token'], 'refresh_token_received_456')
             self.assertEqual(res.shop_id, '554433')
             self.assertEqual(res.shop_name, 'Successfully Authorized Shop')
 
@@ -219,6 +225,8 @@ class TestShopeeOAuthController(TransactionCase):
             )
 
         self.assertEqual(self.integration.alert_user_ids, alert_user)
+        self.assertFalse(self.wizard.key, "Wizard access token must be cleared after storing")
+        self.assertFalse(self.wizard.refresh_token, "Wizard refresh token must be cleared after storing")
 
     def test_failed_token_exchange_logs_and_sets_error(self):
         with patch('requests.post', side_effect=Exception('Connection error')):
@@ -409,24 +417,22 @@ class TestShopeeOAuthController(TransactionCase):
         shop_mock = Mock(status_code=200)
         shop_mock.json.return_value = {'response': {'shop_name': 'Dup Shop'}}
 
-        failed = False
         with patch('requests.post', return_value=token_mock), \
                 patch('requests.get', return_value=shop_mock), \
-                mute_logger('odoo.sql_db'):
-            try:
-                self.controller._process_callback(
-                    env_test,
-                    store_target_id,
-                    code='code123',
-                    shop_id='88776655',
-                    state='rollback_token_state_xyz',
-                )
-                env_test.flush_all()
-            except Exception:
-                failed = True
-                cr_test.rollback()
+                mute_logger('odoo.sql_db'), \
+                self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
+            res = self.controller._process_callback(
+                env_test,
+                store_target_id,
+                code='code123',
+                shop_id='88776655',
+                state='rollback_token_state_xyz',
+            )
+            env_test.flush_all()
 
-        self.assertTrue(failed, "Expected duplicate-shop constraint to fail during save_credentials flush")
+        self.assertFalse(res.access_granted)
+        self.assertIn('already connected to store', res.error_message)
+        self.assertTrue(any('already connected to store' in log for log in cm.output))
 
         verify_cr = self.registry.cursor()
         self.addCleanup(verify_cr.close)
@@ -435,5 +441,5 @@ class TestShopeeOAuthController(TransactionCase):
         token_after = verify_env['omni.shopee.token'].sudo().search([('store_id', '=', store_target_id)], limit=1)
 
         self.assertFalse(store_after.shopee_shop_id)
-        self.assertEqual(token_after.access_token, 'PERSISTED_NEW_ACCESS_TOKEN')
-        self.assertEqual(token_after.refresh_token, 'PERSISTED_NEW_REFRESH_TOKEN')
+        self.assertFalse(token_after.access_token)
+        self.assertFalse(token_after.refresh_token)

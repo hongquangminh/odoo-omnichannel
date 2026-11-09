@@ -3,7 +3,6 @@
 """Paged order import, resume date calculation, run guard, and cron management."""
 from datetime import datetime, timedelta
 import logging
-from unittest.mock import MagicMock
 from dateutil import parser
 import pytz
 
@@ -192,7 +191,7 @@ class OmniStore(models.Model):
                     return cand_dt
 
         run_end = adapter.run_end_datetime()
-        if isinstance(run_end, datetime) and not isinstance(run_end, MagicMock):
+        if isinstance(run_end, datetime):
             end_dt = self._omni_parse_datetime(run_end)
             if end_dt:
                 end_dt = end_dt - timedelta(seconds=1)
@@ -217,11 +216,11 @@ class OmniStore(models.Model):
         else:
             orders, next_page_token = res, None
 
-        self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
-
         filtered_orders = self._omni_filter_received_orders(orders)
         for order in filtered_orders:
             self._omni_create_input_record(order)
+
+        self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
 
         updated_at_list = [
             self._omni_extract_order_updated_at(o)

@@ -117,6 +117,22 @@ class OmniStore(models.Model):
         for record in self:
             record.is_active = record.state == "active"
 
+    def action_omni_activate(self):
+        """Activate the store. Restricted to Omnichannel Managers."""
+        self.ensure_one()
+        self.check_access("write")
+        if not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._("Only Omnichannel Managers can activate a store."))
+        self.write({"state": "active"})
+
+    def action_omni_deactivate(self):
+        """Deactivate the store. Restricted to Omnichannel Managers."""
+        self.ensure_one()
+        self.check_access("write")
+        if not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._("Only Omnichannel Managers can deactivate a store."))
+        self.write({"state": "inactive"})
+
     def _omni_get_lang(self):
         self.ensure_one()
         if self.lang_id:
@@ -253,14 +269,15 @@ class OmniStore(models.Model):
                 self.env.flush_all()
         except psycopg2.errors.UniqueViolation as ex:
             if ex.diag.constraint_name == "omni_input_record_store_name_uniq":
-                raise RetryableJobError(
-                    self.env._(
-                        "Input record for store %(store)s and order %(name)s was created concurrently; "
-                        "retry in a moment.",
-                        store=self.name,
-                        name=name,
-                    )
-                ) from ex
+                msg = self.env._(
+                    "Input record for store %(store)s and order %(name)s was created concurrently; "
+                    "retry in a moment.",
+                    store=self.name,
+                    name=name,
+                )
+                if self.env.context.get("job_uuid"):
+                    raise RetryableJobError(msg) from ex
+                raise OmniError(msg) from ex
             raise
 
         record.process()

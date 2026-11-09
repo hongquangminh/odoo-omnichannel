@@ -42,14 +42,17 @@ class TestShopeeLogisticsSetup(TransactionCase):
         self.assertEqual(const.FULFILLMENT_TYPE_MAPPING['fulfilled_by_cb_seller'], 'hybrid')
 
     def test_raise_transient_error_uses_queue_context(self):
-        with self.assertRaises(UserError):
-            raise_transient_error(self.env, 'UI failure')
+        with self.assertRaises(UserError) as cm:
+            raise_transient_error(self.env, 'Tracking not ready yet. Retrying...')
+        self.assertEqual(str(cm.exception), 'Tracking not ready yet.')
+        self.assertNotIn('Retrying...', str(cm.exception))
 
-        with self.assertRaises(RetryableJobError):
+        with self.assertRaises(RetryableJobError) as cm_job:
             raise_transient_error(
                 self.env['omni.store'].with_context(job_uuid='job-test-1').env,
-                'Queue retry',
+                'Tracking not ready yet. Retrying...',
             )
+        self.assertIn('Retrying...', str(cm_job.exception))
 
 
 class TestShopeeLogisticsEndpoints(TransactionCase):

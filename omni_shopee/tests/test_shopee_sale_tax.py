@@ -2,8 +2,10 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods,too-many-lines
 # pylint: disable=too-many-statements,too-many-locals,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring
+# pylint: disable=import-error,no-name-in-module
 from unittest.mock import MagicMock, patch
 
+from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser
 from odoo.exceptions import ValidationError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase
@@ -248,6 +250,90 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
         })
         factory = self.factory(other)
         self.assertFalse(factory.get_taxes_from_external_list(self.products['A'], []))
+
+    def test_e2e_real_parser_seller_voucher_carries_tax(self):
+        """End-to-end: real ShopeeOrderParser.parse() with voucher_from_seller > 0
+        through _omni_create_order_from_input asserts amount_total unchanged,
+        amount_tax == round(total * 8/108), and every non-diff line carries tax8.
+        """
+        p_a = self.env['product.product'].create({
+            'name': 'Shopee Real A',
+            'default_code': 'REAL-A',
+            'type': 'consu',
+            'taxes_id': [Command.set(self.tax10.ids)],
+        })
+        p_b = self.env['product.product'].create({
+            'name': 'Shopee Real B',
+            'default_code': 'REAL-B',
+            'type': 'consu',
+            'taxes_id': [Command.set(self.tax10.ids)],
+        })
+        p_a._omni_create_mapping(self.integration, '1001-0')
+        p_b._omni_create_mapping(self.integration, '1002-0')
+
+        raw_order = {
+            'order_sn': '240921VATVOUCHER1',
+            'order_status': 'PROCESSED',
+            'recipient_address': {
+                'name': 'Shopee VAT buyer',
+                'full_address': '123 Le Loi, Ben Nghe, Quan 1, TP HCM',
+            },
+            'item_list': [
+                {
+                    'item_id': 1001,
+                    'item_name': 'Shopee Real A',
+                    'item_sku': 'REAL-A',
+                    'model_id': 0,
+                    'model_name': '',
+                    'model_sku': '',
+                    'model_quantity_purchased': 1,
+                    'model_original_price': 219000.0,
+                    'model_discounted_price': 199000.0,
+                },
+                {
+                    'item_id': 1002,
+                    'item_name': 'Shopee Real B',
+                    'item_sku': 'REAL-B',
+                    'model_id': 0,
+                    'model_name': '',
+                    'model_sku': '',
+                    'model_quantity_purchased': 2,
+                    'model_original_price': 108000.0,
+                    'model_discounted_price': 108000.0,
+                },
+            ],
+            'shipping_carrier': 'SPX',
+            'estimated_shipping_fee': 32400.0,
+            'actual_shipping_fee': 32400.0,
+            'order_income': {
+                'buyer_paid_shipping_fee': 32400.0,
+                'voucher_from_seller': 10000.0,
+                'buyer_total_amount': 437400.0,
+            },
+            'total_amount': 437400.0,
+        }
+        contract = ShopeeOrderParser(raw_order, self.integration._omni_adapter_settings()).parse()
+        self.assertTrue(contract.get('discounts'))
+        self.assertEqual(contract['discounts'][0]['amount'], 10000.0)
+
+        mock_adapter = MagicMock()
+        mock_adapter.receive_order.return_value = contract
+        mock_adapter.parse_order.return_value = contract
+        with patch.object(type(self.integration), '_omni_get_adapter', return_value=mock_adapter):
+            record = self.integration._omni_create_input_record(contract)
+            record.update_required = False
+            order = self.integration._omni_create_order_from_input(record)
+
+        self.assertEqual(order.amount_total, 437400.0)
+        expected_tax = order.currency_id.round(437400.0 * 8 / 108)
+        self.assertEqual(order.amount_tax, expected_tax)
+        diff_prod = (
+            self.integration.positive_price_difference_product_id
+            | self.integration.negative_price_difference_product_id
+        )
+        non_diff_lines = order.order_line.filtered(lambda ln: not ln.display_type and ln.product_id not in diff_prod)
+        for line in non_diff_lines:
+            self.assertEqual(line.tax_ids, self.tax8, f"Line {line.name} ({line.product_id.name}) missing shop tax")
 
     def test_price_difference_line_has_no_tax_and_the_total_matches(self):
         order = self.build(lines=[self.line('A', 108000)], shipping=0, total=108001)
