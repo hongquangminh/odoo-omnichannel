@@ -566,21 +566,33 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         self.assertEqual(self.env['mail.activity'].search_count([
             ('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]), 1)
 
-    def test_unchanged_status_is_noop(self):
-        rec = self._poll('READY_TO_SHIP')
+    def test_same_changed_status_handled_once(self):
+        """Review Focus 2."""
+        with patch.object(type(self.integration), '_shopee_process_order_status_webhook', return_value=True) as upd:
+            self._poll('SHIPPED')
+            self._poll('SHIPPED')
+        upd.assert_called_once()
+
+    def test_unchanged_status_does_nothing(self):
+        with patch.object(type(self.integration), '_shopee_process_order_status_webhook') as hook:
+            rec = self._poll('READY_TO_SHIP')
+        hook.assert_not_called()
         self.assertEqual(rec.id, self.input_record.id)
         self.assertEqual(self.order.state, 'draft')
 
-    def test_status_on_uncreated_order_updates_snapshot_without_hook(self):
+    def test_input_file_without_order_only_refreshes_raw_data(self):
+        """Review Focus 3."""
         uncreated_record = self.env['omni.input.record'].create({
             'store_id': self.integration.id,
             'name': 'SN_NEW',
             'raw_data': {'order_sn': 'SN_NEW', 'order_status': 'READY_TO_SHIP'},
         })
-        self.integration._omni_create_input_record({
-            'id': 'SN_NEW',
-            'data': {'order_sn': 'SN_NEW', 'order_status': 'CANCELLED'},
-        })
+        with patch.object(type(self.integration), '_shopee_process_order_status_webhook') as hook:
+            self.integration._omni_create_input_record({
+                'id': 'SN_NEW',
+                'data': {'order_sn': 'SN_NEW', 'order_status': 'CANCELLED'},
+            })
+        hook.assert_not_called()
         self.assertEqual(uncreated_record._to_dict()['order_status'], 'CANCELLED')
 
     def test_failed_handler_keeps_snapshot_and_flags_order_once(self):
