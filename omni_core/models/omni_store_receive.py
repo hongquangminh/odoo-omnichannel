@@ -7,13 +7,12 @@ from dateutil import parser
 import pytz
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 from ..exceptions import OmniError
 
 _logger = logging.getLogger(__name__)
 
-MANUAL_IMPORT_MAX_PAGES = 50
 RECEIVE_ORDERS_MAX_PAGES = 10_000
 RECEIVE_ORDERS_STALE_JOB_MINUTES = 30
 
@@ -200,6 +199,70 @@ class OmniStore(models.Model):
 
         return None
 
+    def action_omni_import_orders_now(self):
+        """Queue an asynchronous order import run for this store."""
+        self.ensure_one()
+        self.check_access("read")
+        if not self.is_order_import_enabled:
+            raise UserError(
+                self.env._('Chức năng nhập đơn chưa được bật cho cửa hàng "%s".', self.name)
+            )
+        self._omni_receive_orders_start()
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": self.env._("Nhập đơn ngay"),
+                "message": self.env._('Đã xếp hàng nhập đơn cho cửa hàng "%s".', self.name),
+                "type": "success",
+                "sticky": False,
+            },
+        }
+
+    def _omni_fetch_order_page(self, adapter, page_token) -> tuple[list[dict], object]:
+        """Retrieve and normalise a single page response into (orders, next_token)."""
+        self.ensure_one()
+        res = adapter.receive_orders(page_token=page_token)
+        if isinstance(res, tuple):
+            orders, next_page_token = res
+        else:
+            orders, next_page_token = res, None
+        return orders, next_page_token
+
+    def _omni_record_input_orders(self, orders: list[dict]) -> None:
+        """Filter incoming orders and persist eligible input records."""
+        self.ensure_one()
+        filtered_orders = self._omni_filter_received_orders(orders)
+        for order in filtered_orders:
+            self._omni_create_input_record(order)
+
+    def _omni_decide_page_transition(
+        self, adapter, current_token, next_token, page_no: int
+    ) -> tuple[str, object]:
+        """Determine next state: ('continue', next_token), ('finish', None), or ('stop_hold', reason)."""
+        self.ensure_one()
+        if next_token is None:
+            return "finish", None
+
+        if next_token == current_token:
+            if not bool(adapter.run_is_held()):
+                _logger.error(
+                    "%s: import run stopped at page %s (token_repeat); resume date kept.",
+                    self.name,
+                    page_no,
+                )
+            return "stop_hold", "token_repeat"
+
+        if page_no >= RECEIVE_ORDERS_MAX_PAGES:
+            _logger.error(
+                "%s: import run stopped at page %s (page_limit); resume date kept.",
+                self.name,
+                page_no,
+            )
+            return "stop_hold", "page_limit"
+
+        return "continue", next_token
+
     def _omni_receive_orders_page(
         self,
         page_token=None,
@@ -210,16 +273,10 @@ class OmniStore(models.Model):
         """Fetch and process a page of orders in the background."""
         self.ensure_one()
         adapter = self._omni_get_adapter()
-        res = adapter.receive_orders(page_token=page_token)
-        if isinstance(res, tuple):
-            orders, next_page_token = res
-        else:
-            orders, next_page_token = res, None
+        current_page_no = page_no if page_no > 0 else 1
 
-        filtered_orders = self._omni_filter_received_orders(orders)
-        for order in filtered_orders:
-            self._omni_create_input_record(order)
-
+        orders, candidate_next_token = self._omni_fetch_order_page(adapter, page_token)
+        self._omni_record_input_orders(orders)
         self._omni_write_checkpoint({"last_order_sync_datetime": fields.Datetime.now()})
 
         updated_at_list = [
@@ -229,119 +286,26 @@ class OmniStore(models.Model):
         ]
         running_max = self._omni_max_updated_at(max_updated_at, updated_at_list)
 
-        stalled = next_page_token is not None and next_page_token == page_token
-        if stalled:
-            if adapter.run_is_held() is not True:
-                _logger.error(
-                    "Import stalled: page token did not change (%s); "
-                    "stopping import run and holding resume date.",
-                    page_token,
-                )
-            next_page_token = None
+        action, param = self._omni_decide_page_transition(
+            adapter, page_token, candidate_next_token, current_page_no
+        )
 
-        current_page_no = page_no if page_no > 0 else 1
-        capped = next_page_token is not None and current_page_no >= RECEIVE_ORDERS_MAX_PAGES
-        if capped:
-            _logger.error(
-                "Import stopped (page cap): reached background page cap (%s pages) with more pages pending; "
-                "stopping and holding resume date.",
-                current_page_no,
-            )
-            next_page_token = None
-
-        held = bool(adapter.run_is_held())
-
-        if next_page_token is not None:
+        if action == "continue":
             next_page_no = current_page_no + 1
             self.with_company(self.company_id).with_delay(
                 channel=f"root.{self.channel}",
                 identity_key=f"omni-receive-orders-{self.id}-page-{next_page_no}",
             )._omni_receive_orders_page(
-                page_token=next_page_token,
+                page_token=param,
                 page_no=next_page_no,
                 max_updated_at=running_max,
                 update_dt=update_dt,
             )
-        elif update_dt and not stalled and not capped and not held:
-            new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
-            if new_resume_date:
-                self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
-
-    def _omni_import_recent_orders(self) -> None:
-        """Synchronous import of recent orders, handing off to background jobs after 50 pages."""
-        self.ensure_one()
-        adapter = self._omni_get_adapter()
-
-        running_max = None
-        page_token = None
-        seen_tokens = set()
-        page_no = 0
-        stalled = False
-        handed_off = False
-
-        while True:
-            res = adapter.receive_orders(page_token=page_token)
-            if isinstance(res, tuple):
-                orders, next_page_token = res
-            else:
-                orders, next_page_token = res, None
-            page_no += 1
-
-            filtered_orders = self._omni_filter_received_orders(orders)
-            for order in filtered_orders:
-                self._omni_create_input_record(order)
-
-            updated_at_list = [
-                self._omni_extract_order_updated_at(o)
-                for o in orders
-                if self._omni_extract_order_updated_at(o) is not None
-            ]
-            running_max = self._omni_max_updated_at(running_max, updated_at_list)
-
-            if next_page_token is None:
-                break
-
-            if next_page_token in seen_tokens:
-                if adapter.run_is_held() is not True:
-                    _logger.error(
-                        "Import stalled: page token repeated (%s) at page %s; "
-                        "stopping import run and holding resume date.",
-                        next_page_token,
-                        page_no,
-                    )
-                stalled = True
-                break
-
-            if page_no >= MANUAL_IMPORT_MAX_PAGES:
-                _logger.warning(
-                    "Manual import handed off: reached manual page cap (%s pages); "
-                    "remaining orders will be imported by background job from token %s.",
-                    page_no,
-                    next_page_token,
-                )
-                self.with_company(self.company_id).with_delay(
-                    channel=f"root.{self.channel}",
-                    identity_key=f"omni-receive-orders-{self.id}-page-{page_no + 1}",
-                )._omni_receive_orders_page(
-                    page_token=next_page_token,
-                    page_no=page_no + 1,
-                    max_updated_at=running_max,
-                    update_dt=True,
-                )
-                handed_off = True
-                break
-
-            seen_tokens.add(next_page_token)
-            page_token = next_page_token
-
-        checkpoint_vals = {"last_order_sync_datetime": fields.Datetime.now()}
-        held = bool(adapter.run_is_held())
-        if not stalled and not handed_off and not held:
-            new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
-            if new_resume_date:
-                checkpoint_vals["last_receive_orders_datetime"] = new_resume_date
-
-        self._omni_write_checkpoint(checkpoint_vals)
+        elif action == "finish":
+            if update_dt and not bool(adapter.run_is_held()):
+                new_resume_date = self._omni_resume_date_after_run(adapter, running_max)
+                if new_resume_date:
+                    self._omni_write_checkpoint({"last_receive_orders_datetime": new_resume_date})
 
     def _omni_import_order(self, code: str, raise_error=False):
         """Import a single order by external code."""

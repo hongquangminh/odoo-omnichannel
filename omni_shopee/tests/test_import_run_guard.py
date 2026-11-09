@@ -9,8 +9,6 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from .. import const, order_sweep
 from .import_reliability_common import NOW, ImportCase
 
-MANUAL_RUN_CONTEXT_KEY = 'shopee_manual_import_run_id'
-
 
 class TestImportRunGuard(ImportCase):
 
@@ -125,34 +123,37 @@ class TestImportRunGuard(ImportCase):
         run_id = self.integration.shopee_import_run_id
         with self.assertRaises(UserError) as caught:
             self.integration._omni_receive_orders_page(page_token=None)
-        # the test-tab button "Import Orders" lands here too: the message must not blame an upgrade only
-        self.assertIn('tab Kiểm thử', str(caught.exception))
+        self.assertIn('Nhập đơn ngay', str(caught.exception))
+        self.assertIn('chờ tác vụ định kỳ', str(caught.exception))
         self.assertEqual(self.integration.shopee_import_run_id, run_id)
         self.assertFalse(self.fake.calls)
-
-    def test_none_token_with_a_stale_manual_context_is_refused(self):
-        """Spec 3.1b: page_token=None is accepted only when the context run id is the current run."""
-        self.first_job()
-        run_id = self.integration.shopee_import_run_id
-        stale = self.integration.with_context(**{MANUAL_RUN_CONTEXT_KEY: 'a-run-that-is-over'})
-        with self.assertRaises(UserError):
-            stale._omni_receive_orders_page(page_token=None)
-        self.assertEqual(self.integration.shopee_import_run_id, run_id)
-        self.assertFalse(self.fake.calls)
-        self.integration.with_context(**{MANUAL_RUN_CONTEXT_KEY: run_id})._omni_receive_orders_page(
-            page_token=None)
-        self.assertTrue(self.fake.calls)
 
     def test_manual_import_still_works(self):
-        self.integration._omni_import_recent_orders()
+        res = self.integration.action_omni_import_orders_now()
+        self.assertEqual(res['tag'], 'display_notification')
+        self.drain()
         self.assert_all_received()
         self.assertFalse(self.integration.shopee_import_run_id)
         self.assertEqual(self.resume_ts(), NOW - const.ORDER_LIST_RUN_END_MARGIN)
 
     def test_manual_import_refused_while_a_run_is_in_progress(self):
         self.first_job()
-        with self.assertRaises(UserError):
-            self.integration._omni_import_recent_orders()
+        with self.assertRaises(UserError) as caught:
+            self.integration.action_omni_import_orders_now()
+        self.assertIn('đang có một lần nhập đơn chạy nền', str(caught.exception))
+
+    def test_manual_import_refused_while_held(self):
+        self.env['omni.shopee.import.hold'].sudo().create({
+            'store_id': self.integration.id,
+            'state': 'held',
+            'run_id': 'held_test',
+            't0': NOW,
+            'time_from': NOW - 100,
+        })
+        with self.assertRaises(UserError) as caught:
+            self.integration.action_omni_import_orders_now()
+        self.assertIn('nhập đơn đang bị giữ mốc vì cửa sổ dày', str(caught.exception))
+        self.assertFalse(self.pending_pages())
 
     # Review Focus 3
     def test_inactive_store_starts_no_run(self):

@@ -21,8 +21,6 @@ from .. import const, order_sweep
 
 _logger = logging.getLogger(__name__)
 
-MANUAL_RUN_CONTEXT_KEY = 'shopee_manual_import_run_id'
-
 
 class OmniStore(models.Model):
     _inherit = 'omni.store'
@@ -128,14 +126,11 @@ class OmniStore(models.Model):
         """The sweep state of the page, or UserError if the page is not the one the current run expects."""
         self.ensure_one()
         if page_token is None:
-            run_id = self.env.context.get(MANUAL_RUN_CONTEXT_KEY)
-            if not run_id or run_id != self.shopee_import_run_id:
-                raise UserError(_(
-                    'Cửa hàng "%s": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước khi nâng cấp, '
-                    'hoặc nút "Import Orders" ở tab Kiểm thử). Chạy tác vụ định kỳ "Import Orders" của cửa hàng.',
-                    self.name,
-                ))
-            return self._shopee_import_first_state(run_id)
+            raise UserError(_(
+                'Cửa hàng "%s": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước khi nâng cấp). '
+                'Bấm "Nhập đơn ngay" trên cửa hàng hoặc chờ tác vụ định kỳ.',
+                self.name,
+            ))
         try:
             kind, value = order_sweep.decode(page_token)
         except order_sweep.LegacyTokenError:
@@ -189,18 +184,18 @@ class OmniStore(models.Model):
         )._omni_receive_orders_page(page_token=order_sweep.start_token(run_id))
         return job.db_record() if hasattr(job, "db_record") else job
 
-    def _omni_import_recent_orders(self):
-        if self.channel != 'shopee':
-            return super()._omni_import_recent_orders()
-        if self._shopee_import_held():
-            raise UserError(_(
-                'Cửa hàng "%s": nhập đơn đang bị giữ mốc vì cửa sổ dày. Mở "Đối chiếu cửa sổ dày" để xử lý trước.',
-                self.name,
-            ))
-        if self._omni_receive_orders_run_in_progress():
-            raise UserError(_('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name))
-        run_id = self._shopee_import_start_run()
-        return super(OmniStore, self.with_context(**{MANUAL_RUN_CONTEXT_KEY: run_id}))._omni_import_recent_orders()
+    def action_omni_import_orders_now(self):
+        self.ensure_one()
+        self.check_access('read')
+        if self.channel == 'shopee':
+            if self._shopee_import_held():
+                raise UserError(_(
+                    'Cửa hàng "%s": nhập đơn đang bị giữ mốc vì cửa sổ dày. Mở "Đối chiếu cửa sổ dày" để xử lý trước.',
+                    self.name,
+                ))
+            if self._omni_receive_orders_run_in_progress():
+                raise UserError(_('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name))
+        return super().action_omni_import_orders_now()
 
     def _omni_resume_date_after_run(self, adapter, running_max_updated_at) -> datetime | None:
         if self.channel != 'shopee':

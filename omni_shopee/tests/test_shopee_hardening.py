@@ -1245,5 +1245,4 @@ class TestShopeeImportClaimPageMessages(OmniCase):
         store = self.env['omni.store'].create({'name': 'Claim Msg Store', 'channel': 'shopee'})
         with self.assertRaises(UserError) as cm:
             store._shopee_import_claim_page(None)
-        self.assertIn('Chạy tác vụ định kỳ "Import Orders" của cửa hàng.', str(cm.exception))
-        self.assertNotIn('Import Orders Now', str(cm.exception))
+        self.assertIn('Bấm "Nhập đơn ngay" trên cửa hàng hoặc chờ tác vụ định kỳ.', str(cm.exception))

@@ -8,7 +8,8 @@ import logging
 from unittest.mock import MagicMock, patch
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tests.common import tagged
 
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
@@ -104,20 +105,18 @@ class TestReceiveOrdersPagination(OmniCase):
         ])
         return QueueJobInspector(self, final_jobs)
 
-    def _trigger_sync_import(self, pages_sequence, cutoff=None):
-        FakeOmniAdapter.set_pages(pages_sequence)
-        FakeOmniAdapter.set_run_end(cutoff)
-        initial_job_ids = self.env["queue.job"].search([
-            ("model_name", "=", "omni.store"),
-            ("method_name", "=", "_omni_receive_orders_page"),
-        ]).ids
-        self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-        final_jobs = self.env["queue.job"].search([
-            ("model_name", "=", "omni.store"),
-            ("method_name", "=", "_omni_receive_orders_page"),
-            ("id", "not in", initial_job_ids),
-        ])
-        return QueueJobInspector(self, final_jobs)
+    def _drain_receive_jobs(self):
+        while True:
+            pending_jobs = self.env["queue.job"].search([
+                ("model_name", "=", "omni.store"),
+                ("method_name", "=", "_omni_receive_orders_page"),
+                ("state", "=", "pending"),
+            ], order="id")
+            if not pending_jobs:
+                break
+            for job_entry in pending_jobs:
+                job_entry.state = "done"
+                Job.load(self.env, job_entry.uuid).perform()
 
     def test_empty_complete_run_moves_resume_date_to_the_run_end(self):
         self.store.last_receive_orders_datetime = datetime(2027, 10, 1, 0, 0, 0)
@@ -126,14 +125,16 @@ class TestReceiveOrdersPagination(OmniCase):
 
     def test_manual_empty_complete_run_moves_resume_date_to_the_run_end(self):
         self.store.last_receive_orders_datetime = datetime(2027, 10, 1, 0, 0, 0)
-        self._trigger_sync_import([([], "intermediate_token"), ([], None)], cutoff=self.CUTOFF_DATETIME)
+        FakeOmniAdapter.set_pages([([], "intermediate_token"), ([], None)])
+        FakeOmniAdapter.set_run_end(self.CUTOFF_DATETIME)
+        self.store.action_omni_import_orders_now()
+        self._drain_receive_jobs()
         self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
     def test_empty_run_without_a_run_end_keeps_the_resume_date(self):
         saved_mark = datetime(2027, 10, 1, 0, 0, 0)
         self.store.last_receive_orders_datetime = saved_mark
         self._trigger_page_job([], None, current_token="no_cutoff_tok", cutoff=None)
-        self._trigger_sync_import([([], None)], cutoff=None)
         self.assertEqual(self.store.last_receive_orders_datetime, saved_mark)
 
     def test_a_run_end_that_is_not_a_datetime_is_ignored(self):
@@ -142,7 +143,6 @@ class TestReceiveOrdersPagination(OmniCase):
         for malformed_val in ["2027-11-14 12:00:00", MagicMock(), 1731585600]:
             with self.subTest(invalid_end=malformed_val):
                 self._trigger_page_job([], None, current_token="inv_tok", cutoff=malformed_val)
-                self._trigger_sync_import([([], None)], cutoff=malformed_val)
                 self.assertEqual(self.store.last_receive_orders_datetime, baseline_stamp)
 
     def test_empty_run_that_stopped_early_keeps_the_resume_date(self):
@@ -174,7 +174,6 @@ class TestReceiveOrdersPagination(OmniCase):
                 [], "hold_token", current_token="hold_token", cutoff=self.CUTOFF_DATETIME
             )
             inspector.assert_no_jobs_enqueued()
-            self._trigger_sync_import([([], "hold_token")] * 2, cutoff=self.CUTOFF_DATETIME)
 
         self.assertEqual(self.store.last_receive_orders_datetime, initial_dt)
 
@@ -187,27 +186,10 @@ class TestReceiveOrdersPagination(OmniCase):
         self._trigger_page_job([], None, current_token="held_term", cutoff=self.CUTOFF_DATETIME)
         self.assertEqual(self.store.last_receive_orders_datetime, preset_checkpoint)
 
-        # 2. Sync terminal page while held
-        self._trigger_sync_import([([], None)], cutoff=self.CUTOFF_DATETIME)
-        self.assertEqual(self.store.last_receive_orders_datetime, preset_checkpoint)
-
-        # 3. Same run without hold advances checkpoint to run end - 1s
+        # 2. Same run without hold advances checkpoint to run end - 1s
         FakeOmniAdapter.set_held(False)
         self._trigger_page_job([], None, current_token="held_term", cutoff=self.CUTOFF_DATETIME)
         self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
-
-    def test_manual_empty_run_stalled_or_handed_off_keeps_the_resume_date(self):
-        initial_mark = datetime(2027, 10, 1, 0, 0, 0)
-        self.store.last_receive_orders_datetime = initial_mark
-
-        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR):
-            self._trigger_sync_import([([], "loop_token")] * 3, cutoff=self.CUTOFF_DATETIME)
-
-        with patch("odoo.addons.omni_core.models.omni_store_receive.MANUAL_IMPORT_MAX_PAGES", 1), \
-                self.assertLogs(RECEIVE_LOGGER, logging.WARNING):
-            self._trigger_sync_import([([], "hand_off_token")], cutoff=self.CUTOFF_DATETIME)
-
-        self.assertEqual(self.store.last_receive_orders_datetime, initial_mark)
 
     def test_orders_met_keep_the_max_updated_at_rule_whatever_the_run_end(self):
         self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
@@ -225,10 +207,6 @@ class TestReceiveOrdersPagination(OmniCase):
         self._trigger_page_job(boundary_batch, None, current_token="p_final", cutoff=self.CUTOFF_DATETIME)
         self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
 
-        self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 45, 59)
-        self._trigger_sync_import([(boundary_batch, None)], cutoff=self.CUTOFF_DATETIME)
-        self.assertEqual(self.store.last_receive_orders_datetime, self.EXPECTED_CUTOFF_MINUS_ONE)
-
     def test_the_boundary_order_without_a_run_end_keeps_the_old_rule(self):
         self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 45, 59)
         boundary_batch = [self._create_order_stub("ORD_BND_REPEAT", "2027-11-14T08:46:00Z")]
@@ -241,7 +219,6 @@ class TestReceiveOrdersPagination(OmniCase):
         future_checkpoint = datetime(2027, 11, 14, 15, 0, 0)
         self.store.last_receive_orders_datetime = future_checkpoint
         self._trigger_page_job([], None, current_token="fin", cutoff=self.CUTOFF_DATETIME)
-        self._trigger_sync_import([([], None)], cutoff=self.CUTOFF_DATETIME)
         self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
 
     def test_non_empty_stale_orders_never_regress_checkpoint(self):
@@ -250,9 +227,6 @@ class TestReceiveOrdersPagination(OmniCase):
         stale_orders = [self._create_order_stub("ORD_HISTORICAL", "2027-11-14T09:00:00Z")]
 
         self._trigger_page_job(stale_orders, None, current_token="fin", cutoff=None)
-        self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
-
-        self._trigger_sync_import([(stale_orders, None)], cutoff=None)
         self.assertEqual(self.store.last_receive_orders_datetime, future_checkpoint)
 
     def test_resume_date_held_while_more_pages(self):
@@ -317,7 +291,9 @@ class TestReceiveOrdersPagination(OmniCase):
         ]
         page2 = [self._create_order_stub("ORD_S2", "2027-11-14T08:25:00Z")]
 
-        self._trigger_sync_import([(page1, "cursor_p2"), (page2, None)])
+        FakeOmniAdapter.set_pages([(page1, "cursor_p2"), (page2, None)])
+        self.store.action_omni_import_orders_now()
+        self._drain_receive_jobs()
 
         imported_refs = self.env["omni.input.record"].search([
             ("store_id", "=", self.store.id)
@@ -326,19 +302,6 @@ class TestReceiveOrdersPagination(OmniCase):
         self.assertEqual(
             self.store.last_receive_orders_datetime, datetime(2027, 11, 14, 9, 29, 59)
         )
-
-    def test_manual_import_stops_on_repeated_token(self):
-        base_time = datetime(2027, 11, 14, 8, 0, 0)
-        self.store.last_receive_orders_datetime = base_time
-
-        repeated_payload = [self._create_order_stub("ORD_REP", "2027-11-14T08:15:00Z")]
-        FakeOmniAdapter.set_pages([(repeated_payload, "cycle_tok")] * 3)
-
-        with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
-            self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-
-        self.assertTrue(any("cycle_tok" in line for line in logs.output))
-        self.assertEqual(self.store.last_receive_orders_datetime, base_time)
 
     def test_async_stops_on_repeated_token(self):
         start_time = datetime(2027, 11, 14, 8, 0, 0)
@@ -350,7 +313,7 @@ class TestReceiveOrdersPagination(OmniCase):
                 chunk, "stuck_cursor", current_token="stuck_cursor"
             )
 
-        self.assertTrue(any("stuck_cursor" in line for line in logs.output))
+        self.assertTrue(any("token_repeat" in line for line in logs.output))
         inspector.assert_no_jobs_enqueued()
         self.assertEqual(self.store.last_receive_orders_datetime, start_time)
 
@@ -368,31 +331,9 @@ class TestReceiveOrdersPagination(OmniCase):
                 carried_max="2027-11-14T08:30:00Z",
             )
 
-        self.assertTrue(any("page cap" in line for line in logs.output))
+        self.assertTrue(any("page_limit" in line for line in logs.output))
         inspector.assert_no_jobs_enqueued()
         self.assertEqual(self.store.last_receive_orders_datetime, anchor_time)
-
-    def test_manual_import_hands_off_after_page_cap(self):
-        base_marker = datetime(2027, 11, 14, 8, 0, 0)
-        self.store.last_receive_orders_datetime = base_marker
-
-        pages = [
-            ([self._create_order_stub("ORD_M_P1", "2027-11-14T08:10:00Z")], "cursor_handoff_1"),
-            ([self._create_order_stub("ORD_M_P2", "2027-11-14T08:25:00Z")], "cursor_handoff_2"),
-        ]
-
-        with self.assertLogs(RECEIVE_LOGGER, logging.WARNING) as logs, \
-                patch("odoo.addons.omni_core.models.omni_store_receive.MANUAL_IMPORT_MAX_PAGES", 2):
-            inspector = self._trigger_sync_import(pages)
-
-        self.assertTrue(any("manual page cap" in line for line in logs.output))
-        inspector.assert_single_job_enqueued(
-            page_token="cursor_handoff_2",
-            max_updated_at="2027-11-14T08:25:00Z",
-            update_dt=True,
-            page_no=3,
-        )
-        self.assertEqual(self.store.last_receive_orders_datetime, base_marker)
 
     def test_async_full_chain_advances_resume_to_global_max(self):
         self.store.last_receive_orders_datetime = datetime(2027, 11, 14, 8, 0, 0)
@@ -456,13 +397,46 @@ class TestReceiveOrdersPagination(OmniCase):
             return batch, next_token
 
         FakeOmniAdapter.receive_orders_side_effect = serve_keyset_page
-        self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
+        self.store.action_omni_import_orders_now()
+        self._drain_receive_jobs()
 
         imported_ids = self.env["omni.input.record"].search([
             ("store_id", "=", self.store.id)
         ]).mapped("name")
         self.assertEqual(sorted(imported_ids), [str(i) for i in range(10, 17)])
         self.assertNotIn("13", [o["id"] for o in orders])
+
+    def test_action_import_orders_now_enqueues_job_and_returns_notification(self):
+        res = self.store.action_omni_import_orders_now()
+        self.assertEqual(res.get("type"), "ir.actions.client")
+        self.assertEqual(res.get("tag"), "display_notification")
+        self.assertEqual(res.get("params", {}).get("type"), "success")
+        initial_job_ids = self.env["queue.job"].search([
+            ("model_name", "=", "omni.store"),
+            ("method_name", "=", "_omni_receive_orders_page"),
+        ]).ids
+        self.assertTrue(bool(initial_job_ids))
+
+    def test_action_import_orders_now_disabled_raises_user_error(self):
+        self.store.import_enabled = False
+        with self.assertRaises(UserError):
+            self.store.action_omni_import_orders_now()
+
+    def test_action_import_orders_now_plain_user_allowed(self):
+        res = self.store.with_user(self.user_a).action_omni_import_orders_now()
+        self.assertEqual(res.get("tag"), "display_notification")
+
+    def test_action_import_orders_now_non_omni_user_raises_access_error(self):
+        non_omni_user = self.env["res.users"].create({
+            "name": "Non Omni User",
+            "login": "non_omni_user",
+            "email": "non_omni@example.com",
+            "company_id": self.company.id,
+            "company_ids": [Command.set([self.company.id])],
+            "group_ids": [Command.set([self.env.ref("base.group_user").id])],
+        })
+        with self.assertRaises(AccessError):
+            self.store.with_user(non_omni_user).action_omni_import_orders_now()
 
 
 @tagged("post_install", "-at_install")
@@ -552,34 +526,6 @@ class TestReceiveOrdersRunOverlap(OmniCase):
         FakeOmniAdapter.receive_orders_side_effect = call_spy
         self.store.with_context(omni_skip_create_order=True)._omni_receive_orders_page()
         self.assertEqual(captured_sync_dates, [False])
-        self.assertTrue(bool(self.store.last_order_sync_datetime))
-
-    def test_manual_sync_date_written_after_the_store_answered(self):
-        self.store.last_order_sync_datetime = False
-        event_log = []
-
-        def tracked_receive(page_token=None):
-            event_log.append(("fetch", page_token))
-            if not page_token:
-                return [{"id": "ORD_M_1", "updated_at": "2027-11-14T08:10:00Z"}], "tok_step2"
-            return [], None
-
-        orig_checkpoint = type(self.store)._omni_write_checkpoint
-
-        def tracked_checkpoint(store_self, vals):
-            event_log.append(("checkpoint", dict(vals)))
-            return orig_checkpoint(store_self, vals)
-
-        FakeOmniAdapter.receive_orders_side_effect = tracked_receive
-        with patch.object(type(self.store), "_omni_write_checkpoint", side_effect=tracked_checkpoint, autospec=True):
-            self.store.with_context(omni_skip_create_order=True)._omni_import_recent_orders()
-
-        # Call sequence must be: fetch 1, fetch 2, then the single checkpoint write
-        action_names = [e[0] for e in event_log]
-        self.assertEqual(action_names, ["fetch", "fetch", "checkpoint"])
-        self.assertEqual(event_log[0], ("fetch", None))
-        self.assertEqual(event_log[1], ("fetch", "tok_step2"))
-        self.assertIn("last_order_sync_datetime", event_log[2][1])
         self.assertTrue(bool(self.store.last_order_sync_datetime))
 
 

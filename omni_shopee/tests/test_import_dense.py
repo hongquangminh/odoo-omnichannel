@@ -68,7 +68,7 @@ class TestImportDense(ImportCase):
                 ('res_model', '=', 'omni.store'), ('res_id', '=', self.integration.id)]))
             self.assertFalse(self.integration._omni_receive_orders_start())   # no new run
             with self.assertRaises(UserError):
-                self.integration._omni_import_recent_orders()
+                self.integration.action_omni_import_orders_now()
             self.assert_no_loss()
         self.for_each_variant(scenario)
 
