@@ -598,16 +598,24 @@ class OmniShopeeImportHoldLine(models.Model):
             return 'not_synced_status', False
         return None, False
 
+    @api.private
+    def _shopee_has_skipped_order(self, store, sn):
+        store.sudo(False).check_access('read')
+        return bool(self.env['omni.shopee.order.skipped'].sudo().search_count([
+            ('store_id', '=', store.id), ('order_sn', '=', sn)
+        ]))
+
+    @api.private
     def _shopee_import(self, store, adapter, detail, t0):
+        self.sudo(False).check_access('read')
+        store.sudo(False).check_access('read')
         sn = detail['order_sn']
         try:
             with self.env.cr.savepoint():
                 order_data = adapter.order_data_from_detail(dict(detail), t0)      # one get_escrow_detail call
                 kept = store._omni_filter_received_orders([order_data])
                 if not kept:
-                    skipped = self.env['omni.shopee.order.skipped'].sudo().search_count([
-                        ('store_id', '=', store.id), ('order_sn', '=', sn)
-                    ])
+                    skipped = self._shopee_has_skipped_order(store, sn)
                     return ('skipped_9_1', False) if skipped else ('error', _('Bị lọc nhưng không có dòng bỏ qua'))
                 store._omni_create_input_record(order_data)
         except (

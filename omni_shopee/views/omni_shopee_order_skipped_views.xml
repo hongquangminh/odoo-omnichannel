@@ -9,13 +9,13 @@
                   decoration-danger="is_review_overdue" decoration-muted="state == 'confirmed_legacy'">
                 <header>
                     <button name="action_import_order" type="object" string="Nhập đơn này"
-                            groups="account.group_account_user"/>
+                            groups="omni_core.group_omni_user,omni_core.group_omni_manager"/>
                     <button name="action_retry_import" type="object" string="Thử lại"
-                            groups="account.group_account_user"/>
+                            groups="omni_core.group_omni_user,omni_core.group_omni_manager"/>
                     <button name="action_open_confirm_wizard" type="object" string="Xác nhận thuộc hệ thống cũ"
-                            groups="account.group_account_user"/>
+                            groups="account.group_account_user,omni_core.group_omni_manager"/>
                     <button name="action_open_unconfirm_wizard" type="object" string="Huỷ xác nhận"
-                            groups="account.group_account_user"/>
+                            groups="account.group_account_user,omni_core.group_omni_manager"/>
                 </header>
                 <field name="order_sn"/>
                 <field name="store_id" optional="hide"/>
@@ -113,6 +113,7 @@
     </record>
 
     <menuitem id="menu_omni_shopee_order_skipped" name="Đơn Shopee bỏ qua" parent="omni_core.menu_omni_operations"
-              action="action_omni_shopee_order_skipped" sequence="45" groups="account.group_account_user"/>
+              action="action_omni_shopee_order_skipped" sequence="45"
+              groups="account.group_account_user,omni_core.group_omni_user,omni_core.group_omni_manager"/>
 
 </odoo>

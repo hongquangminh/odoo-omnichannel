@@ -21,7 +21,8 @@ class TestShipCutoffImport(ShipCutoffCase):
     def setUp(self):
         super().setUp()
         self.omni_user = new_test_user(
-            self.env, login='omni_import', groups='base.group_user,omni_core.group_omni_user'
+            self.env, login='omni_import',
+            groups='base.group_user,omni_core.group_omni_user,sales_team.group_sale_salesman'
         )
         self.accountant = new_test_user(
             self.env, login='kt_import', groups='base.group_user,account.group_account_user'
@@ -165,6 +166,77 @@ class TestShipCutoffImport(ShipCutoffCase):
         self.assertEqual(self.status(row), 'failed_pipeline')
         # Calling row.action_retry_import() invokes order.action_omni_retry_status()
         row.action_retry_import()
+        self.assertFalse(order.omni_state_error)
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(self.status(row), 'imported')
+
+    def test_already_sudoed_caller_import_drops_elevation(self):
+        """Re-importing with an already-sudoed caller drops elevation on enqueued job."""
+        row = self.skipped('SUDO_IMP').sudo()
+        self.assertTrue(row.env.su)
+        self.assertEqual(row.env.uid, self.omni_user.id)
+        self.press(row, self.order('SUDO_IMP', 'SHIPPED', pickup=self.before))
+        jobs = self.create_jobs('SUDO_IMP')
+        self.assertTrue(jobs)
+        self.assertFalse(jobs[0].records.env.su)
+        self.assertEqual(jobs[0].records.env.uid, self.omni_user.id)
+
+    def test_already_sudoed_caller_input_record_retry_drops_elevation(self):
+        """Input-record retry with an already-sudoed caller enqueues non-elevated job."""
+        row = self.skipped('SUDO_RETRY_REC')
+        self.press(row, self.order('SUDO_RETRY_REC', 'SHIPPED', pickup=self.before))
+        old_job = self.create_jobs('SUDO_RETRY_REC')
+        old_job.write({'state': 'failed'})
+        self.assertEqual(self.status(row), 'failed_create_order')
+        sudo_row = row.sudo()
+        self.assertTrue(sudo_row.env.su)
+        sudo_row.action_retry_import()
+        new_jobs = self.create_jobs('SUDO_RETRY_REC') - old_job
+        self.assertTrue(new_jobs)
+        self.assertFalse(new_jobs[0].records.env.su)
+        self.assertEqual(new_jobs[0].records.env.uid, self.omni_user.id)
+
+    def test_already_sudoed_caller_status_retry_drops_elevation(self):
+        """Status retry with an already-sudoed caller executes status method without sudo."""
+        st = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'SHIPPED')
+        ], limit=1)
+        if st:
+            st.confirm_order = True
+        else:
+            self.env['omni.order.state'].create({
+                'name': 'Shipped Status',
+                'store_id': self.integration.id,
+                'code': 'SHIPPED',
+                'confirm_order': True,
+            })
+        row = self.skipped('SUDO_PIPE')
+        self.press(row, self.order('SUDO_PIPE', 'SHIPPED', pickup=self.before))
+        with patch.object(type(self.integration), '_omni_create_order_from_input', fake_create_order_from_input):
+            self.perform(self.create_jobs('SUDO_PIPE'))
+        input_record = self.input_file('SUDO_PIPE')
+        order = input_record.order_id
+        order.write({
+            'omni_status_code': 'SHIPPED',
+            'omni_state_error': 'Transient workflow failure',
+            'state': 'draft',
+            'omni_status_applied_code': False,
+        })
+        self.assertEqual(self.status(row), 'failed_pipeline')
+
+        orig_action = type(order).action_omni_retry_status
+        spy_calls = []
+
+        def spy_retry_status(order_self):
+            spy_calls.append((order_self.env.uid, order_self.env.su))
+            return orig_action(order_self)
+
+        sudo_row = row.sudo()
+        self.assertTrue(sudo_row.env.su)
+        with patch.object(type(order), 'action_omni_retry_status', side_effect=spy_retry_status, autospec=True):
+            sudo_row.action_retry_import()
+
+        self.assertEqual(spy_calls, [(self.omni_user.id, False)])
         self.assertFalse(order.omni_state_error)
         self.assertEqual(order.state, 'sale')
         self.assertEqual(self.status(row), 'imported')

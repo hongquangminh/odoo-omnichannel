@@ -95,40 +95,61 @@ class OmniShopeeOrderSkipped(models.Model):
             raise AccessError(_('Không được sửa trực tiếp danh sách đơn bỏ qua.'))
         return super().write(vals)
 
-    def _compute_input_record_id(self):
+    @api.private
+    def _shopee_lookup_input_records(self):
+        """Checked private helper: return map (store_id, order_sn) -> input_record_id."""
+        self.sudo(False).check_access('read')
         records = self.env['omni.input.record'].sudo().search([
             ('store_id', 'in', self.store_id.ids),
             ('name', 'in', self.mapped('order_sn')),
         ])
-        by_key = {(r.store_id.id, r.name): r.id for r in records}
+        return {(r.store_id.id, r.name): r.id for r in records}
+
+    @api.private
+    def _compute_input_record_id(self):
+        self.sudo(False).check_access('read')
+        by_key = self._shopee_lookup_input_records()
         for rec in self:
             rec_id = by_key.get((rec.store_id.id, rec.order_sn), False)
             rec.input_record_id = rec_id
             rec.input_file_id = rec_id
 
-    def _compute_import_status(self):
+    @api.private
+    def _shopee_lookup_import_status_data(self):
+        """Checked private helper: return map row_id -> (status, last_error, state_error)."""
+        self.sudo(False).check_access('read')
+        result = {}
         for rec in self:
-            rec.sudo(False).check_access('read')
             if rec.state != 'import_requested':
-                rec.import_status = False
-                rec.input_record_last_error = False
-                rec.order_state_error = False
+                result[rec.id] = (False, False, False)
                 continue
             input_rec = rec.input_record_id.sudo()
             order = input_rec.order_id if input_rec else False
-            rec.input_record_last_error = (input_rec and input_rec.last_error) or False
-            rec.order_state_error = (order and order.omni_state_error) or False
+            last_error = (input_rec and input_rec.last_error) or False
+            state_error = (order and order.omni_state_error) or False
 
             if not input_rec:
-                rec.import_status = 'fetch_failed' if rec.import_fetch_error else 'waiting'
+                status = 'fetch_failed' if rec.import_fetch_error else 'waiting'
             elif order and order.omni_state_error:
-                rec.import_status = 'failed_pipeline'
+                status = 'failed_pipeline'
             elif not order and input_rec.state == 'failed':
-                rec.import_status = 'failed_create_order'
+                status = 'failed_create_order'
             elif order and input_rec.state == 'done':
-                rec.import_status = 'imported'
+                status = 'imported'
             else:
-                rec.import_status = 'in_progress'
+                status = 'in_progress'
+            result[rec.id] = (status, last_error, state_error)
+        return result
+
+    @api.private
+    def _compute_import_status(self):
+        self.sudo(False).check_access('read')
+        status_data = self._shopee_lookup_import_status_data()
+        for rec in self:
+            status, last_error, state_error = status_data.get(rec.id, (False, False, False))
+            rec.import_status = status
+            rec.input_record_last_error = last_error
+            rec.order_state_error = state_error
 
     def _compute_is_review_overdue(self):
         limit = fields.Datetime.now() - timedelta(days=REVIEW_OVERDUE_DAYS)
@@ -209,7 +230,7 @@ class OmniShopeeOrderSkipped(models.Model):
                             % ', '.join(locked.mapped('order_sn')))
         for rec in self.filtered(lambda r: r.state in REOPEN_STATES):
             rec._shopee_request_import(user=self.env.user)
-            rec._shopee_fetch_order()
+            rec.sudo(False)._shopee_fetch_order()
         return True
 
     @api.private
@@ -220,7 +241,7 @@ class OmniShopeeOrderSkipped(models.Model):
         error = False
         try:
             with self.env.cr.savepoint():
-                input_record = self.store_id._omni_import_order(self.order_sn)
+                input_record = self.store_id.sudo(False)._omni_import_order(self.order_sn)
             if not input_record:
                 error = _('Shopee không trả dữ liệu cho đơn %s.') % self.order_sn
         except (
@@ -232,9 +253,9 @@ class OmniShopeeOrderSkipped(models.Model):
             raise
         except Exception as ex:  # noqa: BLE001 - shown on the row, "Thử lại" runs it again
             if self.env.context.get('job_uuid'):
-                self.store_id._omni_reraise_if_transient(ex)
+                self.store_id.sudo(False)._omni_reraise_if_transient(ex)
             _logger.warning('Shopee "%s": import of skipped order %s failed: %s',
-                            self.store_id.name, self.order_sn, ex)
+                            self.store_id.sudo(False).name, self.order_sn, ex)
             error = str(ex)
         self.sudo().write({'import_fetch_error': error and f'{fields.Datetime.now()} UTC: {error}'})
 
@@ -244,14 +265,14 @@ class OmniShopeeOrderSkipped(models.Model):
         for rec in self:
             status = rec.import_status
             if status == 'fetch_failed':
-                rec._shopee_fetch_order()
+                rec.sudo(False)._shopee_fetch_order()
             elif status == 'failed_create_order':
                 if rec.input_record_id:
-                    rec.input_record_id.action_retry()
+                    rec.input_record_id.sudo(False).action_retry()
             elif status == 'failed_pipeline':
                 order = rec.input_record_id.order_id if rec.input_record_id else False
                 if order:
-                    order.sudo().action_omni_retry_status()
+                    order.sudo(False).action_omni_retry_status()
         return True
 
     @api.model

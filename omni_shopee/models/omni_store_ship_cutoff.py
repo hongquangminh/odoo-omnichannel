@@ -100,6 +100,17 @@ class OmniStore(models.Model):
             raise UserError(_('Chưa có thời điểm cắt để chuyển đổi timestamp.'))
         return int(cutoff.replace(tzinfo=timezone.utc).timestamp())
 
+    @api.private
+    def _shopee_lookup_skipped_rows(self, sns):
+        """Checked private helper: return map order_sn -> skipped_row."""
+        self.ensure_one()
+        self.sudo(False).check_access('read')
+        skipped_model = self.env['omni.shopee.order.skipped'].sudo()
+        return {row.order_sn: row for row in skipped_model.search([
+            ('store_id', '=', self.id), ('order_sn', 'in', sns)
+        ])}
+
+    @api.private
     def _omni_filter_received_orders(self, orders: list[dict]) -> list[dict]:
         """Override core filter: skip orders shipped before cutoff."""
         self.sudo(False).check_access('read')
@@ -110,9 +121,7 @@ class OmniStore(models.Model):
         cutoff_ts = self._shopee_cutoff_ts()
         sns = [str(order.get('id') or order.get('order_sn') or '') for order in orders]
         existing = self._shopee_existing_order_sns(sns)
-        skipped_model = self.env['omni.shopee.order.skipped'].sudo()
-        rows = {row.order_sn: row for row in skipped_model.search([
-            ('store_id', '=', self.id), ('order_sn', 'in', sns)])}
+        rows = self._shopee_lookup_skipped_rows(sns)
         kept = []
         for order in orders:
             sn = str(order.get('id') or order.get('order_sn') or '')
@@ -132,7 +141,7 @@ class OmniStore(models.Model):
                     row._shopee_request_import(detail, user=False)
                 kept.append(order)
             else:
-                skipped_model._shopee_record_skip(self, sn, detail, decision, row=row)
+                self.env['omni.shopee.order.skipped']._shopee_record_skip(self, sn, detail, decision, row=row)
         return kept
 
     @api.private
@@ -175,6 +184,7 @@ class OmniStore(models.Model):
     def _shopee_ship_cutoff_dry_run(self, days=14, cutoff=None, mode='current'):
         """Read-only dry run of the ship cut-off rules on recently updated orders."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         if mode not in DRY_RUN_MODES:
             raise UserError(_('Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production).') % mode)
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
@@ -182,17 +192,21 @@ class OmniStore(models.Model):
             raise UserError(_('Chưa có thời điểm cắt để chạy thử.'))
         return self._shopee_dry_run_evaluate(self._shopee_dry_run_fetch(days), cutoff, mode)
 
+    @api.private
     def _shopee_dry_run_fetch(self, days):
         """Read-only GETs: the orders updated in the last ``days`` days, with their details."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         adapter = self._omni_get_adapter()
         now = int(time.time())
         sns, list_calls = adapter.list_order_sns(now - days * 86400, now)
         return {'days': days, 'sns': sns, 'details': adapter._fetch_order_details(sns), 'list_calls': list_calls}
 
+    @api.private
     def _shopee_dry_run_evaluate(self, fetched, cutoff, mode):
         """Classify fetched orders with the filter's rules."""
         self.ensure_one()
+        self.sudo(False).check_access('read')
         if mode not in DRY_RUN_MODES:
             raise UserError(_('Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production).') % mode)
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
@@ -200,8 +214,7 @@ class OmniStore(models.Model):
         sns, details = fetched['sns'], fetched['details']
         if mode == 'current':
             existing = self._shopee_existing_order_sns(sns)
-            row_states = {row.order_sn: row.state for row in self.env['omni.shopee.order.skipped'].sudo().search([
-                ('store_id', '=', self.id), ('order_sn', 'in', sns)])}
+            row_states = {sn: row.state for sn, row in self._shopee_lookup_skipped_rows(sns).items()}
         else:
             existing, row_states = set(), {}
         decisions, unknown = Counter(), Counter()
