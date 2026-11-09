@@ -115,11 +115,11 @@ class OmniShopeeImportHold(models.Model):
         self.ensure_one()
         self.sudo().state = 'held'
         store = self.store_id
-        store._log_order_import(
-            'Import held',
+        store._shopee_import_log(
+            'run.held',
             f'run {self.run_id}: {len(self.line_ids)} dense window(s) '
             f'{[(line.lo, line.hi, line.order_status) for line in self.line_ids]}; resume date held',
-            log_level='error',
+            level='error',
         )
         error = self._shopee_auto_recovery()
         if error:

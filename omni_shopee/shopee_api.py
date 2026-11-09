@@ -439,13 +439,6 @@ class ShopeeAPIClient(OmniAdapter):
     def get_sale_order_statuses(self):
         return list(const.SHOPEE_ORDER_STATUSES)
 
-    def order_fetch_kwargs(self, *args, **kw):
-        integration = self.integration
-        now = order_sweep.now_ts()
-        last_dt = integration.last_receive_orders_datetime if integration else False
-        time_from = order_sweep.utc_ts(last_dt) if last_dt else now - 14 * 86400
-        return f'time_from={time_from}, time_to={now}, statuses={const.ORDER_STATUSES_TO_SYNC}'
-
     def run_end_datetime(self):
         if self._run_end is None:
             return None
@@ -522,12 +515,12 @@ class ShopeeAPIClient(OmniAdapter):
 
         state = integration._shopee_import_claim_page(page_token)
         if state.seq == 1 and state.t0 - state.time_from > const.ORDER_LIST_MAX_DAYS_RANGE * 86400:
-            if hasattr(integration, '_log_order_import'):
-                integration._log_order_import(
-                    'Import backlog',
+            if hasattr(integration, '_shopee_import_log'):
+                integration._shopee_import_log(
+                    'run.backlog',
                     f'resume date is {(state.t0 - state.time_from) // 86400} days old; sweeping '
                     f'[{state.time_from}, {state.t0}] in windows of at most {const.ORDER_LIST_MAX_DAYS_RANGE} days',
-                    log_level='warning',
+                    level='warning',
                 )
         if state.is_terminal:
             env = self._bound_env()

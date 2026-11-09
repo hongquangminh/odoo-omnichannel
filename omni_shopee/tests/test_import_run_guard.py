@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const, order_sweep
-from .import_reliability_common import NOW, ImportCase
+from .import_reliability_common import NOW, ImportCase, as_dt
 
 
 class TestImportRunGuard(ImportCase):
@@ -27,7 +27,12 @@ class TestImportRunGuard(ImportCase):
         run_id = self.integration.shopee_import_run_id
         self.assertTrue(run_id)
         self.assertEqual(self.integration.shopee_import_run_seq, 1)
-        self.assertIn(order_sweep.start_token(run_id), job.kwargs.get('page_token') or str(job.args))
+        run = self.env['omni.import.run'].search([
+            ('store_id', '=', self.integration.id),
+            ('state', '=', 'running'),
+        ], limit=1)
+        self.assertEqual(run.cursor, order_sweep.start_token(run_id))
+        self.assertEqual(list(job.args), [1])
 
     def test_stale_page_of_an_older_run_is_refused(self):
         """7f: a page of run R requeued after run R' started fails before any Shopee call."""
@@ -122,15 +127,18 @@ class TestImportRunGuard(ImportCase):
         self.first_job()
         run_id = self.integration.shopee_import_run_id
         with self.assertRaises(UserError) as caught:
-            self.integration._omni_receive_orders_page(page_token=None)
+            self.integration.adapter.receive_orders(page_token=None)
         self.assertIn('Nhập đơn ngay', str(caught.exception))
         self.assertIn('chờ tác vụ định kỳ', str(caught.exception))
         self.assertEqual(self.integration.shopee_import_run_id, run_id)
         self.assertFalse(self.fake.calls)
 
     def test_manual_import_still_works(self):
+        jobs_before = len(self.pending_pages())
         res = self.integration.action_omni_import_orders_now()
         self.assertEqual(res['tag'], 'display_notification')
+        jobs_after = len(self.pending_pages())
+        self.assertEqual(jobs_after - jobs_before, 1)
         self.drain()
         self.assert_all_received()
         self.assertFalse(self.integration.shopee_import_run_id)
@@ -138,9 +146,12 @@ class TestImportRunGuard(ImportCase):
 
     def test_manual_import_refused_while_a_run_is_in_progress(self):
         self.first_job()
+        jobs_before = len(self.pending_pages())
         with self.assertRaises(UserError) as caught:
             self.integration.action_omni_import_orders_now()
         self.assertIn('đang có một lần nhập đơn chạy nền', str(caught.exception))
+        jobs_after = len(self.pending_pages())
+        self.assertEqual(jobs_after - jobs_before, 0)
 
     def test_manual_import_refused_while_held(self):
         self.env['omni.shopee.import.hold'].sudo().create({
@@ -150,10 +161,47 @@ class TestImportRunGuard(ImportCase):
             't0': NOW,
             'time_from': NOW - 100,
         })
+        jobs_before = len(self.pending_pages())
         with self.assertRaises(UserError) as caught:
             self.integration.action_omni_import_orders_now()
         self.assertIn('nhập đơn đang bị giữ mốc vì cửa sổ dày', str(caught.exception))
+        jobs_after = len(self.pending_pages())
+        self.assertEqual(jobs_after - jobs_before, 0)
         self.assertFalse(self.pending_pages())
+
+    def test_shopee_cursor_moved_hook(self):
+        state1 = order_sweep.SweepState(
+            run_id='test_run',
+            seq=1,
+            time_from=NOW - 1000,
+            t0=NOW,
+            hi=NOW,
+            width=200,
+        )
+        token1 = order_sweep.encode(state1)
+        # Same state means False
+        self.assertFalse(self.integration._omni_import_cursor_moved(token1, token1))
+
+        # Greater seq means True
+        state2 = order_sweep.replace(state1, seq=2, hi=NOW - 199)
+        token2 = order_sweep.encode(state2)
+        self.assertTrue(self.integration._omni_import_cursor_moved(token1, token2))
+
+        # Later window (higher window start / lo) means True
+        state3 = order_sweep.replace(state1, width=100)
+        token3 = order_sweep.encode(state3)
+        self.assertTrue(self.integration._omni_import_cursor_moved(token1, token3))
+
+    def test_shopee_resume_uses_run_end(self):
+        run = self.integration._omni_import_open_run()
+        run.newest_change = as_dt(NOW - 500)
+        self.integration.last_receive_orders_datetime = as_dt(NOW - 3000)
+        adapter = self.integration._omni_get_adapter()
+        adapter._run_end = NOW
+        adapter._run_held = False
+        resume = self.integration._omni_import_resume_after(run, adapter)
+        expected = as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN)
+        self.assertEqual(resume, expected)
 
     # Review Focus 3
     def test_inactive_store_starts_no_run(self):

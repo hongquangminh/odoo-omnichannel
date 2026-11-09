@@ -95,7 +95,8 @@ class TestShipCutoffImport(ShipCutoffCase):
         self.assertTrue(row.import_fetch_error)
         with patch.object(ShopeeAPIClient, 'receive_orders',
                           return_value=([self.order('LATER', 'SHIPPED', pickup=self.before)], None)):
-            self.integration._omni_receive_orders_page()
+            run = self.integration._omni_import_open_run()
+            run._omni_import_run_page(1)
         self.assertTrue(self.input_file('LATER'))
         self.assertEqual(self.status(row), 'in_progress')
 
@@ -103,7 +104,8 @@ class TestShipCutoffImport(ShipCutoffCase):
         row = self.skipped('FIXED')
         with patch.object(ShopeeAPIClient, 'receive_orders',
                           return_value=([self.order('FIXED', 'SHIPPED', pickup=self.after)], None)):
-            self.integration._omni_receive_orders_page()
+            run = self.integration._omni_import_open_run()
+            run._omni_import_run_page(1)
         self.assertEqual(row.state, 'import_requested')
         self.assertEqual(self.status(row), 'in_progress')
 

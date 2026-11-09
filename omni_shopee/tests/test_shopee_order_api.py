@@ -203,7 +203,7 @@ class TestShopeeOrderRunEnd(ImportCase):
         patcher, captured = self.capture_run_adapter()
         with patcher, self.assertLogs('odoo.addons.omni_shopee.models.omni_store_import_run', level='WARNING') as cm:
             self.run_import()
-        self.assertTrue(any('Import backlog' in m for m in cm.output))
+        self.assertTrue(any('run.backlog' in m for m in cm.output))
         self.assertGreater(self.clock, NOW + 1000, 'the run took several pages')
         self.assertTrue(captured)
         self.assertEqual(captured[-1].run_end_datetime(), as_dt(NOW - const.ORDER_LIST_RUN_END_MARGIN))

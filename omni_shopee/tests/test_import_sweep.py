@@ -135,7 +135,7 @@ class TestImportSweep(ImportCase):
         self.assert_all_received()
         for p in self.fake.list_params():
             self.assertLessEqual(p['time_to'] - p['time_from'], const.ORDER_LIST_MAX_DAYS_RANGE * DAY)
-        self.assertTrue(any('Import backlog' in line for line in logs.output))
+        self.assertTrue(any('run.backlog' in line for line in logs.output))
 
     # scenario 10: many orders in one second at a window boundary, exclusive bounds
     def test_crowded_boundary_second(self):
@@ -197,11 +197,6 @@ class TestImportSweep(ImportCase):
             self.clock += 600
         self.run_import()
         self.assert_all_received()
-
-    def test_order_fetch_kwargs_does_not_cut(self):
-        self.set_resume(NOW - 40 * DAY)
-        text = self.integration.adapter.order_fetch_kwargs()
-        self.assertIn(f'time_from={NOW - 40 * DAY}', text)
 
     # Review Focus 1
     def test_future_resume_date_ends_the_run(self):

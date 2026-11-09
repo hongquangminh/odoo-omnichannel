@@ -20,7 +20,7 @@ DAY = 86400
 NOW = 1_800_000_000          # 2027-01-15 08:00 UTC
 BOUNDS = ('[]', '[)', '(]', '()')
 ORDERS = ('desc', 'shuffle')
-PAGE_METHOD = '_omni_receive_orders_page'
+PAGE_METHOD = '_omni_import_run_page'
 INTEGRATION_LOGGER = 'odoo.addons.omni_shopee.models.omni_store_import_run'
 
 
@@ -120,8 +120,8 @@ class ImportCase(OmniCase):
         framework must not blame the connector for a hold the connector asked for."""
         with self.assertLogs(INTEGRATION_LOGGER, level='ERROR') as logs:
             pages = self.run_import()
-        self.assertTrue(any('Import held' in line for line in logs.output), logs.output)
-        unexpected = [line for line in logs.output if 'Import held' not in line]
+        self.assertTrue(any('run.held' in line for line in logs.output), logs.output)
+        unexpected = [line for line in logs.output if 'run.held' not in line]
         self.assertFalse(unexpected, unexpected)
         return pages
 

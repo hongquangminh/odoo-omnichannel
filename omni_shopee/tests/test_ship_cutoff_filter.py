@@ -93,7 +93,8 @@ class TestShipCutoffFilter(ShipCutoffCase):
     def test_bulk_import_path(self):
         orders = [self.order('B_SKIP', 'SHIPPED', pickup=self.before), self.order('B_KEEP')]
         with patch.object(ShopeeAPIClient, 'receive_orders', return_value=(orders, None)):
-            self.integration._omni_receive_orders_page()
+            run = self.integration._omni_import_open_run()
+            run._omni_import_run_page(1)
         self.assertTrue(self.input_file('B_KEEP'))
         self.assertFalse(self.input_file('B_SKIP'))
         self.assertEqual(self.row('B_SKIP').state, 'auto_legacy')
@@ -103,8 +104,9 @@ class TestShipCutoffFilter(ShipCutoffCase):
         resume = self.integration.last_receive_orders_datetime
         orders = [self.order('G1'), self.order('G2', 'SHIPPED', pickup=self.before)]
         with patch.object(ShopeeAPIClient, 'receive_orders', return_value=(orders, None)):
+            run = self.integration._omni_import_open_run()
             with self.assertRaises(UserError):
-                self.integration._omni_receive_orders_page()
+                run._omni_import_run_page(1)
         self.assertFalse(self.input_file('G1') | self.input_file('G2'))
         self.assertFalse(self.row('G1') | self.row('G2'))
         self.assertEqual(self.integration.last_receive_orders_datetime, resume)

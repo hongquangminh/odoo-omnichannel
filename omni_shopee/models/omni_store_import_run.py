@@ -3,7 +3,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-# pylint: disable=consider-merging-classes-inherited,abstract-method,prefer-env-translation
+# pylint: disable=consider-merging-classes-inherited,abstract-method,prefer-env-translation,too-many-return-statements
 """Import run identity (spec 2026-10-14, 3.1b): a page runs only if it belongs to the current run and is the
 page the run expects next. A stale, requeued or pre-upgrade job is refused before any Shopee call.
 """
@@ -95,10 +95,10 @@ class OmniStore(models.Model):
         action['domain'] = [('store_id', '=', self.id)]
         return action
 
-    def _log_order_import(self, title, message, log_level='info'):
+    def _shopee_import_log(self, event, message, level='info'):
         self.ensure_one()
-        level = getattr(logging, log_level.upper(), logging.INFO)
-        _logger.log(level, '%s: %s - %s', self.name, title, message)
+        log_lvl = getattr(logging, level.upper(), logging.INFO)
+        _logger.log(log_lvl, '%s: [%s] %s', self.name, event, message)
 
     # -- run identity -------------------------------------------------------------------------------------
     def _shopee_import_held(self):
@@ -166,23 +166,51 @@ class OmniStore(models.Model):
             self._omni_write_checkpoint({'shopee_import_run_seq': next_state.seq})
 
     # -- entry points -------------------------------------------------------------------------------------
+    def _omni_import_first_cursor(self, run) -> str | bool:
+        if self.channel != 'shopee':
+            return super()._omni_import_first_cursor(run)
+        run_id = self._shopee_import_start_run()
+        return order_sweep.start_token(run_id)
+
+    def _omni_import_cursor_moved(self, old, new) -> bool:
+        if self.channel != 'shopee':
+            return super()._omni_import_cursor_moved(old, new)
+        if not new:
+            return False
+        if not old:
+            return True
+        try:
+            old_kind, old_val = order_sweep.decode(old)
+            new_kind, new_val = order_sweep.decode(new)
+        except (order_sweep.LegacyTokenError, ValueError, TypeError):
+            return super()._omni_import_cursor_moved(old, new)
+
+        old_state = self._shopee_import_first_state(old_val) if old_kind == 'start' else old_val
+        new_state = self._shopee_import_first_state(new_val) if new_kind == 'start' else new_val
+
+        if not isinstance(old_state, order_sweep.SweepState) or not isinstance(new_state, order_sweep.SweepState):
+            return super()._omni_import_cursor_moved(old, new)
+
+        if old_state == new_state:
+            return False
+
+        old_lo, _ = order_sweep.window(old_state)
+        new_lo, _ = order_sweep.window(new_state)
+
+        return bool(new_lo > old_lo or new_state.seq > old_state.seq)
+
     def _omni_receive_orders_start(self):
         if self.channel != 'shopee':
             return super()._omni_receive_orders_start()
         if not self.is_order_import_enabled:
             return False
         if self._shopee_import_held():
-            _logger.info('%s: Order import skipped. A run holds the resume date (dense window).', self.name)
+            _logger.info('Cửa hàng "%s": bỏ qua lượt nhập tự động vì đang giữ mốc cửa sổ dày.', self.name)
             return False
         if self._omni_receive_orders_run_in_progress():
-            _logger.info('%s: Order import skipped. The previous import run is still in progress.', self.name)
+            _logger.info('Cửa hàng "%s": bỏ qua lượt nhập tự động vì lượt trước đang chạy nền.', self.name)
             return False
-        run_id = self._shopee_import_start_run()
-        job = self.with_company(self.company_id).with_delay(
-            channel=f"root.{self.channel}",
-            identity_key=f"omni-receive-orders-{self.id}",
-        )._omni_receive_orders_page(page_token=order_sweep.start_token(run_id))
-        return job.db_record() if hasattr(job, "db_record") else job
+        return super()._omni_receive_orders_start()
 
     def action_omni_import_orders_now(self):
         self.ensure_one()
@@ -197,9 +225,9 @@ class OmniStore(models.Model):
                 raise UserError(_('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name))
         return super().action_omni_import_orders_now()
 
-    def _omni_resume_date_after_run(self, adapter, running_max_updated_at) -> datetime | None:
+    def _omni_import_resume_after(self, run, adapter) -> datetime | None:
         if self.channel != 'shopee':
-            return super()._omni_resume_date_after_run(adapter, running_max_updated_at)
+            return super()._omni_import_resume_after(run, adapter)
         if adapter.run_is_held() is True:
             return None
         end = adapter.run_end_datetime()
@@ -280,8 +308,8 @@ class OmniStore(models.Model):
             ('store_id', '=', self.id), ('state', '=', 'held')
         ]):
             self._shopee_close_notice(const.HOLD_ACTIVITY_SUMMARY)
-        self._log_order_import(
-            'Import released',
+        self._shopee_import_log(
+            'run.released',
             f'run {hold.run_id}: dense windows recovered, resume date {self.last_receive_orders_datetime}',
         )
         return True
