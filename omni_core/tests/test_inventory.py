@@ -412,3 +412,48 @@ class TestInventory(OmniCase):
         ])
         self.assertTrue(loc_south)
         self.assertEqual(loc_south.name, "Warehouse South")
+
+    def test_manager_only_export_inventory_and_import_locations_actions(self):
+        """action_omni_export_inventory and action_omni_import_locations require manager rights;
+        group_omni_user gets AccessError."""
+        with self.assertRaises(AccessError):
+            self.store.with_user(self.user_a).action_omni_export_inventory()
+
+        with self.assertRaises(AccessError):
+            self.store.with_user(self.user_a).action_omni_import_locations()
+
+        FakeOmniAdapter.set_locations([{"id": "WH_MGR", "name": "Warehouse Mgr"}])
+        self.store.with_user(self.manager_a).action_omni_import_locations()
+        loc = self.env["omni.store.location"].search([("store_id", "=", self.store.id)], limit=1)
+        loc.location_ids = self.stock_location
+        self.store.with_user(self.manager_a).action_omni_export_inventory()
+
+    def test_omni_user_cannot_create_write_unlink_store_location(self):
+        """omni.store.location is read-only for group_omni_user; manager keeps CRUD."""
+        loc = self.env["omni.store.location"].with_user(self.manager_a).create({
+            "store_id": self.store.id,
+            "name": "Location Mgr",
+            "external_location_id": "LOC_MGR_01",
+        })
+        self.assertTrue(loc)
+
+        user_loc = loc.with_user(self.user_a)
+        self.assertEqual(user_loc.name, "Location Mgr")
+
+        with self.assertRaises(AccessError):
+            user_loc.write({"name": "Hacked Name"})
+
+        with self.assertRaises(AccessError):
+            self.env["omni.store.location"].with_user(self.user_a).create({
+                "store_id": self.store.id,
+                "name": "User Created",
+                "external_location_id": "LOC_USR_01",
+            })
+
+        with self.assertRaises(AccessError):
+            user_loc.unlink()
+
+        loc.with_user(self.manager_a).write({"name": "Manager Updated"})
+        self.assertEqual(loc.name, "Manager Updated")
+        loc.with_user(self.manager_a).unlink()
+        self.assertFalse(loc.exists())

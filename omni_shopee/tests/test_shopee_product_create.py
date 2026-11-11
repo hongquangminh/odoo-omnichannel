@@ -14,7 +14,7 @@ import psycopg2.errors
 import requests
 
 from odoo import api
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.sql_db import db_connect
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
@@ -1294,3 +1294,33 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             ('identity_key', '=', f'omni-shopee-import-products-{self.integration.id}'),
         ])
         self.assertEqual(len(jobs), 1)
+
+    def test_action_shopee_import_products_manager_only(self):
+        """action_shopee_import_products requires manager rights; plain omni user gets AccessError."""
+        omni_user = self.env['res.users'].create({
+            'name': 'Plain Omni User',
+            'login': 'plain_omni_user_product',
+            'email': 'plain_omni@example.com',
+            'company_id': self.integration.company_id.id,
+            'company_ids': [(6, 0, [self.integration.company_id.id])],
+            'group_ids': [(6, 0, [
+                self.env.ref('base.group_user').id,
+                self.env.ref('omni_core.group_omni_user').id,
+            ])],
+        })
+        omni_manager = self.env['res.users'].create({
+            'name': 'Omni Manager',
+            'login': 'omni_manager_product',
+            'email': 'omni_manager@example.com',
+            'company_id': self.integration.company_id.id,
+            'company_ids': [(6, 0, [self.integration.company_id.id])],
+            'group_ids': [(6, 0, [
+                self.env.ref('base.group_user').id,
+                self.env.ref('omni_core.group_omni_manager').id,
+            ])],
+        })
+        with self.assertRaises(AccessError):
+            self.integration.with_user(omni_user).action_shopee_import_products()
+
+        res = self.integration.with_user(omni_manager).action_shopee_import_products()
+        self.assertEqual(res.get('tag'), 'display_notification')

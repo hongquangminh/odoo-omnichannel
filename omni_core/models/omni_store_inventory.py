@@ -122,11 +122,13 @@ class OmniStore(models.Model):
     def action_omni_export_inventory(self):
         """Manual trigger to export inventory for all mapped storable products."""
         self.ensure_one()
+        self.check_access('write')
         self._omni_export_inventory(products=None)
 
     def action_omni_import_locations(self):
         """Fetch stock locations from external channel and synchronize omni.store.location records."""
         self.ensure_one()
+        self.check_access('write')
         adapter = self._omni_get_adapter()
         locations_data = adapter.get_locations()
         created_locations = self.env["omni.store.location"]

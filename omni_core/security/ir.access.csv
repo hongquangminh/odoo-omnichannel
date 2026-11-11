@@ -11,7 +11,7 @@ omni_external_mapping_comp_rule,Omni External Mapping multi-company,omni.externa
 access_omni_order_state_user,omni.order.state user,omni.order.state,omni_core.group_omni_user,crud,
 access_omni_order_state_manager,omni.order.state manager,omni.order.state,omni_core.group_omni_manager,crud,
 omni_order_state_comp_rule,Omni Order State multi-company,omni.order.state,,crud,"[('store_id.company_id', 'in', company_ids)]"
-access_omni_store_location_user,omni.store.location user,omni.store.location,omni_core.group_omni_user,crud,
+access_omni_store_location_user,omni.store.location user,omni.store.location,omni_core.group_omni_user,r,
 access_omni_store_location_manager,omni.store.location manager,omni.store.location,omni_core.group_omni_manager,crud,
 omni_store_location_comp_rule,Omni Store Location multi-company,omni.store.location,,crud,"[('store_id.company_id', 'in', company_ids)]"
 access_omni_import_run_user,omni.import.run user,omni.import.run,omni_core.group_omni_user,r,

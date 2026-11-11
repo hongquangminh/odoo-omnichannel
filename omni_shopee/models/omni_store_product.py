@@ -780,6 +780,7 @@ class OmniStore(models.Model):
     def action_shopee_import_products(self):
         """Enqueue background job to import products from Shopee."""
         self.ensure_one()
+        self.check_access('write')
         identity = f"omni-shopee-import-products-{self.id}"
         self.with_company(self.company_id).with_delay(
             channel="root.shopee",

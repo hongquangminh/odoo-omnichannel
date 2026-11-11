@@ -22,8 +22,8 @@
                     <button name="action_omni_activate" type="object" string="Activate" class="oe_highlight" invisible="state == 'active'" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_deactivate" type="object" string="Deactivate" invisible="state != 'active'" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_import_orders_now" type="object" string="Nhập đơn ngay" class="oe_highlight" invisible="not is_order_import_enabled" groups="omni_core.group_omni_user"/>
-                    <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="oe_highlight"/>
-                    <button name="action_omni_import_locations" type="object" string="Import Locations"/>
+                    <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="oe_highlight" groups="omni_core.group_omni_manager"/>
+                    <button name="action_omni_import_locations" type="object" string="Import Locations" groups="omni_core.group_omni_manager"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,active,inactive"/>
                 </header>
                 <sheet>
