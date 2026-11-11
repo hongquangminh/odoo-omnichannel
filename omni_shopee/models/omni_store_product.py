@@ -314,6 +314,19 @@ class OmniStore(models.Model):
                 return self.fallback_product_id
             raise
 
+    def _omni_create_order_from_input(self, record):
+        """Scope fallback product warnings strictly to a single order build."""
+        if self.channel == 'shopee':
+            cr = self.env.cr
+            if hasattr(cr, '_shopee_product_warnings'):
+                cr._shopee_product_warnings.pop(self.id, None)
+            try:
+                return super()._omni_create_order_from_input(record)
+            finally:
+                if hasattr(cr, '_shopee_product_warnings'):
+                    cr._shopee_product_warnings.pop(self.id, None)
+        return super()._omni_create_order_from_input(record)
+
     def _omni_prepare_order_vals(self, data: dict) -> dict:
         """Prepare order vals with shopee fulfillment type."""
         vals = super()._omni_prepare_order_vals(data)
