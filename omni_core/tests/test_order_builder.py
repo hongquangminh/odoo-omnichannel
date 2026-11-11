@@ -774,3 +774,34 @@ class TestOmniOrderBuilder(OmniCase):
         self.assertTrue(order)
         self.assertEqual(order.currency_id, company_currency)
         self.assertFalse(order.pricelist_id)
+
+    def test_line_product_resolved_once_per_line(self):
+        """F4: _omni_get_line_product is called once per order line in core order build."""
+        contract = {
+            "id": "ORD_PERF_CORE_01",
+            "ref": "ORD_PERF_CORE_01",
+            "amount_total": 200.0,
+            "lines": [
+                {
+                    "id": "l_perf_1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                },
+                {
+                    "id": "l_perf_2",
+                    "sku": "SKU-PROD-2",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                },
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+
+        with patch.object(
+            type(self.store), "_omni_get_line_product", side_effect=self.store._omni_get_line_product
+        ) as spy:
+            order = self.store._omni_create_order_from_input(record)
+            self.assertTrue(order)
+            self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")

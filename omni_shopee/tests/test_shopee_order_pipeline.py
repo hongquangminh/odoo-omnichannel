@@ -247,3 +247,41 @@ class TestShopeeOrderPipeline(TransactionCase):
         self.assertTrue(order_c)
         fallback_msgs_c = order_c.message_ids.filtered(lambda m: 'fallback product' in (m.body or '').lower())
         self.assertTrue(fallback_msgs_c, "Order C should receive a fallback product warning in chatter")
+
+    def test_line_product_resolved_once_per_line(self):
+        """F4: _omni_get_line_product is called once per order line during line preparation."""
+        order_raw = {
+            'id': 'ORDER_PERF_1',
+            'order_sn': 'ORDER_PERF_1',
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1700000000,
+            'update_time': 1700000100,
+            'total_amount': 200.0,
+            'currency': self.integration.company_id.currency_id.name,
+            'recipient_address': {'name': 'Buyer Perf', 'full_address': 'Addr', 'phone': '0901', 'city': 'Hanoi'},
+            'item_list': [
+                {
+                    'item_id': 101,
+                    'item_name': 'Item 1',
+                    'item_sku': 'SKU-PERF-1',
+                    'model_quantity_purchased': 1,
+                    'model_discounted_price': 100.0,
+                },
+                {
+                    'item_id': 102,
+                    'item_name': 'Item 2',
+                    'item_sku': 'SKU-PERF-2',
+                    'model_quantity_purchased': 1,
+                    'model_discounted_price': 100.0,
+                },
+            ],
+        }
+        rec = self.integration._omni_create_input_record({'id': 'ORDER_PERF_1', 'data': order_raw})
+        rec.update_required = False
+
+        with patch.object(
+            type(self.integration), '_omni_get_line_product', side_effect=self.integration._omni_get_line_product
+        ) as spy:
+            order = self.integration._omni_create_order_from_input(rec)
+            self.assertTrue(order)
+            self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")

@@ -684,14 +684,15 @@ class OmniStore(models.Model):
                 return odoo_tax
         return self.env['account.tax']
 
-    def _omni_line_taxes(self, line: dict, data: dict):
+    def _omni_line_taxes(self, line: dict, data: dict, product=None):
         """Shopee line taxes resolution hook: uses shopee_sale_tax_id if no external taxes."""
         self.ensure_one()
         if self.channel == 'shopee':
-            product = self._omni_get_line_product(line)
+            if product is None:
+                product = self._omni_get_line_product(line)
             external_tax_ids = line.get('taxes') or []
             return self.get_taxes_from_external_list(product, external_tax_ids)
-        return super()._omni_line_taxes(line, data)
+        return super()._omni_line_taxes(line, data, product=product)
 
     def _omni_discount_taxes(self, disc: dict, data: dict):
         """Shopee discount taxes hook: uses shopee_sale_tax_id (same company) when set."""

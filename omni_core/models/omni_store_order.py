@@ -52,11 +52,12 @@ class OmniStore(models.Model):
             )
         )
 
-    def _omni_line_taxes(self, line: dict, data: dict):
+    def _omni_line_taxes(self, line: dict, data: dict, product=None):
         """Determine taxes for an order line. Hook for channel overrides."""
         self.ensure_one()
         del data
-        product = self._omni_get_line_product(line)
+        if product is None:
+            product = self._omni_get_line_product(line)
         if product and product.taxes_id:
             return product.taxes_id.filtered(lambda t: not t.company_id or t.company_id == self.company_id)
         return self.env["account.tax"]
@@ -80,7 +81,7 @@ class OmniStore(models.Model):
         else:
             line_name = raw_name
 
-        taxes = self._omni_line_taxes(line, data)
+        taxes = self._omni_line_taxes(line, data, product=product)
         return {
             "product_id": product.id,
             "name": line_name,
