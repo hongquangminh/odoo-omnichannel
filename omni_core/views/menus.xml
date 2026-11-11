@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_omni_root"
+              name="Omnichannel"
+              sequence="25"
+              web_icon="omni_core,static/description/icon.png"/>
+
+    <menuitem id="menu_omni_operations"
+              name="Operations"
+              parent="menu_omni_root"
+              sequence="10"/>
+
+    <menuitem id="menu_omni_input_record"
+              name="Input Records"
+              parent="menu_omni_operations"
+              action="action_omni_input_record"
+              sequence="10"/>
+
+    <menuitem id="menu_omni_config"
+              name="Configuration"
+              parent="menu_omni_root"
+              sequence="100"
+              groups="group_omni_manager"/>
+
+    <menuitem id="menu_omni_store"
+              name="Stores"
+              parent="menu_omni_config"
+              action="action_omni_store"
+              sequence="10"/>
+
+    <menuitem id="menu_omni_order_state"
+              name="Order States"
+              parent="menu_omni_config"
+              action="action_omni_order_state"
+              sequence="20"/>
+</odoo>

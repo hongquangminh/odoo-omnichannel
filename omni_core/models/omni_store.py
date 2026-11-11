@@ -1,0 +1,341 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access
+"""Store model, mail activity extension, and checkpoint management."""
+import psycopg2.errors
+import requests
+
+from odoo import api, fields, models
+from odoo.addons.base.models.res_partner import _tz_get
+from odoo.exceptions import AccessError
+
+from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
+
+
+class MailActivity(models.Model):
+    """Extend mail.activity to support omnichannel alert key deduplication."""
+
+    _inherit = "mail.activity"
+
+    omni_alert_key = fields.Char(index=True)
+
+    _omni_unique_alert_key = models.UniqueIndex(
+        "(res_model, res_id, omni_alert_key) WHERE active IS TRUE AND omni_alert_key IS NOT NULL"
+    )
+
+
+class OmniStore(models.Model):
+    """Core omnichannel store configuration and operations."""
+
+    _name = "omni.store"
+    _description = "Omnichannel Store"
+    _inherit = ["mail.thread", "mail.activity.mixin"]
+    _check_company_auto = True
+
+    name = fields.Char(required=True, tracking=True)
+    channel = fields.Selection(
+        selection=[("none", "None")],
+        default="none",
+        required=True,
+        tracking=True,
+    )
+    state = fields.Selection(
+        selection=[
+            ("draft", "Draft"),
+            ("active", "Active"),
+            ("inactive", "Inactive"),
+        ],
+        default="draft",
+        required=True,
+        tracking=True,
+    )
+    company_id = fields.Many2one(
+        "res.company",
+        required=True,
+        default=lambda self: self.env.company,
+        tracking=True,
+    )
+    warehouse_id = fields.Many2one(
+        "stock.warehouse",
+        check_company=True,
+    )
+    team_id = fields.Many2one(
+        "crm.team",
+        check_company=True,
+    )
+    user_id = fields.Many2one(
+        "res.users",
+        string="Salesperson",
+        check_company=True,
+    )
+    fallback_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    discount_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    shipping_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    positive_price_difference_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    negative_price_difference_product_id = fields.Many2one(
+        "product.product",
+        check_company=True,
+    )
+    alert_user_ids = fields.Many2many(
+        "res.users",
+        "omni_store_alert_user_rel",
+        "store_id",
+        "user_id",
+        string="Alert Users",
+    )
+    shop_tz = fields.Selection(
+        string="Store Timezone",
+        selection=_tz_get,
+        default=lambda self: self.env.user.tz or "UTC",
+    )
+    auto_create_products = fields.Boolean(
+        default=True,
+    )
+    orders_cut_off_datetime = fields.Datetime()
+    lang_id = fields.Many2one("res.lang")
+    last_receive_orders_datetime = fields.Datetime()
+    last_order_sync_datetime = fields.Datetime()
+
+    is_active = fields.Boolean(
+        compute="_compute_is_active",
+        store=True,
+    )
+
+    @api.depends("state")
+    def _compute_is_active(self):
+        for record in self:
+            record.is_active = record.state == "active"
+
+    def action_omni_activate(self):
+        """Activate the store. Restricted to Omnichannel Managers."""
+        self.ensure_one()
+        self.check_access("write")
+        if not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._("Only Omnichannel Managers can activate a store."))
+        self.write({"state": "active"})
+
+    def action_omni_deactivate(self):
+        """Deactivate the store. Restricted to Omnichannel Managers."""
+        self.ensure_one()
+        self.check_access("write")
+        if not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._("Only Omnichannel Managers can deactivate a store."))
+        self.write({"state": "inactive"})
+
+    def _omni_get_lang(self):
+        self.ensure_one()
+        if self.lang_id:
+            return self.lang_id
+        if self.env.user.lang:
+            lang = self.env["res.lang"].search(
+                [("code", "=", self.env.user.lang), ("active", "=", True)],
+                limit=1,
+            )
+            if lang:
+                return lang
+        lang = self.env["res.lang"].search(
+            [("code", "=", "en_US"), ("active", "=", True)],
+            limit=1,
+        )
+        if lang:
+            return lang
+        return self.env["res.lang"].search([("active", "=", True)], limit=1)
+
+    def _omni_adapter_class(self):
+        self.ensure_one()
+        raise OmniError(self.env._("No adapter configured for channel '%s'", self.channel))
+
+    def _omni_get_adapter(self):
+        self.ensure_one()
+        adapter_cls = self._omni_adapter_class()  # pylint: disable=assignment-from-no-return
+        return adapter_cls(self)  # pylint: disable=not-callable
+
+    @api.private
+    def _omni_alert_user(self, key: str):
+        del key
+        self.ensure_one()
+        return self.alert_user_ids[:1] or self.user_id or self.env.user
+
+    @api.private
+    def _omni_alert(self, summary: str, note: str, key: str):
+        self.ensure_one()
+        self.check_access("read")
+        existing = self.activity_ids.filtered(lambda a: a.omni_alert_key == key)
+        if existing:
+            return None
+
+        user = self._omni_alert_user(key)
+        self.env.flush_all()
+        try:
+            with self.env.cr.savepoint():
+                act = self.sudo().activity_schedule(
+                    act_type_xmlid="mail.mail_activity_data_warning",
+                    summary=summary,
+                    note=note,
+                    user_id=user.id,
+                    omni_alert_key=key,
+                )
+                self.env.flush_all()
+                return act
+        except psycopg2.errors.UniqueViolation as ex:
+            if ex.diag.constraint_name == "mail_activity_omni_unique_alert_key":
+                return None
+            raise
+
+    @api.private
+    def _omni_adapter_settings(self) -> dict:
+        self.ensure_one()
+        self.check_access("read")
+        return {}
+
+    @api.private
+    def _omni_checkpoint_fields(self) -> set[str]:
+        return {"last_receive_orders_datetime", "last_order_sync_datetime"}
+
+    @api.private
+    def _omni_write_checkpoint(self, vals: dict):
+        self.ensure_one()
+        self.check_access("read")
+        allowed = self._omni_checkpoint_fields()
+        disallowed = set(vals.keys()) - allowed
+        if disallowed:
+            raise AccessError(
+                self.env._("Cannot modify non-checkpoint field(s): %s", ", ".join(sorted(disallowed)))
+            )
+        return self.sudo().write(vals)
+
+    def _omni_reraise_if_transient(self, ex: Exception) -> None:
+        if isinstance(ex, RetryableJobError):
+            raise ex
+        if isinstance(
+            ex,
+            (
+                psycopg2.errors.SerializationFailure,
+                psycopg2.errors.LockNotAvailable,
+                psycopg2.errors.DeadlockDetected,
+            ),
+        ):
+            raise ex
+        if isinstance(ex, (requests.ConnectionError, requests.Timeout)):
+            if self.env.context.get("job_uuid"):
+                raise RetryableJobError(str(ex)) from ex
+            raise ex
+
+    def _omni_create_order_from_input(self, record):
+        """Create or update sale.order from input record. Minimal stub for Task 2."""
+        del record
+        self.ensure_one()
+        raise NotImplementedError
+
+    def _omni_unwrap_order_data(self, order: dict) -> dict:
+        """Extract unwrapped order dictionary from raw channel payload."""
+        if isinstance(order, dict):
+            data = order.get("data")
+            if isinstance(data, dict):
+                return data
+        return order
+
+    def _omni_create_input_record(self, order: dict):
+        """Create or retrieve raw input record for this store and trigger processing."""
+        self.ensure_one()
+        name = str(order.get("id") or order.get("order_sn") or order.get("name") or order.get("code") or "")
+        if not name:
+            raise ValueError(
+                self.env._(
+                    "Order dictionary must contain an order identifier (e.g. 'id', 'order_sn', 'name', or 'code')"
+                )
+            )
+
+        existing = self.env["omni.input.record"].search([
+            ("store_id", "=", self.id),
+            ("name", "=", name),
+        ], limit=1)
+        if existing:
+            return existing
+
+        raw_data = self._omni_unwrap_order_data(order)
+        self.env.flush_all()
+        try:
+            with self.env.cr.savepoint():
+                record = self.env["omni.input.record"].create({
+                    "store_id": self.id,
+                    "name": name,
+                    "raw_data": raw_data,
+                    "update_required": True,
+                })
+                self.env.flush_all()
+        except psycopg2.errors.UniqueViolation as ex:
+            if ex.diag.constraint_name == "omni_input_record_store_name_uniq":
+                msg = self.env._(
+                    "Input record for store %(store)s and order %(name)s was created concurrently; "
+                    "retry in a moment.",
+                    store=self.name,
+                    name=name,
+                )
+                if self.env.context.get("job_uuid"):
+                    raise RetryableJobError(msg) from ex
+                raise OmniError(msg) from ex
+            raise
+
+        record.process()
+        return record
+
+    def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
+        """Hook for channels to format the reference conflict error message."""
+        del model, parent_code
+        return self.env._(
+            "Product with SKU '%(reference)s' is already mapped to another external listing.",
+            reference=reference,
+        )
+
+    def _omni_check_reference_conflict(self, model: str, reference: str, parent_code: str) -> None:
+        """Check if reference (SKU) already belongs to another listing mapping on this store."""
+        self.ensure_one()
+        if not reference or not str(reference).strip():
+            return
+        existing = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.id),
+            ("res_model", "=", model),
+            ("reference", "=", reference),
+        ])
+        for mapping in existing:
+            parent_c = mapping.parent_id.code if mapping.parent_id else mapping.code
+            if parent_c and parent_code and parent_c != str(parent_code):
+                msg = self._omni_reference_conflict_message(model, reference, parent_code)
+                raise OmniProductNotFound(msg)
+
+    def _omni_find_product(self, code: str, sku: str | None = None):
+        """Find product by external code mapping, or match uniquely by SKU and create mapping."""
+        self.ensure_one()
+        code_str = str(code)
+        mapping = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.id),
+            ("res_model", "=", "product.product"),
+            ("code", "=", code_str),
+        ], limit=1)
+        if mapping:
+            product = self.env["product.product"].browse(mapping.res_id)
+            if product.exists():
+                return product
+
+        if sku and str(sku).strip():
+            products = self.env["product.product"].search([
+                ("default_code", "=", sku),
+                ("company_id", "in", [self.company_id.id, False]),
+            ])
+            if len(products) == 1:
+                products._omni_create_mapping(self, code=code_str, reference=sku)
+                return products
+
+        return None

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_input_record_list" model="ir.ui.view">
+        <field name="name">omni.input.record.list</field>
+        <field name="model">omni.input.record</field>
+        <field name="arch" type="xml">
+            <list string="Input Records" create="false">
+                <field name="name"/>
+                <field name="store_id"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'pending'"
+                       decoration-success="state == 'done'"
+                       decoration-danger="state == 'failed'"
+                       decoration-muted="state == 'skipped'"/>
+                <field name="order_id"/>
+                <field name="update_required"/>
+                <field name="skipped"/>
+                <field name="create_date"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_input_record_form" model="ir.ui.view">
+        <field name="name">omni.input.record.form</field>
+        <field name="model">omni.input.record</field>
+        <field name="arch" type="xml">
+            <form string="Input Record" create="false">
+                <header>
+                    <button name="action_retry" string="Retry" type="object" class="oe_highlight" invisible="state == 'pending'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,pending,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" string="Order Reference"/>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="store_id" readonly="1"/>
+                            <field name="order_id" readonly="1"/>
+                            <field name="update_required"/>
+                        </group>
+                        <group>
+                            <field name="skipped"/>
+                            <field name="skip_reason" invisible="not skipped"/>
+                            <field name="job_uuid" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Last Error" invisible="not last_error">
+                        <field name="last_error" nolabel="1" readonly="1"/>
+                    </group>
+                    <notebook>
+                        <page string="Raw Data" name="raw_data">
+                            <field name="raw_data" readonly="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_omni_input_record_search" model="ir.ui.view">
+        <field name="name">omni.input.record.search</field>
+        <field name="model">omni.input.record</field>
+        <field name="arch" type="xml">
+            <search string="Search Input Records">
+                <field name="name"/>
+                <field name="store_id"/>
+                <separator/>
+                <filter name="has_order" string="Processed" domain="[('order_id', '!=', False)]"/>
+                <filter name="skipped" string="Skipped" domain="[('skipped', '=', True)]"/>
+                <filter name="update_required" string="Update Required" domain="[('update_required', '=', True)]"/>
+                <group>
+                    <filter string="Store" name="group_by_store" domain="[]" context="{'group_by': 'store_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_omni_input_record" model="ir.actions.act_window">
+        <field name="name">Input Records</field>
+        <field name="res_model">omni.input.record</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_input_record_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No input records found.
+            </p>
+            <p>
+                Raw order records will appear here as orders are imported from channels.
+            </p>
+        </field>
+    </record>
+</odoo>

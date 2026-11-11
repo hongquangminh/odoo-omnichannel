@@ -1,2 +1,12 @@
-"""Tests for omni_core."""
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Omnichannel core tests."""
 from . import test_install  # noqa: F401
+from . import test_store  # noqa: F401
+from . import test_input_record  # noqa: F401
+from . import test_mapping  # noqa: F401
+from . import test_receive_orders  # noqa: F401
+from . import test_order_builder  # noqa: F401
+from . import test_partner  # noqa: F401
+from . import test_order_state  # noqa: F401
+from . import test_invoice_date  # noqa: F401
+from . import test_inventory  # noqa: F401

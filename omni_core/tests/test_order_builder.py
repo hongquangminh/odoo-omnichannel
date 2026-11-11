@@ -1,0 +1,807 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,duplicate-code
+"""Tests for omnichannel order builder, contract parsing, delivery, discounts, and diff lines."""
+from datetime import datetime
+from unittest.mock import patch
+
+from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Command
+from odoo.tests.common import tagged
+
+from .common import OmniCase
+
+
+@tagged("post_install", "-at_install")
+class TestOmniOrderBuilder(OmniCase):
+    """Test building sale.order from normalized contract dictionary via queue_job."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.fallback_product = cls.env["product.product"].create({
+            "name": "Default Fallback Product",
+            "type": "service",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        cls.discount_product = cls.env["product.product"].create({
+            "name": "Default Discount Product",
+            "type": "service",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        cls.shipping_product = cls.env["product.product"].create({
+            "name": "Default Shipping Product",
+            "type": "service",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        cls.pos_diff_product = cls.env["product.product"].create({
+            "name": "Price Difference Positive",
+            "type": "service",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        cls.neg_diff_product = cls.env["product.product"].create({
+            "name": "Price Difference Negative",
+            "type": "service",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+
+        cls.store.write({
+            "fallback_product_id": cls.fallback_product.id,
+            "discount_product_id": cls.discount_product.id,
+            "shipping_product_id": cls.shipping_product.id,
+            "positive_price_difference_product_id": cls.pos_diff_product.id,
+            "negative_price_difference_product_id": cls.neg_diff_product.id,
+        })
+
+        cls.product_1 = cls.env["product.product"].create({
+            "name": "Product 1 Test",
+            "default_code": "SKU-PROD-1",
+            "type": "consu",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        cls.product_2 = cls.env["product.product"].create({
+            "name": "Product 2 Test",
+            "default_code": "SKU-PROD-2",
+            "type": "consu",
+            "company_id": cls.company.id,
+            "taxes_id": [Command.clear()],
+        })
+
+        cls.currency_usd = cls.env["res.currency"].with_context(
+            active_test=False
+        ).search([("name", "=", "USD")], limit=1)
+        if not cls.currency_usd:
+            cls.currency_usd = cls.env["res.currency"].create({
+                "name": "USD",
+                "symbol": "$",
+                "rounding": 0.01,
+            })
+        cls.currency_usd.active = True
+        cls.pricelist_usd = cls.env["product.pricelist"].search([
+            ("currency_id", "=", cls.currency_usd.id),
+            ("company_id", "in", [cls.company.id, False]),
+        ], limit=1)
+        if not cls.pricelist_usd:
+            cls.pricelist_usd = cls.env["product.pricelist"].create({
+                "name": "USD Pricelist",
+                "currency_id": cls.currency_usd.id,
+                "company_id": cls.company.id,
+            })
+
+    def test_01_full_order_lines_discounts_delivery_price_difference(self):
+        """Order with multiple lines, line discount, order discount, carrier fee, and positive difference."""
+        contract = {
+            "id": "ORD_FULL_01",
+            "ref": "REF_FULL_01",
+            "date_order": "2026-11-04 10:00:00",
+            "currency": "USD",
+            "payment_method": "ShopeePay",
+            "status": "READY_TO_SHIP",
+            "is_cancelled": False,
+            "customer": {
+                "id": "buyer_01",
+                "name": "Customer Full 01",
+                "street": "123 Main St",
+                "city": "Metropolis",
+                "country_code": "VN",
+            },
+            "lines": [
+                {
+                    "id": "line_01",
+                    "product_code": "PCODE_01",
+                    "sku": "SKU-PROD-1",
+                    "name": "Product 1 Test",
+                    "qty": 2.0,
+                    "price_unit": 100.0,
+                    "discount_amount": 20.0,
+                },
+                {
+                    "id": "line_02",
+                    "product_code": "PCODE_02",
+                    "sku": "SKU-PROD-2",
+                    "name": "Product 2 Test",
+                    "qty": 1.0,
+                    "price_unit": 50.0,
+                    "discount_amount": 0.0,
+                },
+            ],
+            "delivery": {
+                "carrier": "Shopee Express",
+                "amount": 30.0,
+            },
+            "discounts": [
+                {
+                    "name": "Voucher người bán Shopee",
+                    "amount": 10.0,
+                }
+            ],
+            "amount_total": 255.0,
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        self.assertTrue(record.order_id)
+        order = record.order_id
+
+        self.assertEqual(order.omni_store_id, self.store)
+        self.assertEqual(order.omni_external_ref, "REF_FULL_01")
+        self.assertEqual(order.omni_payment_method, "ShopeePay")
+        self.assertFalse(order.omni_state_error)
+        self.assertEqual(order.carrier_id.name, "Shopee Express")
+        self.assertEqual(order.currency_id, self.currency_usd)
+
+        # Verify lines
+        prod_line_1 = order.order_line.filtered(lambda line: line.product_id == self.product_1)
+        self.assertEqual(len(prod_line_1), 1)
+        self.assertEqual(prod_line_1.product_uom_qty, 2.0)
+        self.assertEqual(prod_line_1.price_unit, 100.0)
+        self.assertEqual(prod_line_1.omni_external_id, "line_01")
+
+        prod_line_2 = order.order_line.filtered(lambda line: line.product_id == self.product_2)
+        self.assertEqual(len(prod_line_2), 1)
+        self.assertEqual(prod_line_2.product_uom_qty, 1.0)
+        self.assertEqual(prod_line_2.price_unit, 50.0)
+        self.assertEqual(prod_line_2.omni_external_id, "line_02")
+
+        # Line discount (20.0 negative) and Order discount (10.0 negative)
+        disc_lines = order.order_line.filtered(lambda line: line.product_id == self.discount_product)
+        self.assertEqual(len(disc_lines), 2)
+        self.assertIn(-20.0, disc_lines.mapped("price_unit"))
+        self.assertIn(-10.0, disc_lines.mapped("price_unit"))
+
+        # Delivery line
+        delivery_line = order.order_line.filtered(lambda line: line.is_delivery)
+        self.assertEqual(len(delivery_line), 1)
+        self.assertEqual(delivery_line.price_unit, 30.0)
+
+        # Price difference:
+        # Sum before diff: (2 * 100 - 20) + 50 - 10 + 30 = 250.0.
+        # Target amount_total: 255.0 -> difference: +5.0
+        diff_line = order.order_line.filtered(lambda line: line.product_id == self.pos_diff_product)
+        self.assertEqual(len(diff_line), 1)
+        self.assertEqual(diff_line.price_unit, 5.0)
+        self.assertFalse(diff_line.tax_ids)
+
+        self.assertAlmostEqual(order.amount_total, 255.0, places=2)
+
+        # Verify sale.order external mapping
+        mapped_order = self.env["sale.order"]._omni_from_external(self.store, "ORD_FULL_01")
+        self.assertEqual(mapped_order, order)
+        self.assertEqual(order.company_id, self.company)
+
+    def test_02_negative_price_difference(self):
+        """Order whose calculated lines total exceeds amount_total books negative difference."""
+        contract = {
+            "id": "ORD_NEG_DIFF_01",
+            "ref": "ORD_NEG_DIFF_01",
+            "amount_total": 95.0,
+            "lines": [
+                {
+                    "id": "l1",
+                    "product_code": "PCODE_01",
+                    "sku": "SKU-PROD-1",
+                    "name": "Product 1 Test",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                    "discount_amount": 0.0,
+                }
+            ],
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        order = record.order_id
+        self.assertTrue(order)
+
+        # Line is 100.0, expected total is 95.0 -> diff is -5.0
+        neg_diff_line = order.order_line.filtered(lambda line: line.product_id == self.neg_diff_product)
+        self.assertEqual(len(neg_diff_line), 1)
+        self.assertEqual(neg_diff_line.price_unit, -5.0)
+        self.assertFalse(neg_diff_line.tax_ids)
+        self.assertAlmostEqual(order.amount_total, 95.0, places=2)
+
+    def test_03_cancelled_order(self):
+        """Cancelled order is created and immediately set to cancel state without workflow."""
+        contract = {
+            "id": "ORD_CANCEL_01",
+            "ref": "ORD_CANCEL_01",
+            "is_cancelled": True,
+            "status": "CANCELLED",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_cancel",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertEqual(order.state, "cancel")
+
+        mapped_order = self.env["sale.order"]._omni_from_external(self.store, "ORD_CANCEL_01")
+        self.assertEqual(mapped_order, order)
+
+    def test_04_missing_product_with_fallback(self):
+        """Line with missing product uses fallback product and prefix [ref] name."""
+        contract = {
+            "id": "ORD_FALLBACK_01",
+            "ref": "ORD_FALLBACK_01",
+            "amount_total": 120.0,
+            "lines": [
+                {
+                    "id": "l_unmapped",
+                    "product_code": "UNKNOWN_CODE_99",
+                    "sku": "UNKNOWN-SKU-99",
+                    "name": "Custom Unmapped Item",
+                    "qty": 1.0,
+                    "price_unit": 120.0,
+                }
+            ],
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        order = record.order_id
+        self.assertTrue(order)
+        line = order.order_line
+        self.assertEqual(len(line), 1)
+        self.assertEqual(line.product_id, self.fallback_product)
+        self.assertEqual(line.name, "[UNKNOWN-SKU-99] Custom Unmapped Item")
+
+    def test_05_missing_product_without_fallback(self):
+        """Missing product without fallback raises OmniProductNotFound and fails job."""
+        self.store.fallback_product_id = False
+
+        contract = {
+            "id": "ORD_NO_FALLBACK_01",
+            "ref": "ORD_NO_FALLBACK_01",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_fail",
+                    "product_code": "UNKNOWN_NO_FALLBACK",
+                    "sku": "NO-SKU",
+                    "name": "Should Fail",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        order_count = self.env["sale.order"].search_count([])
+        partner_count = self.env["res.partner"].search_count([])
+
+        self.perform_jobs(catch_exceptions=True)
+
+        self.assertEqual(record.state, "failed")
+        self.assertFalse(record.order_id)
+        self.assertIn("Product not found", record.last_error or "")
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertEqual(self.env["res.partner"].search_count([]), partner_count)
+
+    def test_06_job_idempotency_two_runs_one_order(self):
+        """Running order creation job twice on the same record produces exactly one order and mapping."""
+        contract = {
+            "id": "ORD_IDEMP_01",
+            "ref": "ORD_IDEMP_01",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_idemp",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        initial_order_count = self.env["sale.order"].search_count([])
+
+        # First run via perform_jobs
+        self.perform_jobs()
+        self.assertEqual(record.state, "done")
+        order_1 = record.order_id
+        self.assertTrue(order_1)
+        self.assertEqual(self.env["sale.order"].search_count([]), initial_order_count + 1)
+
+        # Second run calling record.process() again to enqueue another job and perform it
+        record.process()
+        self.perform_jobs()
+        self.assertEqual(record.order_id, order_1)
+        self.assertEqual(self.env["sale.order"].search_count([]), initial_order_count + 1)
+
+        # Third run calling the job method directly on the same record
+        order_2 = self.store._omni_create_order_from_input(record)
+        self.assertEqual(order_1, order_2)
+        self.assertEqual(self.env["sale.order"].search_count([]), initial_order_count + 1)
+
+        # External mapping should be unique
+        mappings = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id),
+            ("res_model", "=", "sale.order"),
+            ("code", "=", "ORD_IDEMP_01"),
+        ])
+        self.assertEqual(len(mappings), 1)
+
+    def test_07_reload_order_with_fresh_adapter_data(self):
+        """When update_required is True, adapter.receive_order loads fresh data before building order."""
+        initial_raw = {
+            "id": "ORD_RELOAD_01",
+            "ref": "ORD_RELOAD_01",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_init",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+
+        complete_raw = {
+            "id": "ORD_RELOAD_01",
+            "ref": "ORD_RELOAD_01",
+            "amount_total": 120.0,
+            "lines": [
+                {
+                    "id": "l_init",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                    "discount_amount": 10.0,
+                }
+            ],
+            "delivery": {
+                "carrier": "Shopee Standard",
+                "amount": 30.0,
+            },
+        }
+
+        # Adapter returns complete_raw on receive_order("ORD_RELOAD_01")
+        self.fake_adapter.orders = [complete_raw]
+
+        record = self.store._omni_create_input_record(initial_raw)
+        self.assertTrue(record.update_required)
+
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        self.assertFalse(record.update_required)
+        self.assertEqual(record.raw_data, complete_raw)
+
+        order = record.order_id
+        self.assertTrue(order)
+        # Should have line discount and delivery line from the fresh data
+        disc_lines = order.order_line.filtered(lambda line: line.product_id == self.discount_product)
+        self.assertEqual(len(disc_lines), 1)
+        self.assertEqual(disc_lines.price_unit, -10.0)
+
+        delivery_line = order.order_line.filtered(lambda line: line.is_delivery)
+        self.assertEqual(len(delivery_line), 1)
+        self.assertEqual(delivery_line.price_unit, 30.0)
+        self.assertAlmostEqual(order.amount_total, 120.0, places=2)
+
+    def test_07b_reload_order_unwraps_wrapped_adapter_payload(self):
+        """When adapter.receive_order returns wrapped payload {'id': ..., 'data': detail},
+        input record raw_data is stored unwrapped and order_status is preserved."""
+        initial_raw = {
+            "id": "ORD_WRAPPED_01",
+            "ref": "ORD_WRAPPED_01",
+            "order_status": "READY_TO_SHIP",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_w1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        detail_raw = {
+            "id": "ORD_WRAPPED_01",
+            "ref": "ORD_WRAPPED_01",
+            "order_status": "PROCESSED",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_w1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        wrapped_payload = {
+            "id": "ORD_WRAPPED_01",
+            "data": detail_raw,
+            "updated_at": 1700000000,
+            "created_at": 1699990000,
+        }
+        self.fake_adapter.orders = [wrapped_payload]
+        record = self.store._omni_create_input_record(initial_raw)
+        self.assertTrue(record.update_required)
+
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        self.assertFalse(record.update_required)
+        self.assertNotIn("data", record.raw_data)
+        self.assertEqual(record.raw_data, detail_raw)
+        self.assertEqual(record._to_dict().get("order_status"), "PROCESSED")
+
+    def test_08_reload_order_not_found_on_channel_fails_job(self):
+        """When update_required is True and order is missing on adapter, job fails."""
+        initial_raw = {
+            "id": "ORD_GONE_01",
+            "ref": "ORD_GONE_01",
+            "amount_total": 100.0,
+            "lines": [],
+        }
+
+        self.fake_adapter.orders = []  # No order returned by adapter
+
+        record = self.store._omni_create_input_record(initial_raw)
+        self.assertTrue(record.update_required)
+        order_count = self.env["sale.order"].search_count([])
+        partner_count = self.env["res.partner"].search_count([])
+
+        self.perform_jobs(catch_exceptions=True)
+
+        self.assertEqual(record.state, "failed")
+        self.assertFalse(record.order_id)
+        self.assertIn("no longer exists on the channel", record.last_error or "")
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertEqual(self.env["res.partner"].search_count([]), partner_count)
+
+    def test_09_auto_create_products_hook(self):
+        """When auto_create_products is True, _omni_create_product hook is invoked."""
+        self.store.auto_create_products = True
+        new_prod = self.env["product.product"].create({
+            "name": "Auto Created Product",
+            "default_code": "SKU-AUTO-PROD",
+            "type": "consu",
+            "company_id": self.company.id,
+            "taxes_id": [Command.clear()],
+        })
+        contract = {
+            "id": "ORD_AUTO_PROD_01",
+            "ref": "ORD_AUTO_PROD_01",
+            "amount_total": 80.0,
+            "lines": [
+                {
+                    "id": "l_auto",
+                    "product_code": "PCODE_AUTO_UNKNOWN",
+                    "sku": "SKU-UNKNOWN-UNMAPPED",
+                    "name": "Auto Created Product",
+                    "qty": 1.0,
+                    "price_unit": 80.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+
+        def create_prod_and_map(line_dict):
+            new_prod._omni_create_mapping(self.store, code=line_dict["product_code"], reference=line_dict["sku"])
+            return new_prod
+
+        with patch.object(type(self.store), "_omni_create_product", side_effect=create_prod_and_map) as mock_create:
+            self.perform_jobs()
+            mock_create.assert_called_once()
+
+        self.assertEqual(record.state, "done")
+        self.assertEqual(record.order_id.order_line.product_id, new_prod)
+
+    def test_10_post_create_order_hook_invoked(self):
+        """Hook _omni_post_create_order is called with created sale.order and contract dict."""
+        contract = {
+            "id": "ORD_HOOK_01",
+            "ref": "ORD_HOOK_01",
+            "amount_total": 50.0,
+            "lines": [
+                {
+                    "id": "l_hook",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 50.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+
+        with patch.object(type(self.store), "_omni_post_create_order") as mock_post:
+            self.perform_jobs()
+            mock_post.assert_called_once()
+            called_order, called_data = mock_post.call_args[0]
+            self.assertEqual(called_order, record.order_id)
+            self.assertEqual(called_data["id"], "ORD_HOOK_01")
+
+    def test_11_order_line_and_discount_taxes(self):
+        """Order line taxes are applied and line discount shares parent line taxes."""
+        tax_10 = self.env["account.tax"].create({
+            "name": "Tax 10%",
+            "amount": 10.0,
+            "amount_type": "percent",
+            "type_tax_use": "sale",
+            "company_id": self.company.id,
+        })
+        taxed_product = self.env["product.product"].create({
+            "name": "Taxed Product",
+            "default_code": "SKU-TAXED",
+            "type": "consu",
+            "company_id": self.company.id,
+            "taxes_id": [Command.set([tax_10.id])],
+        })
+        contract = {
+            "id": "ORD_TAX_01",
+            "ref": "ORD_TAX_01",
+            "amount_total": 99.0,  # 100 + 10 tax - 10 disc - 1 disc tax = 99
+            "lines": [
+                {
+                    "id": "l_tax",
+                    "sku": "SKU-TAXED",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                    "discount_amount": 10.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        prod_line = order.order_line.filtered(lambda line: line.product_id == taxed_product)
+        disc_line = order.order_line.filtered(lambda line: line.product_id == self.discount_product)
+        self.assertEqual(prod_line.tax_ids, tax_10)
+        self.assertEqual(disc_line.tax_ids, tax_10)
+        self.assertAlmostEqual(order.amount_total, 99.0, places=2)
+
+    def test_12_date_order_parsing(self):
+        """Order date supports integer timestamps."""
+        contract = {
+            "id": "ORD_DATE_01",
+            "ref": "ORD_DATE_01",
+            "date_order": 1730713800,  # 2024-11-04 09:50:00 UTC
+            "amount_total": 50.0,
+            "lines": [{"id": "l1", "sku": "SKU-PROD-1", "qty": 1.0, "price_unit": 50.0}],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        self.assertEqual(record.order_id.date_order, datetime(2024, 11, 4, 9, 50, 0))
+
+    def test_13_zero_amount_total_reconciliation(self):
+        """Order with 100-unit line and amount_total=0 creates -100 diff line making order total 0."""
+        contract = {
+            "id": "ORD_ZERO_TOTAL_01",
+            "ref": "ORD_ZERO_TOTAL_01",
+            "amount_total": 0.0,
+            "lines": [
+                {
+                    "id": "l_zero",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertAlmostEqual(order.amount_total, 0.0, places=2)
+        diff_line = order.order_line.filtered(lambda line: line.product_id == self.neg_diff_product)
+        self.assertEqual(len(diff_line), 1)
+        self.assertEqual(diff_line.price_unit, -100.0)
+        self.assertFalse(diff_line.tax_ids)
+
+    def test_14_missing_pricelist_for_currency_fails_job(self):
+        """When contract currency has no matching pricelist for store company, job fails with OmniError."""
+        vnd_currency = self.env["res.currency"].with_context(
+            active_test=False
+        ).search([("name", "=", "VND")], limit=1)
+        if not vnd_currency:
+            vnd_currency = self.env["res.currency"].create({
+                "name": "VND",
+                "symbol": "₫",
+                "rounding": 1.0,
+            })
+        vnd_currency.active = True
+        self.env["product.pricelist"].search([
+            ("currency_id", "=", vnd_currency.id),
+            ("company_id", "in", [self.company.id, False]),
+        ]).unlink()
+
+        contract = {
+            "id": "ORD_NO_PRICELIST_01",
+            "ref": "ORD_NO_PRICELIST_01",
+            "currency": "VND",
+            "amount_total": 100000.0,
+            "lines": [
+                {
+                    "id": "l_curr",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100000.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        order_count = self.env["sale.order"].search_count([])
+
+        self.perform_jobs(catch_exceptions=True)
+
+        self.assertEqual(record.state, "failed")
+        self.assertFalse(record.order_id)
+        self.assertEqual(self.env["sale.order"].search_count([]), order_count)
+        self.assertIn("No pricelist found for currency 'VND'", record.last_error or "")
+
+    def test_15_store_check_company_on_sale_order(self):
+        """Assigning a store of Company B to an order of Company A raises ValidationError."""
+        store_b = self.env["omni.store"].create({
+            "name": "Store Company B Check",
+            "channel": "none",
+            "company_id": self.company_b.id,
+        })
+        order_a = self.env["sale.order"].create({
+            "partner_id": self.env["res.partner"].create({"name": "Cust Check Co"}).id,
+            "company_id": self.company.id,
+        })
+        with self.assertRaises((UserError, ValidationError)):
+            order_a.omni_store_id = store_b
+
+    def test_16_company_currency_order_without_pricelist_succeeds(self):
+        """When contract currency equals company currency and no pricelist exists, order uses company currency."""
+        # Enable pricelist group for test user
+        pricelist_group = self.env.ref("product.group_product_pricelist", raise_if_not_found=False)
+        if pricelist_group:
+            self.env.user.write({"group_ids": [Command.link(pricelist_group.id)]})
+
+        company_currency = self.store.company_id.currency_id
+        foreign_curr_name = "EUR" if company_currency.name == "USD" else "USD"
+        foreign_currency = self.env["res.currency"].with_context(active_test=False).search(
+            [("name", "=", foreign_curr_name)], limit=1
+        )
+        if not foreign_currency:
+            foreign_currency = self.env["res.currency"].create({
+                "name": foreign_curr_name,
+                "symbol": "€" if foreign_curr_name == "EUR" else "$",
+                "rounding": 0.01,
+            })
+        foreign_currency.active = True
+
+        foreign_pricelist = self.env["product.pricelist"].create({
+            "name": f"Foreign {foreign_curr_name} Pricelist",
+            "currency_id": foreign_currency.id,
+            "company_id": self.store.company_id.id,
+        })
+
+        # Archive any pricelists for company in company_currency
+        existing_pricelists = self.env["product.pricelist"].search([
+            ("currency_id", "=", company_currency.id),
+            ("company_id", "in", [self.store.company_id.id, False]),
+        ])
+        existing_pricelists.write({"active": False})
+        self.addCleanup(lambda: existing_pricelists.write({"active": True}))
+
+        # Pre-create mapped buyer with foreign pricelist assigned
+        buyer_partner = self.env["res.partner"].create({
+            "name": "Buyer With Foreign Pricelist",
+            "property_product_pricelist": foreign_pricelist.id,
+        })
+        buyer_partner._omni_create_mapping(self.store, code="buyer_comp_curr_01")
+
+        contract = {
+            "id": "ORD_COMP_CURR_NO_PL_01",
+            "ref": "ORD_COMP_CURR_NO_PL_01",
+            "currency": company_currency.name,
+            "customer": {
+                "id": "buyer_comp_curr_01",
+                "name": "Buyer With Foreign Pricelist",
+            },
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_comp_curr",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertEqual(order.currency_id, company_currency)
+        self.assertFalse(order.pricelist_id)
+
+    def test_line_product_resolved_once_per_line(self):
+        """F4: _omni_get_line_product is called once per order line in core order build."""
+        contract = {
+            "id": "ORD_PERF_CORE_01",
+            "ref": "ORD_PERF_CORE_01",
+            "amount_total": 200.0,
+            "lines": [
+                {
+                    "id": "l_perf_1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                },
+                {
+                    "id": "l_perf_2",
+                    "sku": "SKU-PROD-2",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                },
+            ],
+        }
+        self.fake_adapter.orders = [contract]
+        record = self.store._omni_create_input_record(contract)
+
+        with patch.object(
+            type(self.store), "_omni_get_line_product", side_effect=self.store._omni_get_line_product
+        ) as spy:
+            order = self.store._omni_create_order_from_input(record)
+            self.assertTrue(order)
+            self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")

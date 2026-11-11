@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_omni_shopee_order_skipped_confirm_form" model="ir.ui.view">
+        <field name="name">omni.shopee.order.skipped.confirm.form</field>
+        <field name="model">omni.shopee.order.skipped.confirm</field>
+        <field name="arch" type="xml">
+            <form string="Xác nhận đơn Shopee thuộc hệ thống cũ">
+                <group>
+                    <field name="mode" readonly="1"/>
+                    <field name="skipped_ids" widget="many2many_tags" readonly="1"/>
+                    <field name="note" placeholder="Ví dụ: số phiếu xuất kho ở hệ thống cũ"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Xác nhận" class="btn-primary"/>
+                    <button string="Huỷ" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

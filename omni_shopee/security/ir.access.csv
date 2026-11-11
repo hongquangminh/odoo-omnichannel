@@ -1,0 +1,20 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_token_manager,omni.shopee.token manager,omni.shopee.token,omni_core.group_omni_manager,r,
+omni_shopee_token_comp_rule,Omni Shopee Token multi-company,omni.shopee.token,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_auth_wizard_manager,omni.shopee.auth.wizard manager,omni.shopee.auth.wizard,omni_core.group_omni_manager,crud,
+omni_shopee_auth_wizard_comp_rule,Omni Shopee Auth Wizard multi-company,omni.shopee.auth.wizard,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_import_hold_manager,omni.shopee.import.hold manager,omni.shopee.import.hold,omni_core.group_omni_manager,r,
+omni_shopee_import_hold_comp_rule,Omni Shopee Import Hold multi-company,omni.shopee.import.hold,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_import_hold_line_manager,omni.shopee.import.hold.line manager,omni.shopee.import.hold.line,omni_core.group_omni_manager,r,
+omni_shopee_import_hold_line_comp_rule,Omni Shopee Import Hold Line multi-company,omni.shopee.import.hold.line,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_import_hold_candidate_manager,omni.shopee.import.hold.candidate manager,omni.shopee.import.hold.candidate,omni_core.group_omni_manager,r,
+omni_shopee_import_hold_candidate_comp_rule,Omni Shopee Import Hold Candidate multi-company,omni.shopee.import.hold.candidate,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_dense_window_resolve_manager,omni.shopee.dense.window.resolve manager,omni.shopee.dense.window.resolve,omni_core.group_omni_manager,crud,
+omni_shopee_dense_window_resolve_comp_rule,Omni Shopee Dense Window Resolve multi-company,omni.shopee.dense.window.resolve,,crud,"[('hold_id.store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_order_skipped_user,omni.shopee.order.skipped user,omni.shopee.order.skipped,omni_core.group_omni_user,r,
+access_omni_shopee_order_skipped_account,omni.shopee.order.skipped account,omni.shopee.order.skipped,account.group_account_user,r,
+access_omni_shopee_order_skipped_manager,omni.shopee.order.skipped manager,omni.shopee.order.skipped,omni_core.group_omni_manager,r,
+omni_shopee_order_skipped_comp_rule,Omni Shopee Order Skipped multi-company,omni.shopee.order.skipped,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_order_skipped_confirm_account,omni.shopee.order.skipped.confirm account,omni.shopee.order.skipped.confirm,account.group_account_user,crud,
+access_omni_shopee_order_skipped_confirm_manager,omni.shopee.order.skipped.confirm manager,omni.shopee.order.skipped.confirm,omni_core.group_omni_manager,crud,
+omni_shopee_order_skipped_confirm_comp_rule,Omni Shopee Order Skipped Confirm multi-company,omni.shopee.order.skipped.confirm,,crud,"[('company_id', 'in', company_ids)]"

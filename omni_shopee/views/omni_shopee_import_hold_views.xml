@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <record id="view_omni_shopee_order_import_hold_list" model="ir.ui.view">
+        <field name="name">omni.shopee.order.import.hold.list</field>
+        <field name="model">omni.shopee.import.hold</field>
+        <field name="arch" type="xml">
+            <list string="Nhập đơn giữ mốc" create="0" delete="0" edit="0"
+                  decoration-danger="state == 'held'" decoration-muted="state in ('resolved', 'abandoned')">
+                <field name="store_id"/>
+                <field name="run_id"/>
+                <field name="t0_datetime"/>
+                <field name="time_from_datetime"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_order_import_hold_form" model="ir.ui.view">
+        <field name="name">omni.shopee.order.import.hold.form</field>
+        <field name="model">omni.shopee.import.hold</field>
+        <field name="arch" type="xml">
+            <form string="Nhập đơn giữ mốc" create="0" delete="0" edit="0">
+                <header>
+                    <button name="%(omni_shopee.action_omni_shopee_dense_window_resolve)d" type="action"
+                            string="Đối chiếu cửa sổ dày" invisible="state != 'held'"
+                            context="{'default_hold_id': id}" class="btn-primary"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="store_id"/>
+                        <field name="run_id"/>
+                        <field name="t0_datetime"/>
+                        <field name="time_from_datetime"/>
+                    </group>
+                    <field name="line_ids">
+                        <list>
+                            <field name="lo"/>
+                            <field name="hi"/>
+                            <field name="order_status"/>
+                            <field name="state"/>
+                            <field name="recovery_phase"/>
+                            <field name="recovery_list_calls"/>
+                            <field name="order_count"/>
+                            <field name="outcome_summary"/>
+                            <field name="blocking_reason"/>
+                            <field name="history_error"/>
+                            <field name="cursor_error"/>
+                            <field name="resolved_at"/>
+                        </list>
+                        <form string="Cửa sổ dày">
+                            <group>
+                                <field name="lo"/>
+                                <field name="hi"/>
+                                <field name="order_status"/>
+                                <field name="state"/>
+                                <field name="method"/>
+                                <field name="recovery_phase"/>
+                                <field name="orders_since"/>
+                                <field name="pin_orders_since"/>
+                                <field name="pin_history_floor"/>
+                                <field name="outcome_summary"/>
+                                <field name="blocking_reason"/>
+                                <field name="history_error"/>
+                                <field name="cursor_error"/>
+                            </group>
+                            <field name="candidate_ids">
+                                <list>
+                                    <field name="order_sn"/>
+                                    <field name="outcome"/>
+                                    <field name="from_history"/>
+                                    <field name="from_cursor"/>
+                                    <field name="from_pasted"/>
+                                    <field name="message"/>
+                                </list>
+                            </field>
+                        </form>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_shopee_order_import_hold" model="ir.actions.act_window">
+        <field name="name">Nhập đơn Shopee giữ mốc</field>
+        <field name="res_model">omni.shopee.import.hold</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_omni_shopee_order_import_hold" name="Nhập đơn giữ mốc"
+              parent="omni_core.menu_omni_operations"
+              action="action_omni_shopee_order_import_hold"
+              sequence="46" groups="omni_core.group_omni_manager"/>
+
+</odoo>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_omnichannel" model="ir.module.category">
+        <field name="name">Omnichannel</field>
+        <field name="description">Manage Omnichannel stores and integrations.</field>
+        <field name="sequence">20</field>
+    </record>
+
+    <record id="privilege_omnichannel" model="res.groups.privilege">
+        <field name="name">Omnichannel</field>
+        <field name="category_id" ref="module_category_omnichannel"/>
+        <field name="sequence">20</field>
+    </record>
+
+    <record id="group_omni_user" model="res.groups">
+        <field name="name">User</field>
+        <field name="privilege_id" ref="privilege_omnichannel"/>
+        <field name="implied_ids" eval="[Command.link(ref('base.group_user'))]"/>
+    </record>
+
+    <record id="group_omni_manager" model="res.groups">
+        <field name="name">Administrator</field>
+        <field name="privilege_id" ref="privilege_omnichannel"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_omni_user')), Command.link(ref('queue_job.group_queue_job_manager'))]"/>
+        <field name="user_ids" eval="[Command.link(ref('base.user_root')), Command.link(ref('base.user_admin'))]"/>
+    </record>
+</odoo>

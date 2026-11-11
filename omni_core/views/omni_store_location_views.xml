@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_store_location_list" model="ir.ui.view">
+        <field name="name">omni.store.location.list</field>
+        <field name="model">omni.store.location</field>
+        <field name="arch" type="xml">
+            <list string="Store Locations">
+                <field name="store_id"/>
+                <field name="external_location_id"/>
+                <field name="name"/>
+                <field name="location_ids" widget="many2many_tags"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_store_location_form" model="ir.ui.view">
+        <field name="name">omni.store.location.form</field>
+        <field name="model">omni.store.location</field>
+        <field name="arch" type="xml">
+            <form string="Store Location">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="Location Name"/>
+                        </h1>
+                        <h2>
+                            <field name="external_location_id" placeholder="External Location ID"/>
+                        </h2>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="store_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group>
+                            <field name="location_ids" widget="many2many_tags"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_store_location" model="ir.actions.act_window">
+        <field name="name">Store Locations</field>
+        <field name="res_model">omni.store.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Map external channel locations to Odoo stock locations.
+            </p>
+        </field>
+    </record>
+</odoo>
