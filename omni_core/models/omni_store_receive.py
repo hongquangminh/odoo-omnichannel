@@ -194,7 +194,7 @@ class OmniStore(models.Model):
                         (tuple(running_runs.ids),),
                         log_exceptions=False,
                     )
-            except (psycopg2.errors.LockNotAvailable, psycopg2.OperationalError):
+            except psycopg2.errors.LockNotAvailable:
                 # A running run is locked by an active page job; do NOT supersede it.
                 return False
 

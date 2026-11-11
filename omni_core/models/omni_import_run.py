@@ -89,7 +89,7 @@ class OmniImportRun(models.Model):
                     (self.id,),
                     log_exceptions=False,
                 )
-        except (psycopg2.errors.LockNotAvailable, psycopg2.OperationalError) as ex:
+        except psycopg2.errors.LockNotAvailable as ex:
             raise UserError(
                 self.env._(
                     'Lần nhập đơn "%(run)s" (cửa hàng "%(store)s"): trang %(seq)s đang được xử lý ở tiến trình khác.',

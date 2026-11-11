@@ -580,6 +580,33 @@ class TestReceiveOrdersPagination(OmniCase):
                 run_as_user_b._omni_import_run_page(1)
             mock_fetch.assert_not_called()
 
+    def test_page_claim_serialization_failure_propagates_not_user_error(self):
+        run = self.store._omni_import_open_run()
+        orig_execute = self.env.cr.execute
+
+        def failing_execute(query, *args, **kwargs):
+            if isinstance(query, str) and "SELECT id FROM omni_import_run WHERE id=%s FOR UPDATE NOWAIT" in query:
+                raise psycopg2.errors.SerializationFailure("could not serialize access due to concurrent update")
+            return orig_execute(query, *args, **kwargs)
+
+        with patch.object(self.env.cr, "execute", side_effect=failing_execute):
+            with self.assertRaises(psycopg2.errors.SerializationFailure):
+                run._omni_import_run_page(1)
+
+    def test_start_running_run_lock_serialization_failure_propagates_not_suppressed(self):
+        run = self.store._omni_import_open_run()
+        self.assertEqual(run.state, "running")
+        orig_execute = self.env.cr.execute
+
+        def failing_execute(query, *args, **kwargs):
+            if isinstance(query, str) and "SELECT id FROM omni_import_run WHERE id IN %s FOR UPDATE NOWAIT" in query:
+                raise psycopg2.errors.SerializationFailure("could not serialize access due to concurrent update")
+            return orig_execute(query, *args, **kwargs)
+
+        with patch.object(self.env.cr, "execute", side_effect=failing_execute):
+            with self.assertRaises(psycopg2.errors.SerializationFailure):
+                self.store._omni_receive_orders_start()
+
     def test_partially_fetched_run_superseded_stamps_sync_date_and_preserves_resume_date(self):
         initial_resume = datetime(2027, 10, 1, 0, 0, 0)
         self.store.last_receive_orders_datetime = initial_resume
@@ -1118,61 +1145,113 @@ class TestReceiveOrdersConcurrency(OmniCase):
 
         self.addCleanup(cleanup_data)
 
-        # 2. Cursor A acquires row lock on the store
-        cr_a = self.registry.cursor()
-        self.addCleanup(cr_a.close)
-        cr_a.execute("SELECT id FROM omni_store WHERE id=%s FOR UPDATE", (store_id,))
-
-        # 3. Thread B attempts _omni_receive_orders_start()
-        thread_started = threading.Event()
-        thread_finished = threading.Event()
-        thread_b_error = []
+        # 2. Worker B setup
+        b_pid = None
+        b_ready = threading.Event()
+        b_attempts = []
+        b_outcomes = []
 
         def worker_b():
-            thread_started.set()
+            nonlocal b_pid
             for _ in range(5):
                 worker_cr = None
                 try:
                     worker_cr = self.registry.cursor()
+                    worker_cr.execute("SELECT pg_backend_pid()")
+                    b_pid = worker_cr.fetchone()[0]
+                    b_ready.set()
                     env_b = self.env(cr=worker_cr)
                     store_b = env_b["omni.store"].browse(store_id)
-                    store_b._omni_receive_orders_start()
+                    res = store_b._omni_receive_orders_start()
+                    b_outcomes.append(("success", res))
                     env_b.flush_all()
                     worker_cr.commit()
-                    break
-                except (psycopg2.errors.SerializationFailure, psycopg2.OperationalError):
+                    return
+                except psycopg2.errors.SerializationFailure as ex:
+                    b_attempts.append(("serialization_failure", ex))
                     if worker_cr:
                         worker_cr.rollback()
                     continue
-                except Exception as e:
-                    thread_b_error.append(e)
-                    break
+                except Exception as ex:
+                    b_outcomes.append(("error", ex))
+                    if worker_cr:
+                        worker_cr.rollback()
+                    return
                 finally:
                     if worker_cr:
                         try:
                             worker_cr.close()
                         except Exception:
                             pass
-            thread_finished.set()
+            b_outcomes.append(("exhausted", len(b_attempts)))
 
-        with patch.object(Registry, "_lock", DummyRLock()):
-            th_b = threading.Thread(target=worker_b, daemon=True)
-            th_b.start()
-            self.assertTrue(thread_started.wait(timeout=5.0))
+        # 3. Execution under registry patch with full failure safety
+        cr_a = self.registry.cursor()
+        th_b = None
+        try:
+            with patch.object(Registry, "_lock", DummyRLock()):
+                try:
+                    # Cursor A runs the FULL starter, holding the store row lock
+                    env_a = self.env(cr=cr_a)
+                    store_a = env_a["omni.store"].browse(store_id)
+                    job_a = store_a._omni_receive_orders_start()
+                    self.assertTrue(job_a, "Starter A must succeed in opening run and enqueuing job")
+                    env_a.flush_all()
 
-            # Cursor A creates run 1 and commits
-            env_a = self.env(cr=cr_a)
-            store_a = env_a["omni.store"].browse(store_id)
-            store_a._omni_import_open_run()
-            env_a.flush_all()
-            cr_a.commit()
+                    # Start Worker B thread
+                    th_b = threading.Thread(target=worker_b, daemon=True)
+                    th_b.start()
+                    self.assertTrue(b_ready.wait(timeout=5.0), "Worker B must initialize and report PID")
 
-            # Thread B should now finish
-            self.assertTrue(thread_finished.wait(timeout=5.0))
-            if thread_b_error:
-                raise thread_b_error[0]
+                    # Observe through pg_locks that B is actually waiting on store lock
+                    cr_obs = self.registry.cursor()
+                    waiting = False
+                    poll_event = threading.Event()
+                    try:
+                        for _ in range(100):  # up to 5s with 0.05s intervals
+                            cr_obs.execute(
+                                "SELECT 1 FROM pg_locks WHERE pid = %s AND NOT granted",
+                                (b_pid,),
+                            )
+                            if cr_obs.fetchone():
+                                waiting = True
+                                break
+                            poll_event.wait(0.05)
+                    finally:
+                        cr_obs.close()
 
-        # 4. Check that exactly one running run exists
+                    self.assertTrue(waiting, "Observer must see Worker B blocked waiting on store lock")
+
+                    # Commit Cursor A to release the store lock and allow B to proceed
+                    cr_a.commit()
+                finally:
+                    # Failure safety: rollback or close A first
+                    try:
+                        cr_a.close()
+                    except Exception:
+                        pass
+                    # Join B with timeout and assert B terminated before registry lock restored
+                    if th_b:
+                        th_b.join(timeout=10.0)
+                        self.assertFalse(th_b.is_alive(), "Worker B thread must terminate")
+        finally:
+            pass
+
+        # 4. Assert Worker B explicit outcome
+        if not b_outcomes or b_outcomes[0][0] == "exhausted":
+            self.fail(f"Worker B exhausted retries without completing: {b_attempts}")
+        if b_outcomes[0][0] == "error":
+            raise b_outcomes[0][1]
+
+        self.assertEqual(len(b_attempts), 1, "Attempt 1 must encounter SerializationFailure from lock contention")
+        self.assertIsInstance(b_attempts[0][1], psycopg2.errors.SerializationFailure)
+        self.assertEqual(
+            b_outcomes[0],
+            ("success", True),
+            "Worker B retry must start nothing because A's run is now in progress",
+        )
+
+        # 5. Check exactly one running run and exactly one new queue.job (+1 total)
         cr_verify = self.registry.cursor()
         self.addCleanup(cr_verify.close)
         env_v = self.env(cr=cr_verify)
@@ -1180,4 +1259,8 @@ class TestReceiveOrdersConcurrency(OmniCase):
             ("store_id", "=", store_id),
             ("state", "=", "running"),
         ])
-        self.assertEqual(len(running), 1, "Must have exactly one running run")
+        self.assertEqual(len(running), 1, "Must have exactly one running run for the store")
+        jobs = env_v["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{store_id}%"),
+        ])
+        self.assertEqual(len(jobs), 1, "Must have exactly one queue.job for the store (+1 in total)")
