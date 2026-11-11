@@ -732,6 +732,84 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         self.assertEqual(rec.id, self.input_record.id)
         self.assertEqual(self.order.state, 'draft')
 
+    def test_polled_order_same_status_after_build_does_not_trigger_status_webhook(self):
+        """After an import builds the order with a wrapped payload, a second poll of the same order
+        with the SAME status does not call the status step and leaves the order unchanged."""
+        detail = {
+            'order_sn': 'SN_E2E_POLL',
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1700000000,
+            'update_time': 1700000100,
+            'buyer_user_id': 9999,
+            'buyer_username': 'shopee_buyer',
+            'recipient_address': {
+                'name': 'Test Buyer',
+                'full_address': '123 Test St',
+                'phone': '0901234567',
+                'city': 'Hanoi',
+            },
+            'item_list': [{
+                'item_id': 1001,
+                'model_id': 2001,
+                'item_name': 'Product 1',
+                'model_name': 'Var 1',
+                'model_quantity_purchased': 1,
+                'model_discounted_price': 100000.0,
+                'model_sku': 'SKU-POLL-P1',
+            }],
+            'package_list': [{
+                'package_number': 'PKG-001',
+                'logistics_channel_id': 1,
+                'shipping_carrier': 'Standard',
+                'item_list': [{'item_id': 1001, 'model_id': 2001, 'model_quantity': 1}],
+            }],
+            'payment_method': 'ShopeePay',
+            'total_amount': 100000.0,
+            'currency': self.integration.company_id.currency_id.name,
+        }
+        wrapped = {
+            'id': 'SN_E2E_POLL',
+            'data': detail,
+            'updated_at': '2023-11-14 10:00:00',
+            'created_at': '2023-11-14 09:00:00',
+        }
+        shipping_prod = self.env['product.product'].create({
+            'name': 'Shipping Product',
+            'type': 'service',
+        })
+        self.integration.shipping_product_id = shipping_prod.id
+
+        prod = self.env['product.product'].create({
+            'name': 'Product 1',
+            'default_code': 'SKU-POLL-P1',
+            'type': 'consu',
+        })
+        prod._omni_create_mapping(self.integration, code='1001-2001', reference='SKU-POLL-P1')
+
+        record = self.integration._omni_create_input_record({
+            'id': 'SN_E2E_POLL',
+            'data': detail,
+        })
+        self.assertTrue(record.update_required)
+
+        with patch.object(ShopeeAPIClient, 'receive_order', return_value=wrapped):
+            order = self.integration._omni_create_order_from_input(record)
+        self.assertTrue(order)
+        self.assertEqual(record.order_id, order)
+        self.assertFalse(record.update_required)
+        self.assertNotIn('data', record.raw_data)
+        self.assertEqual(record._to_dict().get('order_status'), 'READY_TO_SHIP')
+
+        order_write_date = order.write_date
+        with patch.object(type(self.integration), '_shopee_process_order_status_webhook') as mock_webhook:
+            poll_rec = self.integration._omni_create_input_record({
+                'id': 'SN_E2E_POLL',
+                'data': detail,
+            })
+            mock_webhook.assert_not_called()
+        self.assertEqual(poll_rec, record)
+        self.assertEqual(order.write_date, order_write_date)
+
     def test_input_file_without_order_only_refreshes_raw_data(self):
         """Review Focus 3."""
         uncreated_record = self.env['omni.input.record'].create({

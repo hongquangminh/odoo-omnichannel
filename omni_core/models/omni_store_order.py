@@ -236,7 +236,7 @@ class OmniStore(models.Model):
                     store.env._("Order %(name)s no longer exists on the channel.", name=record.name)
                 )
             record.write({
-                "raw_data": fresh_data,
+                "raw_data": store._omni_unwrap_order_data(fresh_data),
                 "update_required": False,
             })
 

@@ -427,6 +427,55 @@ class TestOmniOrderBuilder(OmniCase):
         self.assertEqual(delivery_line.price_unit, 30.0)
         self.assertAlmostEqual(order.amount_total, 120.0, places=2)
 
+    def test_07b_reload_order_unwraps_wrapped_adapter_payload(self):
+        """When adapter.receive_order returns wrapped payload {'id': ..., 'data': detail},
+        input record raw_data is stored unwrapped and order_status is preserved."""
+        initial_raw = {
+            "id": "ORD_WRAPPED_01",
+            "ref": "ORD_WRAPPED_01",
+            "order_status": "READY_TO_SHIP",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_w1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        detail_raw = {
+            "id": "ORD_WRAPPED_01",
+            "ref": "ORD_WRAPPED_01",
+            "order_status": "PROCESSED",
+            "amount_total": 100.0,
+            "lines": [
+                {
+                    "id": "l_w1",
+                    "sku": "SKU-PROD-1",
+                    "qty": 1.0,
+                    "price_unit": 100.0,
+                }
+            ],
+        }
+        wrapped_payload = {
+            "id": "ORD_WRAPPED_01",
+            "data": detail_raw,
+            "updated_at": 1700000000,
+            "created_at": 1699990000,
+        }
+        self.fake_adapter.orders = [wrapped_payload]
+        record = self.store._omni_create_input_record(initial_raw)
+        self.assertTrue(record.update_required)
+
+        self.perform_jobs()
+
+        self.assertEqual(record.state, "done")
+        self.assertFalse(record.update_required)
+        self.assertNotIn("data", record.raw_data)
+        self.assertEqual(record.raw_data, detail_raw)
+        self.assertEqual(record._to_dict().get("order_status"), "PROCESSED")
+
     def test_08_reload_order_not_found_on_channel_fails_job(self):
         """When update_required is True and order is missing on adapter, job fails."""
         initial_raw = {

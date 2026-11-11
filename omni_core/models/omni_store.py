@@ -238,6 +238,14 @@ class OmniStore(models.Model):
         self.ensure_one()
         raise NotImplementedError
 
+    def _omni_unwrap_order_data(self, order: dict) -> dict:
+        """Extract unwrapped order dictionary from raw channel payload."""
+        if isinstance(order, dict):
+            data = order.get("data")
+            if isinstance(data, dict):
+                return data
+        return order
+
     def _omni_create_input_record(self, order: dict):
         """Create or retrieve raw input record for this store and trigger processing."""
         self.ensure_one()
@@ -256,7 +264,7 @@ class OmniStore(models.Model):
         if existing:
             return existing
 
-        raw_data = order.get("data") if isinstance(order.get("data"), dict) else order
+        raw_data = self._omni_unwrap_order_data(order)
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():

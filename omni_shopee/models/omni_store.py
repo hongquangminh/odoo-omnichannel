@@ -327,7 +327,7 @@ class OmniStore(models.Model):
         if not existing:
             return super()._omni_create_input_record(order)
 
-        new_data = order.get('data') if isinstance(order.get('data'), dict) else order
+        new_data = self._omni_unwrap_order_data(order)
         new_status = (new_data or {}).get('order_status')
         old_data = existing._to_dict()
         old_status = (old_data or {}).get('order_status')
