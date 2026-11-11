@@ -458,10 +458,17 @@ class TestReceiveOrdersPagination(OmniCase):
     def test_action_import_orders_now_run_in_progress_raises_user_error_for_any_channel(self):
         """F5: action_omni_import_orders_now raises UserError when run is in progress on any channel."""
         self.assertNotEqual(self.store.channel, "shopee")
+        jobs_before = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
         with patch.object(type(self.store), "_omni_receive_orders_run_in_progress", return_value=True):
             with self.assertRaises(UserError) as cm:
                 self.store.action_omni_import_orders_now()
             self.assertIn("đang có một lần nhập đơn chạy nền", str(cm.exception))
+        jobs_after = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
+        self.assertEqual(len(jobs_after) - len(jobs_before), 0)
 
     def test_action_import_orders_now_plain_user_allowed(self):
         jobs_before = self.env["queue.job"].search([
