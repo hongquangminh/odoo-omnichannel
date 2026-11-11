@@ -157,6 +157,7 @@ class TestShopeeOrderPipeline(TransactionCase):
             'id': 'ORDER_A',
             'order_sn': 'ORDER_A',
             'order_status': 'READY_TO_SHIP',
+            'payment_method': 'Shopee',
             'create_time': 1700000000,
             'update_time': 1700000100,
             'total_amount': 200.0,
@@ -189,14 +190,17 @@ class TestShopeeOrderPipeline(TransactionCase):
                 raise ValueError("Simulated build error on line 2")
             return orig_prepare_line_vals(store, line, data)
 
-        with patch.object(type(self.integration), '_omni_prepare_order_line_vals', side_effect_order_a):
-            with self.assertRaises(ValueError):
-                self.integration._omni_create_order_from_input(rec_a)
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING') as cm_a:
+            with patch.object(type(self.integration), '_omni_prepare_order_line_vals', side_effect_order_a):
+                with self.assertRaises(ValueError):
+                    self.integration._omni_create_order_from_input(rec_a)
+        self.assertTrue(any('cannot create product 111-0, using the fallback' in m for m in cm_a.output))
 
         order_b_raw = {
             'id': 'ORDER_B',
             'order_sn': 'ORDER_B',
             'order_status': 'READY_TO_SHIP',
+            'payment_method': 'Shopee',
             'create_time': 1700000000,
             'update_time': 1700000100,
             'total_amount': 100.0,
@@ -225,6 +229,7 @@ class TestShopeeOrderPipeline(TransactionCase):
             'id': 'ORDER_C',
             'order_sn': 'ORDER_C',
             'order_status': 'READY_TO_SHIP',
+            'payment_method': 'Shopee',
             'create_time': 1700000000,
             'update_time': 1700000100,
             'total_amount': 100.0,
@@ -243,8 +248,10 @@ class TestShopeeOrderPipeline(TransactionCase):
         rec_c = self.integration._omni_create_input_record({'id': 'ORDER_C', 'data': order_c_raw})
         rec_c.update_required = False
 
-        order_c = self.integration._omni_create_order_from_input(rec_c)
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING') as cm_c:
+            order_c = self.integration._omni_create_order_from_input(rec_c)
         self.assertTrue(order_c)
+        self.assertTrue(any('cannot create product 333-0, using the fallback' in m for m in cm_c.output))
         fallback_msgs_c = order_c.message_ids.filtered(lambda m: 'fallback product' in (m.body or '').lower())
         self.assertTrue(fallback_msgs_c, "Order C should receive a fallback product warning in chatter")
 
@@ -254,6 +261,7 @@ class TestShopeeOrderPipeline(TransactionCase):
             'id': 'ORDER_PERF_1',
             'order_sn': 'ORDER_PERF_1',
             'order_status': 'READY_TO_SHIP',
+            'payment_method': 'Shopee',
             'create_time': 1700000000,
             'update_time': 1700000100,
             'total_amount': 200.0,
@@ -279,12 +287,17 @@ class TestShopeeOrderPipeline(TransactionCase):
         rec = self.integration._omni_create_input_record({'id': 'ORDER_PERF_1', 'data': order_raw})
         rec.update_required = False
 
-        with patch.object(
-            type(self.integration), '_omni_get_line_product', side_effect=self.integration._omni_get_line_product
-        ) as spy:
-            order = self.integration._omni_create_order_from_input(rec)
-            self.assertTrue(order)
-            self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='WARNING') as cm_perf:
+            with patch.object(
+                type(self.integration), '_omni_get_line_product', side_effect=self.integration._omni_get_line_product
+            ) as spy:
+                order = self.integration._omni_create_order_from_input(rec)
+                self.assertTrue(order)
+                self.assertEqual(
+                    spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2"
+                )
+        self.assertTrue(any('cannot create product 101-0, using the fallback' in m for m in cm_perf.output))
+        self.assertTrue(any('cannot create product 102-0, using the fallback' in m for m in cm_perf.output))
 
     def test_reference_conflict_message_retains_shopee_wording(self):
         """F5: omni_shopee retains Shopee-specific reference conflict message."""
