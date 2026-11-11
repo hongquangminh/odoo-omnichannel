@@ -219,7 +219,8 @@ class TestOmniMapping(OmniCase):
             )
         message = str(cm.exception)
         self.assertIn("HELMET-BLACK-XL", message)
-        self.assertIn("another Shopee listing", message)
+        self.assertIn("another external listing", message)
+        self.assertNotIn("Shopee", message)
         self.assertNotIn("\n", message)
 
         # Same listing parent_code does not conflict
@@ -233,6 +234,13 @@ class TestOmniMapping(OmniCase):
         self.store._omni_check_reference_conflict("product.product", reference="", parent_code="3001")
         self.store._omni_check_reference_conflict("product.product", reference="   ", parent_code="3001")
         self.store._omni_check_reference_conflict("product.product", reference=False, parent_code="3001")
+
+    def test_reference_conflict_message_channel_neutral_in_core(self):
+        """F5: omni_core default conflict message is channel-neutral and does not mention Shopee."""
+        msg = self.store._omni_reference_conflict_message("product.product", "SKU-TEST-123", "PARENT-01")
+        self.assertIn("SKU-TEST-123", msg)
+        self.assertIn("another external listing", msg)
+        self.assertNotIn("Shopee", msg)
 
     def test_07_concurrent_mapping_race_converts_to_retryable_job_error(self):
         """Two concurrent transactions creating the same external code on same store raise UniqueViolation,
@@ -448,7 +456,8 @@ class TestOmniMapping(OmniCase):
                 parent_code="LISTING_B_CODE",
             )
         self.assertIn("NEW_SHARED_SKU", str(cm.exception))
-        self.assertIn("another Shopee listing", str(cm.exception))
+        self.assertIn("another external listing", str(cm.exception))
+        self.assertNotIn("Shopee", str(cm.exception))
 
         # Only one mapping exists for that SKU in DB
         sku_mappings = env_b["omni.external.mapping"].search([

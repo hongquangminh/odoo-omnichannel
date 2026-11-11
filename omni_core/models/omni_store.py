@@ -294,7 +294,10 @@ class OmniStore(models.Model):
     def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
         """Hook for channels to format the reference conflict error message."""
         del model, parent_code
-        return f"Product with SKU '{reference}' is already mapped to another Shopee listing."
+        return self.env._(
+            "Product with SKU '%(reference)s' is already mapped to another external listing.",
+            reference=reference,
+        )
 
     def _omni_check_reference_conflict(self, model: str, reference: str, parent_code: str) -> None:
         """Check if reference (SKU) already belongs to another listing mapping on this store."""

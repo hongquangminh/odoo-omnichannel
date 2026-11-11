@@ -364,6 +364,16 @@ class OmniStore(models.Model):
         ))
         cr._shopee_product_warnings[self.id] = {}
 
+    def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
+        """Shopee-specific SKU conflict message."""
+        if self.channel == 'shopee':
+            del model, parent_code
+            return self.env._(
+                "Product with SKU '%(reference)s' is already mapped to another Shopee listing.",
+                reference=reference,
+            )
+        return super()._omni_reference_conflict_message(model, reference, parent_code)
+
     def _omni_create_product(self, line: dict):
         """Auto-create Odoo product template, variants, and external mappings for Shopee item."""
         self.ensure_one()

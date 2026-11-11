@@ -285,3 +285,9 @@ class TestShopeeOrderPipeline(TransactionCase):
             order = self.integration._omni_create_order_from_input(rec)
             self.assertTrue(order)
             self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")
+
+    def test_reference_conflict_message_retains_shopee_wording(self):
+        """F5: omni_shopee retains Shopee-specific reference conflict message."""
+        msg = self.integration._omni_reference_conflict_message("product.product", "SKU-SHOPEE-123", "PARENT-01")
+        self.assertIn("SKU-SHOPEE-123", msg)
+        self.assertIn("another Shopee listing", msg)

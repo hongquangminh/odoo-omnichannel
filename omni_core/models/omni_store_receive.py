@@ -296,7 +296,7 @@ class OmniStore(models.Model):
                 self.env._('Chức năng nhập đơn chưa được bật cho cửa hàng "%s".', self.name)
             )
         job = self._omni_receive_orders_start()
-        if job is True and self.channel == "shopee":
+        if job is True:
             raise UserError(
                 self.env._('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name)
             )
