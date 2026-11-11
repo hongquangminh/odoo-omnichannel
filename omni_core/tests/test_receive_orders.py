@@ -1,16 +1,20 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,too-many-public-methods,too-many-lines
 # pylint: disable=missing-function-docstring,too-many-arguments,duplicate-code
+# pylint: disable=too-many-locals,too-many-statements,broad-exception-caught,except-pass
 # pylint: disable=too-many-positional-arguments,unused-argument
 """Integration test suite covering paged import scheduling, checkpoints, and concurrency guards."""
 from datetime import datetime, timedelta
 import logging
+import threading
 from unittest.mock import MagicMock, patch
+import psycopg2
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
-from odoo.tests.common import tagged
+from odoo.modules.registry import Registry
+from odoo.tests.common import DummyRLock, tagged
 
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
@@ -28,24 +32,38 @@ class QueueJobInspector:
         self.jobs = jobs
         self.run = run
 
-    def assert_single_job_enqueued(self, **expected_kwargs):
+    def assert_single_job_enqueued(self, seq=None, **expected_kwargs):
         self._test.assertEqual(
             len(self.jobs), 1, f"Expected 1 queue job, found {len(self.jobs)}"
         )
         enqueued_job = self.jobs[0]
-        if "seq" in expected_kwargs:
-            expected_seq = expected_kwargs.pop("seq")
-            if enqueued_job.args:
-                self._test.assertEqual(enqueued_job.args[0], expected_seq)
+        self._test.assertTrue(
+            bool(enqueued_job.args),
+            f"Expected non-empty job args, got {enqueued_job.args!r}",
+        )
+        if seq is None:
+            self._test.assertIn(
+                "seq",
+                expected_kwargs,
+                "assert_single_job_enqueued requires 'seq' argument explicitly",
+            )
+            seq = expected_kwargs.pop("seq")
+        self._test.assertEqual(enqueued_job.args[0], seq)
+
         if self.run:
             for key, expected_value in expected_kwargs.items():
-                if hasattr(self.run, key):
-                    actual = getattr(self.run, key)
-                    self._test.assertEqual(
-                        actual,
-                        expected_value,
-                        f"Run param '{key}' expected {expected_value!r}, got {actual!r}",
-                    )
+                self._test.assertTrue(
+                    hasattr(self.run, key),
+                    f"Run has no expected attribute '{key}'",
+                )
+                actual = getattr(self.run, key)
+                self._test.assertEqual(
+                    actual,
+                    expected_value,
+                    f"Run param '{key}' expected {expected_value!r}, got {actual!r}",
+                )
+        elif expected_kwargs:
+            self._test.fail(f"No run provided to inspect expected fields: {list(expected_kwargs.keys())}")
 
     def assert_no_jobs_enqueued(self):
         self._test.assertEqual(
@@ -438,8 +456,15 @@ class TestReceiveOrdersPagination(OmniCase):
         self.assertEqual(len(jobs_after) - len(jobs_before), 0)
 
     def test_action_import_orders_now_plain_user_allowed(self):
+        jobs_before = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
         res = self.store.with_user(self.user_a).action_omni_import_orders_now()
         self.assertEqual(res.get("tag"), "display_notification")
+        jobs_after = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
+        self.assertEqual(len(jobs_after) - len(jobs_before), 1)
 
     def test_action_import_orders_now_non_omni_user_raises_access_error(self):
         non_omni_user = self.env["res.users"].create({
@@ -450,8 +475,15 @@ class TestReceiveOrdersPagination(OmniCase):
             "company_ids": [Command.set([self.company.id])],
             "group_ids": [Command.set([self.env.ref("base.group_user").id])],
         })
+        jobs_before = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
         with self.assertRaises(AccessError):
             self.store.with_user(non_omni_user).action_omni_import_orders_now()
+        jobs_after = self.env["queue.job"].search([
+            ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
+        ])
+        self.assertEqual(len(jobs_after) - len(jobs_before), 0)
 
     def test_run_claim_stale_seq_refused_no_adapter_call(self):
         run = self.store._omni_import_open_run()
@@ -528,6 +560,78 @@ class TestReceiveOrdersPagination(OmniCase):
                 "store_id": self.store.id,
                 "state": "running",
             })
+        self.assert_company_isolated(run)
+
+    def test_job_records_for_plain_user_not_sudo(self):
+        self.store.import_enabled = True
+        self.store.state = "active"
+        self.store.with_user(self.user_a).action_omni_import_orders_now()
+        job = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-receive-orders-{self.store.id}"),
+        ], limit=1)
+        self.assertTrue(job)
+        self.assertFalse(job.records.env.su, "Queued page job records should not run as superuser")
+
+    def test_page_refused_if_user_lacks_store_access_before_adapter_call(self):
+        run = self.store._omni_import_open_run()
+        run_as_user_b = run.with_user(self.user_b)
+        with patch.object(FakeOmniAdapter, "receive_orders") as mock_fetch:
+            with self.assertRaises(AccessError):
+                run_as_user_b._omni_import_run_page(1)
+            mock_fetch.assert_not_called()
+
+    def test_partially_fetched_run_superseded_stamps_sync_date_and_preserves_resume_date(self):
+        initial_resume = datetime(2027, 10, 1, 0, 0, 0)
+        self.store.last_receive_orders_datetime = initial_resume
+        self.store.last_order_sync_datetime = False
+
+        run = self.store._omni_import_open_run()
+        run.write({
+            "newest_change": datetime(2027, 10, 15, 12, 0, 0),
+            "orders_seen": 5,
+        })
+        # Opening a new run supersedes the previous running run
+        new_run = self.store._omni_import_open_run()
+        self.assertNotEqual(run.id, new_run.id)
+        run.invalidate_recordset(["state", "stop_reason", "ended_at"])
+        self.assertEqual(run.state, "stopped")
+        self.assertEqual(run.stop_reason, "superseded")
+        self.assertTrue(bool(run.ended_at))
+        self.assertTrue(
+            bool(self.store.last_order_sync_datetime),
+            "Superseding a run must stamp last_order_sync_datetime on the store",
+        )
+        self.assertEqual(
+            self.store.last_receive_orders_datetime,
+            initial_resume,
+            "Superseding a run must preserve the store resume date",
+        )
+
+    def test_multipage_run_stamps_sync_date_only_at_finish(self):
+        self.store.last_order_sync_datetime = False
+        captured_sync_dates = []
+
+        def call_spy(page_token=None):
+            captured_sync_dates.append(self.store.last_order_sync_datetime)
+            if not page_token:
+                return ([self._create_order_stub("ORD_P1", "2027-11-14T08:15:00Z")], "p2_tok")
+            return ([self._create_order_stub("ORD_P2", "2027-11-14T08:30:00Z")], None)
+
+        FakeOmniAdapter.receive_orders_side_effect = call_spy
+        run = self.store._omni_import_open_run()
+        run.with_context(omni_skip_create_order=True)._omni_import_run_page(1)
+        # After page 1 (continuation), last_order_sync_datetime must NOT be stamped yet
+        self.assertFalse(
+            bool(self.store.last_order_sync_datetime),
+            "Intermediate page must not stamp last_order_sync_datetime",
+        )
+        # Drain continuation page 2
+        run.with_context(omni_skip_create_order=True)._omni_import_run_page(2)
+        self.assertEqual(run.state, "done")
+        self.assertTrue(
+            bool(self.store.last_order_sync_datetime),
+            "Terminal page finish must stamp last_order_sync_datetime",
+        )
 
 
 @tagged("post_install", "-at_install")
@@ -850,3 +954,230 @@ class TestReceiveOrdersCronAndCompany(OmniCase):
         ])
         self.assertTrue(enqueued_job)
         self.assertEqual(enqueued_job.company_id, self.company_b)
+
+
+@tagged("post_install", "-at_install")
+class TestReceiveOrdersConcurrency(OmniCase):
+    """Verifies row locks serializing page claims and open runs."""
+
+    def test_duplicate_page_job_for_same_run_refused_no_adapter_call_while_locked(self):
+        # 1. Setup committed store and running import run
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store = setup_env["omni.store"].create({
+            "name": "Concurrency Lock Store",
+            "channel": "none",
+            "company_id": self.company.id,
+            "state": "active",
+            "import_enabled": True,
+        })
+        run = setup_env["omni.import.run"].create({
+            "store_id": store.id,
+            "state": "running",
+            "seq": 1,
+            "orders_seen": 0,
+        })
+        setup_cr.commit()
+        store_id = store.id
+        run_id = run.id
+
+        def cleanup_data():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_jobs = clean_env["queue.job"].search([
+                ("identity_key", "=like", f"omni-receive-orders-{store_id}%"),
+            ])
+            clean_jobs.unlink()
+            clean_run = clean_env["omni.import.run"].browse(run_id)
+            if clean_run.exists():
+                clean_run.unlink()
+            clean_store = clean_env["omni.store"].browse(store_id)
+            if clean_store.exists():
+                clean_store.unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_data)
+
+        # 2. Cursor A acquires row lock on the run
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_a.execute("SELECT id FROM omni_import_run WHERE id=%s FOR UPDATE", (run_id,))
+
+        # 3. Cursor B tries to claim the same page job
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
+        env_b = self.env(cr=cr_b)
+        run_b = env_b["omni.import.run"].browse(run_id)
+
+        with patch.object(FakeOmniAdapter, "receive_orders") as mock_fetch:
+            with self.assertRaises(UserError) as caught:
+                run_b._omni_import_run_page(1)
+            self.assertIn("đang được xử lý ở tiến trình khác", str(caught.exception))
+            mock_fetch.assert_not_called()
+
+        cr_a.rollback()
+        cr_b.rollback()
+
+    def test_start_while_page_holds_lock_does_not_supersede(self):
+        # 1. Setup committed store and running import run
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store = setup_env["omni.store"].create({
+            "name": "Concurrency Start Store",
+            "channel": "none",
+            "company_id": self.company.id,
+            "state": "active",
+            "import_enabled": True,
+        })
+        run = setup_env["omni.import.run"].create({
+            "store_id": store.id,
+            "state": "running",
+            "seq": 1,
+            "orders_seen": 0,
+        })
+        setup_cr.commit()
+        store_id = store.id
+        run_id = run.id
+
+        def cleanup_data():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_jobs = clean_env["queue.job"].search([
+                ("identity_key", "=like", f"omni-receive-orders-{store_id}%"),
+            ])
+            clean_jobs.unlink()
+            clean_runs = clean_env["omni.import.run"].search([("store_id", "=", store_id)])
+            clean_runs.unlink()
+            clean_store = clean_env["omni.store"].browse(store_id)
+            if clean_store.exists():
+                clean_store.unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_data)
+
+        # 2. Cursor A holds lock on run (simulating active page job)
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_a.execute("SELECT id FROM omni_import_run WHERE id=%s FOR UPDATE", (run_id,))
+
+        # 3. Cursor B calls _omni_receive_orders_start()
+        cr_b = self.registry.cursor()
+        self.addCleanup(cr_b.close)
+        env_b = self.env(cr=cr_b)
+        store_b = env_b["omni.store"].browse(store_id)
+        res = store_b._omni_receive_orders_start()
+        self.assertIs(res, True, "Should return boolean True (in progress) when running run is locked by page job")
+
+        # 4. Verify run was not superseded and no new job was enqueued
+        cr_verify = self.registry.cursor()
+        self.addCleanup(cr_verify.close)
+        env_v = self.env(cr=cr_verify)
+        runs_v = env_v["omni.import.run"].search([("store_id", "=", store_id)])
+        self.assertEqual(len(runs_v), 1)
+        self.assertEqual(runs_v.id, run_id)
+        self.assertEqual(runs_v.state, "running")
+        jobs_v = env_v["queue.job"].search([("identity_key", "=like", f"omni-receive-orders-{store_id}%")])
+        self.assertEqual(len(jobs_v), 0, "No new job should be enqueued when start is skipped")
+
+        cr_a.rollback()
+        cr_b.rollback()
+
+    def test_two_simultaneous_starts_give_exactly_one_running_run(self):
+        # 1. Setup committed store
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        store = setup_env["omni.store"].create({
+            "name": "Simultaneous Starts Store",
+            "channel": "none",
+            "company_id": self.company.id,
+            "state": "active",
+            "import_enabled": True,
+        })
+        setup_cr.commit()
+        store_id = store.id
+
+        def cleanup_data():
+            clean_cr = self.registry.cursor()
+            clean_env = self.env(cr=clean_cr)
+            clean_jobs = clean_env["queue.job"].search([
+                ("identity_key", "=like", f"omni-receive-orders-{store_id}%"),
+            ])
+            clean_jobs.unlink()
+            clean_runs = clean_env["omni.import.run"].search([("store_id", "=", store_id)])
+            clean_runs.unlink()
+            clean_store = clean_env["omni.store"].browse(store_id)
+            if clean_store.exists():
+                clean_store.unlink()
+            clean_cr.commit()
+            clean_cr.close()
+
+        self.addCleanup(cleanup_data)
+
+        # 2. Cursor A acquires row lock on the store
+        cr_a = self.registry.cursor()
+        self.addCleanup(cr_a.close)
+        cr_a.execute("SELECT id FROM omni_store WHERE id=%s FOR UPDATE", (store_id,))
+
+        # 3. Thread B attempts _omni_receive_orders_start()
+        thread_started = threading.Event()
+        thread_finished = threading.Event()
+        thread_b_error = []
+
+        def worker_b():
+            thread_started.set()
+            for _ in range(5):
+                worker_cr = None
+                try:
+                    worker_cr = self.registry.cursor()
+                    env_b = self.env(cr=worker_cr)
+                    store_b = env_b["omni.store"].browse(store_id)
+                    store_b._omni_receive_orders_start()
+                    env_b.flush_all()
+                    worker_cr.commit()
+                    break
+                except (psycopg2.errors.SerializationFailure, psycopg2.OperationalError):
+                    if worker_cr:
+                        worker_cr.rollback()
+                    continue
+                except Exception as e:
+                    thread_b_error.append(e)
+                    break
+                finally:
+                    if worker_cr:
+                        try:
+                            worker_cr.close()
+                        except Exception:
+                            pass
+            thread_finished.set()
+
+        with patch.object(Registry, "_lock", DummyRLock()):
+            th_b = threading.Thread(target=worker_b, daemon=True)
+            th_b.start()
+            self.assertTrue(thread_started.wait(timeout=5.0))
+
+            # Cursor A creates run 1 and commits
+            env_a = self.env(cr=cr_a)
+            store_a = env_a["omni.store"].browse(store_id)
+            store_a._omni_import_open_run()
+            env_a.flush_all()
+            cr_a.commit()
+
+            # Thread B should now finish
+            self.assertTrue(thread_finished.wait(timeout=5.0))
+            if thread_b_error:
+                raise thread_b_error[0]
+
+        # 4. Check that exactly one running run exists
+        cr_verify = self.registry.cursor()
+        self.addCleanup(cr_verify.close)
+        env_v = self.env(cr=cr_verify)
+        running = env_v["omni.import.run"].search([
+            ("store_id", "=", store_id),
+            ("state", "=", "running"),
+        ])
+        self.assertEqual(len(running), 1, "Must have exactly one running run")

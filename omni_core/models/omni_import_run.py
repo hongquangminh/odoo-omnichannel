@@ -3,6 +3,7 @@
 """Omnichannel import run model."""
 from datetime import timedelta
 import logging
+import psycopg2
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -78,8 +79,27 @@ class OmniImportRun(models.Model):
         """Execute a single page of an import run."""
         self.ensure_one()
         store = self.store_id.with_context(**self.env.context)
+        store.sudo(False).check_access("read")
 
-        # 1. Claim
+        # 1. Claim: serialize page execution with row lock
+        try:
+            with self.env.cr.savepoint():
+                self.env.cr.execute(
+                    "SELECT id FROM omni_import_run WHERE id=%s FOR UPDATE NOWAIT",
+                    (self.id,),
+                    log_exceptions=False,
+                )
+        except (psycopg2.errors.LockNotAvailable, psycopg2.OperationalError) as ex:
+            raise UserError(
+                self.env._(
+                    'Lần nhập đơn "%(run)s" (cửa hàng "%(store)s"): trang %(seq)s đang được xử lý ở tiến trình khác.',
+                    run=self.id,
+                    store=store.name,
+                    seq=seq,
+                )
+            ) from ex
+
+        self.invalidate_recordset(["state", "seq", "cursor", "newest_change", "orders_seen"])
         if self.state != "running" or self.seq != seq:
             raise UserError(
                 self.env._(
@@ -168,7 +188,7 @@ class OmniImportRun(models.Model):
             newest_change=new_newest_change,
             orders_seen=new_seen,
         )
-        self.with_company(store.company_id).with_delay(
+        self.sudo(False).with_company(store.company_id).with_delay(
             channel=f"root.{store.channel}",
             identity_key=f"omni-receive-orders-{store.id}-page-{next_seq}",
         )._omni_import_run_page(next_seq)

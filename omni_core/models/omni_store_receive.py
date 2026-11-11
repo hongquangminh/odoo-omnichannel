@@ -4,6 +4,7 @@
 from datetime import datetime, timedelta
 import logging
 from dateutil import parser
+import psycopg2
 import pytz
 
 from odoo import api, fields, models
@@ -154,6 +155,8 @@ class OmniStore(models.Model):
         if self._omni_receive_orders_run_in_progress():
             return True
         run = self._omni_import_open_run()
+        if not run:
+            return True
         job = run.with_company(self.company_id).with_delay(
             channel=f"root.{self.channel}",
             identity_key=f"omni-receive-orders-{self.id}",
@@ -165,18 +168,49 @@ class OmniStore(models.Model):
         """Open a new import run, superseding any currently running runs."""
         self.ensure_one()
         self.sudo(False).check_access("read")
+        # 1. Lock store row to serialize simultaneous starts
+        self.env.cr.execute(
+            "SELECT id FROM omni_store WHERE id=%s FOR UPDATE",
+            (self.id,),
+            log_exceptions=False,
+        )
+        self.env.cr.execute(
+            "UPDATE omni_store SET write_date = now() WHERE id=%s",
+            (self.id,),
+            log_exceptions=False,
+        )
+
         run_model = self.env["omni.import.run"].sudo()
         running_runs = run_model.search([
             ("store_id", "=", self.id),
             ("state", "=", "running"),
         ])
-        now = fields.Datetime.now()
         if running_runs:
-            running_runs.write({
-                "state": "stopped",
-                "stop_reason": "superseded",
-                "ended_at": now,
-            })
+            # 2. Lock running runs with FOR UPDATE NOWAIT
+            try:
+                with self.env.cr.savepoint():
+                    self.env.cr.execute(
+                        "SELECT id FROM omni_import_run WHERE id IN %s FOR UPDATE NOWAIT",
+                        (tuple(running_runs.ids),),
+                        log_exceptions=False,
+                    )
+            except (psycopg2.errors.LockNotAvailable, psycopg2.OperationalError):
+                # A running run is locked by an active page job; do NOT supersede it.
+                return False
+
+            # Supersede unlocked running runs through the checked end-of-run helper
+            for old_run in running_runs:
+                old_run._omni_import_run_stop("superseded")
+
+        # 3. Re-check under lock that no running run remains
+        remaining_count = run_model.search_count([
+            ("store_id", "=", self.id),
+            ("state", "=", "running"),
+        ])
+        if remaining_count:
+            return False
+
+        now = fields.Datetime.now()
         run = run_model.create({
             "store_id": self.id,
             "state": "running",
@@ -188,7 +222,7 @@ class OmniStore(models.Model):
         first_cursor = self._omni_import_first_cursor(run)
         if first_cursor:
             run.write({"cursor": first_cursor})
-        return run
+        return run.with_env(self.env)
 
     def _omni_import_first_cursor(self, run) -> str | bool:
         """Hook for channels to determine initial cursor. Core returns False."""
@@ -261,7 +295,11 @@ class OmniStore(models.Model):
             raise UserError(
                 self.env._('Chức năng nhập đơn chưa được bật cho cửa hàng "%s".', self.name)
             )
-        self._omni_receive_orders_start()
+        job = self._omni_receive_orders_start()
+        if job is True and self.channel == "shopee":
+            raise UserError(
+                self.env._('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name)
+            )
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
