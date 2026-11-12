@@ -3,15 +3,20 @@
 """Escrow foundation ported from XEDAP P/ at 7c945c2."""
 from datetime import datetime
 
+import logging
+
 import psycopg2
 import pytz
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
-from odoo.addons.omni_shopee.exceptions import raise_transient_error
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
 
 from ..const import FEE_TYPES
+
+
+_logger = logging.getLogger(__name__)
 
 
 FEE_ACCOUNT_FIELDS = (
@@ -167,3 +172,70 @@ class OmniStorePayment(models.Model):
             'adjustment_account': self.env._('TK điều chỉnh Shopee'),
         }
         return [label for key, label in required.items() if not settings[key]]
+
+    def _shopee_sync_escrow(self, order_sn, release_time=None):
+        """Job: refresh one escrow from Shopee and try to settle it (spec §4.4)."""
+        self.ensure_one()
+        self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        escrow_model = self.env['omni.shopee.escrow']
+        escrow = escrow_model.search([('store_id', '=', self.id), ('order_sn', '=', order_sn)], limit=1)
+        if escrow and escrow.state == 'skipped' and escrow.skip_reason == 'manual':
+            escrow._return_orders().with_env(self.env)._shopee_credit_note_safely()
+            return escrow
+        if escrow and escrow.state == 'posted' and not escrow._uncredited_return_orders():
+            escrow._check_post_release_return()
+            return escrow
+        try:
+            detail = self.adapter.get_escrow_detail_full(order_sn)
+        except ShopeeAPIError as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.info('Shopee escrow unavailable [%s]', ex.base_code)
+            return None
+        if escrow and escrow.state == 'posted':
+            escrow._refresh_refund_evidence(detail)
+            escrow._uncredited_return_orders().with_env(self.env)._shopee_credit_note_safely()
+            escrow._check_post_release_return()
+            return escrow
+        order = self.env['sale.order']._omni_from_external(self, order_sn, raise_error=False)
+        if not escrow:
+            try:
+                with self.env.cr.savepoint():
+                    escrow = escrow_model.create({
+                        'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
+            except psycopg2.errors.UniqueViolation:
+                raise_transient_error(
+                    self.env, self.env._('Escrow %s đang được tạo ở giao dịch khác.', order_sn), seconds=30)
+        elif order and not escrow.order_id:
+            escrow.order_id = order
+        if not escrow.currency_id:
+            escrow.currency_id = self._shopee_order_currency(order_sn)
+        escrow._apply_escrow_detail(detail, release_time=release_time)
+        escrow._sync_state_after_apply()
+        escrow._try_post()
+        # The escrow is where a refund shows up (Shopee's return status does not move): credit notes of its
+        # returns are created now; each posting re-evaluates the escrow (trigger e). After _try_post, so a
+        # refund taken back after the release meets an escrow already settled for what was paid (§5.3).
+        escrow._return_orders().with_env(self.env)._shopee_credit_note_safely()
+        return escrow
+
+    def _shopee_order_currency(self, order_sn):
+        """Shopee currency of the order, from Shopee itself (spec U1); empty when unknown."""
+        try:
+            detail = self.adapter.get_order_detail(order_sn) or {}
+        except ShopeeAPIError as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.info('Shopee currency unavailable [%s]', ex.base_code)
+            return self.env['res.currency']
+        code = (detail.get('currency') or '').strip()
+        return self.env['res.currency'].search([('name', '=', code)], limit=1) if code else self.env['res.currency']
+
+    def _shopee_escrow_backlog(self):
+        """Stage B: retry every ready escrow (no API); fires the wait timeouts."""
+        self.ensure_one()
+        escrows = self.env['omni.shopee.escrow'].search([('store_id', '=', self.id), ('state', '=', 'ready')])
+        for escrow in escrows:
+            escrow.with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow_post:{escrow.id}',
+                description=f'Shopee: Post escrow {escrow.order_sn}',
+                channel='root.shopee',
+            )._shopee_post_from_backlog()

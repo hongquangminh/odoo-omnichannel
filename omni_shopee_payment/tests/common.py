@@ -165,3 +165,9 @@ class ShopeePaymentCase(ReturnCase):
             job.store()
             job.perform()
         return self.escrow(order_sn)
+
+    def perform_job(self, method, *args, **kwargs):
+        """Use an actual stored OCA job rather than a fabricated job UUID."""
+        job = Job(method, args=args, kwargs=kwargs, channel="root.shopee")
+        job.store()
+        return job.perform()
