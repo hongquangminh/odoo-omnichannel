@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -60,7 +65,7 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee --test-enable --test-tags /omni_core,/omni_shopee --without-demo=all --stop-after-init \
+            -i omni_core,omni_shopee --test-enable --test-tags /omni_core,/omni_shopee --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
