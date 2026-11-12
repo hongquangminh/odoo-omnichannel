@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="sale_order_form_return" model="ir.ui.view">
+        <field name="name">sale.order.form.omni.return</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_omni_return_orders" type="object" class="oe_stat_button"
+                        icon="fa-undo" invisible="not omni_return_order_count">
+                    <field name="omni_return_order_count" widget="statinfo" string="Returns"/>
+                </button>
+                <button name="action_view_omni_return_origin" type="object" class="oe_stat_button"
+                        icon="fa-shopping-cart" invisible="not omni_return_origin_id">
+                    <div class="o_stat_info"><span class="o_stat_text">Original Order</span></div>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="omni_is_return" readonly="state == 'sale'"/>
+                <field name="omni_return_origin_id" invisible="not omni_is_return" required="omni_is_return"/>
+                <field name="omni_return_reason_id" invisible="not omni_is_return"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list" position="inside">
+                <field name="omni_origin_line_id" optional="hide"/>
+                <field name="omni_qty_returned" optional="hide"/>
+                <field name="omni_qty_returnable" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

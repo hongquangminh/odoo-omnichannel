@@ -1,0 +1,3 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_return_reason_sales,omni.return.reason sales,omni.return.reason,sales_team.group_sale_salesman,r,
+access_omni_return_reason_admin,omni.return.reason admin,omni.return.reason,base.group_system,crud,
