@@ -294,15 +294,22 @@ class TestShopeeWebhooks(TransactionCase):
         """Verify new unimported order in READY_TO_SHIP triggers import via with_delay."""
         self.integration.orders_cut_off_datetime = False
         self.integration.import_enabled = True
-        with patch.object(type(self.integration), '_omni_import_order_if_eligible') as mock_import:
-            self.integration._shopee_process_order_status_webhook('NEW_ORDER_SN_1', 'READY_TO_SHIP')
+        with patch.object(type(self.integration), '_omni_import_order_if_eligible',
+                          return_value=('queued', self.env['omni.input.record'], '')) as mock_import:
+            self.assertFalse(
+                self.integration._shopee_process_order_status_webhook('NEW_ORDER_SN_1', 'READY_TO_SHIP')
+            )
             mock_import.assert_called_once_with('NEW_ORDER_SN_1', 'READY_TO_SHIP', None)
 
-        with patch.object(type(self.integration), '_omni_import_order_if_eligible') as mock_import:
-            self.integration._shopee_process_order_status_webhook('NEW_ORDER_SN_2', 'PROCESSED')
+        with patch.object(type(self.integration), '_omni_import_order_if_eligible',
+                          return_value=('queued', self.env['omni.input.record'], '')) as mock_import:
+            self.assertFalse(
+                self.integration._shopee_process_order_status_webhook('NEW_ORDER_SN_2', 'PROCESSED')
+            )
             mock_import.assert_called_once_with('NEW_ORDER_SN_2', 'PROCESSED', None)
 
-        with patch.object(type(self.integration), '_omni_import_order_if_eligible') as mock_import:
+        with patch.object(type(self.integration), '_omni_import_order_if_eligible',
+                          return_value=('queued', self.env['omni.input.record'], '')) as mock_import:
             self.integration._shopee_process_order_status_webhook('NEW_ORDER_SN_3', 'UNPAID')
             self.integration._shopee_process_order_status_webhook('', 'READY_TO_SHIP')
             self.integration._shopee_process_order_status_webhook(None, 'READY_TO_SHIP')

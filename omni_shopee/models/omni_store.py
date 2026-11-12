@@ -616,6 +616,7 @@ class OmniStore(models.Model):
                 create_time = self.adapter.get_order_detail(ordersn).get('create_time')
                 if create_time:
                     date_order = self._shopee_format_status_time(create_time)
+            # Preserve webhook acknowledgement regardless of the import eligibility outcome.
             self._omni_import_order_if_eligible(ordersn, status, date_order)
             return False
 

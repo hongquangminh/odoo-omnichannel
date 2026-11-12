@@ -337,28 +337,28 @@ class OmniStore(models.Model):
     def _omni_import_order_if_eligible(
         self, code: str, status: str, date_order: datetime | None = None
     ):
-        """Check eligibility and enqueue single order import if eligible."""
+        """Return (outcome, input record, reason), enqueueing eligible imports."""
         self.ensure_one()
         if not self.is_order_import_enabled:
-            return self.env["omni.input.record"]
+            return "rejected", self.env["omni.input.record"], "import_disabled"
 
         existing = self.env["omni.input.record"].search([
             ("store_id", "=", self.id),
             ("name", "=", str(code)),
         ], limit=1)
         if existing:
-            return existing
+            return "existing", existing, ""
 
         if not self._omni_is_importable_status(status):
-            return self.env["omni.input.record"]
+            return "rejected", self.env["omni.input.record"], "status_not_importable"
 
         if date_order and self.orders_cut_off_datetime:
             order_dt = self._omni_parse_datetime(date_order)
             if order_dt and order_dt < self.orders_cut_off_datetime:
-                return self.env["omni.input.record"]
+                return "rejected", self.env["omni.input.record"], "before_cut_off"
 
         self.with_company(self.company_id).with_delay(
             channel=f"root.{self.channel}",
             identity_key=f"omni-import-order-{self.id}-{code}",
         )._omni_import_order(code)
-        return self.env["omni.input.record"]
+        return "queued", self.env["omni.input.record"], ""
