@@ -1,0 +1,32 @@
+# Quy ước cho agent làm việc trên repo này
+
+Rút gọn từ nguyên tắc "ladder" của Ponytail (github.com/DietrichGebert/ponytail, MIT), áp dụng cho TC (implementer), QA và SA (reviewer).
+
+## Trước khi viết code mới (TC)
+
+Dừng ở bậc đầu tiên còn dùng được, theo thứ tự:
+
+1. Tính năng này có thực sự cần tồn tại không, hay brief/spec đã đủ mà không cần?
+2. Repo đã có sẵn chưa (`omni_core`, `omni_shopee`, module khác)? Tái dùng thay vì viết lại.
+3. Thư viện chuẩn / API có sẵn của Odoo 20 làm được không?
+4. Có field hoặc hook có sẵn của Odoo (`sale.order`, `stock.move`, `account.move`...) có thể kế thừa thay vì tạo model mới không?
+5. Chỉ khi hết các bậc trên mới viết code mới — viết đúng mức tối thiểu để đúng brief/spec, không thêm bất cứ gì brief không yêu cầu.
+
+Lazy về giải pháp, không lazy về việc đọc hiểu: phải đọc code vùng bị đổi và luồng thực tế (bao gồm R/ cho phần shopee_return, P/ cho shopee_payment — không bao giờ đọc `A/` hay `integration/`) trước khi chọn bậc.
+
+**Không bao giờ cắt bớt:** validate ở biên tin cậy (webhook, input Shopee), xử lý mất dữ liệu, bảo mật (không để lộ token/secret ra log hay traceback — xem tiền lệ trong README), và các bảo đảm nghiệp vụ đã liệt kê trong README.
+
+Logic có rẽ nhánh, vòng lặp, liên quan tiền hoặc bảo mật: để lại ít nhất 1 test nhỏ, viết test fail trước khi sửa và pass sau khi sửa (không tự chỉnh số kỳ vọng cho khớp kết quả — gặp sai lệch thì dừng và báo cáo).
+
+Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, rủi ro nào người đọc cần biết.
+
+## Checklist review (QA từng task, SA toàn branch)
+
+- Bug thật: test có thật sự chứng minh hành vi đúng, hay chỉ chứng minh code chạy không lỗi?
+- Bảo mật: token/secret có lọt vào log, traceback, hay response không?
+- Tải thực tế: hành vi có đúng khi nhiều record / đơn hàng, không chỉ case đơn lẻ trong test?
+- Test thiếu: logic rẽ nhánh, tiền, bảo mật có test tương ứng chưa?
+- Thừa: có field, method, hay abstraction nào brief không yêu cầu không?
+- Mỗi phát hiện ghi: code đang làm gì, vấn đề là gì, cách sửa, bỏ qua thì hậu quả gì.
+
+SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ entry point / luồng dữ liệu trước, xếp hạng vấn đề theo mức ưu tiên thay vì liệt kê rời rạc.
