@@ -3,3 +3,4 @@
 from . import test_return_foundation  # noqa: F401
 from . import test_return_net_price  # noqa: F401
 from . import test_shopee_returns  # noqa: F401
+from . import test_ship_cutoff_returns  # noqa: F401

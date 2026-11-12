@@ -4,27 +4,34 @@
 # pylint: disable=import-error,no-name-in-module
 """Shopee return processing ported from XEDAP R/models/sale_integration.py at 7c945c2."""
 import logging
+import time
+from datetime import datetime, timezone
 
 from markupsafe import Markup
 from psycopg2 import IntegrityError
 import psycopg2.errors
 
-from odoo import fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 
+from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.const import SHOPEE_RETURN_CREATABLE_STATUSES
 from odoo.addons.omni_shopee.exceptions import raise_transient_error
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku
 
 _logger = logging.getLogger(__name__)
 SHOPEE_RETURN_FINAL_STATUSES = ('REFUND_PAID', 'CLOSED')
+SHOPEE_RETURN_ORIGIN_WAIT_SECONDS = 300
+SHOPEE_RETURN_ORIGIN_MAX_WAITS = 12
 
 
 class OmniStore(models.Model):
     """Process return requests against existing original orders."""
 
     _inherit = 'omni.store'
+
+    shopee_webhook_return = fields.Boolean(string='Return Webhook', default=True)
 
     shopee_auto_confirm_returns = fields.Boolean(
         string='Auto-Confirm Returns', default=False,
@@ -264,7 +271,6 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.check_access('read')
         self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
-        del origin_wait  # Task 4 supplies the missing-origin wait branch using this interface.
         if not return_sn:
             _logger.warning("Shopee: empty return_sn received")
             return None
@@ -298,8 +304,18 @@ class OmniStore(models.Model):
 
             origin = self.env['sale.order']._omni_from_external(self, ordersn, raise_error=False)
             if not origin:
-                # shortcut: missing-origin recovery belongs to Task 4; its callers are not wired yet.
-                _logger.info("Shopee return has no mapped original order; recovery is not configured yet.")
+                if self._shopee_hold_return_for_skipped_origin(return_sn, ordersn):
+                    return None
+                order_data = self.adapter.get_order_detail(ordersn)
+                create_time = order_data.get('create_time')
+                date_order = datetime.fromtimestamp(
+                    create_time, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S') if create_time else False
+                outcome, _record, reason = self._omni_import_order_if_eligible(
+                    ordersn, order_data.get('order_status'), date_order)
+                if outcome in ('existing', 'queued'):
+                    self._shopee_wait_for_return_origin(return_sn, ordersn, origin_wait)
+                else:
+                    _logger.info("Shopee return origin import rejected: %s", reason)
                 return None
 
             if origin.state == 'cancel':
@@ -510,3 +526,179 @@ class OmniStore(models.Model):
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             raise
+
+    def _shopee_webhook_handlers(self):
+        handlers = super()._shopee_webhook_handlers()
+        handlers[29] = ('return_updates', 'Return Updates', '_shopee_process_return')
+        return handlers
+
+    def _shopee_webhook_job_kwargs(self, code, payload):
+        if code == 29:
+            return {'return_sn': payload.get('return_sn')}
+        return super()._shopee_webhook_job_kwargs(code, payload)
+
+    def _shopee_dispatch_webhook_event(self, code, payload_data):
+        self.ensure_one()
+        if str(code) == '29' and not self.shopee_webhook_return:
+            return
+        super()._shopee_dispatch_webhook_event(code, payload_data)
+        if self.is_active and str(code) == '3' and isinstance(payload_data, dict) \
+                and payload_data.get('status') == 'TO_RETURN':
+            self.with_company(self.company_id).with_delay(
+                identity_key=f'shopee_return_sync:{self.id}',
+                description=f'{self.name}: Shopee Return reconcile (TO_RETURN)',
+                channel='root.shopee',
+            )._shopee_sync_returns(hours_back=2)
+
+    def _shopee_wait_for_return_origin(self, return_sn, ordersn, origin_wait):
+        """Re-check the return later, in a new job, once the origin order import has run."""
+        if origin_wait >= SHOPEE_RETURN_ORIGIN_MAX_WAITS or self.env['omni.shopee.order.skipped'].search_count([
+            ('store_id', '=', self.id), ('order_sn', '=', ordersn), ('state', '=', 'import_requested')
+        ]):
+            # Remember only eligible requested origins or exhausted waits, on the accounting-only model.
+            self.env['omni.shopee.order.skipped.return'].sudo()._shopee_remember(self, ordersn, return_sn)
+        if origin_wait >= SHOPEE_RETURN_ORIGIN_MAX_WAITS:
+            _logger.warning(
+                "Shopee return %s: origin order %s still missing after %s checks, "
+                "waiting for the next reconcile run",
+                return_sn, ordersn, origin_wait,
+            )
+            return
+        self.with_company(self.company_id).with_delay(
+            eta=SHOPEE_RETURN_ORIGIN_WAIT_SECONDS,
+            identity_key=f'shopee_return_wait:{self.id}:{return_sn}',
+            description=f'{self.name}: Shopee Process Return {return_sn} (waiting for origin {ordersn})',
+            channel='root.shopee',
+        )._shopee_process_return(return_sn=return_sn, origin_wait=origin_wait + 1)
+
+    def _shopee_hold_return_for_skipped_origin(self, return_sn, ordersn):
+        """Spec 4c: the return of an order the ship cut-off skipped is remembered, and not chased while that
+        order belongs to the legacy system or waits for accounting. Returns True when processing must stop."""
+        # Read the skipped-origin decision without granting operational users accounting permissions.
+        skipped = self.env['omni.shopee.order.skipped'].sudo().search([
+            ('store_id', '=', self.id), ('order_sn', '=', ordersn)], limit=1)
+        if not skipped or skipped.state == 'import_requested':
+            return False
+        # Persist the pending return without elevating the store or its jobs.
+        self.env['omni.shopee.order.skipped.return'].sudo()._shopee_remember(self, ordersn, return_sn)
+        _logger.info("Shopee return %s: origin order %s was skipped at go-live (%s), kept for the "
+                     "pre-go-live return report", return_sn, ordersn, skipped.state)
+        return True
+
+    def _omni_post_create_order(self, order, data):
+        result = super()._omni_post_create_order(order, data)
+        if self.channel == 'shopee' and order:
+            order_sn = data.get('id') or data.get('ref')
+            if order_sn:
+                # Pending-return lookup is elevated; the queued store retains the caller's permissions.
+                self.env['omni.shopee.order.skipped.return'].sudo()._shopee_enqueue_replay(self, order_sn)
+        return result
+
+    def _shopee_replay_pending_return(self, pending_id):
+        """Replay a remembered return once its origin exists and write the explicit outcome on the row.
+        An empty answer from Shopee is transient: the job retries and, after the last try, ends failed in the job
+        list while the row stays 'pending'."""
+        self.ensure_one()
+        self.check_access('read')
+        self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        # Replay may read/write the accounting-only row, limited to this store.
+        pending = self.env['omni.shopee.order.skipped.return'].sudo().browse(pending_id).exists()
+        if not pending or pending.processed_at:
+            return False
+        if pending.store_id.id != self.id:
+            raise AccessError(self.env._('Yêu cầu hoàn không thuộc cửa hàng này.'))
+        detail = self.adapter.get_return_detail(pending.return_sn)
+        if not detail:
+            raise_transient_error(self.env, self.env._(
+                'Shopee chưa trả chi tiết yêu cầu hoàn %s; thử lại sau.', pending.return_sn), seconds=600)
+        # one fetch: the processing and the outcome below read the same answer
+        # A pending-return replay must not elevate the ordinary origin-import pipeline.
+        if detail.get('status') == 'CANCELLED' or self.env['sale.order']._omni_from_external(
+                self, pending.order_sn, raise_error=False):
+            self._shopee_process_return(return_sn=pending.return_sn, detail=detail)
+        result, reason, return_order = self._shopee_replay_outcome(pending, detail)
+        pending.write({
+            'replay_result': result,
+            'replay_reason': reason,
+            'return_order_id': return_order.id,
+            'processed_at': fields.Datetime.now() if result in ('done', 'closed') else False,
+        })
+        return result
+
+    def _shopee_replay_outcome(self, pending, detail):
+        """(result, reason, return order) after a replay (spec rev.9.2, 4c). Only 'done' (confirmed return order)
+        and 'closed' (request cancelled, nothing left in Odoo) end it; every other case stays 'pending'."""
+        # Outcome lookup is limited to this pending return and the store's company.
+        return_order = self.env['sale.order'].sudo().search([
+            ('omni_shopee_return_sn', '=', pending.return_sn), ('company_id', '=', self.company_id.id)], limit=1)
+        status = detail.get('status')
+        if status == 'CANCELLED':
+            if not return_order:
+                return 'closed', self.env._(
+                    'Shopee đã huỷ yêu cầu hoàn; chưa có đơn hoàn nên không cần xử lý.'), return_order
+            if return_order.state == 'cancel':
+                return 'closed', self.env._(
+                    'Shopee đã huỷ yêu cầu hoàn; đơn hoàn %s đã huỷ.', return_order.name), return_order
+            return 'pending', self.env._(
+                'Shopee đã huỷ yêu cầu hoàn nhưng đơn hoàn %s chưa huỷ được; xem hoạt động trên '
+                'đơn.', return_order.name), return_order
+        if status not in SHOPEE_RETURN_CREATABLE_STATUSES:
+            return 'pending', self.env._(
+                'Trạng thái yêu cầu hoàn "%s" chưa được hỗ trợ; bấm "Xử lý lại" khi Shopee cập '
+                'nhật.', status or self.env._('trống')), return_order
+        origin = self.env['sale.order']._omni_from_external(self, pending.order_sn, raise_error=False)
+        if not origin:
+            return 'pending', self.env._('Chưa có đơn gốc %s trong Odoo.', pending.order_sn), return_order
+        if origin.state == 'cancel':
+            return 'pending', self.env._(
+                'Đơn gốc %s đã huỷ trong Odoo; cần KT kiểm tra yêu cầu hoàn.', origin.name), return_order
+        if not return_order:
+            return 'pending', self.env._(
+                'Chưa tạo được đơn hoàn: không sản phẩm nào của yêu cầu khớp với đơn gốc %s; xem '
+                'hoạt động trên đơn gốc.', origin.name), return_order
+        if return_order.state in ('sale', 'done'):
+            return 'done', self.env._('Đơn hoàn %s đã xác nhận.', return_order.name), return_order
+        todo = ', '.join(return_order.activity_ids.mapped('summary')) or self.env._('xác nhận đơn hoàn')
+        return 'pending', self.env._(
+            'Đơn hoàn %(order)s còn ở trạng thái nháp; cần xử lý: %(todo)s',
+            order=return_order.name, todo=todo), return_order
+
+    @api.model
+    def _cron_shopee_sync_returns(self, hours_back=168):
+        integrations = self.search([('channel', '=', 'shopee'), ('state', '=', 'active')])
+        for integration in integrations:
+            try:
+                with self.env.cr.savepoint():
+                    integration.with_company(integration.company_id)._shopee_sync_returns(hours_back=hours_back)
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                integration._omni_reraise_if_transient(ex)
+                _logger.warning("Shopee return sync failed for store %s (%s).", integration.id, type(ex).__name__)
+
+    def _shopee_sync_returns(self, hours_back=168):
+        """Reconcile Shopee returns."""
+        self.ensure_one()
+        self.check_access('read')
+        self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        now = int(time.time())
+        update_time_from = now - int(hours_back * 3600)
+        update_time_to = now
+        page_no = 0
+        more = True
+        max_pages = const.RETURN_LIST_MAX_PAGES
+        while more and page_no < max_pages:
+            returns_data, more = self.adapter.get_return_list(
+                page_no=page_no,
+                page_size=const.RETURN_LIST_PAGE_SIZE,
+                update_time_from=update_time_from,
+                update_time_to=update_time_to,
+            )
+            for item in returns_data:
+                return_sn = item.get('return_sn')
+                if not return_sn:
+                    continue
+                self.with_company(self.company_id).with_delay(
+                    identity_key=f'shopee_return:{self.id}:{return_sn}',
+                    description=f'{self.name}: Shopee Process Return {return_sn}',
+                    channel='root.shopee',
+                )._shopee_process_return(return_sn=return_sn)
+            page_no += 1

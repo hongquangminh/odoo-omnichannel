@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="job_function_shopee_process_return" model="queue.job.function">
+            <field name="model_id" ref="omni_core.model_omni_store"/>
+            <field name="method">_shopee_process_return</field>
+            <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+        </record>
+        <record id="job_function_shopee_sync_returns" model="queue.job.function">
+            <field name="model_id" ref="omni_core.model_omni_store"/>
+            <field name="method">_shopee_sync_returns</field>
+            <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+        </record>
+        <record id="job_function_shopee_replay_pending_return" model="queue.job.function">
+            <field name="model_id" ref="omni_core.model_omni_store"/>
+            <field name="method">_shopee_replay_pending_return</field>
+            <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+        </record>
+    </data>
+</odoo>

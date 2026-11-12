@@ -10,8 +10,11 @@
     "depends": ["omni_shopee", "sale_stock"],
     "data": [
         "security/ir.access.csv",
+        "data/ir_cron.xml",
+        "data/queue_job_data.xml",
         "data/ir_sequence.xml",
         "views/sale_order_views.xml",
         "views/omni_store_views.xml",
+        "views/omni_shopee_order_skipped_return_views.xml",
     ],
 }

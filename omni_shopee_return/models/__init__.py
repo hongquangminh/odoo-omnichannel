@@ -9,3 +9,4 @@ from . import sale_order_shopee  # noqa: F401
 from . import sale_order_line_shopee  # noqa: F401
 from . import stock_rule  # noqa: F401
 from . import omni_store_return  # noqa: F401
+from . import omni_shopee_order_skipped_return  # noqa: F401

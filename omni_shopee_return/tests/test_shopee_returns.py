@@ -1,18 +1,25 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,too-many-public-methods,invalid-name
 # pylint: disable=missing-function-docstring,too-many-locals,unused-variable,duplicate-code
+# pylint: disable=too-many-lines,import-error,no-name-in-module,too-many-statements
 """Processing tests ported from XEDAP R/tests/test_shopee_returns.py at 7c945c2."""
-from unittest.mock import patch
+import ast
+from unittest.mock import Mock, patch
 
 import psycopg2.errors
 from psycopg2 import IntegrityError
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
+from odoo.addons.omni_shopee.controllers.webhook import ShopeeWebhook
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+
+from ..models.omni_store_return import SHOPEE_RETURN_ORIGIN_MAX_WAITS
 from .common import ShopeeReturnCase
 
 
@@ -973,3 +980,355 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(count('%Shopee đã xác nhận hoàn tiền%'), 0)
         self.assertEqual(count('%Shopee đã đóng yêu cầu hoàn%'), 1)
         self.assertTrue(origin)
+
+    def _origin_import_jobs(self, code):
+        return self.env['queue.job'].search([
+            ('identity_key', '=', f'omni-import-order-{self.shopee_store.id}-{code}')])
+
+    def test_origin_queued_schedules_return_wait(self):
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = False
+        operator = new_test_user(
+            self.env, login='return_wait_operator',
+            groups='base.group_user,omni_core.group_omni_user,sales_team.group_sale_salesman')
+        detail = {'order_sn': 'QUEUED', 'status': 'ACCEPTED'}
+        with patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail',
+                   return_value={'order_status': 'READY_TO_SHIP'}):
+            self.shopee_store.with_user(operator)._shopee_process_return('RET_QUEUED', detail=detail)
+        self.assertTrue(self._origin_import_jobs('QUEUED'))
+        wait = self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_return_wait:{self.shopee_store.id}:RET_QUEUED')])
+        self.assertEqual(len(wait), 1)
+        self.assertEqual(wait.channel, 'root.shopee')
+        self.assertEqual(wait.company_id, self.shopee_store.company_id)
+        self.assertFalse(wait.records.env.su)
+
+    def test_origin_rejected_has_no_wait_or_pending_return(self):
+        self.shopee_store.import_enabled = True
+        with patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail',
+                   return_value={'order_status': 'UNPAID'}), \
+                self.assertLogs('odoo.addons.omni_shopee_return.models.omni_store_return', 'INFO') as logs:
+            self.shopee_store._shopee_process_return('RET_REJECTED', detail={
+                'order_sn': 'REJECTED', 'status': 'ACCEPTED'})
+        self.assertIn('status_not_importable', ' '.join(logs.output))
+        self.assertFalse(self._origin_import_jobs('REJECTED'))
+        self.assertFalse(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_return_wait:{self.shopee_store.id}:RET_REJECTED')]))
+        self.assertFalse(self.env['omni.shopee.order.skipped.return'].search([
+            ('store_id', '=', self.shopee_store.id), ('return_sn', '=', 'RET_REJECTED')]))
+
+    def test_pending_return_company_and_acl(self):
+        pending = self.env['omni.shopee.order.skipped.return'].create({
+            'store_id': self.shopee_store.id, 'order_sn': 'ACL', 'return_sn': 'RET_ACL'})
+        accountant = new_test_user(self.env, login='pending_accountant',
+                                   groups='base.group_user,account.group_account_user')
+        self.assert_company_isolated(pending, user=self.accountant_b)
+        self.assertEqual(pending.with_user(accountant).read(['return_sn'])[0]['return_sn'], 'RET_ACL')
+        with self.assertRaises(AccessError):
+            pending.with_user(self.user_a).read()
+        with self.assertRaises(AccessError):
+            pending.with_user(self.accountant_b).action_replay()
+        with self.assertRaises(AccessError):
+            pending.with_user(accountant).write({'replay_result': 'done'})
+
+    def _return_webhook_response(self):
+        controller = ShopeeWebhook()
+        self.shopee_store.shopee_partner_key = 'task4_test_key'
+        request = Mock(httprequest=Mock(headers={'Authorization': 'test-signature'}), env=self.env)
+        payload = {'code': 29, 'shop_id': self.shopee_store.shopee_shop_id, 'data': {'return_sn': 'RET123'}}
+        with patch('odoo.addons.omni_shopee.controllers.webhook.request', request), \
+                patch.object(controller, '_parse_post_json', return_value=(payload, True)), \
+                patch.object(controller, '_omni_check_signature', return_value=True):
+            return controller.receive_store_webhook(store_id=self.shopee_store.id)
+
+    def test_return_webhook_route_listed(self):
+        self.assertIn(('Return Updates', 'return_updates'),
+                      self.shopee_store._retrieve_webhook_routes()['webhook'])
+
+    def test_t02_webhook_handler_and_dispatch(self):
+        handlers = self.shopee_store._shopee_webhook_handlers()
+        self.assertIn(29, handlers)
+        self.assertEqual(handlers[29], ('return_updates', 'Return Updates', '_shopee_process_return'))
+        self.assertEqual(self.shopee_store._shopee_webhook_job_kwargs(29, {'return_sn': 'RET_123'}),
+                         {'return_sn': 'RET_123'})
+        response = self._return_webhook_response()
+        self.assertEqual(response.status_code, 200)
+        job = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')], limit=1)
+        self.assertTrue(job)
+        kwargs = ast.literal_eval(job.kwargs) if isinstance(job.kwargs, str) else job.kwargs
+        self.assertEqual(kwargs.get('return_sn'), 'RET123')
+
+    def test_t02b_webhook_muted(self):
+        self.shopee_store.shopee_webhook_return = False
+        self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')]).unlink()
+        response = self._return_webhook_response()
+        self.assertEqual(response.status_code, 200)
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')])
+        self.assertEqual(len(jobs), 0)
+
+    def test_t21_to_return_reconcile(self):
+        """T21: Code 3 TO_RETURN enqueues reconcile job and handles debounce."""
+        self.env['queue.job'].search([('method_name', '=', '_shopee_sync_returns')]).unlink()
+
+        self.shopee_store._shopee_dispatch_webhook_event(3, {'status': 'TO_RETURN'})
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_sync_returns')])
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].identity_key, f'shopee_return_sync:{self.shopee_store.id}')
+
+        # Dispatch again
+        self.shopee_store._shopee_dispatch_webhook_event(3, {'status': 'TO_RETURN'})
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_sync_returns')])
+        self.assertEqual(len(jobs), 1)  # deduplication works!
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail')
+    def test_t03_t08_t09_t18_t19_t22_process_return(self, mock_get_order_detail, mock_get_return_detail):
+        """T03, T08, T08b, T09, T18, T19, T22"""
+        partner = self.env['res.partner'].create({'name': 'Shopee Customer'})
+        product1 = self.env['product.product'].create({'name': 'P1', 'default_code': 'SKU1'})
+        product2 = self.env['product.product'].create({'name': 'P2', 'default_code': 'SKU2'})
+
+        self._create_product_mapping(product1, 'item1-model1')
+        self._create_product_mapping(product2, 'item2-0')
+
+        origin_so = self._create_order({
+            'partner_id': partner.id,
+            'omni_store_id': self.shopee_store.id,
+            'order_line': [
+                (0, 0, {'product_id': product1.id, 'product_uom_qty': 2, 'price_unit': 100}),
+                (0, 0, {'product_id': product2.id, 'product_uom_qty': 1, 'price_unit': 50}),
+            ]
+        })
+        origin_so.action_confirm()
+        for line in origin_so.order_line:
+            line.qty_delivered = line.product_uom_qty
+        self._create_order_mapping(origin_so, 'ORDER_123')
+
+        # T03: Valid return
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_123',
+            'status': 'ACCEPTED',
+            'return_solution': 'RETURN_AND_REFUND',
+            'refund_amount': 250,
+            'item': [
+                {'item_id': 'item1', 'model_id': 'model1', 'amount': 1},
+            ]
+        }
+
+        return_so = self.shopee_store._shopee_process_return('RET_T03')
+        self.assertTrue(return_so)
+        self.assertEqual(return_so.omni_is_return, True)
+        self.assertEqual(return_so.state, 'draft')
+        self.assertEqual(return_so.omni_return_origin_id, origin_so)
+        self.assertFalse(return_so.omni_store_id)
+        self.assertEqual(len(return_so.order_line), 1)
+        self.assertEqual(return_so.order_line[0].product_id, product1)
+        self.assertEqual(return_so.order_line[0].product_uom_qty, -1)
+
+        # T08: Unknown item
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_123',
+            'status': 'ACCEPTED',
+            'return_solution': 'RETURN_AND_REFUND',
+            'refund_amount': 250,
+            'item': [
+                {'item_id': 'unknown', 'model_id': 'unknown', 'amount': 1, 'item_sku': 'UNKNOWN'},
+            ]
+        }
+        return_none = self.shopee_store._shopee_process_return('RET_T08')
+        self.assertFalse(return_none)  # No matched items, so returns None
+
+        # Check activity on origin
+        activities = self.env['mail.activity'].search([('res_model', '=', 'sale.order'), ('res_id', '=', origin_so.id)])
+        self.assertTrue(any('RET_T08' in a.note for a in activities if a.note))
+
+        # T08b: Matched by external mapping when SKU is empty, item without model
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_123',
+            'status': 'ACCEPTED',
+            'item': [
+                {'item_id': 'item2', 'model_id': 0, 'amount': 1, 'item_sku': ''},
+            ]
+        }
+        return_so_2 = self.shopee_store._shopee_process_return('RET_T08b')
+        self.assertTrue(return_so_2)
+        self.assertEqual(return_so_2.order_line[0].product_id, product2)
+
+        # T22: Cancelled origin
+        origin_so.action_cancel()
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_123',
+            'status': 'ACCEPTED',
+        }
+        return_cancelled = self.shopee_store._shopee_process_return('RET_T22')
+        self.assertFalse(return_cancelled)
+
+        # Restore origin
+        origin_so.action_draft()
+        origin_so.action_confirm()
+
+        # T09: Missing order, retry without mocking _handle_missing_order
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = '2020-01-01 00:00:00'
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_MISSING_T09',
+            'status': 'ACCEPTED',
+        }
+        mock_get_order_detail.return_value = {
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1700000000,
+        }
+
+        # T09 (F1): origin missing, import enabled -> import queued AND a delayed re-check, no exception
+        res = self._perform_job('_shopee_process_return', 'RET_T09')
+        self.assertFalse(res)
+        self.assertTrue(self._origin_import_jobs('ORDER_MISSING_T09'))
+        wait_jobs = self.env['queue.job'].search([
+            ('method_name', '=', '_shopee_process_return'),
+            ('identity_key', '=', f'shopee_return_wait:{self.shopee_store.id}:RET_T09'),
+        ])
+        self.assertEqual(len(wait_jobs), 1)
+        kw = ast.literal_eval(wait_jobs.kwargs) if isinstance(wait_jobs.kwargs, str) else wait_jobs.kwargs
+        self.assertEqual(kw.get('origin_wait'), 1)
+        self.assertTrue(wait_jobs.eta)
+
+        # T18: Missing order, import disabled
+        self.shopee_store.import_enabled = False
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_MISSING_T18_OFF',
+            'status': 'ACCEPTED',
+        }
+        mock_get_order_detail.return_value = {
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1700000000,
+        }
+        return_t18_off = self.shopee_store._shopee_process_return('RET_T18_OFF')
+        self.assertFalse(return_t18_off)
+        self.assertFalse(self._origin_import_jobs(mock_get_return_detail.return_value['order_sn']))
+
+        # T18b: Missing order, cut-off date filtered
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = '2026-01-01 00:00:00'
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_MISSING_T18_CUT',
+            'status': 'ACCEPTED',
+        }
+        mock_get_order_detail.return_value = {
+            'order_status': 'READY_TO_SHIP',
+            'create_time': 1600000000,  # 2020 timestamp, before cut-off
+        }
+        return_t18_cut = self.shopee_store._shopee_process_return('RET_T18_CUT')
+        self.assertFalse(return_t18_cut)
+        self.assertFalse(self._origin_import_jobs(mock_get_return_detail.return_value['order_sn']))
+        self.shopee_store.orders_cut_off_datetime = False
+
+        # T19: Transient error
+        mock_get_return_detail.side_effect = ShopeeAPIError('get_return_detail', 'error_server', 'Server busy')
+        with self.assertRaises(RetryableJobError):
+            self._perform_job('_shopee_process_return', 'RET_T19')
+
+        # T19: Permanent error
+        mock_get_return_detail.side_effect = ShopeeAPIError('get_return_detail', 'error_param', 'Invalid parameter')
+        with self.assertRaises(ShopeeAPIError):
+            self.shopee_store._shopee_process_return('RET_T19_PERM')
+
+    def test_t12_sync_returns_cron(self):
+        """T12: Sync returns cron enqueues jobs with savepoint isolation."""
+        # Create second integration
+        integration2 = self.env['omni.store'].create({
+            'name': 'Test Shopee Integration 2',
+            'channel': 'shopee',
+            'state': 'active',
+        })
+
+        # Clear any existing jobs
+        self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')]).unlink()
+
+        call_count = 0
+
+        def mock_get_return_list(*_args, **_kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return [{'return_sn': 'RET_P1'}], True
+            if call_count == 2:
+                return [{'return_sn': 'RET_P2'}], False
+            raise RuntimeError("API Error on integration 2")
+
+        patch_target = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_list'
+        with patch(patch_target, side_effect=mock_get_return_list), \
+             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store | integration2):
+            self.env['omni.store']._cron_shopee_sync_returns()
+
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')])
+        self.assertEqual(len(jobs), 2)
+
+        job_keys = sorted(jobs.mapped('identity_key'))
+        self.assertEqual(job_keys, [
+            f'shopee_return:{self.shopee_store.id}:RET_P1',
+            f'shopee_return:{self.shopee_store.id}:RET_P2'
+        ])
+
+        channels = jobs.mapped('channel')
+        self.assertEqual(set(channels), {'root.shopee'})
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail')
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_origin_import_job_survives_job_rollback_semantics(self, mock_detail, mock_order):
+        """F1: no RetryableJobError -> the import job and the re-check commit together."""
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = False
+        mock_detail.return_value = {'order_sn': 'ORDER_F1', 'status': 'ACCEPTED'}
+        # READY_TO_SHIP on purpose: keeps this test independent of the TO_RETURN import rule
+        mock_order.return_value = {'order_status': 'READY_TO_SHIP', 'create_time': 1700000000}
+        try:
+            self._perform_job('_shopee_process_return', 'RET_F1')
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            self.fail(f'_shopee_process_return must not raise while waiting for the origin: {ex!r}')
+        fetch_jobs = self.env['queue.job'].search([
+            ('method_name', '=', '_omni_import_order'), ('args', 'ilike', 'ORDER_F1')])
+        self.assertTrue(fetch_jobs, 'origin import job must exist in the same transaction')
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail')
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_origin_wait_chain_is_bounded(self, mock_detail, mock_order):
+        """Review Focus 5: at the bound no further re-check is enqueued and nothing raises."""
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = False
+        mock_detail.return_value = {'order_sn': 'ORDER_BOUND', 'status': 'ACCEPTED'}
+        mock_order.return_value = {'order_status': 'READY_TO_SHIP', 'create_time': 1700000000}
+        with self.assertLogs('odoo.addons.omni_shopee_return.models.omni_store_return', 'WARNING'):
+            res = self.shopee_store._shopee_process_return(
+                'RET_BOUND', origin_wait=SHOPEE_RETURN_ORIGIN_MAX_WAITS)
+        self.assertFalse(res)
+        self.assertFalse(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_return_wait:{self.shopee_store.id}:RET_BOUND')]))
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail')
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_origin_in_to_return_is_imported(self, mock_detail, mock_order):
+        """F2: live returns had their origin in TO_RETURN; it must be queued for import."""
+        self.shopee_store.import_enabled = True
+        self.shopee_store.orders_cut_off_datetime = False
+        mock_detail.return_value = {'order_sn': 'ORDER_TO_RETURN', 'status': 'PROCESSING'}
+        mock_order.return_value = {'order_status': 'TO_RETURN', 'create_time': 1700000000}
+        self.shopee_store._shopee_process_return('RET_TO_RETURN')
+        self.assertTrue(self._origin_import_jobs('ORDER_TO_RETURN'))
+
+    def test_cron_passes_its_window(self):
+        with patch.object(type(self.shopee_store), '_shopee_sync_returns') as mock_sync, \
+             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store):
+            self.env['omni.store']._cron_shopee_sync_returns(hours_back=3)
+            mock_sync.assert_called_once_with(hours_back=3)
+
+            mock_sync.reset_mock()
+            self.env['omni.store']._cron_shopee_sync_returns()
+            mock_sync.assert_called_once_with(hours_back=168)
+
+        cron = self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns')
+        self.assertIn('hours_back=3', cron.code)
+
+        daily_cron = self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns_daily')
+        self.assertIn('hours_back=168', daily_cron.code)
+        self.assertEqual(daily_cron.interval_number, 1)
+        self.assertEqual(daily_cron.interval_type, 'days')
