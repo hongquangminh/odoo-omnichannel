@@ -15,7 +15,7 @@ class SaleOrderLine(models.Model):
                 and order.warehouse_id.delivery_steps == 'ship_only'
                 and order.omni_shopee_return_dest_location_id.parent_path.startswith(
                     order.warehouse_id.view_location_id.parent_path)):
-            values['location_id'] = order.omni_shopee_return_dest_location_id.id
+            values['omni_return_location_id'] = order.omni_shopee_return_dest_location_id.id
         return values
 
     def _omni_skip_return_quantity_check(self):

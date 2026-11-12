@@ -20,6 +20,36 @@ from .common import ShopeeReturnCase
 class TestShopeeReturns(ShopeeReturnCase):
     """Keep the source assertions while using slice 1 mapping and real OCA jobs."""
 
+    def test_regular_procurement_location_does_not_override_rule_source(self):
+        """A generic location key must not redirect an ordinary sale's delivery."""
+        self.warehouse.delivery_steps = 'ship_only'
+        other_location = self.env['stock.location'].create({
+            'name': 'Other procurement location', 'usage': 'internal',
+            'location_id': self.warehouse.view_location_id.id, 'company_id': self.company.id,
+        })
+        self.receive(1, 60000)
+        order = self._create_order({
+            'partner_id': self.partner.id,
+            'order_line': [(0, 0, {
+                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 100,
+            })],
+        })
+        self.assertFalse(order.omni_is_return)
+        self.assertFalse(order.omni_store_id)
+        prepare = type(order.order_line)._prepare_procurement_values
+
+        def procurement_values(line):
+            return dict(prepare(line), location_id=other_location.id)
+
+        with patch.object(type(order.order_line), '_prepare_procurement_values', procurement_values):
+            order.action_confirm()
+
+        moves = order.picking_ids.move_ids
+        self.assertTrue(moves)
+        self.assertEqual(moves.rule_id.location_src_id, self.warehouse.lot_stock_id)
+        self.assertNotEqual(other_location, self.warehouse.lot_stock_id)
+        self.assertEqual(moves.location_id, self.warehouse.lot_stock_id)
+
     def test_return_destination_respects_delivery_steps(self):
         """Custom receipt location applies only to one-step delivery in its warehouse."""
         self.shopee_store.shopee_auto_confirm_returns = True
