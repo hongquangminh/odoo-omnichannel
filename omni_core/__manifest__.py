@@ -17,7 +17,6 @@
     "data": [
         "security/omni_security.xml",
         "security/ir.access.csv",
-        "data/ir_cron.xml",
         "views/omni_store_views.xml",
         "views/omni_import_run_views.xml",
         "views/omni_store_location_views.xml",

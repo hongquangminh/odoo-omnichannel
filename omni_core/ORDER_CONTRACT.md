@@ -167,5 +167,5 @@ An order dictionary conforming to this contract contains the following keys:
 2. **Atomic Transaction**: The `sale.order`, its external mapping (`omni.external.mapping`), and `record.order_id` are written in the same database transaction.
 3. **Discount Lines**: Line discounts are represented as negative lines using `store.discount_product_id` sharing the parent line's taxes.
 4. **Delivery Line**: The shipping fee is recorded using standard Odoo delivery carrier mechanisms (`order.set_delivery_line`).
-5. **Amount Total Reconciliation**: Any difference between `sale.order.amount_total` and the contract's `amount_total` is booked on the store's positive/negative price difference product with zero tax.
+5. **Amount Total Reconciliation**: Any difference between `sale.order.amount_total` and the contract's `amount_total` is booked with zero tax on the store's positive/negative price difference product, falling back to `fallback_product_id`; if neither is configured the build fails with `OmniError`.
 6. **Cancellation**: If `is_cancelled=True`, the order is created and immediately cancelled via `order._action_cancel()`, without advancing status workflows.

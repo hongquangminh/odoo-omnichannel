@@ -1,11 +1,11 @@
 # odoo-omnichannel
 
-Core tích hợp sàn thương mại điện tử dành cho Odoo 20 Enterprise, phục vụ các doanh nghiệp Việt Nam với Shopee là sàn đầu tiên. Hệ thống tách biệt hoàn toàn khỏi framework của bên thứ ba, giữ vững logic nghiệp vụ chuẩn, bảo đảm dữ liệu và bộ kiểm thử toàn diện.
+Core tích hợp sàn thương mại điện tử dành cho Odoo 20 Enterprise, phục vụ các doanh nghiệp Việt Nam với Shopee là sàn đầu tiên. Code được viết lại, không phụ thuộc và không chép code của module `integration` (VentorTech); hạ tầng job nền chỉ dùng OCA `queue_job`. Mỗi bảo đảm nghiệp vụ đều gắn với test chứng minh (xem cuối tài liệu).
 
 ## Danh sách module
 
-- `omni_core`: Phần khung dùng chung (cửa hàng, xác thực OAuth/webhook, lưu trữ dữ liệu thô, dựng đơn, ánh xạ, khách hàng, xử lý theo trạng thái, job qua OCA `queue_job`). *(Hiện có)*
-- `omni_shopee`: Kết nối, nhập đơn, giao vận, tồn kho, sản phẩm Shopee. *(Lát 1)*
+- `omni_core`: Phần khung dùng chung (cửa hàng, khung webhook, lưu trữ dữ liệu thô, dựng đơn, ánh xạ, khách hàng, xử lý theo trạng thái, job qua OCA `queue_job`). *(Lát 0–1, đã có)*
+- `omni_shopee`: Kết nối, nhập đơn, giao vận, tồn kho, sản phẩm Shopee. *(Lát 1, đã có)*
 - `omni_shopee_return`: Đơn hoàn và hoàn tiền Shopee. *(Lát 2)*
 - `omni_shopee_payment`: Đối soát escrow, credit note Shopee. *(Lát 2)*
 - `omni_shopee_wallet`: Đối soát ví Shopee. *(Lát 3)*
@@ -19,14 +19,17 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử chuẩn trên database mới:
+Lệnh chạy kiểm thử chuẩn trên database mới (CI chạy cùng dạng lệnh này với `-i omni_core,omni_shopee`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
-docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test -i web_enterprise,omni_core \
-  --test-enable --test-tags /omni_core --without-demo=all --stop-after-init \
+docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
+  -i web_enterprise,omni_core,omni_shopee \
+  --test-enable --test-tags /omni_core,/omni_shopee --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```
+
+Chỉ cần thử `omni_core`: bỏ `omni_shopee` khỏi `-i` và `/omni_shopee` khỏi `--test-tags`. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
 
 *Lưu ý:* Trong Odoo 20 (`odoo/tests/suite.py`), bộ thống kê test theo module (`odoo.tests.stats`) tính cả entry `setUpClass` và `tearDownClass` của mỗi test class. Do đó, một test class gồm 2 test method sẽ ghi nhận 4 tests trong thống kê.
 
@@ -38,9 +41,9 @@ Webhook chạy với `auth="public"`, không có tham số database trong đư�
 
 Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:
 
-- **`Omnichannel / User`**: Chỉ có quyền xem thông tin và bấm kích hoạt các tác vụ nhập đơn. Khi người dùng bấm nút ("Nhập đơn ngay", nhập lại đơn bỏ qua, thử lại đơn lỗi), job nền được xếp hàng và thực thi dưới quyền của chính người dùng đó. Do đó, để nhập đơn từ nút bấm, người dùng cần được cấp thêm quyền Bán hàng (`sales_team.group_sale_salesman`), quyền tạo Liên hệ (`base.group_partner_manager`), cùng quyền Kho và Kế toán (Invoicing) phù hợp với các bước xử lý trạng thái đơn hàng (được kiểm chứng qua bài test `test_omni_user_import_end_to_end`).
+- **`Omnichannel / User`** (`omni_core.group_omni_user`): Xem thông tin cửa hàng và bấm kích hoạt các tác vụ nhập đơn. Khi người dùng bấm nút ("Nhập đơn ngay", nhập lại đơn bỏ qua, thử lại đơn lỗi), job nền được xếp hàng và thực thi dưới quyền của chính người dùng đó. Do đó, để nhập đơn từ nút bấm, người dùng cần được cấp thêm quyền Bán hàng (`sales_team.group_sale_salesman`), quyền tạo Liên hệ (`base.group_partner_manager`), cùng quyền Kho và Kế toán (Invoicing) phù hợp với các bước xử lý trạng thái đơn hàng (được kiểm chứng qua bài test `test_omni_user_import_end_to_end`).
 - **Tiến trình nhập đơn định kỳ**: Chạy tự động dưới quyền user của cron.
-- **`Omnichannel / Manager`**: Dành cho quản trị viên cấu hình cửa hàng và quản lý danh mục/kho: kết nối Shopee OAuth, nhập sản phẩm Shopee, xuất tồn kho và quản lý/đồng bộ vị trí kho (`omni.store.location`).
+- **`Omnichannel / Administrator`** (`omni_core.group_omni_manager`): Dành cho quản trị viên cấu hình cửa hàng và quản lý danh mục/kho: kết nối Shopee OAuth, nhập sản phẩm Shopee, xuất tồn kho và quản lý/đồng bộ vị trí kho (`omni.store.location`).
 
 ## Cảnh báo đồng bộ
 
