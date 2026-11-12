@@ -59,3 +59,15 @@ class TestEscrowMoveLineLink(ShopeePaymentCase):
             escrow.line_ids[0].with_user(self.manager).write({'move_line_id': False})
         escrow._sudo_unfrozen().line_ids[0].write({'move_line_id': False})  # the internal path stays open
         self.assertFalse(escrow.line_ids[0].move_line_id)
+
+    def test_cancel_clears_links_and_retry_links_the_new_payment(self):
+        escrow = self._posted()
+        old = escrow.line_ids.move_line_id
+        escrow.with_user(self.manager).action_cancel_settlement('test')
+        self.assertFalse(escrow.line_ids.move_line_id)
+        self.assertFalse(old.exists())  # Odoo deletes the draft move of a cancelled payment
+        escrow.with_user(self.accountant).action_retry()
+        self.assertEqual(escrow.state, 'posted')
+        new = escrow.line_ids.move_line_id
+        self.assertEqual(len(new), len(escrow.line_ids))
+        self.assertEqual(new.move_id, escrow.payment_id.move_id)

@@ -6,3 +6,4 @@ from . import test_escrow_try_post  # noqa: F401
 from . import test_escrow_post  # noqa: F401
 from . import test_escrow_move_line_link  # noqa: F401
 from . import test_escrow_concurrency  # noqa: F401
+from . import test_escrow_cancel, test_payment_guard_views  # noqa: F401

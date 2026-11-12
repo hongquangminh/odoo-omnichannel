@@ -64,3 +64,9 @@ Mỗi bảo đảm trong thiết kế hệ thống được kiểm chứng qua c
 - **Đơn hàng một kiện:** Một đơn chỉ gồm một kiện; đơn nhiều kiện báo lỗi `ValidationError`: `omni_shopee/tests/test_shopee_order_parser.py::TestShopeeOrderParser::test_parse_split_package_rejection`.
 - **Thuế VAT 8% (9.5a):** VAT 8% đã gồm thuế trên dòng sản phẩm, giảm giá, voucher người bán, phí ship; tổng đơn không đổi: `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_e2e_real_parser_seller_voucher_carries_tax`, `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_discount_voucher_and_shipping_lines_carry_the_shop_tax`, `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_product_line_carries_the_shop_tax`.
 - **Đơn hoàn CLOSED (D8):** Đơn hoàn `CLOSED` không tự coi là đã hoàn tiền (lát 2: xử lý đơn hoàn và hoàn tiền tại module `omni_shopee_return` / `omni_shopee_payment`).
+
+## Đối soát Shopee (lát 2)
+
+Escrow nằm tại **Omnichannel → Operations → Shopee Escrow** và **Kế toán → Shopee Escrow → Đối soát escrow**. Cả hai menu dành cho nhóm kế toán; yêu cầu hoàn chờ đơn gốc có ở cả hai nhánh. Kế toán không cần quyền Omnichannel để thử lại escrow hoặc đánh dấu đã xử lý tay; chỉ quản lý kế toán được huỷ đối soát và mở lại bản ghi đã xử lý tay.
+
+Nút **Lấy escrow** trên đơn bán yêu cầu đồng thời quyền Omnichannel, quyền kế toán và quyền đọc cửa hàng. Nút chỉ làm mới số liệu, không cấp mốc release cho escrow chưa được phát hành. Cấu hình trạng thái đơn chỉ tạo/post hoá đơn; không thêm cờ ghi payment khi dùng `omni_shopee_payment`. Payment tự động chỉ được tạo qua luồng đối soát escrow.

@@ -563,3 +563,86 @@ class ShopeeEscrow(models.Model):
                     note=self.env._('Credit note %s còn mở; khoản Shopee trừ sẽ xử lý ở đối soát ví.',
                                     ', '.join(late.mapped('name'))),
                 )
+
+    def _check_manager(self):
+        """Restrict cancellation and reopening to accounting managers."""
+        if not self.env.user.has_group('account.group_account_manager'):
+            raise AccessError(self.env._('Chỉ quản lý kế toán được thực hiện thao tác này.'))
+
+    def action_cancel_settlement(self, reason):
+        """Validate ownership of all partials before undoing only this settlement."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('write')
+        if not (reason or '').strip():
+            raise UserError(self.env._('Cần nhập lý do huỷ.'))
+        self._lock_row()
+        settlement = self.settlement_id
+        if self.state != 'posted' or not settlement or settlement.cancelled_at:
+            raise UserError(self.env._('Escrow %s không ở trạng thái đã đối soát.', self.order_sn))
+        own = settlement.partial_ids.exists()
+        if len(own) != len(settlement.partial_snapshot or []):
+            raise UserError(self.env._('Một phần đối trừ của escrow đã bị gỡ tay: cần xử lý tay.'))
+        if settlement.settlement_type == 'payment':
+            own_lines = settlement.payment_id.move_id.line_ids
+            foreign = (own_lines.matched_debit_ids | own_lines.matched_credit_ids) - own
+            if foreign:
+                raise UserError(self.env._('Payment đã được đối trừ với chứng từ khác (%s): cần xử lý tay.',
+                                           ', '.join(str(pid) for pid in foreign.ids)))
+        self._cancel_settlement_unfrozen(reason)
+
+    def _cancel_settlement_unfrozen(self, reason):
+        """Private: only reachable through action_cancel_settlement (checks done there)."""
+        escrow = self._sudo_unfrozen()
+        settlement = escrow.settlement_id
+        settlement.partial_ids.exists().unlink()
+        escrow.line_ids.write({'move_line_id': False})  # the payment move is deleted below; do not rely on set null
+        if settlement.settlement_type == 'payment':
+            settlement.payment_id.action_draft()
+            settlement.payment_id.action_cancel()
+        settlement.write({'cancelled_at': fields.Datetime.now(), 'cancelled_by': self.env.user.id,
+                          'cancel_reason': reason})
+        escrow.write({
+            'state': 'to_review', 'settlement_type': False, 'settlement_id': False, 'payment_id': False,
+            'reconciled_line_ids': [(5, 0, 0)], 'difference': 0.0, 'receivable_at_check': 0.0,
+            'review_reason': self.env._(
+                'Đối soát bị huỷ bởi %(user)s: %(reason)s', user=self.env.user.name, reason=reason),
+        })
+        escrow.message_post(body=escrow.review_reason)
+
+    def action_retry(self):
+        """Re-evaluate corrected review records using the caller accounting permissions."""
+        self.check_access('write')
+        for escrow in self.filtered(lambda e: e.state == 'to_review'):
+            escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'review_reason': False,
+                          'ready_since': fields.Datetime.now()})
+            escrow._try_post()
+
+    def action_mark_manual(self, reason):
+        """Keep manually handled escrows out of automatic settlement."""
+        self.check_access('write')
+        if not (reason or '').strip():
+            raise UserError(self.env._('Cần nhập lý do.'))
+        for escrow in self:
+            if escrow.state == 'posted':
+                raise UserError(self.env._('Escrow đã đối soát: huỷ đối soát trước.'))
+            escrow.write({'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason})
+            escrow.message_post(body=self.env._('Đánh dấu đã xử lý tay: %s', reason))
+
+    def action_reopen(self):
+        """Let accounting managers reopen manually skipped records."""
+        self._check_manager()
+        self.check_access('write')
+        for escrow in self.filtered(lambda e: e.state == 'skipped' and e.skip_reason == 'manual'):
+            escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
+                          'ready_since': fields.Datetime.now()})
+            escrow.message_post(body=self.env._('Mở lại bởi %s', self.env.user.name))
+
+    def action_open_reason_wizard(self):
+        """Collect the reason without elevating the caller permissions."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window', 'res_model': 'omni.shopee.escrow.reason.wizard', 'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_escrow_id': self.id, 'default_action': self.env.context.get('reason_action')},
+        }
