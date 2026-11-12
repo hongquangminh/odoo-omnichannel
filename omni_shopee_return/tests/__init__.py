@@ -1,3 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Return foundation tests."""
 from . import test_return_foundation  # noqa: F401
+from . import test_return_net_price  # noqa: F401
+from . import test_shopee_returns  # noqa: F401

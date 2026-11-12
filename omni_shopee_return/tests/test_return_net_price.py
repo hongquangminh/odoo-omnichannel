@@ -1,0 +1,152 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,invalid-name,missing-function-docstring,duplicate-code
+"""Net-price assertions from XEDAP R/tests/test_return_net_price.py at 7c945c2, unchanged."""
+from unittest.mock import patch
+
+from odoo.tests import tagged
+
+from .common import ShopeeReturnCase
+
+
+@tagged("post_install", "-at_install")
+class TestReturnNetPrice(ShopeeReturnCase):
+    """Use whole-dong currency rounding for the original five acceptance cases."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        vnd = env.ref('base.VND')
+        vnd.active = True
+        cls.pricelist = env['product.pricelist'].create({'name': 'Shopee net price VND', 'currency_id': vnd.id})
+        cls.discount_product = env['product.product'].create({
+            'name': 'Shopee Discount Product', 'type': 'service', 'taxes_id': [(5, 0, 0)]})
+        cls.shopee_store.discount_product_id = cls.discount_product
+        vat_account = cls._make_account('SPVAT1', 'Thuế GTGT đầu ra', 'liability_current')
+        country = cls.company.account_fiscal_country_id
+        group = env['account.tax.group'].create({
+            'name': 'VAT', 'company_id': cls.company.id, 'country_id': country.id})
+        cls.tax8 = env['account.tax'].create({
+            'name': 'Shopee return 8% (đã gồm thuế)', 'amount': 8, 'amount_type': 'percent',
+            'type_tax_use': 'sale', 'price_include_override': 'tax_included',
+            'country_id': country.id, 'tax_group_id': group.id})
+        (cls.tax8.invoice_repartition_line_ids | cls.tax8.refund_repartition_line_ids).filtered(
+            lambda r: r.repartition_type == 'tax').account_id = vat_account
+
+    def _product(self, code, item):
+        product = self.env['product.product'].create({
+            'name': f'Product {code}', 'default_code': code, 'type': 'consu', 'taxes_id': [(5, 0, 0)]})
+        self._create_product_mapping(product, item)
+        return product
+
+    def _origin(self, order_sn, lines, voucher, tax=None):
+        """``lines``: (product, qty, price, item discount) in Shopee order; then the order-level shop voucher."""
+        vals = []
+        tax_ids = [(6, 0, tax.ids)] if tax else [(5, 0, 0)]
+        for product, qty, price, discount in lines:
+            vals.append((0, 0, {'product_id': product.id, 'product_uom_qty': qty, 'price_unit': price,
+                                'tax_ids': tax_ids}))
+            if discount:
+                vals.append((0, 0, {'product_id': self.discount_product.id, 'product_uom_qty': 1,
+                                    'price_unit': -discount, 'tax_ids': tax_ids,
+                                    'name': f'Shopee Discount Product\nDiscount for {product.display_name}'}))
+        if voucher:
+            vals.append((0, 0, {'product_id': self.discount_product.id, 'product_uom_qty': 1,
+                                'price_unit': -voucher, 'tax_ids': tax_ids}))
+        order = self._create_order({
+            'partner_id': self.partner.id, 'omni_store_id': self.shopee_store.id, 'pricelist_id': self.pricelist.id,
+            'order_line': vals})
+        order.action_confirm()
+        for line in order.order_line:
+            line.qty_delivered = line.product_uom_qty
+        self._create_order_mapping(order, order_sn)
+        return order
+
+    @staticmethod
+    def _detail(order_sn, items, **extra):
+        detail = {'order_sn': order_sn, 'status': 'ACCEPTED', 'return_solution': 0, 'return_refund_type': 'RRBOC',
+                  'reverse_logistics_status': 'LOGISTICS_DELIVERY_DONE',
+                  'item': [{'item_id': item, 'model_id': model, 'amount': qty} for item, model, qty in items]}
+        detail.update(extra)
+        return detail
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
+        product = self._product('31243', '31243-0')
+        self._origin('C4-260826C3P9EQU3', [(product, 3, 219000, 0)], voucher=30000)
+        mock_detail.return_value = self._detail('C4-260826C3P9EQU3', [('31243', '0', 2)])
+        return_so = self.shopee_store._shopee_process_return('C4-2608270F4X868C6')
+        self.assertEqual(return_so.order_line.price_unit, 209000)
+        self.assertEqual(return_so.amount_total, -418000)
+        self.assertEqual(return_so.omni_shopee_return_refund_type, 'RRBOC')
+        self.assertEqual(return_so.omni_shopee_reverse_logistics_status, 'LOGISTICS_DELIVERY_DONE')
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_case4_with_vat_keeps_the_tax_and_the_net_price(self, mock_detail):
+        product = self._product('31243', '31243-0')
+        self._origin('C4V-260826C3P9EQU3', [(product, 3, 219000, 0)], voucher=30000, tax=self.tax8)
+        mock_detail.return_value = self._detail('C4V-260826C3P9EQU3', [('31243', '0', 2)])
+        return_so = self.shopee_store._shopee_process_return('C4V-2608270F4X868C6')
+        self.assertEqual(return_so.order_line.tax_ids, self.tax8)
+        self.assertEqual(return_so.order_line.price_unit, 209000)
+        self.assertEqual(return_so.amount_total, -418000)
+        self.assertEqual(return_so.amount_tax, -30963)   # 418,000 x 8/108 = 30,962.96
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_case5_item_discounts_and_voucher_share(self, mock_detail):
+        moringa_gel = self._product('23737', '23737-0')
+        moringa_cream = self._product('31243', '31243-0')
+        rose_cream = self._product('31398', '31398-0')
+        self._origin('C5-260825960EF4AU', [(moringa_gel, 1, 299000, 5436), (moringa_cream, 1, 219000, 3982),
+                                           (rose_cream, 1, 219000, 3982)], voucher=30000)
+        mock_detail.return_value = self._detail('C5-260825960EF4AU', [('23737', '0', 1), ('31398', '0', 1)])
+        return_so = self.shopee_store._shopee_process_return('C5-2608280H13AT1F6')
+        prices = {line.product_id: line.price_unit for line in return_so.order_line}
+        # voucher split 12,171 / 8,915 / 8,914 (rounded per line, remainder on the last line); Shopee's own split is
+        # 12,171 / 8,914 / 8,915, so the rose cream comes out 1 dong above Shopee's 206,103 (within the tolerance)
+        self.assertEqual(prices, {moringa_gel: 281393, rose_cream: 206104})
+        self.assertEqual(return_so.amount_total, -487497)
+        self.assertNotIn(moringa_cream, return_so.order_line.product_id)
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_draft_return_is_repriced_and_tracks_logistics_on_update(self, mock_detail):
+        product = self._product('31243', '31243-0')
+        origin = self._origin('UPD-1', [(product, 3, 219000, 0)], voucher=30000)
+        return_so = self._create_order({
+            'omni_is_return': True, 'omni_return_origin_id': origin.id, 'partner_id': origin.partner_id.id,
+            'omni_shopee_return_sn': 'UPD-R1', 'omni_shopee_return_status': 'ACCEPTED',
+            'order_line': [(0, 0, {'omni_origin_line_id': origin.order_line[0].id, 'product_id': product.id,
+                                   'product_uom_qty': -2, 'price_unit': 219000, 'tax_ids': [(5, 0, 0)]})]})
+        mock_detail.return_value = self._detail('UPD-1', [('31243', '0', 2)], return_refund_type='RRAOC',
+                                                reverse_logistics_status='LOGISTICS_REQUEST_CANCELED')
+        self.assertEqual(self.shopee_store._shopee_process_return('UPD-R1'), return_so)
+        self.assertEqual(return_so.order_line.price_unit, 209000)
+        self.assertEqual(return_so.omni_shopee_return_refund_type, 'RRAOC')
+        self.assertEqual(return_so.omni_shopee_reverse_logistics_status, 'LOGISTICS_REQUEST_CANCELED')
+        return_so.action_confirm()
+        return_so.order_line.price_unit = 1
+        self.shopee_store._shopee_process_return('UPD-R1')
+        self.assertEqual(return_so.order_line.price_unit, 1, 'a confirmed return is never repriced')
+
+    def test_price_correction_line_kept_out_of_voucher_split(self):
+        p1 = self._product('DIFF-1', 'DIFF-1-0')
+        p2 = self._product('DIFF-2', 'DIFF-2-0')
+        pos_diff = self.env['product.product'].create({
+            'name': 'Positive Price Diff',
+            'type': 'service',
+            'taxes_id': [(5, 0, 0)],
+        })
+        self.shopee_store.positive_price_difference_product_id = pos_diff
+        origin = self._origin(
+            'TEST-DIFF-SO',
+            [(p1, 1, 100000, 0), (p2, 1, 100000, 0), (pos_diff, 1, 5000, 0)],
+            voucher=20000,
+        )
+        p1_line = origin.order_line.filtered(lambda line: line.product_id == p1)
+        p2_line = origin.order_line.filtered(lambda line: line.product_id == p2)
+        diff_line = origin.order_line.filtered(lambda line: line.product_id == pos_diff)
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(len(prices), 2)
+        self.assertNotIn(diff_line, prices)
+        self.assertEqual(prices[p1_line], 90000)
+        self.assertEqual(prices[p2_line], 90000)

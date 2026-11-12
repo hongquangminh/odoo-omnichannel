@@ -5,6 +5,7 @@ from odoo import fields
 from odoo.fields import Command
 
 from odoo.addons.omni_core.tests.common import OmniCase  # pylint: disable=import-error,no-name-in-module
+from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
 
 class ReturnCase(OmniCase):
@@ -126,3 +127,28 @@ class ReturnCase(OmniCase):
         if confirm:
             order.action_confirm()
         return order
+
+
+class ShopeeReturnCase(ReturnCase):
+    """Reuse the gate fixtures with the Shopee adapter and slice 1 mapping API."""
+
+    def setUp(self):  # pylint: disable=invalid-name
+        """Use the Shopee adapter, with network methods mocked by each test."""
+        super().setUp()
+        self.fake_adapter_patcher.stop()
+
+    def _create_order(self, values):
+        return self.env["sale.order"].create({
+            "company_id": self.company.id, "warehouse_id": self.warehouse.id, **values,
+        })
+
+    def _create_product_mapping(self, product, code):
+        return product._omni_create_mapping(self.shopee_store, code)
+
+    def _create_order_mapping(self, order, code):
+        return order._omni_create_mapping(self.shopee_store, code)
+
+    def _perform_job(self, method, *args):
+        job = Job(getattr(self.shopee_store, method), args=args, channel="root.shopee")
+        job.store()
+        return job.perform()

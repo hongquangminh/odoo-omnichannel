@@ -27,4 +27,28 @@
             </xpath>
         </field>
     </record>
+    <record id="view_order_form_inherit_shopee_return" model="ir.ui.view">
+        <field name="name">sale.order.form.inherit.shopee.return</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='payment_term_id']" position="after">
+                <field name="omni_shopee_return_sn" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+                <field name="omni_shopee_return_solution" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+                <field name="omni_shopee_return_status" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+                <field name="omni_shopee_refund_amount" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+                <field name="omni_shopee_return_dest_location_id" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_sales_order_filter_inherit_shopee_return" model="ir.ui.view">
+        <field name="name">sale.order.search.inherit.shopee.return</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="omni_shopee_return_sn" string="Shopee Return SN"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>

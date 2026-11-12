@@ -5,3 +5,7 @@ from . import sale_order_line_return  # noqa: F401
 from . import account_move  # noqa: F401
 from . import omni_return_reason  # noqa: F401
 from . import res_company  # noqa: F401
+from . import sale_order_shopee  # noqa: F401
+from . import sale_order_line_shopee  # noqa: F401
+from . import stock_rule  # noqa: F401
+from . import omni_store_return  # noqa: F401

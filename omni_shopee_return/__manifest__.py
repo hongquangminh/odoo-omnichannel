@@ -12,5 +12,6 @@
         "security/ir.access.csv",
         "data/ir_sequence.xml",
         "views/sale_order_views.xml",
+        "views/omni_store_views.xml",
     ],
 }
