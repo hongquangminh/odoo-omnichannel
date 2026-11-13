@@ -37,29 +37,39 @@ Checklist triển khai bắt buộc
    Hai TK doanh thu tuỳ chọn cho khách giữ hàng
    (``shopee_return_allowance_account_id``) và hàng thực nhập trả
    (``shopee_return_goods_account_id``) phải khác nhau, cùng công ty;
-   để trống thì giữ TK doanh thu sản phẩm. Sau đó bật
-   ``shopee_escrow_sync_enabled``.
+   để trống thì giữ TK doanh thu sản phẩm. Chưa bật
+   ``shopee_escrow_sync_enabled`` cho đến khi hoàn thành các bước dưới.
 
-4. **Trước go-live, tạo user cron chuyên dụng khác OdooBot / uid=1.**
-   Gán đủ ba nhóm ``omni_core.group_omni_user``,
+4. **Trước khi bật đồng bộ escrow hoặc returns, gán user cron chuyên dụng
+   khác OdooBot / uid=1.** Gán đủ ba nhóm ``omni_core.group_omni_user``,
    ``sales_team.group_sale_salesman``, ``account.group_account_user``.
    Allowed companies phải chứa mọi công ty có cửa hàng cần xử lý.
    Rule sở hữu/đội bán hàng phải cho phép user đọc và xử lý toàn bộ đơn gốc
    và đơn hoàn liên quan, không chỉ đơn của chính mình.
-   Trong Scheduled Actions, gán ``user_id`` của
-   ``omni_shopee_payment.ir_cron_shopee_escrow`` cho user này.
-   Gán các cron đồng bộ đơn hoàn cho tài khoản vận hành phù hợp nếu chúng
-   cũng kích hoạt job kế toán. Không có user hay quyền nào được tự tạo bởi XML.
-   Cron uid=1 ghi WARNING mỗi lượt nhưng vẫn chạy; ``sudo(False)`` không thể
-   tắt quyền superuser của uid=1. Cảnh báo không thay thế bước cấu hình này.
+   Trong Scheduled Actions, gán ``user_id`` của cả ba tác vụ cho user này:
 
-5. **Trước nâng cấp từ bản trước ``5d08e37``**, dừng cron/worker liên quan,
-   kiểm tra các ``queue.job`` escrow đã enqueue trước commit đó, đặc biệt
-   job ``_shopee_sync_escrow`` / identity ``shopee_escrow:<store>:<order_sn>``.
-   Job cũ có thể lưu ``su=True``; đổi user cron không sửa quyền đã lưu trong job.
-   Lưu bằng chứng, huỷ/dọn job cũ còn chờ theo quy trình vận hành, rồi xếp
-   lại bằng user thường đủ quyền; không phát lại trực tiếp job mang ``su=True``.
-   Chỉ bật lại xử lý khi đã kiểm user, công ty và quyền job mới.
+   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — mỗi giờ.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — mỗi giờ, quét 3 giờ.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — mỗi ngày, quét 7 ngày.
+
+   Hai entrypoint cron dừng ngay và ghi đúng một ERROR mỗi lượt nếu
+   ``env.su=True``, bao gồm uid=1 và user thường đang được nâng quyền;
+   không tìm cửa hàng, gọi API, ghi dữ liệu hoặc enqueue job. Hạ
+   ``sudo(False)`` không tắt được quyền superuser của uid=1.
+   XML ``noupdate="1"`` không tự sửa ``user_id`` khi nâng cấp; phải kiểm và
+   gán lại trên database thực tế. Không có user hay quyền nào được tự tạo bởi XML.
+
+5. **Trước nâng cấp**, dừng cron/worker liên quan và rà mọi ``queue.job``
+   Shopee cũ còn chờ có recordset lưu ``su=True``, tối thiểu các method
+   ``_shopee_sync_escrow``, ``_shopee_post_from_backlog``,
+   ``_shopee_credit_note_safely``, ``_shopee_process_return`` và mọi job
+   phát sinh từ chúng. Không giới hạn theo commit hoặc chỉ lọc identity
+   ``shopee_escrow:*`` vì sẽ bỏ sót các luồng backlog, credit note và returns.
+   Đổi ``ir.cron.user_id`` không sửa quyền đã lưu trong job.
+   Lưu bằng chứng, huỷ/dọn các job này theo quy trình vận hành; cho user
+   thường đủ quyền xếp lại hoặc đối soát tay. Không phát lại trực tiếp job
+   mang ``su=True``. Sau khi kiểm user, công ty, quyền job mới và cấu hình
+   queue ở bước 6, mới bật ``shopee_escrow_sync_enabled`` và đồng bộ returns.
 
 6. Cấu hình queue và đủ worker trong ``odoo.conf``::
 

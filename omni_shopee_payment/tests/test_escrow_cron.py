@@ -23,6 +23,14 @@ LIST = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_escrow_list'
 class TestEscrowCron(ShopeePaymentCase):
     """Preserve source discovery, paging, cursor and backlog behavior."""
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cron_operator = new_test_user(
+            cls.env, login='sp_cron_operator_fixture',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+
     def setUp(self):
         super().setUp()
         self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')]).unlink()
@@ -31,29 +39,42 @@ class TestEscrowCron(ShopeePaymentCase):
     def _jobs(self):
         return self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
 
-    def test_cron_warns_once_for_superuser_and_still_runs(self):
-        """Warn on uid=1, without suppressing any recovery stage or warning on ordinary users."""
-        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
-                  '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
-        store_type = type(self.shopee_store)
-        logger = 'odoo.addons.omni_shopee_payment.models.omni_store_payment'
-        operator = new_test_user(
-            self.env, login='sp_cron_warning',
-            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
-            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
-        with ExitStack() as stack:
-            mocks = [stack.enter_context(patch.object(store_type, stage, autospec=True)) for stage in stages]
-            with self.assertLogs(logger, level='WARNING') as captured:
-                self.env['omni.store'].with_user(1)._cron_shopee_escrow()
-            self.assertEqual(len(captured.records), 1)
-            self.assertIn('uid=1', captured.records[0].getMessage())
-            for mock in mocks:
-                mock.assert_called_once()
-                mock.reset_mock()
-            with self.assertNoLogs(logger, level='WARNING'):
-                self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
-            for mock in mocks:
-                mock.assert_called_once()
+    def test_cron_blocks_superuser_before_any_work(self):
+        """Both uid=1 and an elevated operator must stop before touching stores or jobs."""
+        model = self.env['omni.store'].with_user(self.cron_operator)
+        logger = 'odoo.addons.omni_core.models.omni_store'
+        before = self._jobs()
+        for elevated in (model.with_user(1), model.with_env(model.env(su=True))):
+            with self.subTest(uid=elevated.env.uid):
+                self.assertTrue(elevated.env.su)
+                with ExitStack() as stack:
+                    blocked = [stack.enter_context(patch.object(type(model), method, autospec=True))
+                               for method in ('search', 'write', 'with_delay')]
+                    api_call = stack.enter_context(patch(LIST, autospec=True))
+                    with self.assertLogs(logger, level='ERROR') as captured:
+                        self.assertIs(elevated._cron_shopee_escrow(), False)
+                    for operation in blocked + [api_call]:
+                        operation.assert_not_called()
+                self.assertEqual(len(captured.records), 1)
+                message = captured.records[0].getMessage()
+                for hint in ('omni_shopee_payment.ir_cron_shopee_escrow', 'user_id',
+                             'omni_core.group_omni_user', 'sales_team.group_sale_salesman',
+                             'account.group_account_user'):
+                    self.assertIn(hint, message)
+                self.assertEqual(self._jobs(), before)
+
+    def test_cron_operator_discovers_unprivileged_job(self):
+        """The ordinary three-group cron user still discovers releases and queues its own job."""
+        self.assertFalse(self.env['omni.store'].with_user(self.cron_operator).env.su)
+        with patch(LIST, autospec=True, return_value=(
+                [{'order_sn': 'CRON-ORDINARY', 'escrow_release_time': 1790916131}], False)), \
+             self.assertNoLogs('odoo.addons.omni_core.models.omni_store', level='ERROR'):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        jobs = self._jobs()
+        self.assertEqual(jobs.mapped('identity_key'),
+                         [f'shopee_escrow:{self.shopee_store.id}:CRON-ORDINARY'])
+        job = Job.load(self.env, jobs.uuid)
+        self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (self.cron_operator.id, False))
 
     def test_discovery_pages_and_enqueues(self):
         """Every complete page contributes one job per release."""
@@ -172,10 +193,12 @@ class TestEscrowCron(ShopeePaymentCase):
         escrow = self.sync('26092879W52MN8')  # waits for invoice → ready
         self.assertEqual(escrow.state, 'ready')
         self.invoice(order)
+        order.user_id = self.cron_operator
         with patch(LIST, side_effect=Exception('boom')), \
              patch.object(type(self.env['omni.store']), 'search',
-                          return_value=self.shopee_store.with_context(queue_job__no_delay=True)):
-            self.env['omni.store']._cron_shopee_escrow()
+                          return_value=self.shopee_store.with_user(self.cron_operator).with_context(
+                              queue_job__no_delay=True)):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertEqual(escrow.state, 'posted')
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
@@ -183,8 +206,9 @@ class TestEscrowCron(ShopeePaymentCase):
         """Incomplete accounting configuration must prevent API calls."""
         self.shopee_store.shopee_fee_clearing_account_id = False
         with patch(LIST) as api, \
-             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store):
-            self.env['omni.store']._cron_shopee_escrow()
+             patch.object(type(self.env['omni.store']), 'search',
+                          return_value=self.shopee_store.with_user(self.cron_operator)):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
             api.assert_not_called()
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
@@ -194,7 +218,7 @@ class TestEscrowCron(ShopeePaymentCase):
         stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog', '_shopee_return_credit_note_backlog',
                   '_shopee_post_release_recheck')
         mocks = [self.startPatcher(patch.object(Integration, name, autospec=True)) for name in stages]
-        self.env['omni.store']._cron_shopee_escrow()
+        self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertTrue(mocks[-1].called)
 
     def test_shop_midnight_ignores_cron_user_timezone(self):
@@ -262,13 +286,13 @@ class TestEscrowCron(ShopeePaymentCase):
                     stack.enter_context(patch.object(
                         store_type, stage, autospec=True,
                         side_effect=partial(run, stage=stage, failed=failed, called=called)))
-                self.env['omni.store']._cron_shopee_escrow()
+                self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
                 self.assertEqual(called, list(stages))
                 self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time,
                                  datetime(2026, 9, 20))
         with patch.object(store_type, stages[0], side_effect=RetryableJobError('retry')):
             with self.assertRaises(RetryableJobError):
-                self.perform_job(self.env['omni.store']._cron_shopee_escrow)
+                self.perform_job(self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow)
 
 
 @tagged('post_install', '-at_install')
@@ -305,9 +329,13 @@ class TestEscrowCronConcurrency(TransactionCase):
                     refund_id = refund.id
                     env_b.cr.commit()
                 with self.cursor_env() as env:
+                    operator = new_test_user(
+                        env, login='sp_cron_concurrency',
+                        groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user')
+                    env['omni.shopee.escrow'].browse(escrow_id).order_id.user_id = operator
                     with patch(LIST, autospec=True, return_value=([], False)):
-                        env['omni.store']._cron_shopee_escrow()
-                        env['omni.store']._cron_shopee_escrow()
+                        env['omni.store'].with_user(operator)._cron_shopee_escrow()
+                        env['omni.store'].with_user(operator)._cron_shopee_escrow()
                     escrow = env['omni.shopee.escrow'].browse(escrow_id)
                     self.assertTrue(escrow.post_release_return)
                     self.assertEqual(len(escrow.activity_ids.filtered(

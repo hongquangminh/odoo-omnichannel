@@ -9,7 +9,7 @@ import time
 import psycopg2
 import pytz
 
-from odoo import SUPERUSER_ID, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
@@ -239,8 +239,8 @@ class OmniStorePayment(models.Model):
     @api.model
     def _cron_shopee_escrow(self):
         """Discover releases and recover accounting work independently for each active shop."""
-        if self.env.uid == SUPERUSER_ID:
-            _logger.warning('Shopee escrow cron runs as uid=1; configure a dedicated non-superuser before go-live.')
+        if not self._omni_cron_user_is_safe('omni_shopee_payment.ir_cron_shopee_escrow'):
+            return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_escrow_sync_enabled', '=', True)])
         for store in stores:
@@ -257,6 +257,7 @@ class OmniStorePayment(models.Model):
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     store._omni_reraise_if_transient(ex)
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
+        return None
 
     def _shopee_escrow_list_window(self, time_from, time_to):
         """List the whole window, bisecting when the page cap would leave releases unseen."""

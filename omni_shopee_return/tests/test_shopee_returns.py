@@ -4,6 +4,7 @@
 # pylint: disable=too-many-lines,import-error,no-name-in-module,too-many-statements
 """Processing tests ported from XEDAP R/tests/test_shopee_returns.py at 7c945c2."""
 import ast
+from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
 import psycopg2.errors
@@ -14,6 +15,7 @@ from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
+from odoo.addons.queue_job.job import Job
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from odoo.addons.omni_shopee.controllers.webhook import ShopeeWebhook
@@ -26,6 +28,57 @@ from .common import ShopeeReturnCase
 @tagged("post_install", "-at_install")
 class TestShopeeReturns(ShopeeReturnCase):
     """Keep the source assertions while using slice 1 mapping and real OCA jobs."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cron_operator = new_test_user(
+            cls.env, login='sr_cron_operator',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+
+    def test_returns_cron_blocks_superuser_before_any_work(self):
+        """Hourly/daily passes stop for uid=1 and elevated operators before search or enqueue."""
+        model = self.env['omni.store'].with_user(self.cron_operator)
+        logger = 'odoo.addons.omni_core.models.omni_store'
+        before = self.env['queue.job'].search([])
+        for hours in (3, 168):
+            for elevated in (model.with_user(1), model.with_env(model.env(su=True))):
+                with self.subTest(hours=hours, uid=elevated.env.uid):
+                    self.assertTrue(elevated.env.su)
+                    with ExitStack() as stack:
+                        blocked = [stack.enter_context(patch.object(type(model), method, autospec=True))
+                                   for method in ('search', 'write', 'with_delay')]
+                        api_call = stack.enter_context(patch(
+                            'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_list', autospec=True))
+                        with self.assertLogs(logger, level='ERROR') as captured:
+                            self.assertIs(elevated._cron_shopee_sync_returns(hours_back=hours), False)
+                        for operation in blocked + [api_call]:
+                            operation.assert_not_called()
+                    self.assertEqual(len(captured.records), 1)
+                    message = captured.records[0].getMessage()
+                    for hint in ('omni_shopee_return.ir_cron_shopee_sync_returns',
+                                 'omni_shopee_return.ir_cron_shopee_sync_returns_daily', 'user_id',
+                                 'omni_core.group_omni_user', 'sales_team.group_sale_salesman',
+                                 'account.group_account_user'):
+                        self.assertIn(hint, message)
+                    self.assertEqual(self.env['queue.job'].search([]), before)
+
+    def test_returns_cron_operator_enqueues_unprivileged_jobs(self):
+        """Both schedules still enqueue return processing as the ordinary three-group user."""
+        model = self.env['omni.store'].with_user(self.cron_operator)
+        self.assertFalse(model.env.su)
+        for hours in (3, 168):
+            with self.subTest(hours=hours), patch(
+                    'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_list',
+                    return_value=([{'return_sn': f'ORDINARY-{hours}'}], False)), \
+                 self.assertNoLogs('odoo.addons.omni_core.models.omni_store', level='ERROR'):
+                model._cron_shopee_sync_returns(hours_back=hours)
+            jobs = self.env['queue.job'].search([
+                ('identity_key', '=', f'shopee_return:{self.shopee_store.id}:ORDINARY-{hours}')])
+            self.assertEqual(len(jobs), 1)
+            job = Job.load(self.env, jobs.uuid)
+            self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (self.cron_operator.id, False))
 
     def test_regular_procurement_location_does_not_override_rule_source(self):
         """A generic location key must not redirect an ordinary sale's delivery."""
@@ -1262,8 +1315,9 @@ class TestShopeeReturns(ShopeeReturnCase):
 
         patch_target = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_list'
         with patch(patch_target, side_effect=mock_get_return_list), \
-             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store | integration2):
-            self.env['omni.store']._cron_shopee_sync_returns()
+             patch.object(type(self.env['omni.store']), 'search',
+                          return_value=(self.shopee_store | integration2).with_user(self.cron_operator)):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_sync_returns()
 
         jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')])
         self.assertEqual(len(jobs), 2)
@@ -1322,12 +1376,13 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def test_cron_passes_its_window(self):
         with patch.object(type(self.shopee_store), '_shopee_sync_returns') as mock_sync, \
-             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store):
-            self.env['omni.store']._cron_shopee_sync_returns(hours_back=3)
+             patch.object(type(self.env['omni.store']), 'search',
+                          return_value=self.shopee_store.with_user(self.cron_operator)):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_sync_returns(hours_back=3)
             mock_sync.assert_called_once_with(hours_back=3)
 
             mock_sync.reset_mock()
-            self.env['omni.store']._cron_shopee_sync_returns()
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_sync_returns()
             mock_sync.assert_called_once_with(hours_back=168)
 
         cron = self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns')

@@ -13,7 +13,30 @@ Cấu hình
    **Configuration** tại commit ``7c945c2`` của XEDAP; đổi tên trường,
    màn hình và đường dẫn webhook sang lát 2 Odoo 20.
 
-1. Trong cửa hàng Shopee tại Omnichannel, cấu hình:
+1. **Trước khi bật đồng bộ returns**, tạo user cron thường khác OdooBot /
+   uid=1, đủ ba nhóm ``omni_core.group_omni_user``,
+   ``sales_team.group_sale_salesman``, ``account.group_account_user``.
+   Allowed companies phải chứa các công ty có cửa hàng, rule sở hữu/đội bán
+   hàng phải cho phép xử lý toàn bộ đơn gốc và đơn hoàn liên quan.
+   Gán ``user_id`` trong Scheduled Actions:
+
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — mỗi giờ, quét 3 giờ.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — mỗi ngày, quét 7 ngày.
+   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — mỗi giờ, nếu cài payment.
+
+   Hai entrypoint cron dừng ngay, ghi một ERROR mỗi lượt khi ``env.su=True``
+   (uid=1 hoặc user thường được nâng quyền), trước khi tìm cửa hàng, gọi API,
+   ghi dữ liệu hay enqueue job. XML ``noupdate="1"`` không tự sửa ``user_id``
+   khi nâng cấp; phải kiểm và gán user trên database thực tế.
+   Trước khi bật lại worker/đồng bộ, hoàn thành bước 5 checklist nâng cấp
+   trong `README payment <../omni_shopee_payment/README.rst>`_: rà mọi
+   ``queue.job`` Shopee cũ còn chờ có recordset lưu ``su=True``, gồm returns
+   và job phát sinh; không chỉ lọc identity ``shopee_escrow:*``. Đổi
+   ``ir.cron.user_id`` không sửa job đã lưu; lưu bằng chứng, huỷ/dọn theo
+   quy trình rồi cho user thường đủ quyền xếp lại hoặc đối soát tay.
+   Khi có payment, hoàn thành thêm cấu hình queue trong checklist đó.
+
+2. Trong cửa hàng Shopee tại Omnichannel, cấu hình:
 
    * ``shopee_auto_confirm_returns``: tự xác nhận đơn hoàn hợp lệ.
    * ``shopee_return_dest_location_id``: vị trí nhận hàng hoàn nội bộ,
@@ -22,7 +45,7 @@ Cấu hình
    * ``shopee_webhook_return``: bật nhận cập nhật yêu cầu hoàn.
    * ``shop_tz``: múi giờ thực tế của shop, ví dụ ``Asia/Ho_Chi_Minh``.
 
-2. Bật Push Code 29 trên Shopee Open Platform, trỏ về một trong hai URL:
+3. Bật Push Code 29 trên Shopee Open Platform, trỏ về một trong hai URL:
 
    * ``https://<domain>/omni/shopee/webhook``
    * ``https://<domain>/omni/shopee/webhook/<store_id>``

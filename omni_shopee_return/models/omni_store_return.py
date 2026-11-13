@@ -665,6 +665,10 @@ class OmniStore(models.Model):
 
     @api.model
     def _cron_shopee_sync_returns(self, hours_back=168):
+        if not self._omni_cron_user_is_safe(
+                'omni_shopee_return.ir_cron_shopee_sync_returns, '
+                'omni_shopee_return.ir_cron_shopee_sync_returns_daily'):
+            return False
         integrations = self.search([('channel', '=', 'shopee'), ('state', '=', 'active')])
         for integration in integrations:
             try:
@@ -673,6 +677,7 @@ class OmniStore(models.Model):
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 integration._omni_reraise_if_transient(ex)
                 _logger.warning("Shopee return sync failed for store %s (%s).", integration.id, type(ex).__name__)
+        return None
 
     def _shopee_sync_returns(self, hours_back=168):
         """Reconcile Shopee returns."""
