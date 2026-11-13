@@ -1,0 +1,428 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+"""Escrow foundation ported from XEDAP P/ at 7c945c2."""
+from datetime import datetime, timedelta, timezone
+
+import logging
+import time
+
+import psycopg2
+import pytz
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
+from odoo.addons.omni_shopee import const as shopee_const
+
+from ..const import DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
+from .sale_order import BUSINESS_ERRORS
+
+
+_logger = logging.getLogger(__name__)
+
+
+class EscrowListingIncomplete(Exception):
+    """Shopee still reports more pages in the smallest discovery window."""
+
+
+FEE_ACCOUNT_FIELDS = (
+    'shopee_fee_clearing_account_id', 'shopee_fee_account_commission_id', 'shopee_fee_account_service_id',
+    'shopee_fee_account_transaction_id', 'shopee_fee_account_ams_id', 'shopee_fee_account_shipping_id',
+    'shopee_fee_account_return_shipping_id', 'shopee_fee_account_other_id', 'shopee_adjustment_account_id',
+)
+
+
+class OmniStorePayment(models.Model):
+    """Accounting settings separated from marketplace credentials and operations."""
+
+    _inherit = 'omni.store'
+    shopee_escrow_sync_enabled = fields.Boolean(string='Đồng bộ escrow')
+    shopee_escrow_start_date = fields.Date(string='Bắt đầu đồng bộ escrow từ')
+    shopee_escrow_sync_state_ids = fields.One2many('omni.shopee.escrow.sync.state', 'store_id')
+    shopee_wallet_journal_id = fields.Many2one('account.journal', string='Journal ví Shopee',
+                                               domain=[('type', '=', 'bank')])
+
+    shopee_vendor_partner_id = fields.Many2one('res.partner', string='Đối tác Shopee (nhà cung cấp)')
+    shopee_fee_clearing_account_id = fields.Many2one('account.account', string='TK phải trả Shopee tạm tính')
+    shopee_fee_account_commission_id = fields.Many2one('account.account', string='TK phí cố định')
+    shopee_fee_account_service_id = fields.Many2one('account.account', string='TK phí dịch vụ')
+    shopee_fee_account_transaction_id = fields.Many2one('account.account', string='TK phí thanh toán')
+    shopee_fee_account_ams_id = fields.Many2one('account.account', string='TK phí AMS')
+    shopee_fee_account_shipping_id = fields.Many2one('account.account', string='TK phí vận chuyển')
+    shopee_fee_account_return_shipping_id = fields.Many2one('account.account', string='TK phí ship hoàn')
+    shopee_fee_account_other_id = fields.Many2one('account.account', string='TK phí khác')
+    shopee_adjustment_account_id = fields.Many2one('account.account', string='TK điều chỉnh Shopee')
+    shopee_payment_tolerance = fields.Float(string='Ngưỡng lệch cho phép', default=1.0)
+    shopee_escrow_wait_days = fields.Integer(string='Số ngày chờ hoá đơn / credit note', default=7)
+    shopee_auto_credit_note = fields.Boolean(string='Tự tạo credit note đơn hoàn', default=True)
+    shopee_return_allowance_account_id = fields.Many2one(
+        'account.account', string='TK giảm giá hàng bán (khách giữ hàng)',
+        domain=[('account_type', 'in', ('income', 'income_other'))],
+        help='Dòng doanh thu của credit note đơn hoàn không có hàng về (chỉ hoàn tiền, hoặc Shopee huỷ / chưa lấy '
+             'hàng hoàn), ví dụ 5213. Để trống: giữ TK doanh thu của sản phẩm.')
+
+    shopee_return_goods_account_id = fields.Many2one(
+        'account.account', string='TK hàng bán bị trả lại',
+        domain=[('account_type', 'in', ('income', 'income_other'))],
+        help='Dòng doanh thu của credit note đơn hoàn có hàng về kho, ví dụ 5212. Khác TK giảm giá hàng bán. '
+             'Để trống: giữ TK doanh thu của sản phẩm.')
+
+    def _shopee_wallet_method_lines(self):
+        journal = self.shopee_wallet_journal_id
+        return journal.inbound_payment_method_line_ids | journal.outbound_payment_method_line_ids
+
+    @api.constrains('shopee_wallet_journal_id', 'shopee_vendor_partner_id', 'company_id',
+                    'shopee_return_allowance_account_id', 'shopee_return_goods_account_id', *FEE_ACCOUNT_FIELDS)
+    def _check_shopee_payment_config(self):
+        for integration in self:
+            company = integration.company_id
+            journal = integration.shopee_wallet_journal_id
+            if journal:
+                lines = integration._shopee_wallet_method_lines()
+                if not lines or lines.filtered(lambda line: not line.payment_account_id):
+                    raise ValidationError(self.env._(
+                        'Journal "%s": mọi phương thức thanh toán vào/ra phải có tài khoản outstanding, '
+                        'nếu không payment sẽ không sinh bút toán phí.', journal.display_name))
+                if company and journal.company_id != company:
+                    raise ValidationError(self.env._('Journal ví Shopee phải thuộc công ty %s.', company.name))
+            for field in FEE_ACCOUNT_FIELDS:
+                account = integration[field]
+                if account and company and company not in account.company_ids:
+                    raise ValidationError(self.env._(
+                        'Tài khoản %(acc)s không thuộc công ty %(co)s.', acc=account.display_name, co=company.name))
+            partner = integration.shopee_vendor_partner_id
+            if partner.company_id and company and partner.company_id != company:
+                raise ValidationError(self.env._('Đối tác Shopee phải dùng chung hoặc thuộc công ty %s.', company.name))
+            for field in ('shopee_return_allowance_account_id', 'shopee_return_goods_account_id'):
+                account = integration[field]
+                if account and (account.account_type not in ('income', 'income_other')
+                                or (company and company not in account.company_ids)):
+                    raise ValidationError(self.env._(
+                        '%(label)s %(acc)s phải là tài khoản doanh thu của công ty %(co)s.',
+                        label=integration._fields[field].string, acc=account.display_name, co=company.name))
+            allowance = integration.shopee_return_allowance_account_id
+            if allowance and allowance == integration.shopee_return_goods_account_id:
+                raise ValidationError(self.env._(
+                    'TK giảm giá hàng bán và TK hàng bán bị trả lại phải khác nhau (%s).', allowance.display_name))
+
+    def _shopee_escrow_sync_state(self):
+        self.ensure_one()
+        self._shopee_payment_settings()
+        # Discovery cursor is separate from the store row; company was checked above.
+        state_model = self.env['omni.shopee.escrow.sync.state'].sudo()
+        state = state_model.search([('store_id', '=', self.id)], limit=1)
+        if not state:
+            try:
+                with self.env.cr.savepoint():
+                    state = state_model.create({'store_id': self.id})
+            except psycopg2.errors.UniqueViolation:
+                raise_transient_error(
+                    self.env, self.env._('Trạng thái escrow đang được tạo ở giao dịch khác.'), seconds=30)
+        return state
+
+    @api.private
+    def _shopee_payment_settings(self):
+        """Read accounting configuration without granting access to store operations or secrets."""
+        self.ensure_one()
+        # Accountants cannot read stores: only company_id may be read before the company check.
+        company = self.sudo().with_context(prefetch_fields=False).company_id
+        if company not in self.env.companies:
+            raise AccessError(self.env._('Cửa hàng không thuộc công ty được phép.'))
+        # Read only accounting configuration after the company check; never return an elevated recordset.
+        store = self.sudo().with_context(prefetch_fields=False)
+        return {
+            'escrow_sync_enabled': store.shopee_escrow_sync_enabled,
+            'escrow_start_date': store.shopee_escrow_start_date,
+            'wallet_journal': store.shopee_wallet_journal_id.with_env(self.env),
+            'vendor_partner': store.shopee_vendor_partner_id.with_env(self.env),
+            'fee_clearing_account': store.shopee_fee_clearing_account_id.with_env(self.env),
+            'fee_accounts': {
+                fee_type: store[f'shopee_fee_account_{fee_type}_id'].with_env(self.env)
+                for fee_type, _label in FEE_TYPES if fee_type != 'adjustment'
+            },
+            'adjustment_account': store.shopee_adjustment_account_id.with_env(self.env),
+            'payment_tolerance': store.shopee_payment_tolerance,
+            'escrow_wait_days': store.shopee_escrow_wait_days,
+            'auto_credit_note': store.shopee_auto_credit_note,
+            'return_allowance_account': store.shopee_return_allowance_account_id.with_env(self.env),
+            'return_goods_account': store.shopee_return_goods_account_id.with_env(self.env),
+            'shop_tz': store.shop_tz,
+        }
+
+    def _shopee_fee_account(self, fee_type):
+        """Resolve a configured fee account, falling back to the clearing account."""
+        settings = self._shopee_payment_settings()
+        if fee_type == 'adjustment':
+            return settings['adjustment_account']
+        return settings['fee_accounts'][fee_type] or settings['fee_clearing_account']
+
+    def _shopee_local_date(self, dt_utc):
+        """Calendar day in the shop timezone, independent of the accountant's timezone."""
+        settings = self._shopee_payment_settings()
+        return fields.Date.context_today(self.with_context(tz=settings['shop_tz']), dt_utc)
+
+    def _shopee_day_start_utc(self, day):
+        """Convert the shop's local midnight to naive UTC."""
+        settings = self._shopee_payment_settings()
+        local = pytz.timezone(settings['shop_tz']).localize(datetime.combine(day, datetime.min.time()))
+        return local.astimezone(pytz.utc).replace(tzinfo=None)
+
+    def _shopee_payment_config_missing(self):
+        """List missing mandatory accounting settings without reading the store directly."""
+        settings = self._shopee_payment_settings()
+        required = {
+            'escrow_start_date': self.env._('Ngày bắt đầu'),
+            'wallet_journal': self.env._('Journal ví Shopee'),
+            'vendor_partner': self.env._('Đối tác Shopee'),
+            'fee_clearing_account': self.env._('TK phải trả Shopee tạm tính'),
+            'adjustment_account': self.env._('TK điều chỉnh Shopee'),
+        }
+        return [label for key, label in required.items() if not settings[key]]
+
+    def _shopee_sync_escrow(self, order_sn, release_time=None):
+        """Job: refresh one escrow from Shopee and try to settle it (spec §4.4)."""
+        self.ensure_one()
+        self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        escrow_model = self.env['omni.shopee.escrow']
+        escrow = escrow_model.search([('store_id', '=', self.id), ('order_sn', '=', order_sn)], limit=1)
+        if escrow and escrow.state == 'skipped' and escrow.skip_reason == 'manual':
+            escrow._return_orders().with_env(self.env)._shopee_credit_note_safely()
+            return escrow
+        if escrow and escrow.state == 'posted' and not escrow._uncredited_return_orders():
+            escrow._check_post_release_return()
+            return escrow
+        try:
+            detail = self.adapter.get_escrow_detail_full(order_sn)
+        except ShopeeAPIError as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.info('Shopee escrow unavailable [%s]', ex.base_code)
+            return None
+        if escrow:
+            # The API call may outlast a backlog settlement; re-read under its posting lock.
+            escrow._lock_row()
+        if escrow and escrow.state == 'posted':
+            escrow._refresh_refund_evidence(detail)
+            escrow._uncredited_return_orders().with_env(self.env)._shopee_credit_note_safely()
+            escrow._check_post_release_return()
+            return escrow
+        order = self.env['sale.order']._omni_from_external(self, order_sn, raise_error=False)
+        if not escrow:
+            try:
+                with self.env.cr.savepoint():
+                    escrow = escrow_model.create({
+                        'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
+            except psycopg2.errors.UniqueViolation:
+                raise_transient_error(
+                    self.env, self.env._('Escrow %s đang được tạo ở giao dịch khác.', order_sn), seconds=30)
+        elif order and not escrow.order_id:
+            escrow.order_id = order
+        if not escrow.currency_id:
+            escrow.currency_id = self._shopee_order_currency(order_sn)
+        escrow._apply_escrow_detail(detail, release_time=release_time)
+        escrow._sync_state_after_apply()
+        escrow._try_post()
+        # The escrow is where a refund shows up (Shopee's return status does not move): credit notes of its
+        # returns are created now; each posting re-evaluates the escrow (trigger e). After _try_post, so a
+        # refund taken back after the release meets an escrow already settled for what was paid (§5.3).
+        escrow._return_orders().with_env(self.env)._shopee_credit_note_safely()
+        return escrow
+
+    def _shopee_order_currency(self, order_sn):
+        """Shopee currency of the order, from Shopee itself (spec U1); empty when unknown."""
+        try:
+            detail = self.adapter.get_order_detail(order_sn) or {}
+        except ShopeeAPIError as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.info('Shopee currency unavailable [%s]', ex.base_code)
+            return self.env['res.currency']
+        code = (detail.get('currency') or '').strip()
+        return self.env['res.currency'].search([('name', '=', code)], limit=1) if code else self.env['res.currency']
+
+    @api.model
+    def _cron_shopee_escrow(self):
+        """Discover releases and recover accounting work independently for each active shop."""
+        if not self._omni_cron_user_is_safe('omni_shopee_payment.ir_cron_shopee_escrow'):
+            return False
+        stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
+                              ('shopee_escrow_sync_enabled', '=', True)])
+        for store in stores:
+            store = store.with_company(store.company_id)
+            missing = store._shopee_payment_config_missing()
+            if missing:
+                _logger.warning('Shopee store %s: escrow sync skipped, missing %s', store.id, missing)
+                continue
+            for stage in ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+                          '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck'):
+                try:
+                    with self.env.cr.savepoint():
+                        getattr(store, stage)()
+                except Exception as ex:  # pylint: disable=broad-exception-caught
+                    # The next cron retries this stage; preserve other shops' queued work.
+                    _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
+        return None
+
+    def _shopee_escrow_list_window(self, time_from, time_to):
+        """List the whole window, bisecting when the page cap would leave releases unseen."""
+        self.ensure_one()
+        items, page_no, more = [], 1, True
+        while more and page_no <= shopee_const.ESCROW_LIST_MAX_PAGES:
+            page, more = self.adapter.get_escrow_list(time_from, time_to, page_no=page_no)
+            items.extend(page)
+            page_no += 1
+        if not more:
+            return items
+        if time_to - time_from <= DISCOVERY_MIN_SLICE_SECONDS:
+            raise EscrowListingIncomplete(self.env._(
+                'Quá nhiều escrow trong %s giây, không quét hết được.', time_to - time_from))
+        middle = (time_from + time_to) // 2
+        return self._shopee_escrow_list_window(time_from, middle) + self._shopee_escrow_list_window(middle, time_to)
+
+    def _shopee_enqueue_escrows(self, items):
+        """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
+        self.ensure_one()
+        for item in items:
+            order_sn = item.get('order_sn')
+            if not order_sn:
+                continue
+            raw_time = item.get('escrow_release_time')
+            try:
+                timestamp = int(raw_time)
+                if isinstance(raw_time, bool) or timestamp <= 0:
+                    raise ValueError
+                released = datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
+            except (TypeError, ValueError, OverflowError, OSError):
+                _logger.warning('Shopee store %s: escrow item skipped, invalid release time', self.id)
+                continue
+            self.sudo(False).with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow:{self.id}:{order_sn}',
+                description=f'{self.name}: Shopee escrow {order_sn}',
+                channel='root.shopee',
+            )._shopee_sync_escrow(order_sn, release_time=released)
+
+    def _shopee_escrow_discovery(self):
+        """Stage A: advance only through fully listed slices, overlapping the last pass by 24 hours."""
+        self.ensure_one()
+        start = self._shopee_day_start_utc(self.shopee_escrow_start_date).replace(tzinfo=timezone.utc)
+        window_from = int(start.timestamp())
+        state = self._shopee_escrow_sync_state()
+        cursor = state.last_release_time
+        if cursor:
+            window_from = max(window_from,
+                              int(cursor.replace(tzinfo=timezone.utc).timestamp()) - DISCOVERY_OVERLAP_SECONDS)
+        window_to = int(time.time())
+        step = shopee_const.ESCROW_LIST_MAX_WINDOW_DAYS * 86400
+        completed_until = None
+        slice_from = window_from
+        try:
+            while slice_from < window_to:
+                slice_to = min(slice_from + step, window_to)
+                self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to))
+                completed_until = slice_from = slice_to
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            self._omni_reraise_if_transient(ex)
+            _logger.warning('Shopee store %s: escrow discovery stopped at %s [%s]',
+                            self.id, slice_from, type(ex).__name__)
+        if completed_until:
+            state.last_release_time = datetime.fromtimestamp(
+                completed_until, tz=timezone.utc).replace(tzinfo=None)
+        return completed_until == window_to
+
+    def _shopee_escrow_backlog(self):
+        """Stage B: retry every ready escrow (no API); fires the wait timeouts."""
+        self.ensure_one()
+        escrows = self.env['omni.shopee.escrow'].search([('store_id', '=', self.id), ('state', '=', 'ready')])
+        for escrow in escrows:
+            escrow.with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow_post:{escrow.id}',
+                description=f'Shopee: Post escrow {escrow.order_sn}',
+                channel='root.shopee',
+            )._shopee_post_from_backlog()
+
+    def _shopee_after_return_sync(self, return_so):
+        res = super()._shopee_after_return_sync(return_so)
+        return_so._shopee_credit_note_safely()  # trigger (a)
+        if not return_so._shopee_refund_settled():
+            self._shopee_enqueue_refund_evidence(return_so)
+        try:
+            with self.env.cr.savepoint():
+                # Re-evaluate only the return's origin under accounting privileges, as trigger (e).
+                self.env['omni.shopee.escrow'].sudo()._reevaluate_for_origin(return_so.omni_return_origin_id)
+        except BUSINESS_ERRORS as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.warning('Shopee escrow re-evaluation after return sync failed [%s]', type(ex).__name__)
+        return res
+
+    def _shopee_post_release_recheck(self):
+        """Stage D (Phase 8 C10 follow-up): re-run the locked two-way check where no trigger will.
+
+        - an unflagged posted escrow of an order with an open posted credit note: the note was posted
+          while the escrow was locked (trigger (e) isolates the busy lock so the credit note still posts);
+        - every flagged escrow of the integration: its credit note may have been closed by hand
+          (reconciliation fires no trigger), and an escrow outside the discovery window is never
+          re-synced, so only this stage clears its flag and activity.
+
+        An escrow still busy is retried by the next run."""
+        self.ensure_one()
+        origins = self._shopee_open_refund_origins()
+        escrows = self.env['omni.shopee.escrow'].search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'),
+            '|', ('post_release_return', '=', True), ('order_id', 'in', origins.ids)])
+        for escrow in escrows:
+            try:
+                with self.env.cr.savepoint():
+                    escrow._check_post_release_return()
+            except BUSINESS_ERRORS as ex:
+                self._omni_reraise_if_transient(ex)
+                _logger.info('Shopee escrow %s: post-release check postponed [%s]', escrow.id, type(ex).__name__)
+
+    def _shopee_open_refund_origins(self):
+        """Orders of this store with an open posted credit note, on the order itself or on one of its returns
+        (a return order has no store of its own). Searched for this store only, not over every credit note."""
+        self.ensure_one()
+        refunds = self.env['account.move'].search([
+            ('move_type', '=', 'out_refund'), ('state', '=', 'posted'), ('amount_residual', '!=', 0),
+            '|', ('line_ids.sale_line_ids.order_id.omni_store_id', '=', self.id),
+            ('line_ids.sale_line_ids.order_id.omni_return_origin_id.omni_store_id', '=', self.id)])
+        orders = refunds.line_ids.sale_line_ids.order_id
+        origins = orders.filtered(lambda o: o.omni_is_return).omni_return_origin_id | orders.filtered(
+            lambda o: not o.omni_is_return)
+        return origins.filtered(lambda o: o.omni_store_id == self)
+
+    def _shopee_return_credit_note_backlog(self):
+        """Stage C (spec §5.1 d): every confirmed return without a credit note whose refund Shopee settled,
+        by status or by escrow (Phase 9 acceptance findings)."""
+        self.ensure_one()
+        cutoff = fields.Datetime.now() - timedelta(days=RETURN_CREDIT_NOTE_BACKLOG_DAYS)
+        returns = self.env['sale.order'].search([
+            ('omni_is_return', '=', True),
+            ('omni_shopee_return_sn', '!=', False),
+            ('state', '=', 'sale'),
+            ('create_date', '>=', cutoff),
+            ('omni_return_origin_id.omni_store_id', '=', self.id),
+            ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
+        ])
+        settled = returns.filtered(lambda o: o._shopee_refund_settled())
+        for return_so in settled:
+            return_so.with_company(self.company_id).with_delay(
+                identity_key=f'shopee_credit_note:{return_so.id}',
+                description=f'Shopee: Credit note {return_so.name}',
+                channel='root.shopee',
+            )._shopee_credit_note_safely()
+        self._shopee_enqueue_refund_evidence(returns - settled)
+
+    def _shopee_enqueue_refund_evidence(self, returns):
+        """Refresh old posted escrows while their accepted returns await refund evidence."""
+        self.ensure_one()
+        origins = returns.filtered(
+            lambda order: order.state == 'sale' and order.omni_shopee_return_sn).omni_return_origin_id
+        # Evidence lookup is restricted to posted escrows of this store and these origins.
+        escrows = self.env['omni.shopee.escrow'].sudo().search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
+        for escrow in escrows:
+            # The whole sync may post accounting documents: retain the enqueue user without sudo.
+            self.sudo(False).with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow:{self.id}:{escrow.order_sn}',
+                description=f'{self.name}: Shopee refund evidence {escrow.order_sn}',
+                channel='root.shopee',
+            )._shopee_sync_escrow(escrow.order_sn)

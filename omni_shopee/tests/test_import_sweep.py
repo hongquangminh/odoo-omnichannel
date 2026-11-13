@@ -4,6 +4,7 @@
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 import math
+import os
 import random
 from unittest.mock import patch
 
@@ -181,7 +182,8 @@ class TestImportSweep(ImportCase):
         rng = random.Random(9512)
         self.set_resume(NOW - 2 * DAY)
         self.spread(600, NOW - 2 * DAY, NOW)
-        for run in range(200):
+        # Intentionally 25 rounds in PR CI; nightly keeps 200 with the same seed and assertions.
+        for run in range(int(os.getenv('OMNI_FUZZ_RUNS', '200'))):
             for _k in range(rng.randint(0, 4)):
                 sn = f'O{rng.randrange(600):05d}'
                 when = len(self.fake.calls) + rng.randint(1, 4)

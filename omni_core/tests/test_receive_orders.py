@@ -830,11 +830,12 @@ class TestSingleOrderImportAndEligible(OmniCase):
         self.assertEqual(job_count_after, 1)
 
     def test_import_order_if_eligible_import_disabled(self):
+        self.store._omni_create_input_record({"id": "ELIG_OFF_01", "data": {}})
         self.store.import_enabled = False
         res = self.store._omni_import_order_if_eligible(
             "ELIG_OFF_01", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
         )
-        self.assertFalse(res)
+        self.assertEqual(res, ("rejected", self.env["omni.input.record"], "import_disabled"))
         jobs = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_OFF_01")
         ])
@@ -843,9 +844,9 @@ class TestSingleOrderImportAndEligible(OmniCase):
     def test_import_order_if_eligible_status_not_importable(self):
         with patch.object(type(self.store), "_omni_is_importable_status", return_value=False):
             res = self.store._omni_import_order_if_eligible(
-                "ELIG_BAD_STAT", status="UNCONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
+                "ELIG_BAD_STAT", status="UNCONFIRMED", date_order=datetime(2027, 5, 1, 0, 0, 0)
             )
-        self.assertFalse(res)
+        self.assertEqual(res, ("rejected", self.env["omni.input.record"], "status_not_importable"))
         jobs = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_BAD_STAT")
         ])
@@ -855,7 +856,7 @@ class TestSingleOrderImportAndEligible(OmniCase):
         res = self.store._omni_import_order_if_eligible(
             "ELIG_BEFORE_CUTOFF", status="CONFIRMED", date_order=datetime(2027, 5, 1, 0, 0, 0)
         )
-        self.assertFalse(res)
+        self.assertEqual(res, ("rejected", self.env["omni.input.record"], "before_cut_off"))
         jobs = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIG_BEFORE_CUTOFF")
         ])
@@ -864,9 +865,9 @@ class TestSingleOrderImportAndEligible(OmniCase):
     def test_import_order_if_eligible_already_exists(self):
         existing_rec = self.store._omni_create_input_record({"id": "PRESENT_SN_88", "data": {}})
         res = self.store._omni_import_order_if_eligible(
-            "PRESENT_SN_88", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
+            "PRESENT_SN_88", status="UNCONFIRMED", date_order=datetime(2027, 5, 1, 0, 0, 0)
         )
-        self.assertEqual(res, existing_rec)
+        self.assertEqual(res, ("existing", existing_rec, ""))
         jobs = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-import-order-{self.store.id}-PRESENT_SN_88")
         ])
@@ -876,7 +877,7 @@ class TestSingleOrderImportAndEligible(OmniCase):
         res = self.store._omni_import_order_if_eligible(
             "ELIGIBLE_ORDER_99", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
         )
-        self.assertFalse(res)
+        self.assertEqual(res, ("queued", self.env["omni.input.record"], ""))
         job = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-import-order-{self.store.id}-ELIGIBLE_ORDER_99")
         ])

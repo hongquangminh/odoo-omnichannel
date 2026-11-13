@@ -1,6 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 """Store model, mail activity extension, and checkpoint management."""
+import logging
+
 import psycopg2.errors
 import requests
 
@@ -9,6 +11,9 @@ from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import AccessError
 
 from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
+
+
+_logger = logging.getLogger(__name__)
 
 
 class MailActivity(models.Model):
@@ -214,6 +219,19 @@ class OmniStore(models.Model):
                 self.env._("Cannot modify non-checkpoint field(s): %s", ", ".join(sorted(disallowed)))
             )
         return self.sudo().write(vals)
+
+    @api.model
+    def _omni_cron_user_is_safe(self, scheduled_actions):
+        """Reject superuser cron execution before any store lookup or queued work."""
+        if self.env.su:
+            _logger.error(
+                "Scheduled Actions %s stopped: env.su=True (uid=%s). Assign user_id to a regular "
+                "non-superuser with omni_core.group_omni_user, sales_team.group_sale_salesman and "
+                "account.group_account_user, allowed companies and access to all relevant orders.",
+                scheduled_actions, self.env.uid,
+            )
+            return False
+        return True
 
     def _omni_reraise_if_transient(self, ex: Exception) -> None:
         if isinstance(ex, RetryableJobError):

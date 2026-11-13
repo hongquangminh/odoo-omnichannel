@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="job_function_shopee_sync_escrow" model="queue.job.function">
+        <field name="model_id" ref="omni_core.model_omni_store"/>
+        <field name="method">_shopee_sync_escrow</field>
+        <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+    </record>
+    <record id="job_function_shopee_post_from_backlog" model="queue.job.function">
+        <field name="model_id" ref="model_omni_shopee_escrow"/>
+        <field name="method">_shopee_post_from_backlog</field>
+        <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+    </record>
+    <record id="job_function_shopee_credit_note_safely" model="queue.job.function">
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="method">_shopee_credit_note_safely</field>
+        <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+    </record>
+</odoo>

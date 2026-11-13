@@ -1,0 +1,567 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
+# pylint: disable=protected-access,invalid-name,no-member,import-error,no-name-in-module,too-many-public-methods
+
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from freezegun import freeze_time
+import psycopg2
+
+from odoo.addons.queue_job.exception import RetryableJobError
+
+from odoo import fields
+from odoo.exceptions import UserError
+from odoo.tests.common import new_test_user
+from odoo.tools import html2plaintext, mute_logger
+
+from .common import ShopeePaymentCase
+
+SN = 'RET-ORDER-1'
+
+
+class TestReturnCreditNote(ShopeePaymentCase):
+
+    def _origin(self, invoice=True):
+        order = self.make_order(SN, 100000)
+        inv = self.invoice(order) if invoice else None
+        return order, inv
+
+    def _deliver(self, picking):
+        """Validate an outgoing transfer; ``vxd_stock_base`` (when installed) requires it packed first."""
+        if hasattr(picking, 'action_confirm_packing'):
+            picking.action_mark_printed()
+            picking.action_confirm_packing()
+            picking.action_confirm_delivery()
+        else:
+            picking.button_validate()
+        self.assertEqual(picking.state, 'done')
+
+    def _refunds(self, return_so):
+        return return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state == 'posted')
+
+    def test_status_trigger_creates_final_refund(self):
+        origin, invoice = self._origin()
+        return_so = self.make_return(origin, 'R1', status='PROCESSING')
+        return_so.omni_shopee_return_status = 'REFUND_PAID'
+        self.shopee_store._shopee_after_return_sync(return_so)
+        refund = self._refunds(return_so)
+        self.assertEqual(len(refund), 1)
+        self.assertEqual(refund.amount_total, 100000)
+        self.assertEqual(refund.omni_return_origin_invoice_id, invoice)  # negative-return foundation link
+
+    def test_not_before_final_status(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R2', status='PROCESSING')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so))
+
+    def test_origin_invoice_posted_last(self):
+        origin, _ = self._origin(invoice=False)
+        return_so = self.make_return(origin, 'R3', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so))  # no origin invoice yet
+        self.invoice(origin)  # trigger (c)
+        self.assertEqual(len(self._refunds(return_so)), 1)
+
+    def test_backlog_creates_missed_note_once(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R4', status='REFUND_PAID')
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertEqual(len(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund')), 1)
+
+    def test_old_settled_return_gets_no_credit_note_from_backlog(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R_OLD', status='REFUND_PAID')
+        old_date = fields.Datetime.now() - timedelta(days=100)
+        self.env.cr.execute("UPDATE sale_order SET create_date = %s WHERE id = %s", [old_date, return_so.id])
+        return_so.invalidate_recordset(['create_date'])
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund')), 0)
+
+    def test_flag_off_and_manual_button(self):
+        self.shopee_store.shopee_auto_credit_note = False
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R5', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so))
+        return_so.action_shopee_create_credit_note()
+        self.assertEqual(len(self._refunds(return_so)), 1)
+
+    def test_manual_button_names_blocker(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R6', status='PROCESSING')
+        with self.assertRaisesRegex(UserError, 'trạng thái'):
+            return_so.action_shopee_create_credit_note()
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_business_error_isolated_in_invoice_posting(self):
+        origin, _ = self._origin(invoice=False)
+        return_so = self.make_return(origin, 'R7', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('cấu hình thuế')):
+            invoice = self.invoice(origin)
+        self.assertEqual(invoice.state, 'posted')
+        self.assertTrue(return_so.activity_ids)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_a_lasting_failure_keeps_one_activity(self):
+        """Every trigger retries a failed credit note (backlog cron, escrow sync, origin invoice): the operator gets one
+        to-do for it, not one per attempt."""
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R-DUP', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('cấu hình thuế')):
+            for _attempt in range(3):
+                self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        failures = return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or ''))
+        self.assertEqual(len(failures), 1)
+
+    def _failures(self, return_so):
+        return return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or ''))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_a_new_failure_reason_replaces_the_stale_one(self):
+        """The accountant fixed the tax setup, the retry now fails on something else: the one open to-do must say so,
+        or the operator keeps fixing the first problem."""
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R-REASON', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('cấu hình thuế')):
+            self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        todo = self._failures(return_so)
+        user = todo.user_id
+        self.assertIn('cấu hình thuế', todo.note)
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('thiếu tài khoản')):
+            self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        todo = self._failures(return_so)
+        self.assertEqual(len(todo), 1)
+        self.assertIn('thiếu tài khoản', todo.note)
+        self.assertNotIn('cấu hình thuế', todo.note)
+        self.assertEqual(todo.user_id, user)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_the_same_failure_reason_leaves_the_activity_alone(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R-SAME', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('cấu hình thuế')):
+            self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+            Activity = type(self.env['mail.activity'])
+            with patch.object(Activity, 'write', autospec=True, side_effect=Activity.write) as write:
+                self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        write.assert_not_called()
+        self.assertEqual(len(self._failures(return_so)), 1)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_a_reason_that_looks_like_html_is_kept_whole_and_written_once(self):
+        """A reason is plain text: one naming ``<Account>`` must not lose it to the HTML sanitizer, nor differ from the
+        stored note on every retry and be written again each time."""
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R-HTML', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        reason = 'Thiếu <Account> & thuế\ndòng 2'
+        with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError(reason)):
+            self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+            self.assertEqual(html2plaintext(self._failures(return_so).note), reason)
+            Activity = type(self.env['mail.activity'])
+            with patch.object(Activity, 'write', autospec=True, side_effect=Activity.write) as write:
+                self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        write.assert_not_called()
+
+    def test_credit_note_is_dated_by_the_shop_day(self):
+        """01:30 on 1 Nov in the shop (Asia/Ho_Chi_Minh) is still 31 Oct in UTC: the credit note belongs to November,
+        whoever runs the job."""
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'R-DATE', status='REFUND_PAID')
+        with freeze_time('2026-10-31 18:30:00'):
+            self.shopee_store.with_context(tz='UTC')._shopee_after_return_sync(return_so.with_context(tz='UTC'))
+        self.assertEqual(self._refunds(return_so).invoice_date, date(2026, 11, 1))
+
+    def test_transient_error_propagates(self):
+        origin, _ = self._origin(invoice=False)
+        self.make_return(origin, 'R8', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_create_return_credit_note',
+                          side_effect=psycopg2.errors.SerializationFailure('x')), \
+             self.assertRaises(psycopg2.errors.SerializationFailure):
+            self.invoice(origin)
+
+    def test_receipt_trigger_for_storable_return(self):
+        product = self.env['product.product'].create({
+            'categ_id': self.category.id, 'name': 'Bike', 'is_storable': True,
+            'invoice_policy': 'delivery', 'taxes_id': [(5, 0, 0)]})
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        self.env['stock.quant']._update_available_quantity(product, warehouse.lot_stock_id, 5)
+        order = self.make_order('RET-STOCK', 100, product=product)
+        delivery = order.picking_ids
+        delivery.move_ids.quantity = 1
+        self._deliver(delivery)
+        self.assertEqual(order.order_line.qty_delivered, 1)
+        self.invoice(order)
+        return_so = self.make_return(order, 'R9', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so), 'not before the receipt is done')
+        self.assertEqual(return_so.order_line.qty_to_invoice, 0)
+        receipt = return_so.picking_ids
+        self.assertTrue(receipt.move_ids.to_refund)
+        receipt.move_ids.quantity = 1
+        receipt.button_validate()  # trigger (b)
+        self.assertEqual(return_so.order_line.qty_delivered, -1)
+        self.assertEqual(len(self._refunds(return_so)), 1)
+
+    def test_warehouse_receipt_waits_silently_for_accounting_backlog(self):
+        product = self.env['product.product'].create({
+            'categ_id': self.category.id, 'name': 'Warehouse return', 'is_storable': True,
+            'invoice_policy': 'delivery', 'taxes_id': [(5, 0, 0)]})
+        self.env['stock.quant']._update_available_quantity(product, self.warehouse.lot_stock_id, 1)
+        origin = self.make_order('WAREHOUSE-RETURN', 100, product=product)
+        origin.picking_ids.move_ids.quantity = 1
+        self._deliver(origin.picking_ids)
+        self.invoice(origin)
+        returned = self.make_return(origin, 'WAREHOUSE-REFUND', status='REFUND_PAID')
+        warehouse_user = new_test_user(
+            self.env, login='sp_warehouse_only', groups='stock.group_stock_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        self.assertFalse(warehouse_user.has_group('account.group_account_invoice'))
+        receipt = returned.picking_ids
+        receipt.move_ids.quantity = 1
+        before_activities = returned.activity_ids
+        with patch.object(type(returned), '_shopee_credit_note_safely', autospec=True) as credit_note:
+            receipt.with_user(warehouse_user).button_validate()
+            credit_note.assert_not_called()
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(returned.order_line.qty_delivered, -1)
+        self.assertFalse(returned.invoice_ids)
+        self.assertEqual(returned.activity_ids, before_activities)
+        cron_user = new_test_user(
+            self.env, login='sp_warehouse_recovery',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        (origin | returned).user_id = cron_user
+        self.shopee_store.with_user(cron_user).with_context(
+            queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._refunds(returned)), 1)
+        self.assertEqual(self._refunds(returned).amount_total, 100)
+
+    def test_receipt_survives_credit_note_failure_and_backlog_recovers(self):
+        """The receipt stays done even when credit-note recovery encounters a retryable error."""
+        product = self.env['product.product'].create({
+            'categ_id': self.category.id, 'name': 'Receipt isolation', 'is_storable': True,
+            'invoice_policy': 'delivery', 'taxes_id': [(5, 0, 0)]})
+        self.env['stock.quant']._update_available_quantity(product, self.warehouse.lot_stock_id, 1)
+        origin = self.make_order('RECEIPT-ISOLATION', 100, product=product)
+        origin.picking_ids.move_ids.quantity = 1
+        self._deliver(origin.picking_ids)
+        self.invoice(origin)
+        returned = self.make_return(origin, 'RECEIPT-ISOLATION-R', status='REFUND_PAID')
+        receipt = returned.picking_ids
+        receipt.move_ids.quantity = 1
+
+        def fail(order):
+            order.client_order_ref = 'must roll back'
+            raise RetryableJobError('private failure details')
+
+        with patch.object(type(returned), '_shopee_create_return_credit_note', autospec=True, side_effect=fail), \
+             self.assertLogs('odoo.addons.omni_shopee_payment.models.stock_picking', level='WARNING') as logged:
+            receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(returned.order_line.qty_delivered, -1)
+        self.assertFalse(returned.client_order_ref)
+        self.assertFalse(self._refunds(returned))
+        self.assertNotIn('private failure details', ' '.join(logged.output))
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._refunds(returned)), 1)
+        self.assertEqual(self._refunds(returned).amount_total, 100)
+
+    def test_post_release_recheck_keeps_credit_notes_older_than_backlog_window(self):
+        """Stage D must discover old unflagged late refunds, including notes posted while locked."""
+        origin, escrow, refund = self._late_refund_flagged()
+        escrow.post_release_return = False
+        self._flag_activities(escrow).unlink()
+        old = fields.Datetime.now() - timedelta(days=120)
+        self.env.cr.execute('UPDATE account_move SET create_date = %s, date = %s WHERE id = %s',
+                            [old, old.date(), refund.id])
+        refund.invalidate_recordset(['create_date', 'date'])
+        self.assertIn(origin, self.shopee_store._shopee_open_refund_origins())
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
+    def test_escrow_waits_then_posts_after_note(self):
+        order = self.make_order('2609261SVU4UBW', self.invoice_amount('2609261SVU4UBW'))
+        self.invoice(order)
+        return_so = self.make_return(order, self.fixture_return_sn('2609261SVU4UBW'), status='PROCESSING',
+                                     confirm=False)
+        escrow = self.sync('2609261SVU4UBW')
+        self.assertEqual(escrow.state, 'ready')  # the return is not confirmed: no credit note yet
+        return_so.action_confirm()
+        self.shopee_store._shopee_after_return_sync(return_so)  # still PROCESSING: the escrow proves the refund
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+
+    def test_refund_drafted_before_settlement_posted_after_is_flagged(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        return_so = self.make_return(order, 'RDRAFT', status='PROCESSING')
+        draft_refund = return_so._create_invoices(final=True)  # draft, created BEFORE the settlement
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')  # no refunded return listed by Shopee: not blocking
+        draft_refund.action_post()  # only the posting: trigger (e) must do the rest
+        self.assertTrue(escrow.post_release_return)
+        self.assertTrue(escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in a.summary))
+
+    def test_manual_credit_note_on_origin_is_flagged(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        invoice = self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')
+        reversal = self.env['account.move.reversal'].with_context(
+            active_model='account.move', active_ids=invoice.ids).create({
+                'journal_id': invoice.journal_id.id, 'reason': 'manual'})
+        refund = self.env['account.move'].browse(reversal.refund_moves()['res_id'])
+        refund.action_post()
+        self.assertTrue(escrow.post_release_return)
+
+    def test_credit_note_reconciled_by_hand_before_settlement_is_covered(self):
+        """A partial-return credit note applied to the invoice by hand before the release was part
+        of the receivable check: it is not a post-release return."""
+        order_sn = 'MANREC1'
+        order = self.make_order(order_sn, 100000)
+        invoice = self.invoice(order)
+        return_so = self.make_return(order, 'RMANREC1', status='REFUND_PAID')
+        return_so.order_line.price_unit = 40000  # partial refund
+        refund = return_so._create_invoices(final=True)
+        refund.action_post()
+        (invoice | refund).line_ids.filtered(
+            lambda line: line.account_id.account_type == 'asset_receivable').reconcile()  # "outstanding credits"
+        self.assertEqual(invoice.amount_residual, 60000)
+        detail = {'order_sn': order_sn, 'return_order_sn_list': ['RMANREC1'],
+                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -40000,
+                                   'escrow_amount': 60000, 'escrow_amount_after_adjustment': 60000}}
+        escrow = self.sync(order_sn, detail=detail)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.settlement_type, 'payment')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(escrow.post_release_return)
+        self.assertFalse(escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in (a.summary or '')))
+
+    def test_refund_post_by_user_without_escrow_access(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        return_so = self.make_return(order, 'RINV', status='PROCESSING')
+        draft_refund = return_so._create_invoices(final=True)
+        escrow = self.sync(order_sn)
+        billing = new_test_user(self.env, login='sp_billing', groups='account.group_account_invoice')
+        draft_refund.with_user(billing).action_post()
+        self.assertEqual(draft_refund.state, 'posted')
+        self.assertTrue(escrow.post_release_return)
+
+    def test_origin_invoice_posted_by_billing_user(self):
+        """Trigger (c) by a Billing user (no shopee.escrow access) keeps the auto credit note."""
+        origin, _ = self._origin(invoice=False)
+        return_so = self.make_return(origin, 'RBILL', status='REFUND_PAID')
+        invoice = origin._create_invoices()
+        billing = new_test_user(self.env, login='sp_billing_c', groups='account.group_account_invoice')
+        invoice.with_user(billing).action_post()
+        self.assertEqual(invoice.state, 'posted')
+        self.assertEqual(len(self._refunds(return_so)), 1)
+        self.assertFalse(return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or '')))
+
+    def test_lock_busy_skips_silently(self):
+        origin, _invoice = self._origin()
+        return_so = self.make_return(origin, 'RLOCK', status='REFUND_PAID')
+        Order = type(self.env['sale.order'])
+        with patch.object(Order, '_shopee_lock_order', autospec=True, return_value=False):
+            self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so))
+        self.assertFalse(return_so.activity_ids)
+        # Backlog finishes the skipped attempt.
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._refunds(return_so)), 1)
+
+    def test_post_release_return_flagged(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')
+        return_so = self.make_return(order, 'RLATE', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertTrue(escrow.post_release_return)
+        self.assertTrue(escrow.activity_ids)
+        self.assertEqual(escrow.state, 'posted')
+
+    # -- C10: locked, open-only, two-way post-release check ----------------------------------
+    def _late_refund_flagged(self, order_sn='26092879W52MN8', return_sn='RLATE'):
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')
+        return_so = self.make_return(order, return_sn, status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertTrue(escrow.post_release_return)
+        return order, escrow, self._refunds(return_so)
+
+    def _pay(self, refund):
+        return self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=refund.ids).create(
+            {'journal_id': self.wallet.id})._create_payments()
+
+    @staticmethod
+    def _flag_activities(escrow):
+        return escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in (a.summary or ''))
+
+    def test_flag_cleared_when_late_refund_paid_and_resync_keeps_it(self):
+        _order, escrow, refund = self._late_refund_flagged()
+        self._pay(refund)
+        escrow._check_post_release_return()
+        self.assertFalse(escrow.post_release_return)
+        self.assertFalse(self._flag_activities(escrow))
+        self.sync('26092879W52MN8')  # a posted escrow re-synced runs the check again (sale_integration.py:100)
+        self.assertFalse(escrow.post_release_return)
+        self.assertFalse(self._flag_activities(escrow))
+
+    def test_unreconcile_reflags_with_one_activity(self):
+        _order, escrow, refund = self._late_refund_flagged()
+        self._pay(refund)
+        escrow._check_post_release_return()
+        refund.line_ids.filtered(lambda line: line.account_id.account_type == 'asset_receivable') \
+            .remove_move_reconcile()
+        escrow._check_post_release_return()
+        escrow._check_post_release_return()
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
+    def test_two_late_refunds_one_closed_keeps_flag(self):
+        order, escrow, refund = self._late_refund_flagged()
+        invoice = order.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')
+        reversal = self.env['account.move.reversal'].with_context(
+            active_model='account.move', active_ids=invoice.ids).create(
+            {'journal_id': invoice.journal_id.id, 'reason': 'second late refund'})
+        self.env['account.move'].browse(reversal.refund_moves()['res_id']).action_post()
+        self._pay(refund)
+        escrow._check_post_release_return()
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
+    def test_check_locks_the_escrow(self):
+        _order, escrow, _refund = self._late_refund_flagged()
+        Escrow = type(escrow)
+        with patch.object(Escrow, '_lock_row', autospec=True, side_effect=UserError('busy')) as lock:
+            with self.assertRaises(UserError):
+                escrow._check_post_release_return()
+        lock.assert_called()
+
+    # -- C10 follow-up: a credit note posted while its escrow was locked -----------------------
+    def _manual_refund_while_escrow_locked(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        invoice = self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')
+        reversal = self.env['account.move.reversal'].with_context(
+            active_model='account.move', active_ids=invoice.ids).create({
+                'journal_id': invoice.journal_id.id, 'reason': 'manual while locked'})
+        refund = self.env['account.move'].browse(reversal.refund_moves()['res_id'])
+        with patch.object(type(escrow), '_lock_row', autospec=True, side_effect=UserError('busy')):
+            refund.action_post()  # trigger (e) isolates the busy lock: the credit note still posts
+        self.assertEqual(refund.state, 'posted')
+        self.assertFalse(escrow.post_release_return)
+        return escrow, refund
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.account_move')
+    def test_recheck_flags_late_refund_missed_while_locked(self):
+        escrow, _refund = self._manual_refund_while_escrow_locked()
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertTrue(escrow.post_release_return)
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
+    def test_recheck_clears_flag_when_credit_note_closed_by_hand(self):  # MR !158 review
+        _order, escrow, refund = self._late_refund_flagged()
+        self._pay(refund)  # reconciled by hand: no trigger re-runs the check
+        self.assertTrue(escrow.post_release_return)
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertFalse(escrow.post_release_return)
+        self.assertFalse(self._flag_activities(escrow))
+
+    def test_recheck_keeps_flag_while_credit_note_open(self):  # MR !158 review
+        _order, escrow, _refund = self._late_refund_flagged()
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.account_move')
+    def test_recheck_still_locked_waits_for_next_run(self):
+        escrow, _refund = self._manual_refund_while_escrow_locked()
+        with patch.object(type(escrow), '_lock_row', autospec=True, side_effect=UserError('busy')):
+            self.shopee_store._shopee_post_release_recheck()  # no exception: retried by the next cron run
+        self.assertFalse(escrow.post_release_return)
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertTrue(escrow.post_release_return)
+
+    def test_recheck_reads_only_the_credit_notes_of_its_store(self):
+        origin, _invoice = self._origin()
+        ours = self.make_return(origin, 'R-OURS', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(ours)
+        other = self.make_order('OTHER-STORE-1', 50000)
+        other.omni_store_id = False                 # an order of another channel
+        self.invoice(other)
+        theirs = self.make_return(other, 'R-THEIRS', status='REFUND_PAID')
+        theirs._shopee_create_return_credit_note(manual=True)
+        self.assertTrue(self._refunds(ours) and self._refunds(theirs))
+        self.assertEqual(self.shopee_store._shopee_open_refund_origins(), origin)
+
+    def test_queued_backlog_posting_retries_a_locked_escrow(self):
+        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
+        escrow = self.sync('26092879W52MN8')
+        self.invoice(order)
+        self.assertEqual(escrow.state, 'ready')
+
+        cr = self.env.cr
+        real_execute = cr.execute
+
+        def busy(query, params=None, *args, **kwargs):  # pylint: disable=keyword-arg-before-vararg
+            if 'FROM omni_shopee_escrow' in str(query) and 'FOR UPDATE NOWAIT' in str(query):
+                raise psycopg2.errors.LockNotAvailable('could not obtain lock')
+            return real_execute(query, params, *args, **kwargs)
+
+        with patch.object(cr, 'execute', side_effect=busy), self.assertRaises(RetryableJobError):
+            self.perform_job(escrow._shopee_post_from_backlog)
+        self.assertEqual(escrow.state, 'ready')
+
+    def test_queued_backlog_posting_lets_concurrency_errors_through(self):
+        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
+        escrow = self.sync('26092879W52MN8')
+        self.invoice(order)
+        self.assertEqual(escrow.state, 'ready')
+
+        for error in (psycopg2.errors.SerializationFailure('could not serialize'),
+                      psycopg2.errors.DeadlockDetected('deadlock')):
+            with self.subTest(error=error):
+                with patch.object(type(escrow), '_try_post', side_effect=error):
+                    with self.assertRaises(type(error)):
+                        escrow._shopee_post_from_backlog()
+
+    def test_backlog_stages_enqueue_and_post_nothing_in_the_cron(self):
+        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
+        escrow = self.sync('26092879W52MN8')
+        self.invoice(order)
+        self.assertEqual(escrow.state, 'ready')
+
+        origin, _ = self._origin(invoice=True)
+        return_so = self.make_return(origin, 'R-CRON', status='REFUND_PAID')
+        self.assertFalse(self._refunds(return_so))
+
+        self.shopee_store._shopee_escrow_backlog()
+        self.shopee_store._shopee_return_credit_note_backlog()
+
+        self.assertEqual(escrow.state, 'ready')
+        self.assertFalse(self._refunds(return_so))
+        self.assertEqual(self.env['queue.job'].search_count([('identity_key', 'in', [
+            f'shopee_escrow_post:{escrow.id}', f'shopee_credit_note:{return_so.id}'])]), 2)

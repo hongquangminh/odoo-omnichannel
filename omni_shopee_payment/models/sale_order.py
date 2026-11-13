@@ -1,0 +1,207 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+"""Sale links and refund evidence ported from XEDAP P/ at 7c945c2."""
+import logging
+
+import psycopg2
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import html2plaintext, plaintext2html
+
+from ..const import SHOPEE_NO_GOODS_LOGISTICS
+
+_logger = logging.getLogger(__name__)
+BUSINESS_ERRORS = (UserError, ValidationError, AccessError)
+
+
+class SaleOrder(models.Model):
+    """Expose escrow evidence without widening store access."""
+
+    _inherit = 'sale.order'
+
+    omni_shopee_escrow_ids = fields.One2many('omni.shopee.escrow', 'order_id', string='Shopee Escrow')
+    omni_shopee_escrow_count = fields.Integer(compute='_compute_omni_shopee_escrow_count')
+
+    @api.depends('omni_shopee_escrow_ids')
+    def _compute_omni_shopee_escrow_count(self):
+        for order in self:
+            order.omni_shopee_escrow_count = len(order.omni_shopee_escrow_ids)
+
+    def _shopee_is_return(self):
+        self.ensure_one()
+        return self.omni_is_return and bool(self.omni_shopee_return_sn)
+
+    def _shopee_refund_escrows(self):
+        """Released escrows of the origin order that list this return (sudo: triggers run as any user)."""
+        self.ensure_one()
+        # Billing triggers read escrow evidence only for the linked origin.
+        escrows = self.sudo().omni_return_origin_id.omni_shopee_escrow_ids.filtered('release_time')
+        return escrows.filtered(lambda escrow: self.omni_shopee_return_sn in escrow._return_sns())
+
+    def _shopee_refund_settled(self):
+        """Shopee really refunded this return (Phase 9 acceptance findings).
+
+        Shopee's return status stays ACCEPTED long after the refund, so Shopee's REFUND_PAID report (remembered
+        in ``omni_shopee_refund_paid``) is one signal among three: the released escrow deducted it
+        (``seller_return_refund``, refund before completion), or the escrow was settled and Shopee took money
+        back after the release (refund after completion; the credit note then comes after the settlement,
+        spec §5.3). CLOSED alone proves nothing (D8, 22/10/2026)."""
+        self.ensure_one()
+        if self.omni_shopee_refund_paid:
+            return True
+        # Billing triggers inspect fresh evidence on the linked origin only.
+        if any(escrow._has_fresh_refund_evidence(self.omni_shopee_return_sn)
+               for escrow in self.sudo().omni_return_origin_id.omni_shopee_escrow_ids):
+            return True
+        for escrow in self._shopee_refund_escrows():
+            if escrow._proves_listed_refunds(escrow._return_sns(), escrow.seller_return_refund, 'return_refund'):
+                return True
+            if escrow.state == 'posted' and escrow._proves_listed_refunds(
+                    escrow._return_sns(), escrow.post_release_adjustment, 'claw_back'):
+                return True
+        return False
+
+    def _shopee_goods_expected(self):
+        """Whether goods come back: by the return shipping, not the solution the buyer picked (a "return and
+        refund" whose pickup was cancelled, or never started, brings nothing). Unknown shipping status
+        (returns imported before the field existed): expected, as before."""
+        self.ensure_one()
+        return not (self.omni_shopee_return_solution == 'REFUND_ONLY'
+                    or self.omni_shopee_reverse_logistics_status in SHOPEE_NO_GOODS_LOGISTICS)
+
+    def _shopee_credit_note_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
+        self.ensure_one()
+        origin = self.omni_return_origin_id
+        if not self._shopee_is_return():
+            return self.env._('Không phải đơn hoàn Shopee.')
+        if not manual and (not origin.omni_store_id
+                           or not origin.omni_store_id._shopee_payment_settings()['auto_credit_note']):
+            return self.env._('Tự tạo credit note đang tắt.')
+        if not self._shopee_refund_settled():
+            return self.env._('Shopee chưa chốt hoàn tiền (trạng thái %s, chưa có escrow đã trả trừ tiền hoàn).',
+                              self.omni_shopee_return_status or '-')
+        if self.state != 'sale':
+            return self.env._('Đơn hoàn chưa được xác nhận.')
+        if not origin.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'posted'):
+            return self.env._('Đơn gốc chưa có hoá đơn đã post.')
+        if self.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state != 'cancel'):
+            return self.env._('Đơn hoàn đã có credit note.')
+        lines = self.order_line.filtered(lambda line: not line.display_type)
+        if any(line.product_uom_id.compare(line.qty_to_invoice, line.product_uom_qty) for line in lines):
+            if self._shopee_goods_expected():
+                return self.env._('Hàng hoàn chưa nhập đủ: chưa xuất được credit note cho mọi dòng.')
+            return self.env._('Hàng không về nhưng sản phẩm xuất hoá đơn theo số giao: cần tạo credit note tay.')
+        return False
+
+    def _shopee_lock_order(self):
+        """True when the row lock was taken; False when another transaction holds it."""
+        try:
+            with self.env.cr.savepoint(flush=False):
+                self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE NOWAIT', [self.id])
+        except psycopg2.errors.LockNotAvailable:
+            return False
+        self.invalidate_recordset()
+        return True
+
+    def _shopee_create_return_credit_note(self, manual=False):
+        self.ensure_one()
+        if self._shopee_credit_note_blocker(manual):
+            return False
+        if not self._shopee_lock_order():
+            return False  # another trigger is creating it; the backlog covers a failure there
+        blocker = self._shopee_credit_note_blocker(manual)  # re-check after the lock
+        if blocker:
+            return False
+        refund = self._create_invoices(final=True)
+        expected = self.order_line.filtered(lambda line: not line.display_type)
+        if refund.move_type != 'out_refund' or set(refund.invoice_line_ids.sale_line_ids.ids) != set(expected.ids):
+            raise UserError(self.env._('Credit note đơn hoàn %s không đủ dòng.', self.omni_shopee_return_sn))
+        # the shop's day, as every Shopee accounting date: not the timezone of whoever runs the job
+        integration = self.omni_return_origin_id.omni_store_id
+        refund.invoice_date = (integration._shopee_local_date(fields.Datetime.now()) if integration
+                               else fields.Date.context_today(self))
+        self._shopee_mark_credit_note(refund)
+        refund.action_post()  # trigger (e) re-evaluates the origin's escrows (sudo, isolated)
+        return refund.with_env(self.env)
+
+    def _shopee_mark_credit_note(self, refund):
+        """Goods back: a sales return. No goods: a price allowance, the customer keeps the goods. Each kind has
+        its own optional deduction account on the store for the revenue lines; empty keeps the product income
+        account (chief accountant, 2026-10-09)."""
+        self.ensure_one()
+        integration = self.omni_return_origin_id.omni_store_id
+        settings = integration._shopee_payment_settings() if integration else {}
+        if self._shopee_goods_expected():
+            reason = self.env._('Hàng bán bị trả lại – đơn hoàn %s', self.omni_shopee_return_sn)
+            account = settings.get('return_goods_account')
+        else:
+            reason = self.env._('Giảm giá hàng bán – khách giữ hàng, đơn hoàn %s', self.omni_shopee_return_sn)
+            account = settings.get('return_allowance_account')
+        if account:
+            refund.invoice_line_ids.filtered(
+                lambda line: line.display_type == 'product' and line.sale_line_ids).account_id = account
+        refund.write({'ref': reason, 'narration': reason})
+
+    def _shopee_credit_note_safely(self):
+        """Trigger wrapper: business errors isolated, transient errors propagate (spec §5.1, T4)."""
+        for order in self:
+            try:
+                with self.env.cr.savepoint():
+                    order._shopee_create_return_credit_note()
+            except BUSINESS_ERRORS as ex:
+                self.env['omni.store']._omni_reraise_if_transient(ex)
+                _logger.warning('Shopee return %s: credit note failed [%s]', order.id, type(ex).__name__)
+                summary = self.env._('Lỗi tạo credit note đơn hoàn Shopee: %s', order.omni_shopee_return_sn)
+                reason = str(ex.args[0] if ex.args else ex)
+                # the reason is plain text: escaped, or the note's sanitizer drops what looks like a tag (<Account>)
+                note = plaintext2html(reason)
+                # every trigger retries it (backlog cron, escrow sync, origin invoice): one open to-do is enough,
+                # but it must carry the latest reason, not the one the operator may already have fixed
+                todo = order.activity_ids.filtered(lambda activity, s=summary: activity.summary == s)[:1]
+                if todo:
+                    if ' '.join(html2plaintext(todo.note or '').split()) != ' '.join(reason.split()):
+                        todo.note = note
+                    continue
+                order.activity_schedule(
+                    'mail.mail_activity_data_todo',
+                    summary=summary,
+                    note=note,
+                    user_id=order.user_id.id or self.env.user.id,
+                )
+
+    def action_shopee_create_credit_note(self):
+        """Create and open a credit note, explaining any unmet requirement."""
+        self.ensure_one()
+        if not self.env.su and not self.env.user.has_group('account.group_account_user'):
+            raise AccessError(self.env._('Cần quyền kế toán để tạo credit note Shopee.'))
+        self.check_access('read')
+        blocker = self._shopee_credit_note_blocker(manual=True)
+        if blocker:
+            raise UserError(blocker)
+        refund = self._shopee_create_return_credit_note(manual=True)
+        if not refund:
+            raise UserError(self.env._('Đơn hoàn đang được xử lý ở giao dịch khác, thử lại sau.'))
+        return {'type': 'ir.actions.act_window', 'res_model': 'account.move', 'res_id': refund.id,
+                'view_mode': 'form'}
+
+    def action_view_shopee_escrow(self):
+        """Open escrow records for this sale under the caller's accounting access."""
+        self.ensure_one()
+        self.check_access('read')
+        return {
+            'type': 'ir.actions.act_window', 'name': self.env._('Shopee Escrow'),
+            'res_model': 'omni.shopee.escrow', 'view_mode': 'list,form',
+            'domain': [('order_id', '=', self.id)],
+        }
+
+    def action_shopee_fetch_escrow(self):
+        """Refresh through the caller's store access; never supply a release timestamp."""
+        if not (self.env.user.has_group('omni_core.group_omni_user')
+                and self.env.user.has_group('account.group_account_user')):
+            raise AccessError(self.env._('Cần quyền Omnichannel và kế toán để lấy escrow.'))
+        self.check_access('read')
+        self.omni_store_id.check_access('read')
+        for order in self.filtered(lambda order: order.omni_store_id.channel == 'shopee'):
+            order.omni_store_id._shopee_sync_escrow(order._omni_to_external(order.omni_store_id))
+        return True

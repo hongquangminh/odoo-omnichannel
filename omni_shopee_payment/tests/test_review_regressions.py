@@ -1,0 +1,170 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,import-error,no-name-in-module,too-many-locals
+"""PR #20: preserve settled accounting and isolate recovery failures."""
+from contextlib import ExitStack
+from datetime import datetime
+from functools import partial
+from unittest.mock import patch
+
+from odoo.exceptions import UserError
+from odoo.tests.common import new_test_user
+
+from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
+
+from .common import ShopeePaymentCase
+
+
+LOGGER = 'odoo.addons.omni_shopee_payment.models.omni_store_payment'
+SN = '26092879W52MN8'
+
+
+class TestReviewRegressions(ShopeePaymentCase):
+    """Exercise the accounting boundaries using actual ORM records and queued jobs."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.operator = new_test_user(
+            cls.env, login='sp_task12_operator',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+
+    def test_sync_rereads_posted_state_after_api(self):
+        """A fresh API reply cannot replace amounts frozen by a backlog settlement."""
+        self.make_order(SN, 1)
+        escrow = self.sync(SN)
+        self.assertEqual(escrow.state, 'ready')
+        before = escrow.read(['escrow_amount', 'raw_data', 'release_time'])[0]
+        detail = self.fixture(SN)
+        detail['order_income']['escrow_amount'] = 123
+
+        def posted_during_api(_client, _sn):
+            # A database-side transition leaves the sync's prefetched state stale.
+            self.env.flush_all()
+            self.env.cr.execute("UPDATE omni_shopee_escrow SET state = 'posted' WHERE id = %s", [escrow.id])
+            return detail
+
+        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', autospec=True,
+                          side_effect=posted_during_api):
+            self.shopee_store._shopee_sync_escrow(SN)
+        self.assertEqual(escrow.state, 'posted')
+        self.assertEqual(escrow.read(['escrow_amount', 'raw_data', 'release_time'])[0], before)
+        self.assertEqual(escrow.refund_evidence, detail)
+
+    def test_escrow_cron_transient_keeps_other_shops_and_stages(self):
+        """A failed stage rolls back its jobs; every other shop and stage keeps theirs."""
+        stores = self.shopee_store
+        for suffix in ('failing', 'after'):
+            stores |= self.shopee_store.copy({'name': suffix, 'shopee_shop_id': 'task12-' + suffix})
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+                  '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
+
+        def run(store, stage, failed):
+            store.with_delay(identity_key=f'task12:{store.id}:{stage}', channel='root.shopee'
+                             )._shopee_sync_escrow(stage)
+            if store.id == stores[1].id and stage == failed:
+                raise RetryableJobError('private API details must not be logged')
+
+        for failed in stages:
+            self.env['queue.job'].search([('identity_key', '=like', 'task12:%')]).unlink()
+            with self.subTest(stage=failed), ExitStack() as stack:
+                stack.enter_context(patch.object(type(stores), 'search', return_value=stores.with_user(self.operator)))
+                for stage in stages:
+                    stack.enter_context(patch.object(
+                        type(stores), stage, autospec=True, side_effect=partial(run, stage=stage, failed=failed)))
+                with self.assertLogs(LOGGER, level='WARNING') as logged:
+                    self.env['omni.store'].with_user(self.operator)._cron_shopee_escrow()
+            self.assertEqual(len(logged.records), 1)
+            self.assertNotIn('private API details', logged.output[0])
+            jobs = self.env['queue.job'].search([('identity_key', '=like', 'task12:%')])
+            self.assertEqual(set(jobs.mapped('identity_key')), {
+                f'task12:{store.id}:{stage}' for store in stores for stage in stages
+                if not (store == stores[1] and stage == failed)})
+
+    def test_discovery_skips_invalid_release_times_and_advances_cursor(self):
+        """Malformed releases do not poison a complete API slice or its valid neighbours."""
+        state = self.shopee_store._shopee_escrow_sync_state()
+        state.last_release_time = datetime(2026, 10, 1)
+        items = [{'order_sn': 'NO-TIME'}] + [
+            {'order_sn': 'BAD-TIME', 'escrow_release_time': value}
+            for value in (None, False, 0, -1, 'bad', 'inf', [], 10 ** 100)] + [
+            {'order_sn': 'GOOD-TIME', 'escrow_release_time': 1790916131}]
+        with patch.object(ShopeeAPIClient, 'get_escrow_list', return_value=(items, False)), \
+             self.assertLogs(LOGGER, level='WARNING') as logged:
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertTrue(all('invalid release time' in record.getMessage() for record in logged.records))
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
+        self.assertEqual(jobs.mapped('identity_key'), [f'shopee_escrow:{self.shopee_store.id}:GOOD-TIME'])
+        self.assertGreater(state.last_release_time, datetime(2026, 10, 1))
+
+    def test_backlog_business_error_creates_one_accounting_activity(self):
+        """A failed posting rolls back its writes and leaves one task for its accounting user."""
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': 'ACTIVITY', 'state': 'ready'})
+
+        def fail(record):
+            record.review_reason = 'must roll back'
+            raise UserError(self.env._('private details'))
+
+        logger = 'odoo.addons.omni_shopee_payment.models.omni_shopee_escrow'
+        with patch.object(type(escrow), '_try_post', autospec=True, side_effect=fail), \
+             self.assertLogs(logger, level='WARNING') as logged:
+            for _ in range(2):
+                self.perform_job(escrow.with_user(self.accountant)._shopee_post_from_backlog)
+        self.assertEqual(len(escrow.activity_ids), 1)
+        self.assertEqual(escrow.activity_ids.user_id, self.accountant)
+        self.assertFalse(escrow.review_reason)
+        self.assertNotIn('private details', ' '.join(logged.output))
+        self.assertNotIn('private details', escrow.activity_ids.note)
+
+    def test_backlog_activity_goes_to_a_real_owner_not_the_cron_user(self):
+        """README step 4 runs the backlog as a dedicated cron user: its tasks must reach real people."""
+        cron_user = new_test_user(
+            self.env, login='sp_task12_cron', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        salesperson = new_test_user(
+            self.env, login='sp_task12_sales', groups='sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        store_salesperson = new_test_user(
+            self.env, login='sp_task12_store_sales', groups='sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        order = self.make_order(SN, 1)
+        order.user_id = salesperson
+        logger = 'odoo.addons.omni_shopee_payment.models.omni_shopee_escrow'
+        cases = (
+            ('alert user', self.accountant, store_salesperson, order, self.accountant),
+            ('order salesperson', False, store_salesperson, order, salesperson),
+            ('store salesperson', False, store_salesperson, False, store_salesperson),
+        )
+        for name, alert, store_user, sale, expected in cases:
+            with self.subTest(owner=name):
+                self.shopee_store.write({'alert_user_ids': [(6, 0, alert.ids if alert else [])],
+                                         'user_id': store_user.id})
+                escrow = self.env['omni.shopee.escrow'].create({
+                    'store_id': self.shopee_store.id, 'order_sn': 'OWNER-' + name, 'state': 'ready',
+                    'order_id': sale.id if sale else False})
+                with patch.object(type(escrow), '_try_post', autospec=True,
+                                  side_effect=UserError(self.env._('failed'))), \
+                     self.assertLogs(logger, level='WARNING'):
+                    self.perform_job(escrow.with_user(cron_user)._shopee_post_from_backlog)
+                self.assertEqual(escrow.activity_ids.user_id, expected)
+                self.assertNotEqual(escrow.activity_ids.user_id, cron_user)
+
+    def test_retry_pending_has_no_ready_since(self):
+        """Retry without a release must not start the invoice waiting timeout."""
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': 'RETRY-PENDING', 'state': 'to_review',
+            'ready_since': '2026-01-01'})
+        escrow.with_user(self.accountant).action_retry()
+        self.assertEqual(escrow.state, 'pending')
+        self.assertFalse(escrow.ready_since)
+
+    def test_reopen_pending_has_no_ready_since(self):
+        """Reopening without a release clears a stale ready timestamp."""
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': 'REOPEN-PENDING', 'state': 'skipped',
+            'skip_reason': 'manual', 'ready_since': '2026-01-01'})
+        escrow.with_user(self.manager).action_reopen()
+        self.assertEqual(escrow.state, 'pending')
+        self.assertFalse(escrow.ready_since)

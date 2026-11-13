@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <record id="view_shopee_order_skipped_return_list" model="ir.ui.view">
+        <field name="name">omni.shopee.order.skipped.return.list</field>
+        <field name="model">omni.shopee.order.skipped.return</field>
+        <field name="arch" type="xml">
+            <list string="Yêu cầu hoàn chờ đơn gốc" create="0" delete="0"
+                  decoration-warning="replay_result == 'pending'">
+                <header>
+                    <button name="action_replay" type="object" string="Xử lý lại" groups="account.group_account_user"/>
+                </header>
+                <field name="return_sn"/>
+                <field name="order_sn"/>
+                <field name="store_id" optional="hide"/>
+                <field name="first_seen"/>
+                <field name="replay_result"/>
+                <field name="replay_reason"/>
+                <field name="return_order_id"/>
+                <field name="processed_at"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_shopee_order_skipped_return_search" model="ir.ui.view">
+        <field name="name">omni.shopee.order.skipped.return.search</field>
+        <field name="model">omni.shopee.order.skipped.return</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="return_sn"/>
+                <field name="order_sn"/>
+                <filter name="not_done" string="Chưa xử lý xong" domain="[('processed_at', '=', False)]"/>
+                <filter name="first_seen" string="Ngày thấy lần đầu" date="first_seen"/>
+                <group>
+                    <filter name="group_result" string="Kết quả" context="{'group_by': 'replay_result'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_shopee_order_skipped_return" model="ir.actions.act_window">
+        <field name="name">Yêu cầu hoàn chờ đơn gốc</field>
+        <field name="res_model">omni.shopee.order.skipped.return</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_shopee_order_skipped_return_search"/>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+    <menuitem id="menu_shopee_order_skipped_return" name="Yêu cầu hoàn chờ đơn gốc"
+              parent="omni_core.menu_omni_operations" action="action_shopee_order_skipped_return"
+              sequence="46" groups="account.group_account_user"/>
+
+    <record id="view_shopee_order_skipped_form_returns" model="ir.ui.view">
+        <field name="name">omni.shopee.order.skipped.form.returns</field>
+        <field name="model">omni.shopee.order.skipped</field>
+        <field name="inherit_id" ref="omni_shopee.view_omni_shopee_order_skipped_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group name="returns" string="Yêu cầu hoàn" groups="account.group_account_user,omni_core.group_omni_manager">
+                    <field name="return_ids" nolabel="1" colspan="2">
+                        <list>
+                            <field name="return_sn"/>
+                            <field name="first_seen"/>
+                            <field name="replay_result"/>
+                            <field name="replay_reason"/>
+                            <field name="processed_at"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_shopee_accounting" name="Shopee Escrow" parent="account.menu_finance"
+              sequence="90" groups="account.group_account_user"/>
+    <menuitem id="menu_shopee_order_skipped_return_accounting" name="Yêu cầu hoàn chờ đơn gốc"
+              parent="menu_shopee_accounting" action="action_shopee_order_skipped_return"
+              sequence="10" groups="account.group_account_user"/>
+</odoo>

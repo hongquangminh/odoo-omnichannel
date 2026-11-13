@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_shopee_escrow_reason_wizard_form" model="ir.ui.view">
+        <field name="name">omni.shopee.escrow.reason.wizard.form</field>
+        <field name="model">omni.shopee.escrow.reason.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="escrow_id" readonly="1"/>
+                    <field name="action" readonly="1"/>
+                    <field name="reason"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"/>
+                    <button string="Huỷ" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
