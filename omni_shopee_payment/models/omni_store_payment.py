@@ -1,9 +1,10 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
 """Escrow foundation ported from XEDAP P/ at 7c945c2."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import logging
+import time
 
 import psycopg2
 import pytz
@@ -12,12 +13,17 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
+from odoo.addons.omni_shopee import const as shopee_const
 
-from ..const import FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
+from ..const import DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
 from .sale_order import BUSINESS_ERRORS
 
 
 _logger = logging.getLogger(__name__)
+
+
+class EscrowListingIncomplete(Exception):
+    """Shopee still reports more pages in the smallest discovery window."""
 
 
 FEE_ACCOUNT_FIELDS = (
@@ -229,6 +235,84 @@ class OmniStorePayment(models.Model):
             return self.env['res.currency']
         code = (detail.get('currency') or '').strip()
         return self.env['res.currency'].search([('name', '=', code)], limit=1) if code else self.env['res.currency']
+
+    @api.model
+    def _cron_shopee_escrow(self):
+        """Discover releases and recover accounting work independently for each active shop."""
+        stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
+                              ('shopee_escrow_sync_enabled', '=', True)])
+        for store in stores:
+            store = store.with_company(store.company_id)
+            missing = store._shopee_payment_config_missing()
+            if missing:
+                _logger.warning('Shopee store %s: escrow sync skipped, missing %s', store.id, missing)
+                continue
+            for stage in ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+                          '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck'):
+                try:
+                    with self.env.cr.savepoint():
+                        getattr(store, stage)()
+                except Exception as ex:  # pylint: disable=broad-exception-caught
+                    store._omni_reraise_if_transient(ex)
+                    _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
+
+    def _shopee_escrow_list_window(self, time_from, time_to):
+        """List the whole window, bisecting when the page cap would leave releases unseen."""
+        self.ensure_one()
+        items, page_no, more = [], 1, True
+        while more and page_no <= shopee_const.ESCROW_LIST_MAX_PAGES:
+            page, more = self.adapter.get_escrow_list(time_from, time_to, page_no=page_no)
+            items.extend(page)
+            page_no += 1
+        if not more:
+            return items
+        if time_to - time_from <= DISCOVERY_MIN_SLICE_SECONDS:
+            raise EscrowListingIncomplete(self.env._(
+                'Quá nhiều escrow trong %s giây, không quét hết được.', time_to - time_from))
+        middle = (time_from + time_to) // 2
+        return self._shopee_escrow_list_window(time_from, middle) + self._shopee_escrow_list_window(middle, time_to)
+
+    def _shopee_enqueue_escrows(self, items):
+        """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
+        self.ensure_one()
+        for item in items:
+            order_sn = item.get('order_sn')
+            if not order_sn:
+                continue
+            released = datetime.fromtimestamp(int(item['escrow_release_time']), tz=timezone.utc).replace(tzinfo=None)
+            self.sudo(False).with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow:{self.id}:{order_sn}',
+                description=f'{self.name}: Shopee escrow {order_sn}',
+                channel='root.shopee',
+            )._shopee_sync_escrow(order_sn, release_time=released)
+
+    def _shopee_escrow_discovery(self):
+        """Stage A: advance only through fully listed slices, overlapping the last pass by 24 hours."""
+        self.ensure_one()
+        start = self._shopee_day_start_utc(self.shopee_escrow_start_date).replace(tzinfo=timezone.utc)
+        window_from = int(start.timestamp())
+        state = self._shopee_escrow_sync_state()
+        cursor = state.last_release_time
+        if cursor:
+            window_from = max(window_from,
+                              int(cursor.replace(tzinfo=timezone.utc).timestamp()) - DISCOVERY_OVERLAP_SECONDS)
+        window_to = int(time.time())
+        step = shopee_const.ESCROW_LIST_MAX_WINDOW_DAYS * 86400
+        completed_until = None
+        slice_from = window_from
+        try:
+            while slice_from < window_to:
+                slice_to = min(slice_from + step, window_to)
+                self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to))
+                completed_until = slice_from = slice_to
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            self._omni_reraise_if_transient(ex)
+            _logger.warning('Shopee store %s: escrow discovery stopped at %s [%s]',
+                            self.id, slice_from, type(ex).__name__)
+        if completed_until:
+            state.last_release_time = datetime.fromtimestamp(
+                completed_until, tz=timezone.utc).replace(tzinfo=None)
+        return completed_until == window_to
 
     def _shopee_escrow_backlog(self):
         """Stage B: retry every ready escrow (no API); fires the wait timeouts."""

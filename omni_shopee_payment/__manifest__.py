@@ -8,7 +8,7 @@
     "author": "Minh Hong",
     "license": "OPL-1",
     "depends": ["omni_shopee_return", "account"],
-    "data": ["security/ir.access.csv", "views/omni_store_views.xml",
+    "data": ["security/ir.access.csv", "data/queue_job_data.xml", "data/ir_cron.xml", "views/omni_store_views.xml",
              "wizard/omni_shopee_escrow_reason_wizard_views.xml",
              "views/omni_shopee_escrow_views.xml", "views/sale_order_views.xml", "views/menus.xml"],
 }

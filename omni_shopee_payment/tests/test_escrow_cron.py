@@ -1,0 +1,290 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,import-error,no-name-in-module,invalid-name
+"""Cron source ports from XEDAP P/ at 7c945c2, plus slice 2 regressions."""
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from functools import partial
+from unittest.mock import patch
+
+from odoo.exceptions import UserError
+from odoo.tests import tagged
+from odoo.tests.common import TransactionCase, new_test_user
+from odoo.tools import mute_logger
+
+from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
+
+from .common import ShopeePaymentCase
+from .test_escrow_concurrency import TestEscrowConcurrency as EscrowFixture
+
+LIST = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_escrow_list'
+
+
+class TestEscrowCron(ShopeePaymentCase):
+    """Preserve source discovery, paging, cursor and backlog behavior."""
+
+    def setUp(self):
+        super().setUp()
+        self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')]).unlink()
+        self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 9, 20)
+
+    def _jobs(self):
+        return self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
+
+    def test_discovery_pages_and_enqueues(self):
+        """Every complete page contributes one job per release."""
+        pages = {1: ([{'order_sn': 'A', 'escrow_release_time': 1790916131}], True),
+                 2: ([{'order_sn': 'B', 'escrow_release_time': 1790916132}], False)}
+        with patch(LIST, autospec=True, side_effect=lambda client, f, t, page_no=1, **kw: pages[page_no]
+                   if t - f <= 14 * 86400 else ([], False)):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(sorted(self._jobs().mapped('identity_key')),
+                         [f'shopee_escrow:{self.shopee_store.id}:A', f'shopee_escrow:{self.shopee_store.id}:B'])
+        self.assertEqual(set(self._jobs().mapped('channel')), {'root.shopee'})
+        self.assertGreater(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 9, 20))
+
+    def test_discovery_never_writes_the_integration_row(self):
+        """The order import writes the integration row on every page; a discovery writing it too failed
+        on a serialization error at commit and lost the whole pass while an import ran."""
+        Integration = type(self.shopee_store)
+        with patch(LIST, autospec=True, return_value=([], False)), \
+             patch.object(Integration, 'write', autospec=True, wraps=Integration.write) as write:
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        write.assert_not_called()
+        state = self.env['omni.shopee.escrow.sync.state'].search([('store_id', '=', self.shopee_store.id)])
+        self.assertEqual(len(state), 1)
+        self.assertGreater(state.last_release_time, datetime(2026, 9, 20))
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, state.last_release_time)
+
+    def test_window_starts_at_shop_midnight(self):
+        """The start date is a shop date, like the wallet's: an escrow released at 00:18 (UTC+7) on it was
+        never listed while the window started at 00:00 UTC, though the wallet expects it."""
+        self.shopee_store.write({'shopee_escrow_start_date': '2026-10-01', 'shop_tz': 'Asia/Ho_Chi_Minh'})
+        self.env['omni.shopee.escrow.sync.state'].search([('store_id', '=', self.shopee_store.id)]).unlink()
+        released = int(datetime(2026, 9, 30, 17, 18, tzinfo=timezone.utc).timestamp())
+        seen = []
+
+        def fake(_client, f, t, _page_no=1, **_kw):
+            seen.append(f)
+            return ([{'order_sn': 'EARLY', 'escrow_release_time': released}] if f <= released < t else []), False
+
+        with patch(LIST, autospec=True, side_effect=fake):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(seen[0], int(datetime(2026, 9, 30, 17, tzinfo=timezone.utc).timestamp()))
+        self.assertEqual(self._jobs().mapped('identity_key'), [f'shopee_escrow:{self.shopee_store.id}:EARLY'])
+
+    def test_windows_are_at_most_14_days(self):
+        """Each API window respects Shopee's maximum span."""
+        # start_date is the lower bound of the window (common.py sets 2026-09-01): move both back
+        self.shopee_store.shopee_escrow_start_date = '2026-08-01'
+        self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 8, 1)
+        spans = []
+        with patch(LIST, autospec=True,
+                   side_effect=lambda client, f, t, page_no=1, **kw: spans.append(t - f) or ([], False)):
+            self.shopee_store._shopee_escrow_discovery()
+        self.assertTrue(spans)
+        self.assertTrue(all(span <= 14 * 86400 for span in spans))
+
+    def test_page_limit_bisects_window(self):
+        """A full page cap narrows the window instead of losing releases."""
+        calls = []
+
+        def fake(_client, f, t, page_no=1, **_kw):
+            calls.append((f, t, page_no))
+            if t - f > 3 * 86400:  # "too many" escrows in a wide window: always more=True
+                return [{'order_sn': f'W{f}-{page_no}', 'escrow_release_time': f}], True
+            return [{'order_sn': f'N{f}', 'escrow_release_time': f}], False
+
+        with patch('odoo.addons.omni_shopee.const.ESCROW_LIST_MAX_PAGES', 2), \
+             patch(LIST, autospec=True, side_effect=fake):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertTrue(any(t - f <= 3 * 86400 for f, t, _p in calls))
+        self.assertTrue(self._jobs())
+        self.assertGreater(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 9, 20))
+
+    def test_page_limit_in_minimal_window_keeps_cursor(self):
+        """An incomplete minimal window cannot advance the cursor."""
+        before = self.shopee_store._shopee_escrow_sync_state().last_release_time
+        with patch('odoo.addons.omni_shopee.const.ESCROW_LIST_MAX_PAGES', 1), \
+             patch(LIST, autospec=True, return_value=([{'order_sn': 'A', 'escrow_release_time': 1}], True)):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
+
+    def test_cursor_only_covers_completed_slices(self):
+        """An error in a later slice preserves exactly the completed prefix."""
+        # window_from = max(start_date, cursor - overlap) = 2026-08-01 00:00 in the shop timezone, so the
+        # first slice is exactly [08-01, 08-15]; common.py's start_date (09-01) would hide the first slice.
+        self.shopee_store.write({'shopee_escrow_start_date': '2026-08-01', 'shop_tz': 'UTC'})
+        self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 8, 1)
+        seen = []
+
+        def fake(_client, f, _t, _page_no=1, **_kw):
+            seen.append(f)
+            if len(seen) > 1:
+                raise Exception('boom on the second slice')  # pylint: disable=broad-exception-raised
+            return [], False
+
+        with patch(LIST, autospec=True, side_effect=fake):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0], int(datetime(2026, 8, 1, tzinfo=timezone.utc).timestamp()))
+        # first 14-day slice listed completely, second failed: cursor = end of the first slice
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 8, 15))
+
+    def test_cursor_not_moved_on_error(self):
+        """A failed first slice leaves the last successful cursor untouched."""
+        before = self.shopee_store._shopee_escrow_sync_state().last_release_time
+        with patch(LIST, side_effect=Exception('boom')):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
+
+    def test_backlog_runs_when_discovery_fails(self):
+        """Ready escrows still post when discovery encounters a permanent failure."""
+        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
+        escrow = self.sync('26092879W52MN8')  # waits for invoice → ready
+        self.assertEqual(escrow.state, 'ready')
+        self.invoice(order)
+        with patch(LIST, side_effect=Exception('boom')), \
+             patch.object(type(self.env['omni.store']), 'search',
+                          return_value=self.shopee_store.with_context(queue_job__no_delay=True)):
+            self.env['omni.store']._cron_shopee_escrow()
+        self.assertEqual(escrow.state, 'posted')
+
+    def test_incomplete_config_skipped(self):
+        """Incomplete accounting configuration must prevent API calls."""
+        self.shopee_store.shopee_fee_clearing_account_id = False
+        with patch(LIST) as api, \
+             patch.object(type(self.env['omni.store']), 'search', return_value=self.shopee_store):
+            self.env['omni.store']._cron_shopee_escrow()
+            api.assert_not_called()
+
+    def test_escrow_cron_runs_post_release_recheck(self):
+        """The cron invokes the final post-release recovery stage."""
+        Integration = type(self.shopee_store)
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog', '_shopee_return_credit_note_backlog',
+                  '_shopee_post_release_recheck')
+        mocks = [self.startPatcher(patch.object(Integration, name, autospec=True)) for name in stages]
+        self.env['omni.store']._cron_shopee_escrow()
+        self.assertTrue(mocks[-1].called)
+
+    def test_shop_midnight_ignores_cron_user_timezone(self):
+        """The shop's first second is included even when the cron user is in another timezone."""
+        store = self.shopee_store.with_context(tz='America/New_York')
+        store.write({'shopee_escrow_start_date': '2026-10-01', 'shop_tz': 'Asia/Ho_Chi_Minh'})
+        store._shopee_escrow_sync_state().last_release_time = False
+        first_second = int(datetime(2026, 9, 30, 17, tzinfo=timezone.utc).timestamp())
+        with patch(LIST, autospec=True, return_value=([], False)) as listing:
+            self.assertTrue(store._shopee_escrow_discovery())
+        self.assertEqual(listing.call_args_list[0].args[1], first_second)
+
+    def test_discovery_and_return_trigger_share_unprivileged_identity(self):
+        """Either enqueue order deduplicates to one real job with the operator's ordinary rights."""
+        order_sn = '26092879W52MN8'
+        origin = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(origin)
+        self.assertEqual(self.sync(order_sn).state, 'posted')
+        returned = self.make_return(origin, 'CRON-JOB-IDENTITY', status='ACCEPTED')
+        operator = new_test_user(
+            self.env, login='sp_cron_operator',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        (origin | returned).user_id = operator
+        store = self.shopee_store.with_user(operator)
+        enqueue = (
+            lambda: store._shopee_enqueue_escrows([{'order_sn': order_sn, 'escrow_release_time': 1790916131}]),
+            lambda: store._shopee_after_return_sync(returned.with_user(operator)),
+        )
+        for actions in (enqueue, enqueue[::-1]):
+            self._jobs().unlink()
+            for action in actions:
+                action()
+                queued = self._jobs()
+                self.assertEqual(len(queued), 1)
+                self.assertEqual(queued.identity_key, f'shopee_escrow:{store.id}:{order_sn}')
+                job = Job.load(self.env, queued.uuid)
+                self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (operator.id, False))
+                self.assertEqual(job.recordset.env.company, self.company)
+                self.assertEqual(job.channel, 'root.shopee')
+        self._jobs().unlink()
+        elevated = store.with_env(store.env(su=True))
+        self.assertTrue(elevated.env.su)
+        elevated._shopee_enqueue_escrows([{'order_sn': order_sn, 'escrow_release_time': 1790916131}])
+        job = Job.load(self.env, self._jobs().uuid)
+        self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (operator.id, False))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_cron_stage_errors_are_isolated_and_transients_retry(self):
+        """Each business failure rolls back only that stage; retryable failures still propagate."""
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+                  '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
+        store_type = type(self.shopee_store)
+        for failed in stages:
+            called = []
+
+            def run(store, stage, failed, called):
+                called.append(stage)
+                if stage == failed:
+                    store._shopee_escrow_sync_state().last_release_time = datetime(2026, 1, 1)
+                    raise UserError(self.env._('business failure'))
+
+            with self.subTest(stage=failed), ExitStack() as stack:
+                for stage in stages:
+                    stack.enter_context(patch.object(
+                        store_type, stage, autospec=True,
+                        side_effect=partial(run, stage=stage, failed=failed, called=called)))
+                self.env['omni.store']._cron_shopee_escrow()
+                self.assertEqual(called, list(stages))
+                self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time,
+                                 datetime(2026, 9, 20))
+        with patch.object(store_type, stages[0], side_effect=RetryableJobError('retry')):
+            with self.assertRaises(RetryableJobError):
+                self.perform_job(self.env['omni.store']._cron_shopee_escrow)
+
+
+@tagged('post_install', '-at_install')
+class TestEscrowCronConcurrency(TransactionCase):
+    """A committed late credit note is recovered by the next cron after real NOWAIT contention."""
+
+    cursor_env = EscrowFixture.cursor_env
+    committed_escrow = EscrowFixture.committed_escrow
+
+    @mute_logger('odoo.sql_db', 'odoo.addons.omni_shopee_payment.models.account_move')
+    def test_cron_converges_after_credit_note_posts_under_escrow_lock(self):
+        """Trigger (e) preserves the credit note; Stage D later flags its settled escrow once."""
+        with self.committed_escrow() as escrow_id:
+            refund_id = None
+            try:
+                with self.cursor_env() as env:
+                    escrow = env['omni.shopee.escrow'].browse(escrow_id)
+                    escrow._try_post()
+                    self.assertEqual(escrow.state, 'posted')
+                    escrow.store_id.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
+                    env.cr.commit()
+                with self.cursor_env() as env_a, self.cursor_env() as env_b:
+                    env_a['omni.shopee.escrow'].browse(escrow_id)._lock_row()
+                    escrow = env_b['omni.shopee.escrow'].browse(escrow_id)
+                    invoice = escrow.order_id.invoice_ids
+                    reversal = env_b['account.move.reversal'].with_context(
+                        active_model='account.move', active_ids=invoice.ids).create({
+                            'journal_id': invoice.journal_id.id, 'reason': 'Task 9 late refund under lock'})
+                    refund = env_b['account.move'].browse(reversal.refund_moves()['res_id'])
+                    refund.action_post()
+                    self.assertEqual((refund.state, refund.amount_residual), ('posted', 100))
+                    self.assertFalse(escrow.post_release_return)
+                    refund_id = refund.id
+                    env_b.cr.commit()
+                with self.cursor_env() as env:
+                    with patch(LIST, autospec=True, return_value=([], False)):
+                        env['omni.store']._cron_shopee_escrow()
+                        env['omni.store']._cron_shopee_escrow()
+                    escrow = env['omni.shopee.escrow'].browse(escrow_id)
+                    self.assertTrue(escrow.post_release_return)
+                    self.assertEqual(len(escrow.activity_ids.filtered(
+                        lambda activity: 'Hoàn trả sau khi escrow' in (activity.summary or ''))), 1)
+            finally:
+                if refund_id:
+                    with self.cursor_env() as env:
+                        refund = env['account.move'].browse(refund_id)
+                        refund.button_draft()
+                        refund.unlink()
+                        env.cr.commit()
