@@ -297,9 +297,17 @@ class ShopeeEscrow(models.Model):
                 summary = self.env._('Lỗi hạch toán escrow Shopee: %s', self.order_sn)
                 if not self.activity_ids.filtered(lambda activity: activity.summary == summary):
                     self.activity_schedule(
-                        'mail.mail_activity_data_todo', summary=summary, user_id=self.env.user.id,
+                        'mail.mail_activity_data_todo', summary=summary, user_id=self._accounting_alert_user().id,
                         note=self.env._('Kiểm tra cấu hình kế toán và chứng từ, rồi thử lại đối soát. Lỗi: %s',
                                         type(ex).__name__))
+
+    def _accounting_alert_user(self):
+        """Who handles a failed posting: never the cron's service user while a real owner exists.
+        Store alert users (accounting) first, then the order's and the store's salesperson."""
+        self.ensure_one()
+        store = self.store_id.sudo()
+        return (store.alert_user_ids[:1] or self.sudo().order_id.user_id or store.user_id
+                or self.env.user)
 
     def _try_post_one(self):
         self.ensure_one()

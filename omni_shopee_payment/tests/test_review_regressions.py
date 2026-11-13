@@ -118,6 +118,39 @@ class TestReviewRegressions(ShopeePaymentCase):
         self.assertNotIn('private details', ' '.join(logged.output))
         self.assertNotIn('private details', escrow.activity_ids.note)
 
+    def test_backlog_activity_goes_to_a_real_owner_not_the_cron_user(self):
+        """README step 4 runs the backlog as a dedicated cron user: its tasks must reach real people."""
+        cron_user = new_test_user(
+            self.env, login='sp_task12_cron', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        salesperson = new_test_user(
+            self.env, login='sp_task12_sales', groups='sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        store_salesperson = new_test_user(
+            self.env, login='sp_task12_store_sales', groups='sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        order = self.make_order(SN, 1)
+        order.user_id = salesperson
+        logger = 'odoo.addons.omni_shopee_payment.models.omni_shopee_escrow'
+        cases = (
+            ('alert user', self.accountant, store_salesperson, order, self.accountant),
+            ('order salesperson', False, store_salesperson, order, salesperson),
+            ('store salesperson', False, store_salesperson, False, store_salesperson),
+        )
+        for name, alert, store_user, sale, expected in cases:
+            with self.subTest(owner=name):
+                self.shopee_store.write({'alert_user_ids': [(6, 0, alert.ids if alert else [])],
+                                         'user_id': store_user.id})
+                escrow = self.env['omni.shopee.escrow'].create({
+                    'store_id': self.shopee_store.id, 'order_sn': 'OWNER-' + name, 'state': 'ready',
+                    'order_id': sale.id if sale else False})
+                with patch.object(type(escrow), '_try_post', autospec=True,
+                                  side_effect=UserError(self.env._('failed'))), \
+                     self.assertLogs(logger, level='WARNING'):
+                    self.perform_job(escrow.with_user(cron_user)._shopee_post_from_backlog)
+                self.assertEqual(escrow.activity_ids.user_id, expected)
+                self.assertNotEqual(escrow.activity_ids.user_id, cron_user)
+
     def test_retry_pending_has_no_ready_since(self):
         """Retry without a release must not start the invoice waiting timeout."""
         escrow = self.env['omni.shopee.escrow'].create({
