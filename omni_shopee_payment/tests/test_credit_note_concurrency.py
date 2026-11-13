@@ -66,6 +66,51 @@ class TestCreditNoteConcurrency(TransactionCase):
                     returned.unlink()
                     env.cr.commit()
 
+    @mute_logger('odoo.sql_db', 'odoo.addons.omni_shopee_payment.models.account_move',
+                 'odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_return_sync_survives_busy_escrow(self):
+        """F2: NOWAIT contention during return sync must not roll back the return or its credit note."""
+        with self.committed_escrow() as escrow_id:
+            return_id = None
+            try:
+                with self.cursor_env() as env_a, self.cursor_env() as env_b:
+                    env_a['omni.shopee.escrow'].browse(escrow_id)._lock_row()
+                    origin = env_b['omni.shopee.escrow'].browse(escrow_id).order_id
+                    origin.action_confirm()
+                    origin.order_line.qty_delivered = 1
+                    origin.invoice_ids.journal_id.default_account_id = origin.invoice_ids.invoice_line_ids.account_id
+                    returned = env_b['sale.order'].create({
+                        'omni_is_return': True, 'omni_return_origin_id': origin.id,
+                        'omni_shopee_return_sn': 'S2-F2-BUSY', 'omni_shopee_return_status': 'ACCEPTED',
+                        'order_line': [(0, 0, {
+                            'product_id': origin.order_line.product_id.id,
+                            'omni_origin_line_id': origin.order_line.id, 'product_uom_qty': -1,
+                            'price_unit': 100, 'tax_ids': [(5, 0, 0)],
+                        })],
+                    })
+                    returned.action_confirm()
+                    origin.omni_store_id._shopee_update_return_order(
+                        returned, {}, 'REFUND_PAID', 'RETURN_AND_REFUND', 100)
+                    return_id = returned.id
+                    env_b.cr.commit()
+                with self.cursor_env() as env:
+                    returned = env['sale.order'].browse(return_id)
+                    self.assertEqual((returned.state, returned.omni_shopee_return_status), ('sale', 'REFUND_PAID'))
+                    self.assertTrue(returned.omni_shopee_refund_paid)
+                    self.assertEqual((returned.invoice_ids.move_type, returned.invoice_ids.state,
+                                      returned.invoice_ids.amount_total), ('out_refund', 'posted', 100))
+                    self.assertEqual(env['omni.shopee.escrow'].browse(escrow_id).state, 'ready')
+            finally:
+                if return_id:
+                    with self.cursor_env() as env:
+                        returned = env['sale.order'].browse(return_id)
+                        returned.invoice_ids.button_draft()
+                        returned.invoice_ids.unlink()
+                        returned._action_cancel()
+                        returned.omni_return_origin_id._action_cancel()
+                        returned.unlink()
+                        env.cr.commit()
+
 
 class TestCreditNoteCaller(ShopeePaymentCase):
     """Credit-note records returned to accounting callers retain their original permissions."""

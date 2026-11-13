@@ -246,8 +246,13 @@ class OmniStorePayment(models.Model):
         return_so._shopee_credit_note_safely()  # trigger (a)
         if not return_so._shopee_refund_settled():
             self._shopee_enqueue_refund_evidence(return_so)
-        # sudo: the job runs as whoever enqueued the sync, who may lack escrow rights (as trigger e)
-        self.env['omni.shopee.escrow'].sudo()._reevaluate_for_origin(return_so.omni_return_origin_id)
+        try:
+            with self.env.cr.savepoint():
+                # Re-evaluate only the return's origin under accounting privileges, as trigger (e).
+                self.env['omni.shopee.escrow'].sudo()._reevaluate_for_origin(return_so.omni_return_origin_id)
+        except BUSINESS_ERRORS as ex:
+            self._omni_reraise_if_transient(ex)
+            _logger.warning('Shopee escrow re-evaluation after return sync failed [%s]', type(ex).__name__)
         return res
 
     def _shopee_post_release_recheck(self):
@@ -317,8 +322,8 @@ class OmniStorePayment(models.Model):
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
         for escrow in escrows:
-            # Evidence refresh alone runs under the store elevation; no returned elevated records.
-            self.sudo().with_company(self.company_id).with_delay(
+            # The whole sync may post accounting documents: retain the enqueue user without sudo.
+            self.sudo(False).with_company(self.company_id).with_delay(
                 identity_key=f'shopee_escrow:{self.id}:{escrow.order_sn}',
                 description=f'{self.name}: Shopee refund evidence {escrow.order_sn}',
                 channel='root.shopee',

@@ -12,9 +12,11 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests.common import new_test_user
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
 from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 from .common import RELEASE_TS, ShopeePaymentCase
@@ -559,3 +561,44 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(return_2._shopee_refund_settled())
         self.assertFalse(self.refunds(return_1))
         self.assertFalse(self.refunds(return_2))
+
+    def test_refund_evidence_job_keeps_enqueue_user_without_sudo(self):
+        """F1: an elevated caller must not persist superuser privileges into the accounting job."""
+        escrow, return_so, detail, snapshot = self._posted_before_late_return()
+        operator = new_test_user(
+            self.env, login='sp_evidence_operator',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        store = self.shopee_store.with_user(operator).sudo()
+        store._shopee_after_return_sync(return_so.with_user(operator))
+        queued = self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{store.id}:LATE-EVIDENCE')])
+        self.assertEqual(len(queued), 1)
+        job = Job.load(self.env, queued.uuid)
+        self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (operator.id, False))
+        self.assertEqual(job.recordset.env.company, self.company)
+        self.assertEqual(job.channel, 'root.shopee')
+        with self.mock_shopee('LATE-EVIDENCE', detail=detail):
+            job.perform()
+        self.assertEqual((self.refunds(return_so).state, self.refunds(return_so).amount_total),
+                         ('posted', 100000))
+        self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+
+    def test_refund_evidence_job_cannot_elevate_salesperson(self):
+        """F1: a sales-only enqueue user cannot silently post accounting documents."""
+        _escrow, return_so, detail, _snapshot = self._posted_before_late_return()
+        seller = new_test_user(
+            self.env, login='sp_evidence_seller',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        (return_so | return_so.omni_return_origin_id).user_id = seller
+        self.shopee_store.with_user(seller)._shopee_after_return_sync(return_so.with_user(seller))
+        queued = self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{self.shopee_store.id}:LATE-EVIDENCE')])
+        self.assertEqual(len(queued), 1)
+        job = Job.load(self.env, queued.uuid)
+        self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (seller.id, False))
+        with self.mock_shopee('LATE-EVIDENCE', detail=detail), self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                job.perform()
+        self.assertFalse(self.refunds(return_so))
