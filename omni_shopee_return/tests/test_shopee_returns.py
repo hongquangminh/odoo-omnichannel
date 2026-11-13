@@ -80,6 +80,29 @@ class TestShopeeReturns(ShopeeReturnCase):
             job = Job.load(self.env, jobs.uuid)
             self.assertEqual((job.recordset.env.uid, job.recordset.env.su), (self.cron_operator.id, False))
 
+    def test_returns_cron_transient_isolates_shop_and_keeps_other_jobs(self):
+        """Jobs from the successful shops survive; the failed shop's partial batch rolls back."""
+        stores = self.shopee_store
+        for suffix in ('failing', 'after'):
+            stores |= self.shopee_store.copy({'name': suffix, 'shopee_shop_id': 'task12-' + suffix})
+
+        def sync(store, hours_back):
+            self.assertEqual(hours_back, 3)
+            store.with_delay(identity_key=f'task12-return:{store.id}', channel='root.shopee'
+                             )._shopee_process_return(return_sn='TASK12')
+            if store.id == stores[1].id:
+                raise RetryableJobError('private API details must not be logged')
+
+        with patch.object(type(stores), 'search', return_value=stores.with_user(self.cron_operator)), \
+             patch.object(type(stores), '_shopee_sync_returns', autospec=True, side_effect=sync), \
+             self.assertLogs('odoo.addons.omni_shopee_return.models.omni_store_return', level='WARNING') as logged:
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_sync_returns(hours_back=3)
+        self.assertEqual(len(logged.records), 1)
+        self.assertNotIn('private API details', logged.output[0])
+        jobs = self.env['queue.job'].search([('identity_key', '=like', 'task12-return:%')])
+        self.assertEqual(set(jobs.mapped('identity_key')),
+                         {f'task12-return:{stores[0].id}', f'task12-return:{stores[2].id}'})
+
     def test_regular_procurement_location_does_not_override_rule_source(self):
         """A generic location key must not redirect an ordinary sale's delivery."""
         self.warehouse.delivery_steps = 'ship_only'

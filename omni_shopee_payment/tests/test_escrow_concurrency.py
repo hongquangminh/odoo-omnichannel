@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,import-error,no-name-in-module,too-many-locals
 """Two real transactions contend for one escrow; no timing or fake job context."""
 from contextlib import contextmanager
+from unittest.mock import patch
 
 from odoo import SUPERUSER_ID, api
 from odoo.sql_db import db_connect
@@ -11,6 +12,7 @@ from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
+from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
 @tagged('post_install', '-at_install')
@@ -109,6 +111,25 @@ class TestEscrowConcurrency(TransactionCase):
                 env['res.partner'].browse(partner_id).unlink()
                 env['account.account'].browse(account_ids).unlink()
                 env.cr.commit()
+
+    @mute_logger('odoo.sql_db')
+    def test_sync_busy_row_retries_before_replacing_amounts(self):
+        """A real contending transaction prevents applying API data before the posting lock."""
+        with self.committed_escrow() as escrow_id:
+            with self.cursor_env() as env_a, self.cursor_env() as env_b:
+                env_b.cr.execute("SET LOCAL lock_timeout = '100ms'")
+                first = env_a['omni.shopee.escrow'].browse(escrow_id)
+                second = env_b['omni.shopee.escrow'].browse(escrow_id)
+                first._lock_row()
+                detail = {'order_sn': first.order_sn, 'order_income': {'escrow_amount': 999}}
+                job = Job(second.store_id._shopee_sync_escrow, args=(second.order_sn,), channel='root.shopee')
+                job.store()
+                with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=detail), \
+                     self.assertRaises(RetryableJobError):
+                    job.perform()
+                second.invalidate_recordset()
+                self.assertEqual(second.escrow_amount, 100)
+                self.assertFalse(second.raw_data)
 
     @mute_logger('odoo.sql_db')
     def test_sync_and_backlog_create_one_payment(self):

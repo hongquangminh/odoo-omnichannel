@@ -675,7 +675,7 @@ class OmniStore(models.Model):
                 with self.env.cr.savepoint():
                     integration.with_company(integration.company_id)._shopee_sync_returns(hours_back=hours_back)
             except Exception as ex:  # pylint: disable=broad-exception-caught
-                integration._omni_reraise_if_transient(ex)
+                # The next cron retries this shop; preserve other shops' queued work.
                 _logger.warning("Shopee return sync failed for store %s (%s).", integration.id, type(ex).__name__)
         return None
 

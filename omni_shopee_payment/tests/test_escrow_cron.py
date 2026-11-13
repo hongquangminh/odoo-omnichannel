@@ -268,7 +268,7 @@ class TestEscrowCron(ShopeePaymentCase):
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cron_stage_errors_are_isolated_and_transients_retry(self):
-        """Each business failure rolls back only that stage; retryable failures still propagate."""
+        """Each failed stage rolls back alone; transient stages retry on the next cron pass."""
         stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
                   '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
         store_type = type(self.shopee_store)
@@ -291,8 +291,10 @@ class TestEscrowCron(ShopeePaymentCase):
                 self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time,
                                  datetime(2026, 9, 20))
         with patch.object(store_type, stages[0], side_effect=RetryableJobError('retry')):
-            with self.assertRaises(RetryableJobError):
+            logger = 'odoo.addons.omni_shopee_payment.models.omni_store_payment'
+            with self.assertLogs(logger, level='WARNING') as logged:
                 self.perform_job(self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow)
+            self.assertIn('RetryableJobError', logged.output[0])
 
 
 @tagged('post_install', '-at_install')

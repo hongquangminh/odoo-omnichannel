@@ -246,6 +246,50 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(len(self._refunds(returned)), 1)
         self.assertEqual(self._refunds(returned).amount_total, 100)
 
+    def test_receipt_survives_credit_note_failure_and_backlog_recovers(self):
+        """The receipt stays done even when credit-note recovery encounters a retryable error."""
+        product = self.env['product.product'].create({
+            'categ_id': self.category.id, 'name': 'Receipt isolation', 'is_storable': True,
+            'invoice_policy': 'delivery', 'taxes_id': [(5, 0, 0)]})
+        self.env['stock.quant']._update_available_quantity(product, self.warehouse.lot_stock_id, 1)
+        origin = self.make_order('RECEIPT-ISOLATION', 100, product=product)
+        origin.picking_ids.move_ids.quantity = 1
+        self._deliver(origin.picking_ids)
+        self.invoice(origin)
+        returned = self.make_return(origin, 'RECEIPT-ISOLATION-R', status='REFUND_PAID')
+        receipt = returned.picking_ids
+        receipt.move_ids.quantity = 1
+
+        def fail(order):
+            order.client_order_ref = 'must roll back'
+            raise RetryableJobError('private failure details')
+
+        with patch.object(type(returned), '_shopee_create_return_credit_note', autospec=True, side_effect=fail), \
+             self.assertLogs('odoo.addons.omni_shopee_payment.models.stock_picking', level='WARNING') as logged:
+            receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(returned.order_line.qty_delivered, -1)
+        self.assertFalse(returned.client_order_ref)
+        self.assertFalse(self._refunds(returned))
+        self.assertNotIn('private failure details', ' '.join(logged.output))
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._refunds(returned)), 1)
+        self.assertEqual(self._refunds(returned).amount_total, 100)
+
+    def test_post_release_recheck_keeps_credit_notes_older_than_backlog_window(self):
+        """Stage D must discover old unflagged late refunds, including notes posted while locked."""
+        origin, escrow, refund = self._late_refund_flagged()
+        escrow.post_release_return = False
+        self._flag_activities(escrow).unlink()
+        old = fields.Datetime.now() - timedelta(days=120)
+        self.env.cr.execute('UPDATE account_move SET create_date = %s, date = %s WHERE id = %s',
+                            [old, old.date(), refund.id])
+        refund.invalidate_recordset(['create_date', 'date'])
+        self.assertIn(origin, self.shopee_store._shopee_open_refund_origins())
+        self.shopee_store._shopee_post_release_recheck()
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(len(self._flag_activities(escrow)), 1)
+
     def test_escrow_waits_then_posts_after_note(self):
         order = self.make_order('2609261SVU4UBW', self.invoice_amount('2609261SVU4UBW'))
         self.invoice(order)

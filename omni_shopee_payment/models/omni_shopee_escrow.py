@@ -293,6 +293,13 @@ class ShopeeEscrow(models.Model):
             # Accounting failures need the shared retry classifier, without reading store credentials.
             self.env['omni.store']._omni_reraise_if_transient(ex)
             _logger.warning('Shopee escrow %s: backlog post failed [%s]', self.id, type(ex).__name__)
+            if isinstance(ex, (UserError, ValidationError, AccessError)):
+                summary = self.env._('Lỗi hạch toán escrow Shopee: %s', self.order_sn)
+                if not self.activity_ids.filtered(lambda activity: activity.summary == summary):
+                    self.activity_schedule(
+                        'mail.mail_activity_data_todo', summary=summary, user_id=self.env.user.id,
+                        note=self.env._('Kiểm tra cấu hình kế toán và chứng từ, rồi thử lại đối soát. Lỗi: %s',
+                                        type(ex).__name__))
 
     def _try_post_one(self):
         self.ensure_one()
@@ -622,7 +629,7 @@ class ShopeeEscrow(models.Model):
         self.check_access('write')
         for escrow in self.filtered(lambda e: e.state == 'to_review'):
             escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'review_reason': False,
-                          'ready_since': fields.Datetime.now()})
+                          'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow._try_post()
 
     def action_mark_manual(self, reason):
@@ -642,7 +649,7 @@ class ShopeeEscrow(models.Model):
         self.check_access('write')
         for escrow in self.filtered(lambda e: e.state == 'skipped' and e.skip_reason == 'manual'):
             escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
-                          'ready_since': fields.Datetime.now()})
+                          'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow.message_post(body=self.env._('Mở lại bởi %s', self.env.user.name))
 
     def action_open_reason_wizard(self):

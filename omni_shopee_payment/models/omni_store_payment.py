@@ -198,6 +198,9 @@ class OmniStorePayment(models.Model):
             self._omni_reraise_if_transient(ex)
             _logger.info('Shopee escrow unavailable [%s]', ex.base_code)
             return None
+        if escrow:
+            # The API call may outlast a backlog settlement; re-read under its posting lock.
+            escrow._lock_row()
         if escrow and escrow.state == 'posted':
             escrow._refresh_refund_evidence(detail)
             escrow._uncredited_return_orders().with_env(self.env)._shopee_credit_note_safely()
@@ -255,7 +258,7 @@ class OmniStorePayment(models.Model):
                     with self.env.cr.savepoint():
                         getattr(store, stage)()
                 except Exception as ex:  # pylint: disable=broad-exception-caught
-                    store._omni_reraise_if_transient(ex)
+                    # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
         return None
 
@@ -282,7 +285,15 @@ class OmniStorePayment(models.Model):
             order_sn = item.get('order_sn')
             if not order_sn:
                 continue
-            released = datetime.fromtimestamp(int(item['escrow_release_time']), tz=timezone.utc).replace(tzinfo=None)
+            raw_time = item.get('escrow_release_time')
+            try:
+                timestamp = int(raw_time)
+                if isinstance(raw_time, bool) or timestamp <= 0:
+                    raise ValueError
+                released = datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
+            except (TypeError, ValueError, OverflowError, OSError):
+                _logger.warning('Shopee store %s: escrow item skipped, invalid release time', self.id)
+                continue
             self.sudo(False).with_company(self.company_id).with_delay(
                 identity_key=f'shopee_escrow:{self.id}:{order_sn}',
                 description=f'{self.name}: Shopee escrow {order_sn}',
