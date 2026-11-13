@@ -43,6 +43,8 @@ Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:
 
 - **`Omnichannel / User`** (`omni_core.group_omni_user`): Xem thông tin cửa hàng và bấm kích hoạt các tác vụ nhập đơn. Khi người dùng bấm nút ("Nhập đơn ngay", nhập lại đơn bỏ qua, thử lại đơn lỗi), job nền được xếp hàng và thực thi dưới quyền của chính người dùng đó. Do đó, để nhập đơn từ nút bấm, người dùng cần được cấp thêm quyền Bán hàng (`sales_team.group_sale_salesman`), quyền tạo Liên hệ (`base.group_partner_manager`), cùng quyền Kho và Kế toán (Invoicing) phù hợp với các bước xử lý trạng thái đơn hàng (được kiểm chứng qua bài test `test_omni_user_import_end_to_end`).
 - **Tiến trình nhập đơn định kỳ**: Chạy tự động dưới quyền user của cron.
+- **Cron escrow và returns (bắt buộc trước khi bật đồng bộ)**: Tạo user riêng khác OdooBot/uid=1, có đủ `omni_core.group_omni_user`, `sales_team.group_sale_salesman`, `account.group_account_user`; allowed companies chứa mọi công ty có store, quyền sở hữu/đội bán hàng cho phép xử lý tất cả đơn liên quan. Gán `user_id` của cả `omni_shopee_payment.ir_cron_shopee_escrow`, `omni_shopee_return.ir_cron_shopee_sync_returns` và `omni_shopee_return.ir_cron_shopee_sync_returns_daily` cho user này. Hai entrypoint dừng trước mọi xử lý/enqueue và ghi một ERROR mỗi lượt nếu `env.su=True` (gồm uid=1 và user thường được nâng quyền). XML `noupdate="1"` không tự sửa `user_id` khi nâng cấp. Không tự tạo user/cấp quyền bằng XML.
+- **Kế toán escrow**: Có menu riêng dưới Kế toán, không cần quyền Omnichannel. Nút **Lấy escrow** trên đơn bán cần cả Omnichannel và Accounting, cùng quyền đọc cửa hàng. Salesman không đọc được `raw_data`; escrow chỉ liên kết đơn cùng công ty. Trạng thái đơn chỉ tạo/post hoá đơn, không có cờ ghi payment; payment tự động đi qua escrow.
 - **`Omnichannel / Administrator`** (`omni_core.group_omni_manager`): Dành cho quản trị viên cấu hình cửa hàng và quản lý danh mục/kho: kết nối Shopee OAuth, nhập sản phẩm Shopee, xuất tồn kho và quản lý/đồng bộ vị trí kho (`omni.store.location`).
 
 ## Cảnh báo đồng bộ
@@ -64,3 +66,20 @@ Mỗi bảo đảm trong thiết kế hệ thống được kiểm chứng qua c
 - **Đơn hàng một kiện:** Một đơn chỉ gồm một kiện; đơn nhiều kiện báo lỗi `ValidationError`: `omni_shopee/tests/test_shopee_order_parser.py::TestShopeeOrderParser::test_parse_split_package_rejection`.
 - **Thuế VAT 8% (9.5a):** VAT 8% đã gồm thuế trên dòng sản phẩm, giảm giá, voucher người bán, phí ship; tổng đơn không đổi: `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_e2e_real_parser_seller_voucher_carries_tax`, `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_discount_voucher_and_shipping_lines_carry_the_shop_tax`, `omni_shopee/tests/test_shopee_sale_tax.py::TestShopeeSaleTaxOrderBuild::test_product_line_carries_the_shop_tax`.
 - **Đơn hoàn CLOSED (D8):** Đơn hoàn `CLOSED` không tự coi là đã hoàn tiền (lát 2: xử lý đơn hoàn và hoàn tiền tại module `omni_shopee_return` / `omni_shopee_payment`).
+
+## Đối soát Shopee (lát 2)
+
+Escrow nằm tại **Omnichannel → Operations → Shopee Escrow** và **Kế toán → Shopee Escrow → Đối soát escrow**. Cả hai menu dành cho nhóm kế toán; yêu cầu hoàn chờ đơn gốc có ở cả hai nhánh. Kế toán không cần quyền Omnichannel để thử lại escrow hoặc đánh dấu đã xử lý tay; chỉ quản lý kế toán được huỷ đối soát và mở lại bản ghi đã xử lý tay.
+
+Nút **Lấy escrow** trên đơn bán yêu cầu đồng thời quyền Omnichannel, quyền kế toán và quyền đọc cửa hàng. Nút chỉ làm mới số liệu, không cấp mốc release cho escrow chưa được phát hành. Cấu hình trạng thái đơn chỉ tạo/post hoá đơn; không thêm cờ ghi payment khi dùng `omni_shopee_payment`. Payment tự động chỉ được tạo qua luồng đối soát escrow.
+
+Trước nâng cấp, dừng cron/worker liên quan và rà mọi `queue.job` Shopee cũ còn chờ có recordset lưu `su=True`, tối thiểu `_shopee_sync_escrow`, `_shopee_post_from_backlog`, `_shopee_credit_note_safely`, `_shopee_process_return` và mọi job phát sinh từ chúng. Không giới hạn theo commit hoặc chỉ lọc identity `shopee_escrow:*`. Lưu bằng chứng, huỷ/dọn theo quy trình rồi cho user thường đủ quyền xếp lại hoặc đối soát tay; không phát lại trực tiếp job `su=True`. Đổi `ir.cron.user_id` không sửa quyền đã lưu trong job. Xem bước 5 checklist nâng cấp trong [README payment](omni_shopee_payment/README.rst). `shop_tz` phải đúng. Stage C chỉ bù đơn hoàn tạo trong 90 ngày gần nhất; quá hạn kế toán tạo credit note tay. User kho không có Invoicing nhận hàng bình thường, Stage C xử lý kế toán sau. Discovery quá 10.000 đơn/giờ có thể gặp `EscrowListingIncomplete`; mốc chỉ tiến qua lát đã quét đủ.
+
+Cấu hình queue:
+
+```ini
+[queue_job]
+channels = root:4,root.shopee:2
+```
+
+Checklist chi tiết và ghi chú phần port từ XEDAP `7c945c2`: [đơn hoàn](omni_shopee_return/README.rst), [escrow và credit note](omni_shopee_payment/README.rst). Nội dung lát 2 trong mục Phân quyền/Đối soát trên đây là hướng dẫn mới theo spec và quyết định triển khai; nội dung port README được chỉ rõ tại từng mục trong hai README module.

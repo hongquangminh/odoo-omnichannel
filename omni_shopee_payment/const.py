@@ -1,0 +1,58 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Escrow fee types, states and freeze fields from XEDAP P/ at 7c945c2."""
+# Fee types of shopee.escrow.line (spec §4.2)
+FEE_TYPES = [
+    ('commission', 'Phí cố định / hoa hồng'),
+    ('service', 'Phí dịch vụ'),
+    ('transaction', 'Phí thanh toán'),
+    ('ams', 'Phí tiếp thị liên kết (AMS)'),
+    ('shipping', 'Phí vận chuyển người bán chịu'),
+    ('return_shipping', 'Phí vận chuyển hoàn hàng'),
+    ('other', 'Phí khác'),
+    ('adjustment', 'Điều chỉnh Shopee'),
+]
+SIMPLE_FEE_FIELDS = (
+    ('commission', 'commission_fee'),
+    ('service', 'service_fee'),
+    ('transaction', 'seller_transaction_fee'),
+    ('ams', 'order_ams_commission_fee'),
+)
+RETURN_SHIPPING_FIELDS = ('reverse_shipping_fee', 'final_return_to_seller_shipping_fee', 'return_handling_fee')
+ESCROW_OTHER_FEE_FIELDS = (
+    'campaign_fee', 'seller_order_processing_fee', 'ads_escrow_top_up_fee_or_technical_support_fee',
+    'fbs_fee', 'withholding_tax', 'withholding_vat_tax', 'withholding_pit_tax', 'withholding_cit_tax',
+)
+AMOUNT_FIELDS = (
+    'escrow_amount', 'escrow_amount_after_adjustment', 'cost_of_goods_sold', 'original_cost_of_goods_sold',
+    'voucher_from_seller', 'voucher_from_shopee', 'coins', 'buyer_paid_shipping_fee', 'seller_return_refund',
+)
+
+ESCROW_STATES = [
+    ('pending', 'Chưa release'),
+    ('ready', 'Sẵn sàng'),
+    ('posted', 'Đã đối soát'),
+    ('to_review', 'Cần xem xét'),
+    ('skipped', 'Bỏ qua'),
+]
+SKIP_REASONS = [
+    ('no_order', 'Đơn chưa có trong Odoo'),
+    ('cancelled_empty', 'Đơn huỷ, escrow bằng 0'),
+    ('manual', 'Đã xử lý tay'),
+]
+SETTLEMENT_TYPES = [('payment', 'Payment'), ('reconcile', 'Chỉ đối trừ')]
+
+# Freeze (spec §4.1)
+UNFREEZE_KEY = 'shopee_escrow_unfreeze'
+FROZEN_FIELDS = frozenset(
+    {'state', 'raw_data', 'release_time', 'line_ids', 'difference', 'receivable_at_check', 'settlement_type',
+     'settlement_id', 'payment_id', 'reconciled_line_ids', 'currency_id', 'order_id', 'order_sn',
+     'store_id', 'return_order_sn_list', 'post_release_adjustment'} | set(AMOUNT_FIELDS)
+)
+
+# Discovery (spec §4.4)
+DISCOVERY_OVERLAP_SECONDS = 24 * 3600
+DISCOVERY_MIN_SLICE_SECONDS = 3600  # below this a slice that still hits the page limit fails discovery
+RETURN_CREDIT_NOTE_BACKLOG_DAYS = 90
+# Return shipping that brings no goods back (get_return_detail.reverse_logistics_status): the credit note is
+# a price allowance ("giảm giá hàng bán, khách giữ hàng"), not a sales return (chief accountant, 2026-10-09)
+SHOPEE_NO_GOODS_LOGISTICS = ('LOGISTICS_REQUEST_CANCELED', 'LOGISTICS_NOT_STARTED')

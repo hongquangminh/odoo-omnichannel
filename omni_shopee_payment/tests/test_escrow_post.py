@@ -1,0 +1,243 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
+# pylint: disable=protected-access,invalid-name,line-too-long
+
+from datetime import date, datetime
+from unittest.mock import patch
+
+from odoo.tests.common import new_test_user
+
+from .common import ShopeePaymentCase
+from .escrow_fixtures import ESCROW_FIXTURES
+
+PLAIN = [sn for sn, d in ESCROW_FIXTURES.items() if d['order_income'].get('cost_of_goods_sold')]
+
+
+class TestEscrowPost(ShopeePaymentCase):
+
+    def _settle(self, order_sn):
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        invoice = self.invoice(order)
+        return order, invoice, self.sync(order_sn)
+
+    def test_full_balance_every_plain_fixture(self):
+        for order_sn in PLAIN:
+            with self.subTest(order_sn=order_sn):
+                _order, invoice, escrow = self._settle(order_sn)
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+                payment = escrow.payment_id
+                self.assertEqual(payment.journal_id, self.wallet)
+                self.assertEqual(payment.amount, escrow.escrow_amount_after_adjustment)
+                move_lines = payment.move_id.line_ids
+                fee_lines = move_lines.filtered(lambda line: line.account_id == self.clearing)
+                # one move line per fee line: the withholding drop / write-off collapse would break this
+                self.assertEqual(len(fee_lines), len(escrow.line_ids))
+                self.assertEqual(sorted(fee_lines.mapped('debit')), sorted(escrow.line_ids.mapped('amount')))
+                self.assertEqual(fee_lines.partner_id, self.shopee_partner)
+                self.assertEqual(escrow.settlement_type, 'payment')
+                self.assertEqual(escrow.settlement_id.payment_id, payment)
+                self.assertTrue(escrow.settlement_id.partial_ids)
+                self.assertEqual(len(escrow.settlement_id.partial_snapshot), len(escrow.settlement_id.partial_ids))
+
+    def test_second_try_post_is_noop(self):
+        _order, _invoice, escrow = self._settle('26092879W52MN8')
+        escrow._try_post()
+        self.sync('26092879W52MN8')
+        self.assertEqual(self.env['account.payment'].search_count(
+            [('memo', '=', '26092879W52MN8'), ('journal_id', '=', self.wallet.id)]), 1)
+
+    def test_in_tolerance_difference_on_adjustment(self):
+        # the smallest amount the company currency holds (1 VND, which has no decimals), within the default tolerance
+        unit = self.env.company.currency_id.rounding
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn) + unit)
+        invoice = self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted')
+        adj = escrow.payment_id.move_id.line_ids.filtered(lambda line: line.account_id == self.adjust)
+        self.assertAlmostEqual(sum(adj.mapped('balance')), unit)
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+    def test_negative_escrow_outbound(self):
+        order_sn = '2609261SVU4UBW'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        return_so = self.make_return(order, self.fixture_return_sn(order_sn))
+        refund = return_so._create_invoices(final=True)
+        refund.action_post()
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.payment_id.payment_type, 'outbound')
+        self.assertEqual(escrow.payment_id.amount, 37700)
+
+    def test_zero_escrow_no_fees_reconcile_only(self):
+        order_sn = 'ZERO1'
+        order = self.make_order(order_sn, 100000)
+        invoice = self.invoice(order)
+        return_so = self.make_return(order, 'RZERO1')
+        refund = return_so._create_invoices(final=True)
+        refund.action_post()
+        detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO1'],
+                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}}
+        escrow = self.sync(order_sn, detail=detail)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.settlement_type, 'reconcile')
+        self.assertFalse(escrow.payment_id)
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+        self.assertTrue(escrow.settlement_id.partial_ids)
+
+    def test_zero_escrow_in_tolerance_leaves_one_line_open(self):
+        order_sn = 'ZERO2'
+        order = self.make_order(order_sn, 100000)
+        invoice = self.invoice(order)
+        return_so = self.make_return(order, 'RZERO2')
+        unit = self.env.company.currency_id.rounding  # 1 VND, which has no decimals
+        return_so.order_line.price_unit = 100000 - unit
+        refund = return_so._create_invoices(final=True)
+        refund.action_post()
+        detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO2'],
+                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}}
+        escrow = self.sync(order_sn, detail=detail)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.settlement_type, 'reconcile')
+        self.assertAlmostEqual(escrow.difference, unit)
+        self.assertAlmostEqual(invoice.amount_residual, unit)
+        self.assertTrue(refund.currency_id.is_zero(refund.amount_residual))
+
+    def test_partial_reconcile_with_zero_sum_goes_to_review(self):
+        """Open +X and -X sum to zero and some partial exists: the per-line check must still refuse."""
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        invoice = self.invoice(order)
+        other = self.invoice(self.make_order('OTHER-1', 1000))
+        other_payment = self.env['account.payment'].create({
+            'payment_type': 'inbound', 'partner_type': 'customer', 'partner_id': other.partner_id.id,
+            'amount': 1000, 'journal_id': self.wallet.id})
+        other_payment.action_post()
+        unrelated = (other | other_payment.move_id).line_ids.filtered(
+            lambda line: line.account_id.account_type == 'asset_receivable')
+        Escrow = type(self.env['omni.shopee.escrow'])
+        original = Escrow._reconcile_capturing
+        # reconciles an unrelated pair: `created` is non-empty, the settled lines stay open (+X / -X)
+        with patch.object(Escrow, '_reconcile_capturing', autospec=True,
+                          side_effect=lambda escrow, lines: original(escrow, unrelated)):
+            escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertIn('Công nợ còn mở', escrow.review_reason)
+        self.assertFalse(self.env['account.payment'].search(
+            [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
+        self.assertFalse(escrow.settlement_log_ids)
+        self.assertEqual(invoice.payment_state, 'not_paid')
+
+    def test_method_line_without_outstanding_goes_to_review(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        # edited after configuration: the constraint does not run, the preflight must catch it
+        self.wallet.inbound_payment_method_line_ids.write({'payment_account_id': False})
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertIn('outstanding', escrow.review_reason)
+        self.assertFalse(self.env['account.payment'].search(
+            [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
+
+    def test_failed_reconcile_check_rolls_back(self):
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        Escrow = type(self.env['omni.shopee.escrow'])
+        with patch.object(Escrow, '_reconcile_capturing', autospec=True,
+                          return_value=self.env['account.partial.reconcile']):
+            escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertFalse(self.env['account.payment'].search(
+            [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
+        self.assertFalse(escrow.settlement_log_ids)
+
+    def test_company_currency_rounding(self):
+        if self.env.company.currency_id == self.vnd:
+            self.skipTest('company currency is VND')
+        pricelist = self.env['product.pricelist'].create({'name': 'VND R', 'currency_id': self.vnd.id})
+        for order_sn in ('26092759CBNDT5', '2609250J1JEX06'):  # 4-5 fee lines each: rounding accumulates
+            with self.subTest(order_sn=order_sn):
+                order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
+                invoice = self.invoice(order)
+                escrow = self.sync(order_sn, shopee_currency='VND')
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                move = escrow.payment_id.move_id
+                company_cur = self.env.company.currency_id
+                self.assertTrue(company_cur.is_zero(sum(move.line_ids.mapped('balance'))))
+                for line in escrow.line_ids:
+                    expected_name = f'{order_sn} {line.label}'
+                    aml = move.line_ids.filtered(lambda m, exp=expected_name: m.name == exp)
+                    converted = self.vnd._convert(
+                        line.amount, company_cur, self.env.company, escrow._release_date())
+                    self.assertEqual(aml.balance, converted)
+                # per receivable line, both currencies (account.move has no amount_residual_currency,
+                # and its amount_residual is in the invoice currency): invoice + payment counterpart
+                receivables = (invoice | move).line_ids.filtered(
+                    lambda aml: aml.account_id.account_type == 'asset_receivable')
+                self.assertEqual(len(receivables), 2)
+                for aml in receivables:
+                    self.assertEqual(aml.currency_id, self.vnd)
+                    self.assertTrue(self.vnd.is_zero(aml.amount_residual_currency), aml.name)
+                    self.assertTrue(company_cur.is_zero(aml.amount_residual), aml.name)
+                    self.assertTrue(aml.reconciled, aml.name)
+
+    def test_multi_currency_company_usd_escrow_vnd(self):
+        if self.env.company.currency_id == self.vnd:
+            self.skipTest('company currency is already VND')
+        pricelist = self.env['product.pricelist'].create({'name': 'VND', 'currency_id': self.vnd.id})
+        order_sn = '26092879W52MN8'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
+        invoice = self.invoice(order)
+        self.assertEqual(invoice.currency_id, self.vnd)
+        escrow = self.sync(order_sn, shopee_currency='VND')
+        self.assertEqual(escrow.currency_id, self.vnd)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertTrue(self.vnd.is_zero(invoice.amount_residual))
+        fee_lines = escrow.payment_id.move_id.line_ids.filtered(lambda line: line.account_id == self.clearing)
+        self.assertEqual(sorted(fee_lines.mapped('amount_currency')), sorted(escrow.line_ids.mapped('amount')))
+
+    def test_release_date_uses_shop_timezone(self):
+        """C1 (spec P8): the payment date is the shop's calendar day, whatever the cron user's timezone.
+
+        18:00 UTC is 01:00 the next day in Ho Chi Minh but 20:00 the same day in Brussels (K6).
+        """
+        brussels = new_test_user(self.env, login='sp_brussels', tz='Europe/Brussels',
+                                 groups='account.group_account_user')
+        escrow = self.env['omni.shopee.escrow'].create({'store_id': self.shopee_store.id, 'order_sn': 'TZ1'})
+        escrow.release_time = datetime(2026, 10, 1, 18, 0, 0)
+        self.assertEqual(escrow.with_user(brussels)._release_date(), date(2026, 10, 2))
+        self.shopee_store.shop_tz = 'Europe/Brussels'
+        self.assertEqual(escrow.with_user(brussels)._release_date(), date(2026, 10, 1))
+
+    def test_day_start_utc(self):
+        self.assertEqual(self.shopee_store._shopee_day_start_utc(date(2026, 10, 2)), datetime(2026, 10, 1, 17, 0, 0))
+
+    def test_payment_date_uses_shop_timezone(self):
+        order_sn = '26092879W52MN8'
+        invoice = self.invoice(self.make_order(order_sn, self.invoice_amount(order_sn)))
+        with self.mock_shopee(order_sn):
+            escrow = self.perform_job(self.shopee_store._shopee_sync_escrow, order_sn,
+                                      release_time=datetime(2026, 11, 10, 17, 30))
+        self.assertEqual((escrow.state, escrow.payment_id.date), ('posted', date(2026, 11, 11)))
+        self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+    def test_accountant_settles_and_handles_failure_without_store_access(self):
+        for sn, broken in [('26092879W52MN8', False), ('26092759CBNDT5', True)]:
+            with self.subTest(sn=sn):
+                invoice = self.invoice(self.make_order(sn, self.invoice_amount(sn)))
+                escrow = self.sync(sn, released=False).with_user(self.accountant)
+                escrow.write({'state': 'ready', 'release_time': datetime(2026, 11, 10, 17, 30)})
+                if broken:
+                    with patch.object(type(escrow), '_reconcile_capturing',
+                                      return_value=self.env['account.partial.reconcile']):
+                        escrow._try_post()
+                    self.assertEqual((escrow.state, bool(escrow.payment_id)), ('to_review', False))
+                    self.assertFalse(invoice.currency_id.is_zero(invoice.amount_residual))
+                else:
+                    escrow._try_post()
+                    self.assertEqual((escrow.state, bool(escrow.payment_id)), ('posted', True))
+                    self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))

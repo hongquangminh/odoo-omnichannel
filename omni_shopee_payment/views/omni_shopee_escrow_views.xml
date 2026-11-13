@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_shopee_escrow_list" model="ir.ui.view">
+        <field name="name">omni.shopee.escrow.list</field>
+        <field name="model">omni.shopee.escrow</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
+                <field name="order_sn"/>
+                <field name="order_id"/>
+                <field name="release_time"/>
+                <field name="escrow_amount_after_adjustment"/>
+                <field name="fee_total"/>
+                <field name="difference"/>
+                <field name="state"/>
+                <field name="skip_reason" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_shopee_escrow_search" model="ir.ui.view">
+        <field name="name">omni.shopee.escrow.search</field>
+        <field name="model">omni.shopee.escrow</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="order_sn"/>
+                <field name="order_id"/>
+                <filter name="to_review" string="Cần xem xét" domain="[('state', '=', 'to_review')]"/>
+                <filter name="ready" string="Sẵn sàng" domain="[('state', '=', 'ready')]"/>
+                <filter name="posted" string="Đã đối soát" domain="[('state', '=', 'posted')]"/>
+                <filter name="post_release_return" string="Hoàn sau đối soát"
+                        domain="[('post_release_return', '=', True)]"/>
+                <group>
+                    <filter name="group_state" string="Trạng thái" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_shopee_escrow_form" model="ir.ui.view">
+        <field name="name">omni.shopee.escrow.form</field>
+        <field name="model">omni.shopee.escrow</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_retry" type="object" string="Thử lại" class="btn-primary"
+                            invisible="state != 'to_review'"/>
+                    <button name="action_open_reason_wizard" type="object" string="Đánh dấu đã xử lý tay"
+                            context="{'reason_action': 'manual'}" invisible="state not in ('to_review', 'ready', 'pending')"/>
+                    <button name="action_reopen" type="object" string="Mở lại"
+                            groups="account.group_account_manager"
+                            invisible="state != 'skipped' or skip_reason != 'manual'"/>
+                    <button name="action_open_reason_wizard" type="object" string="Huỷ đối soát"
+                            context="{'reason_action': 'cancel'}" groups="account.group_account_manager"
+                            invisible="state != 'posted'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,ready,posted"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="order_sn" readonly="1"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="store_id" readonly="1"/>
+                            <field name="order_id" readonly="1"/>
+                            <field name="release_time" readonly="1"/>
+                            <field name="skip_reason" readonly="1" invisible="state != 'skipped'"/>
+                            <field name="review_reason" readonly="1" invisible="not review_reason"/>
+                            <field name="post_release_return" readonly="1" invisible="not post_release_return"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="escrow_amount_after_adjustment" readonly="1"/>
+                            <field name="fee_total" readonly="1"/>
+                            <field name="receivable_at_check" readonly="1"/>
+                            <field name="difference" readonly="1"/>
+                            <field name="settlement_type" readonly="1"/>
+                            <field name="payment_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="fees" string="Phí">
+                            <field name="line_ids" readonly="1">
+                                <list>
+                                    <field name="fee_type"/>
+                                    <field name="label"/>
+                                    <field name="account_id"/>
+                                    <field name="amount"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="shopee" string="Số liệu Shopee">
+                            <group>
+                                <field name="cost_of_goods_sold" readonly="1"/>
+                                <field name="original_cost_of_goods_sold" readonly="1"/>
+                                <field name="voucher_from_seller" readonly="1"/>
+                                <field name="voucher_from_shopee" readonly="1"/>
+                                <field name="coins" readonly="1"/>
+                                <field name="buyer_paid_shipping_fee" readonly="1"/>
+                                <field name="seller_return_refund" readonly="1"/>
+                                <field name="return_order_sn_list" readonly="1"/>
+                                <field name="raw_data" readonly="1" groups="account.group_account_manager"/>
+                            </group>
+                        </page>
+                        <page name="history" string="Lịch sử đối soát">
+                            <field name="settlement_log_ids" readonly="1">
+                                <list>
+                                    <field name="settlement_type"/>
+                                    <field name="payment_id"/>
+                                    <field name="posted_at"/>
+                                    <field name="posted_by"/>
+                                    <field name="cancelled_at"/>
+                                    <field name="cancelled_by"/>
+                                    <field name="cancel_reason"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shopee_escrow" model="ir.actions.act_window">
+        <field name="name">Shopee Escrow</field>
+        <field name="res_model">omni.shopee.escrow</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_to_review': 1}</field>
+    </record>
+
+</odoo>

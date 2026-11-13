@@ -137,7 +137,8 @@ class TestShipCutoffFilter(ShipCutoffCase):
     def test_creation_date_cutoff_is_not_used(self):
         with patch.object(type(self.integration), 'is_order_import_enabled', new_callable=PropertyMock,
                           return_value=True), \
-                patch.object(type(self.integration), '_omni_import_order_if_eligible') as fetch:
+                patch.object(type(self.integration), '_omni_import_order_if_eligible',
+                             return_value=('queued', self.env['omni.input.record'], '')) as fetch:
             self.integration._shopee_process_order_status_webhook('OLD_ORDER', 'READY_TO_SHIP')
         fetch.assert_called_once_with('OLD_ORDER', 'READY_TO_SHIP', None)
 

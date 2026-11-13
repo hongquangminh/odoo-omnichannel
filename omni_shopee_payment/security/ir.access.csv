@@ -1,0 +1,17 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_escrow_user,omni.shopee.escrow user,omni.shopee.escrow,account.group_account_user,cru,
+access_omni_shopee_escrow_manager,omni.shopee.escrow manager,omni.shopee.escrow,account.group_account_manager,crud,
+access_omni_shopee_escrow_sale,omni.shopee.escrow sale,omni.shopee.escrow,sales_team.group_sale_salesman,r,
+access_omni_shopee_escrow_line_user,omni.shopee.escrow.line user,omni.shopee.escrow.line,account.group_account_user,crud,
+access_omni_shopee_escrow_line_manager,omni.shopee.escrow.line manager,omni.shopee.escrow.line,account.group_account_manager,crud,
+access_omni_shopee_escrow_line_sale,omni.shopee.escrow.line sale,omni.shopee.escrow.line,sales_team.group_sale_salesman,r,
+access_omni_shopee_escrow_settlement_user,omni.shopee.escrow.settlement user,omni.shopee.escrow.settlement,account.group_account_user,r,
+access_omni_shopee_escrow_settlement_manager,omni.shopee.escrow.settlement manager,omni.shopee.escrow.settlement,account.group_account_manager,r,
+access_omni_shopee_escrow_state_user,omni.shopee.escrow.sync.state user,omni.shopee.escrow.sync.state,account.group_account_user,r,
+access_omni_shopee_escrow_state_manager,omni.shopee.escrow.sync.state manager,omni.shopee.escrow.sync.state,account.group_account_manager,r,
+omni_shopee_escrow_company,Shopee escrow allowed companies,omni.shopee.escrow,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_escrow_line_company,Shopee escrow allowed companies,omni.shopee.escrow.line,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_escrow_settlement_company,Shopee escrow allowed companies,omni.shopee.escrow.settlement,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_escrow_sync_state_company,Shopee escrow allowed companies,omni.shopee.escrow.sync.state,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_escrow_reason_wizard,omni.shopee.escrow.reason.wizard,omni.shopee.escrow.reason.wizard,account.group_account_user,crud,
+access_omni_shopee_escrow_reason_wizard_manager,omni.shopee.escrow.reason.wizard manager,omni.shopee.escrow.reason.wizard,account.group_account_manager,crud,
