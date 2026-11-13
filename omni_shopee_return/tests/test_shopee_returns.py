@@ -256,6 +256,7 @@ class TestShopeeReturns(ShopeeReturnCase):
                     self._perform_job('_shopee_process_return', 'RET_RR_RACE')
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_t04_t05_t06_auto_confirm(self, mock_get_return_detail):
         """T04, T05, T06: Auto-confirm gate & REFUND_ONLY handling."""
         partner = self.env['res.partner'].create({'name': 'Shopee Customer'})
@@ -426,6 +427,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertTrue(messages, "Should have a mismatch warning message")
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_t10_t11_cancel(self, mock_get_return_detail):
         """T10, T11: Cancel returns depending on picking state."""
         partner = self.env['res.partner'].create({'name': 'Shopee Customer'})
@@ -726,6 +728,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertIn("Tự động xác nhận đơn trả hàng đang tắt", activity.note)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return')
     def test_auto_confirm_savepoint_exception(self, mock_get_return_detail):
         """P1.6: action_confirm error caught in savepoint, SO kept in draft, activity scheduled."""
         self.shopee_store.shopee_auto_confirm_returns = True
@@ -905,6 +908,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         )
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_a_second_return_request_takes_the_line_the_first_left(self, mock_detail):
         origin, line1, line2 = self._make_two_lines_delivered_origin('ORDER_SPREAD_R1_R2')
         self.shopee_store.shopee_auto_confirm_returns = True
@@ -1232,6 +1236,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         with self.assertRaises(ShopeeAPIError):
             self.shopee_store._shopee_process_return('RET_T19_PERM')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return')
     def test_t12_sync_returns_cron(self):
         """T12: Sync returns cron enqueues jobs with savepoint isolation."""
         # Create second integration

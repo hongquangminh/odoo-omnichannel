@@ -12,6 +12,8 @@ from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 from odoo.addons.omni_shopee.tests.ship_cutoff_common import ShipCutoffCase
 from odoo.addons.queue_job.exception import RetryableJobError
 
+from odoo.tools import mute_logger
+
 from ..models.omni_store_return import SHOPEE_RETURN_ORIGIN_MAX_WAITS
 
 RETURN = {'status': 'ACCEPTED', 'return_solution': 'RETURN_AND_REFUND', 'refund_amount': 0,
@@ -171,6 +173,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertFalse(self.import_jobs('ORIG_NO_IMPORT'))
         self.assertFalse(self.wait_jobs('RET_NO_IMPORT'))
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return')
     def test_wait_exhausted_remembers_the_return_without_a_row(self):
         self.process_return('RET_LOST', 'ORIG_LOST', origin_status='READY_TO_SHIP',
                             origin_wait=SHOPEE_RETURN_ORIGIN_MAX_WAITS)
@@ -178,6 +181,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertFalse(self.row('ORIG_LOST'))
         self.assertFalse(self.wait_jobs('RET_LOST'))
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_late_import_by_accounting_replays_the_return_once(self):
         """Return seen on day 0; accounting imports the origin on day 10, outside the cron's 7 days."""
         self.make_row('ORIG_LATE', 'pending_review', 'unknown_ship_time')
@@ -193,6 +197,8 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.integration._shopee_process_return('RET_LATE')  # the cron meets it again: no second return
         self.assertDone('RET_LATE')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return',
+                 'odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_origin_import_failed_wait_exhausted_then_origin_arrives(self):
         """Recovery case from the rev.9 review: no skipped row, the origin import failed, the wait chain ran out."""
         self.process_return('RET_REC', 'ORIG_REC', origin_status='READY_TO_SHIP',
@@ -202,6 +208,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(self.replay_jobs('RET_REC'))
         self.assertDone('RET_REC')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_queued_cron_job_does_not_swallow_the_replay(self):
         """A cron job queued before the origin arrived must not swallow the replay's outcome."""
         self.make_row('ORIG_CRON', 'import_requested')
@@ -216,6 +223,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(replay)
         self.assertDone('RET_CRON')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_replay_keeps_the_return_while_shopee_answers_nothing(self):
         replay = self.remembered_and_imported('RET_EMPTY', 'ORIG_EMPTY')
         with patch.object(ShopeeAPIClient, 'get_return_detail', return_value={}):
@@ -228,6 +236,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(replay)  # the retry, once Shopee answers
         self.assertDone('RET_EMPTY')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_unmatched_product_stays_pending_until_fixed(self):
         replay = self.remembered_and_imported('RET_NOMATCH', 'ORIG_NOMATCH')
         unknown_item = [{'item_id': 'item9', 'model_id': 'model9', 'amount': 1}]
@@ -240,6 +249,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.pending('RET_NOMATCH').with_user(self.accountant).action_replay()
         self.assertDone('RET_NOMATCH')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_unknown_or_missing_status_stays_pending_until_fixed(self):
         replay = self.remembered_and_imported('RET_ODD', 'ORIG_ODD')
         with self.return_detail('ORIG_ODD', status='JUDGING'):
@@ -262,6 +272,8 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertIn('huỷ', pending.replay_reason)
         self.assertFalse(self.return_orders('RET_CANCEL'))
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return',
+                 'odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_draft_return_after_a_confirmation_error_is_not_done(self):
         replay = self.remembered_and_imported('RET_DRAFT', 'ORIG_DRAFT')
         sale_order_cls = type(self.env['sale.order'])
@@ -286,6 +298,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertFalse(self.return_orders('RET_ONCE'))
         self.assertEqual(self.pending('RET_ONCE').replay_result, 'closed')
 
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_cancelled_after_a_received_return_is_not_done(self):
         replay = self.remembered_and_imported('RET_LATE_CANCEL', 'ORIG_LATE_CANCEL')
         with self.return_detail('ORIG_LATE_CANCEL'):

@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 from odoo.tests import tagged
 
+from odoo.tools import mute_logger
+
 from .common import ShopeeReturnCase
 
 
@@ -109,6 +111,7 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.assertNotIn(moringa_cream, return_so.order_line.product_id)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_draft_return_is_repriced_and_tracks_logistics_on_update(self, mock_detail):
         product = self._product('31243', '31243-0')
         origin = self._origin('UPD-1', [(product, 3, 219000, 0)], voucher=30000)

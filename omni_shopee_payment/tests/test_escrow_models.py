@@ -1,13 +1,39 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import new_test_user
 
 from .common import ShopeePaymentCase
 
 
 class TestEscrowModels(ShopeePaymentCase):
+
+    def test_order_must_belong_to_escrow_company(self):
+        order = self.make_order('COMPANY-LINK', 100)
+        escrow = self._escrow(self.shopee_store, 'LOCAL-LINK')
+        escrow.order_id = order
+        self.assertEqual(escrow.order_id, order)
+        foreign = self._escrow(self.foreign_store, 'FOREIGN-LINK')
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            foreign.order_id = order
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            self.env['omni.shopee.escrow'].create({
+                'store_id': self.foreign_store.id, 'order_sn': 'FOREIGN-CREATE', 'order_id': order.id})
+
+    def test_raw_data_is_hidden_from_salesman(self):
+        escrow = self._escrow(self.shopee_store)
+        escrow.raw_data = {'order_sn': 'PRIVATE'}
+        salesman = new_test_user(self.env, login='sp_raw_salesman', groups='sales_team.group_sale_salesman',
+                                 company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        visible = escrow.with_user(salesman)
+        self.assertEqual(visible.read(['order_sn'])[0]['order_sn'], 'X')
+        with self.assertRaises(AccessError):
+            visible.read(['raw_data'])
+        self.assertNotIn('raw_data', visible.fields_get())
+        self.assertNotIn('raw_data', visible.read()[0])
+        self.assertEqual(escrow.with_user(self.accountant).read(['raw_data'])[0]['raw_data'],
+                         {'order_sn': 'PRIVATE'})
 
     def _escrow(self, integration, order_sn='X'):
         return self.env['omni.shopee.escrow'].create({

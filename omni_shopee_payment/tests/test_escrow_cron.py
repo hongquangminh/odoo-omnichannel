@@ -31,6 +31,30 @@ class TestEscrowCron(ShopeePaymentCase):
     def _jobs(self):
         return self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
 
+    def test_cron_warns_once_for_superuser_and_still_runs(self):
+        """Warn on uid=1, without suppressing any recovery stage or warning on ordinary users."""
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+                  '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
+        store_type = type(self.shopee_store)
+        logger = 'odoo.addons.omni_shopee_payment.models.omni_store_payment'
+        operator = new_test_user(
+            self.env, login='sp_cron_warning',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        with ExitStack() as stack:
+            mocks = [stack.enter_context(patch.object(store_type, stage, autospec=True)) for stage in stages]
+            with self.assertLogs(logger, level='WARNING') as captured:
+                self.env['omni.store'].with_user(1)._cron_shopee_escrow()
+            self.assertEqual(len(captured.records), 1)
+            self.assertIn('uid=1', captured.records[0].getMessage())
+            for mock in mocks:
+                mock.assert_called_once()
+                mock.reset_mock()
+            with self.assertNoLogs(logger, level='WARNING'):
+                self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
+            for mock in mocks:
+                mock.assert_called_once()
+
     def test_discovery_pages_and_enqueues(self):
         """Every complete page contributes one job per release."""
         pages = {1: ([{'order_sn': 'A', 'escrow_release_time': 1790916131}], True),
@@ -102,6 +126,7 @@ class TestEscrowCron(ShopeePaymentCase):
         self.assertTrue(self._jobs())
         self.assertGreater(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 9, 20))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_page_limit_in_minimal_window_keeps_cursor(self):
         """An incomplete minimal window cannot advance the cursor."""
         before = self.shopee_store._shopee_escrow_sync_state().last_release_time
@@ -110,6 +135,7 @@ class TestEscrowCron(ShopeePaymentCase):
             self.assertFalse(self.shopee_store._shopee_escrow_discovery())
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_only_covers_completed_slices(self):
         """An error in a later slice preserves exactly the completed prefix."""
         # window_from = max(start_date, cursor - overlap) = 2026-08-01 00:00 in the shop timezone, so the
@@ -131,6 +157,7 @@ class TestEscrowCron(ShopeePaymentCase):
         # first 14-day slice listed completely, second failed: cursor = end of the first slice
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 8, 15))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_not_moved_on_error(self):
         """A failed first slice leaves the last successful cursor untouched."""
         before = self.shopee_store._shopee_escrow_sync_state().last_release_time
@@ -138,6 +165,7 @@ class TestEscrowCron(ShopeePaymentCase):
             self.assertFalse(self.shopee_store._shopee_escrow_discovery())
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_backlog_runs_when_discovery_fails(self):
         """Ready escrows still post when discovery encounters a permanent failure."""
         order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
@@ -150,6 +178,7 @@ class TestEscrowCron(ShopeePaymentCase):
             self.env['omni.store']._cron_shopee_escrow()
         self.assertEqual(escrow.state, 'posted')
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_incomplete_config_skipped(self):
         """Incomplete accounting configuration must prevent API calls."""
         self.shopee_store.shopee_fee_clearing_account_id = False
@@ -158,6 +187,7 @@ class TestEscrowCron(ShopeePaymentCase):
             self.env['omni.store']._cron_shopee_escrow()
             api.assert_not_called()
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_escrow_cron_runs_post_release_recheck(self):
         """The cron invokes the final post-release recovery stage."""
         Integration = type(self.shopee_store)
@@ -248,7 +278,8 @@ class TestEscrowCronConcurrency(TransactionCase):
     cursor_env = EscrowFixture.cursor_env
     committed_escrow = EscrowFixture.committed_escrow
 
-    @mute_logger('odoo.sql_db', 'odoo.addons.omni_shopee_payment.models.account_move')
+    @mute_logger('odoo.sql_db', 'odoo.addons.omni_shopee_payment.models.account_move',
+                 'odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cron_converges_after_credit_note_posts_under_escrow_lock(self):
         """Trigger (e) preserves the credit note; Stage D later flags its settled escrow once."""
         with self.committed_escrow() as escrow_id:

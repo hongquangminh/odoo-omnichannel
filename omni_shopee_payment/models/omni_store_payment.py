@@ -9,7 +9,7 @@ import time
 import psycopg2
 import pytz
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
@@ -239,6 +239,8 @@ class OmniStorePayment(models.Model):
     @api.model
     def _cron_shopee_escrow(self):
         """Discover releases and recover accounting work independently for each active shop."""
+        if self.env.uid == SUPERUSER_ID:
+            _logger.warning('Shopee escrow cron runs as uid=1; configure a dedicated non-superuser before go-live.')
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_escrow_sync_enabled', '=', True)])
         for store in stores:

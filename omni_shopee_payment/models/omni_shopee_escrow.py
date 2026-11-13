@@ -25,11 +25,12 @@ class ShopeeEscrow(models.Model):
     _name = 'omni.shopee.escrow'
     _description = 'Shopee Escrow'
     _inherit = ['mail.thread', 'mail.activity.mixin']
+    _check_company_auto = True
     _order = 'release_time desc, id desc'
     _rec_name = 'order_sn'
     store_id = fields.Many2one('omni.store', required=True, index=True, ondelete='restrict')
     order_sn = fields.Char(required=True, index=True)
-    order_id = fields.Many2one('sale.order', index=True, ondelete='set null')
+    order_id = fields.Many2one('sale.order', index=True, ondelete='set null', check_company=True)
     company_id = fields.Many2one(related='store_id.company_id', store=True)
     currency_id = fields.Many2one('res.currency', help='Shopee currency of the order (from get_order_detail).')
     state = fields.Selection(ESCROW_STATES, required=True, default='pending', tracking=True, index=True)
@@ -51,7 +52,7 @@ class ShopeeEscrow(models.Model):
              'wallet movement, not of this settlement.')
 
     return_order_sn_list = fields.Char()
-    raw_data = fields.Json()
+    raw_data = fields.Json(groups='account.group_account_user')
     refund_evidence = fields.Json(readonly=True, copy=False,
                                   help="Latest refund evidence fetched after settlement; never changes the booking.")
 

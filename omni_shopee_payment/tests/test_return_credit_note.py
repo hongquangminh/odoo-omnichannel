@@ -13,7 +13,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests.common import new_test_user
-from odoo.tools import html2plaintext
+from odoo.tools import html2plaintext, mute_logger
 
 from .common import ShopeePaymentCase
 
@@ -96,6 +96,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         with self.assertRaisesRegex(UserError, 'trạng thái'):
             return_so.action_shopee_create_credit_note()
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_business_error_isolated_in_invoice_posting(self):
         origin, _ = self._origin(invoice=False)
         return_so = self.make_return(origin, 'R7', status='REFUND_PAID')
@@ -105,6 +106,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(invoice.state, 'posted')
         self.assertTrue(return_so.activity_ids)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_a_lasting_failure_keeps_one_activity(self):
         """Every trigger retries a failed credit note (backlog cron, escrow sync, origin invoice): the operator gets one
         to-do for it, not one per attempt."""
@@ -120,6 +122,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
     def _failures(self, return_so):
         return return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or ''))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_a_new_failure_reason_replaces_the_stale_one(self):
         """The accountant fixed the tax setup, the retry now fails on something else: the one open to-do must say so,
         or the operator keeps fixing the first problem."""
@@ -139,6 +142,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertNotIn('cấu hình thuế', todo.note)
         self.assertEqual(todo.user_id, user)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_the_same_failure_reason_leaves_the_activity_alone(self):
         origin, _invoice = self._origin()
         return_so = self.make_return(origin, 'R-SAME', status='REFUND_PAID')
@@ -151,6 +155,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         write.assert_not_called()
         self.assertEqual(len(self._failures(return_so)), 1)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_a_reason_that_looks_like_html_is_kept_whole_and_written_once(self):
         """A reason is plain text: one naming ``<Account>`` must not lose it to the HTML sanitizer, nor differ from the
         stored note on every retry and be written again each time."""
@@ -206,6 +211,40 @@ class TestReturnCreditNote(ShopeePaymentCase):
         receipt.button_validate()  # trigger (b)
         self.assertEqual(return_so.order_line.qty_delivered, -1)
         self.assertEqual(len(self._refunds(return_so)), 1)
+
+    def test_warehouse_receipt_waits_silently_for_accounting_backlog(self):
+        product = self.env['product.product'].create({
+            'categ_id': self.category.id, 'name': 'Warehouse return', 'is_storable': True,
+            'invoice_policy': 'delivery', 'taxes_id': [(5, 0, 0)]})
+        self.env['stock.quant']._update_available_quantity(product, self.warehouse.lot_stock_id, 1)
+        origin = self.make_order('WAREHOUSE-RETURN', 100, product=product)
+        origin.picking_ids.move_ids.quantity = 1
+        self._deliver(origin.picking_ids)
+        self.invoice(origin)
+        returned = self.make_return(origin, 'WAREHOUSE-REFUND', status='REFUND_PAID')
+        warehouse_user = new_test_user(
+            self.env, login='sp_warehouse_only', groups='stock.group_stock_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        self.assertFalse(warehouse_user.has_group('account.group_account_invoice'))
+        receipt = returned.picking_ids
+        receipt.move_ids.quantity = 1
+        before_activities = returned.activity_ids
+        with patch.object(type(returned), '_shopee_credit_note_safely', autospec=True) as credit_note:
+            receipt.with_user(warehouse_user).button_validate()
+            credit_note.assert_not_called()
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(returned.order_line.qty_delivered, -1)
+        self.assertFalse(returned.invoice_ids)
+        self.assertEqual(returned.activity_ids, before_activities)
+        cron_user = new_test_user(
+            self.env, login='sp_warehouse_recovery',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        (origin | returned).user_id = cron_user
+        self.shopee_store.with_user(cron_user).with_context(
+            queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._refunds(returned)), 1)
+        self.assertEqual(self._refunds(returned).amount_total, 100)
 
     def test_escrow_waits_then_posts_after_note(self):
         order = self.make_order('2609261SVU4UBW', self.invoice_amount('2609261SVU4UBW'))
@@ -391,6 +430,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertFalse(escrow.post_release_return)
         return escrow, refund
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.account_move')
     def test_recheck_flags_late_refund_missed_while_locked(self):
         escrow, _refund = self._manual_refund_while_escrow_locked()
         self.shopee_store._shopee_post_release_recheck()
@@ -412,6 +452,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertTrue(escrow.post_release_return)
         self.assertEqual(len(self._flag_activities(escrow)), 1)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.account_move')
     def test_recheck_still_locked_waits_for_next_run(self):
         escrow, _refund = self._manual_refund_while_escrow_locked()
         with patch.object(type(escrow), '_lock_row', autospec=True, side_effect=UserError('busy')):

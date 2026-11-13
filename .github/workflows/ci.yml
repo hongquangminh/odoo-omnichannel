@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '0 18 * * *'  # 01:00 Vietnam time; runs on the default branch.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -26,10 +29,24 @@ jobs:
         run: flake8 .
 
       - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core omni_shopee
+        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment
 
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: omni_core
+            min_tests: 202
+          - module: omni_shopee
+            min_tests: 706
+          - module: omni_shopee_return
+            min_tests: 98
+          - module: omni_shopee_payment
+            min_tests: 211
+    env:
+      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
       image: odoo:20.0-20261102
       options: --user root
@@ -65,12 +82,12 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee --test-enable --test-tags /omni_core,/omni_shopee --without-demo=True --stop-after-init \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment \
+            --test-enable --test-tags /${{ matrix.module }} --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 202
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 706
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log ${{ matrix.module }} ${{ matrix.min_tests }}

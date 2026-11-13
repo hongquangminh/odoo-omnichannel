@@ -10,8 +10,9 @@ class StockPicking(models.Model):
 
     def _action_done(self):
         res = super()._action_done()
-        returns = self.filtered(lambda p: p.state == 'done').move_ids.sale_line_id.order_id.filtered(
-            lambda o: o.omni_is_return and o.omni_shopee_return_sn)
-        if returns:
-            returns._shopee_credit_note_safely()  # trigger (b)
+        if self.env.user.has_group('account.group_account_invoice'):
+            returns = self.filtered(lambda p: p.state == 'done').move_ids.sale_line_id.order_id.filtered(
+                lambda o: o.omni_is_return and o.omni_shopee_return_sn)
+            if returns:
+                returns._shopee_credit_note_safely()  # trigger (b); otherwise Stage C recovers it.
         return res
