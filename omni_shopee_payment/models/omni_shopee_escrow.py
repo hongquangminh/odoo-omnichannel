@@ -525,6 +525,12 @@ class ShopeeEscrow(models.Model):
         # Re-evaluation writes chatter only on this escrow's origin.
         self.sudo().order_id.message_post(body=self.env._('Escrow Shopee %s đã đối soát.', self.order_sn))
 
+    def _reevaluate_for_origin(self, order):
+        escrows = self.search([('order_id', 'in', order.ids)])
+        escrows.filtered(lambda e: e.state == 'ready')._try_post()
+        for escrow in escrows.filtered(lambda e: e.state == 'posted'):
+            escrow._check_post_release_return()
+
     def _late_open_refunds(self):
         """Posted credit notes of the order outside the settlement coverage that are still open."""
         self.ensure_one()

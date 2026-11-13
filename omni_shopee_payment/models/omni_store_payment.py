@@ -1,7 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
 """Escrow foundation ported from XEDAP P/ at 7c945c2."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import logging
 
@@ -13,7 +13,8 @@ from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
 
-from ..const import FEE_TYPES
+from ..const import FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
+from .sale_order import BUSINESS_ERRORS
 
 
 _logger = logging.getLogger(__name__)
@@ -239,3 +240,86 @@ class OmniStorePayment(models.Model):
                 description=f'Shopee: Post escrow {escrow.order_sn}',
                 channel='root.shopee',
             )._shopee_post_from_backlog()
+
+    def _shopee_after_return_sync(self, return_so):
+        res = super()._shopee_after_return_sync(return_so)
+        return_so._shopee_credit_note_safely()  # trigger (a)
+        if not return_so._shopee_refund_settled():
+            self._shopee_enqueue_refund_evidence(return_so)
+        # sudo: the job runs as whoever enqueued the sync, who may lack escrow rights (as trigger e)
+        self.env['omni.shopee.escrow'].sudo()._reevaluate_for_origin(return_so.omni_return_origin_id)
+        return res
+
+    def _shopee_post_release_recheck(self):
+        """Stage D (Phase 8 C10 follow-up): re-run the locked two-way check where no trigger will.
+
+        - an unflagged posted escrow of an order with an open posted credit note: the note was posted
+          while the escrow was locked (trigger (e) isolates the busy lock so the credit note still posts);
+        - every flagged escrow of the integration: its credit note may have been closed by hand
+          (reconciliation fires no trigger), and an escrow outside the discovery window is never
+          re-synced, so only this stage clears its flag and activity.
+
+        An escrow still busy is retried by the next run."""
+        self.ensure_one()
+        origins = self._shopee_open_refund_origins()
+        escrows = self.env['omni.shopee.escrow'].search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'),
+            '|', ('post_release_return', '=', True), ('order_id', 'in', origins.ids)])
+        for escrow in escrows:
+            try:
+                with self.env.cr.savepoint():
+                    escrow._check_post_release_return()
+            except BUSINESS_ERRORS as ex:
+                self._omni_reraise_if_transient(ex)
+                _logger.info('Shopee escrow %s: post-release check postponed [%s]', escrow.id, type(ex).__name__)
+
+    def _shopee_open_refund_origins(self):
+        """Orders of this store with an open posted credit note, on the order itself or on one of its returns
+        (a return order has no store of its own). Searched for this store only, not over every credit note."""
+        self.ensure_one()
+        refunds = self.env['account.move'].search([
+            ('move_type', '=', 'out_refund'), ('state', '=', 'posted'), ('amount_residual', '!=', 0),
+            '|', ('line_ids.sale_line_ids.order_id.omni_store_id', '=', self.id),
+            ('line_ids.sale_line_ids.order_id.omni_return_origin_id.omni_store_id', '=', self.id)])
+        orders = refunds.line_ids.sale_line_ids.order_id
+        origins = orders.filtered(lambda o: o.omni_is_return).omni_return_origin_id | orders.filtered(
+            lambda o: not o.omni_is_return)
+        return origins.filtered(lambda o: o.omni_store_id == self)
+
+    def _shopee_return_credit_note_backlog(self):
+        """Stage C (spec §5.1 d): every confirmed return without a credit note whose refund Shopee settled,
+        by status or by escrow (Phase 9 acceptance findings)."""
+        self.ensure_one()
+        cutoff = fields.Datetime.now() - timedelta(days=RETURN_CREDIT_NOTE_BACKLOG_DAYS)
+        returns = self.env['sale.order'].search([
+            ('omni_is_return', '=', True),
+            ('omni_shopee_return_sn', '!=', False),
+            ('state', '=', 'sale'),
+            ('create_date', '>=', cutoff),
+            ('omni_return_origin_id.omni_store_id', '=', self.id),
+            ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
+        ])
+        settled = returns.filtered(lambda o: o._shopee_refund_settled())
+        for return_so in settled:
+            return_so.with_company(self.company_id).with_delay(
+                identity_key=f'shopee_credit_note:{return_so.id}',
+                description=f'Shopee: Credit note {return_so.name}',
+                channel='root.shopee',
+            )._shopee_credit_note_safely()
+        self._shopee_enqueue_refund_evidence(returns - settled)
+
+    def _shopee_enqueue_refund_evidence(self, returns):
+        """Refresh old posted escrows while their accepted returns await refund evidence."""
+        self.ensure_one()
+        origins = returns.filtered(
+            lambda order: order.state == 'sale' and order.omni_shopee_return_sn).omni_return_origin_id
+        # Evidence lookup is restricted to posted escrows of this store and these origins.
+        escrows = self.env['omni.shopee.escrow'].sudo().search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
+        for escrow in escrows:
+            # Evidence refresh alone runs under the store elevation; no returned elevated records.
+            self.sudo().with_company(self.company_id).with_delay(
+                identity_key=f'shopee_escrow:{self.id}:{escrow.order_sn}',
+                description=f'{self.name}: Shopee refund evidence {escrow.order_sn}',
+                channel='root.shopee',
+            )._shopee_sync_escrow(escrow.order_sn)

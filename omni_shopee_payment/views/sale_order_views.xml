@@ -12,6 +12,9 @@
                 </button>
             </xpath>
             <xpath expr="//header" position="inside">
+                <button name="action_shopee_create_credit_note" type="object" string="Tạo credit note Shopee"
+                        groups="account.group_account_user"
+                        invisible="not omni_is_return or not omni_shopee_return_sn or state != 'sale'"/>
                 <t groups="account.group_account_user">
                     <button name="action_shopee_fetch_escrow" type="object" string="Lấy escrow"
                             groups="omni_core.group_omni_user"
