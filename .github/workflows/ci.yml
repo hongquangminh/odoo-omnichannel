@@ -13,8 +13,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  changes:
+    name: Detect documentation-only change
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect documentation-only change
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # Documentation-only means every changed path matches *.md or docs/**,
+          # and docs/GUARANTEES.md is untouched (test references must be re-checked).
+          # Every other event or an unresolvable diff falls back to running all jobs.
+          docs_only=false
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            changed="$(git diff --name-only FETCH_HEAD HEAD)" || {
+              echo "docs_only=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            }
+          elif [ "$EVENT_NAME" = "push" ]; then
+            if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] \
+              || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+              echo "docs_only=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            changed="$(git diff --name-only "$BEFORE_SHA" HEAD)" || {
+              echo "docs_only=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            }
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$changed" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          docs_only=true
+          while IFS= read -r path; do
+            case "$path" in
+              docs/GUARANTEES.md) docs_only=false; break ;;
+              *.md|docs/*) ;;
+              *) docs_only=false; break ;;
+            esac
+          done <<< "$changed"
+
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    # pylint-odoo needs an importable odoo package: without it pylint reports
+    # ~196 import-error plus ~60 false invalid-name/missing-function-docstring
+    # findings on a clean tree instead of the 10.00/10 it reports here.
     container:
       image: odoo:20.0-20261102
       options: --user root
@@ -41,25 +104,11 @@ jobs:
           python3 .github/scripts/test_check_guarantee_refs.py
           python3 .github/scripts/check_guarantee_refs.py
 
-  test:
-    name: Tests (${{ matrix.module }}, ${{ matrix.install_mode || 'all' }})
+  standalone:
+    name: Tests (omni_core, standalone)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - module: omni_core
-            min_tests: 209
-          - module: omni_shopee
-            min_tests: 754
-          - module: omni_shopee_return
-            min_tests: 109
-          - module: omni_shopee_payment
-            min_tests: 232
-          - module: omni_core
-            install_mode: standalone
-            install_modules: omni_core
-            min_tests: 209
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -97,12 +146,121 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i ${{ matrix.install_modules || 'omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment' }} \
-            --test-enable --test-tags /${{ matrix.module }} --without-demo=True --stop-after-init \
+            -i omni_core \
+            --test-enable --test-tags /omni_core --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log ${{ matrix.module }} ${{ matrix.min_tests }}
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 209
+
+  omni_shopee:
+    name: Tests (omni_shopee, all)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    env:
+      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
+    container:
+      image: odoo:20.0-20261102
+      options: --user root
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          path: odoo-omnichannel
+
+      - name: Checkout OCA queue
+        uses: actions/checkout@v4
+        with:
+          repository: OCA/queue
+          ref: 8ef39564c5
+          path: oca-queue
+
+      - name: Install test dependencies
+        run: pip3 install --break-system-packages openupgradelib
+
+      - name: Run Odoo tests
+        run: |
+          odoo --db_host=postgres --db_user=odoo -d omni_test \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment \
+            --test-enable --test-tags /omni_shopee --without-demo=True --stop-after-init \
+            --workers=0 --logfile=/tmp/odoo.log
+
+      - name: Inspect and verify Odoo test log
+        if: always()
+        run: |
+          cat /tmp/odoo.log
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 754
+
+  other-modules:
+    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    env:
+      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
+    container:
+      image: odoo:20.0-20261102
+      options: --user root
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          path: odoo-omnichannel
+
+      - name: Checkout OCA queue
+        uses: actions/checkout@v4
+        with:
+          repository: OCA/queue
+          ref: 8ef39564c5
+          path: oca-queue
+
+      - name: Install test dependencies
+        run: pip3 install --break-system-packages openupgradelib
+
+      - name: Run Odoo tests
+        run: |
+          odoo --db_host=postgres --db_user=odoo -d omni_test \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment \
+            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment \
+            --without-demo=True --stop-after-init \
+            --workers=0 --logfile=/tmp/odoo.log
+
+      - name: Inspect and verify Odoo test log
+        if: always()
+        run: |
+          cat /tmp/odoo.log
+          status=0
+          for spec in omni_core:209 omni_shopee_return:109 omni_shopee_payment:232; do
+            bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
+          done
+          exit "$status"
