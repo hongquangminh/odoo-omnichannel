@@ -2,6 +2,12 @@
 
 Rút gọn từ nguyên tắc "ladder" của Ponytail (github.com/DietrichGebert/ponytail, MIT), áp dụng cho TC (implementer), QA và SA (reviewer).
 
+## Phiên bản đích và nền tảng
+
+- Chỉ nhắm **Odoo 20**; không viết code tương thích ngược Odoo 19.
+- Giữ chạy được trên **Community**: không thêm `depends` vào module Enterprise (OEEL). Tương tác tuỳ chọn với module EE (ví dụ `sale_shopee`) chỉ qua kiểm tra registry (`'shopee.shop' in self.env`), kèm test chạy được khi không có module đó. CI chạy image Community.
+- Được đọc code Enterprise để đối chiếu, nhưng không chép code OEEL vào repo hay tài liệu.
+
 ## Trước khi viết code mới (TC)
 
 Dừng ở bậc đầu tiên còn dùng được, theo thứ tự:

@@ -1,6 +1,12 @@
 # odoo-omnichannel
 
-Core tích hợp sàn thương mại điện tử dành cho Odoo 20 Enterprise, phục vụ các doanh nghiệp Việt Nam với Shopee là sàn đầu tiên. Code được viết lại, không phụ thuộc và không chép code của module `integration` (VentorTech); hạ tầng job nền chỉ dùng OCA `queue_job`. Mỗi bảo đảm nghiệp vụ đều gắn với test chứng minh (xem [`docs/GUARANTEES.md`](docs/GUARANTEES.md)).
+Core tích hợp sàn thương mại điện tử dành cho Odoo 20 (nền Community, chạy được cả trên Enterprise), phục vụ các doanh nghiệp Việt Nam với Shopee là sàn đầu tiên. Code được viết lại, không phụ thuộc và không chép code của module `integration` (VentorTech); hạ tầng job nền chỉ dùng OCA `queue_job`. Mỗi bảo đảm nghiệp vụ đều gắn với test chứng minh (xem [`docs/GUARANTEES.md`](docs/GUARANTEES.md)).
+
+## Phiên bản & nền tảng
+
+- **Phiên bản đích: chỉ Odoo 20.** Module không cài được lên Odoo 19 (khác `ir.access`, `escape_like_value`, `get_str`/`set_str`, `mail_tracking`...). Không có nhánh 19.0.
+- **Nền Community, Enterprise tuỳ chọn.** `depends` chỉ gồm module Community và OCA `queue_job`; CI chạy image Community. Trên Enterprise, module chạy như nhau, không cần module EE nào.
+- **Connector chuẩn Enterprise** (`sale_shopee`, `sale_tiktok`, `sale_lazada`): Shopee dùng `omni_*` cho mọi lát, vì bản chuẩn không có hoàn hàng, đối soát escrow, credit note, ví, hoá đơn phí, tồn kho theo vị trí hay webhook (#5). Với TikTok/Lazada, chạy thử connector chuẩn trên staging trước khi quyết định viết `omni_tiktok`/`omni_lazada`.
 
 ## Danh sách module
 
@@ -24,7 +30,7 @@ Lệnh chạy kiểm thử 4 module trên database mới (CI cài cùng 4 module
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i web_enterprise,omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return \
+  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return \
   --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return \
   --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
