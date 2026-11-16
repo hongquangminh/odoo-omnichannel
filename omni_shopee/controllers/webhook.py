@@ -17,33 +17,11 @@ _logger = logging.getLogger(__name__)
 class ShopeeWebhook(WebhookBaseController):
     """Controller handling Shopee Push Mechanism webhooks."""
 
-    def _get_essential_headers(self):
-        """Essential headers required by Shopee push mechanism."""
-        return ['Authorization']
-
     def _get_missing_headers(self):
         """Case-insensitive check for Authorization header."""
         headers = request.httprequest.headers
         has_auth = headers.get('Authorization') or headers.get('authorization')
         return [] if has_auth else ['Authorization']
-
-    def _get_post_data(self):
-        """Helper alias for parsing POST JSON data."""
-        return self._get_post_json()
-
-    def get_webhook_topic(self, store=None, code=None):
-        """Map push code to topic string."""
-        if code is None:
-            post_data = self._get_post_data()
-            code = post_data.get('code')
-        try:
-            code = int(code)
-        except (TypeError, ValueError, AttributeError):
-            return 'unknown'
-        store_model = store or request.env['omni.store']
-        handlers = store_model._shopee_webhook_handlers()
-        handler = handlers.get(code)
-        return handler[0] if handler else 'unknown'
 
     def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
@@ -81,11 +59,8 @@ class ShopeeWebhook(WebhookBaseController):
     @route([
         '/omni/shopee/webhook/<int:store_id>',
     ], type='http', auth='public', methods=['POST'], csrf=False)
-    def receive_store_webhook(self, store_id=None, **kw):
+    def receive_store_webhook(self, store_id=None, **_kw):
         """Store-specific webhook endpoint."""
-        if store_id is None:
-            store_id = kw.get('store_id') or kw.get('integration_id')
-
         if self._get_missing_headers():
             return self._json_response({'error': 'Missing Authorization header'}, status=401)
 

@@ -150,7 +150,7 @@ class OmniStore(models.Model):
         combined = f"{msg} {cause_msg}"
         if 'reference_uniq' in combined or 'uniq_reference' in combined:
             return False
-        return bool(re.search(r'\b(omni_external_mapping_code_uniq|integration_\w+_external_uniq_code)\b', combined))
+        return bool(re.search(r'\bomni_external_mapping_code_uniq\b', combined))
 
     def _shopee_product_creation_failure_reason(self, error):
         """One readable line explaining why the framework could not create the Shopee item."""

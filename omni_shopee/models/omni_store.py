@@ -708,7 +708,7 @@ class OmniStore(models.Model):
         super()._omni_post_create_order(order, data)
         if self.channel != 'shopee':
             return
-        states = data.get('integration_workflow_states') or []
+        states = data.get('order_workflow_states') or []
         status = data.get('status') or data.get('order_status') or (states[0] if states else False)
         fulfillment_type = data.get('shopee_fulfillment_type') or order.omni_shopee_fulfillment_type
         if fulfillment_type == 'fbs' and status in ('SHIPPED', 'COMPLETED'):
