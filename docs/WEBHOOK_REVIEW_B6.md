@@ -21,6 +21,7 @@ dùng cùng phản hồi `401`, body `{"error": "Unauthorized"}` và cùng các 
 Chỉ HMAC hợp lệ với khoá của đúng store và `shop_id` ràng buộc đúng store mới có thể nhận 2xx.
 Store inactive vẫn trả 200 nhưng không dispatch; topic/code bị bỏ qua giữ nguyên hành vi.
 JSON sai cấu trúc chỉ nhận 400 sau HMAC hợp lệ; body chưa xác thực luôn nhận 401.
+Issue #26 / F3: body không phải UTF-8 hợp lệ cũng nhận 401 đồng nhất, kể cả khi HMAC đúng trên raw bytes.
 Không nới điều kiện dữ liệu event phải là object hoặc kiểm soát topic.
 
 ## Thứ tự và giới hạn bảo mật
@@ -38,8 +39,10 @@ Các URL ứng viên hiện tại và URL public sau reverse proxy vẫn đượ
 được so sánh, không thoát sớm khi tìm được chữ ký đúng. Biện pháp này giảm chênh lệch tính HMAC,
 không bảo đảm toàn bộ request chạy hằng thời gian: ORM/cache/database và số store vẫn ảnh hưởng.
 Đường dẫn app vẫn duyệt mọi store, nhưng bộ nhớ tạm theo request chỉ tính HMAC/compare một lần
-cho mỗi cặp khoá/URL và encode `url|body` một lần mỗi URL, kể cả khi nhiều store dùng chung khoá.
-Raw body chỉ decode một lần trong lượt xác thực app. Bộ nhớ tạm được xoá trong `finally`, không dùng lại
+cho mỗi cặp khoá/URL và ghép `url.encode('utf-8') + b'|' + raw_body` một lần mỗi URL,
+kể cả khi nhiều store dùng chung khoá. Body luôn giữ nguyên bytes từ `request.httprequest.get_data()` khi ký;
+không decode/encode lại. Chỉ kiểm UTF-8 nghiêm ngặt sau HMAC hợp lệ, tối đa một lần trong lượt xác thực app,
+trước parser JSON; lỗi encoding không ghi payload/exception vào log. Bộ nhớ tạm được xoá trong `finally`, không dùng lại
 giữa các request hoặc khi payload/chữ ký thay đổi. Không dừng sớm sau cặp khoá/URL khớp đầu tiên.
 Header HTTP do Odoo/Werkzeug thêm (thời gian, cookie phiên mới) có thể thay đổi độc lập với kết quả xác thực.
 
@@ -64,6 +67,12 @@ Số test thực tế, bằng chứng lint và ma trận trước/sau nằm tron
   cùng đối tượng bytes được dùng lại cho mỗi URL. Giữ hook xác thực kênh và kiểm mọi cặp, không dừng sớm.
 - F6: chữ ký app không dùng được cho store và ngược lại; chữ ký store A không dùng được cho store B
   dù chung khoá, và payload có shop khớp store nhận (nên kết quả 401 chứng minh ràng buộc URL).
+- F3 (issue #26): ký trực tiếp raw bytes, giữ nguyên dấu phân cách `|` và các URL ứng viên.
+  Test HTTP xác nhận tiếng Việt UTF-8 literal vẫn xác thực và dispatch ở cả app/store;
+  byte UTF-8 lỗi trả cùng 401/body/header với chữ ký sai, dù ký đúng raw bytes hay ký bản decode-replace cũ,
+  không gọi parser/dispatch, không tạo job và không ghi lỗi decode vào log.
+  Test HMAC kiểm hai body khác bytes nhưng trùng sau decode-replace tạo thông điệp/chữ ký khác nhau;
+  chữ ký theo bản decode-replace không còn khớp. Giữ HMAC giả, kiểm mọi khoá/URL, cache và giới hạn 1 MiB.
 
 ## Rủi ro chấp nhận
 
@@ -75,12 +84,12 @@ Số test thực tế, bằng chứng lint và ma trận trước/sau nằm tron
   Chưa có rate limit app. DevOps cần đặt nginx `limit_req` và `client_max_body_size 1m`; thay đổi hạ tầng ngoài PR này.
 - Mỗi môi trường dùng push key riêng. Sau reverse proxy tin cậy, bật `proxy_mode` và cấu hình URL public đúng.
   Đây là hướng dẫn triển khai, PR không tự thay cấu hình môi trường. Cấu hình mẫu và checklist: [DEPLOY_WEBHOOK_OPS.md](DEPLOY_WEBHOOK_OPS.md) (#27).
-- F3: HMAC hiện vẫn ký text được decode UTF-8 theo hành vi cũ. Chuyển sang ký bytes cần PR tiếp theo
-  với test tương thích riêng; không thay giao thức ký trong lần sửa này.
+- F3 đã được xử lý trong issue #26 như mô tả trên; payload UTF-8 hợp lệ giữ nguyên chữ ký cũ.
 
 ## Đã bỏ qua, chưa kiểm tra, rủi ro còn lại
 
-Không thêm rate limit, chống replay, thay đổi cấu hình nghiệp vụ hoặc thay đổi core dùng chung.
+Không thêm rate limit, chống replay hoặc thay đổi cấu hình nghiệp vụ.
+Issue #26 chỉ đổi dữ liệu truyền vào hook chữ ký của core từ text sang raw bytes.
 Chưa đo tải thực tế, chênh lệch thời gian qua mạng hoặc gọi Shopee thật.
 Không tuyên bố chống dò bằng thời gian tuyệt đối; route app có chi phí theo tổng số store.
 Nhánh #13 được phép push vào PR #24 sau kiểm thử; không merge/deploy. Cần QA/SA xác nhận phần bổ sung trước phát hành.
