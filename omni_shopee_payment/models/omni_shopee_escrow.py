@@ -295,7 +295,10 @@ class ShopeeEscrow(models.Model):
             _logger.warning('Shopee escrow %s: backlog post failed [%s]', self.id, type(ex).__name__)
             if isinstance(ex, (UserError, ValidationError, AccessError)):
                 summary = self.env._('Shopee Escrow Posting Error: %s', self.order_sn)
-                if not self.activity_ids.filtered(lambda activity: activity.summary == summary):
+                summaries = {self.with_context(lang=code).env._(
+                    'Shopee Escrow Posting Error: %s', self.order_sn)
+                    for code in self.env['res.lang'].search([]).mapped('code')}
+                if not self.activity_ids.filtered(lambda activity: activity.summary in summaries):
                     self.activity_schedule(
                         'mail.mail_activity_data_todo', summary=summary, user_id=self._accounting_alert_user().id,
                         note=self.env._('Check the accounting settings and documents, then retry settlement. '
