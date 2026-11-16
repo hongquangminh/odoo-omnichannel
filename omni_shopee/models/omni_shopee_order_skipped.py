@@ -251,7 +251,7 @@ class OmniShopeeOrderSkipped(models.Model):
             psycopg2.errors.LockNotAvailable,
         ):
             raise
-        except Exception as ex:  # noqa: BLE001 - shown on the row, "Thử lại" runs it again
+        except Exception as ex:  # shown on the row, "Thử lại" runs it again
             if self.env.context.get('job_uuid'):
                 self.store_id.sudo(False)._omni_reraise_if_transient(ex)
             _logger.warning('Shopee "%s": import of skipped order %s failed: %s',
