@@ -49,11 +49,10 @@ class WebhookBaseController(Controller):
             content_type='application/json;charset=utf-8',
         )
 
-    def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
+    def _verify_channel_signature(self, store, raw_body: bytes, signature: str) -> bool:
         """Hook for channels to verify signature against the store secret."""
         raise NotImplementedError
 
     def _omni_check_signature(self, store, signature: str) -> bool:
         """Verify signature for current request using the channel hook."""
-        raw_body_text = request.httprequest.get_data(as_text=True)
-        return self._verify_channel_signature(store, raw_body_text, signature)
+        return self._verify_channel_signature(store, self._get_raw_body(), signature)

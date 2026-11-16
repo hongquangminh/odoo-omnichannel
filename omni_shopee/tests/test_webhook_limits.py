@@ -93,6 +93,29 @@ class TestWebhookSignatureWork(TransactionCase):
             self.assertEqual(self._call_webhook(path, changed, signature).status_code, 401)
             dispatch.assert_not_called()
 
+    def test_distinct_raw_bodies_have_distinct_hmac_messages(self):
+        """Issue #26: lossy UTF-8 replacement must never collapse distinct signed bytes."""
+        prefix = b'{"shop_id":123456,"code":3,"data":{"ordersn":"'
+        bodies = [prefix + byte + b'"}}' for byte in (b'\xff', b'\xfe')]
+        self.assertNotEqual(*bodies)
+        self.assertEqual(*(body.decode('utf-8', errors='replace') for body in bodies))
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+            url = f'https://odoo.example.com{path}'
+            legacy = self._generate_shopee_signature(
+                url, bodies[0].decode('utf-8', errors='replace'), 'test_primary_partner_key',
+            )
+            signatures = []
+            for body in bodies:
+                with self.subTest(path=path, body=body), \
+                        patch('hmac.new', wraps=hmac.new) as digest, \
+                        patch('hmac.compare_digest', wraps=hmac.compare_digest) as compare:
+                    response = self._call_webhook(path, body, legacy)
+                    signatures.append(compare.call_args_list[0].args[0])
+                    self.assertEqual(digest.call_args_list[0].args[1], url.encode('utf-8') + b'|' + body)
+                    self.assertEqual(response.status_code, 401)
+            self.assertNotEqual(*signatures)
+            self.assertNotIn(legacy, signatures)
+
 
 class TestWebhookBodyLimits(HttpCase):
 
@@ -105,6 +128,61 @@ class TestWebhookBodyLimits(HttpCase):
 
     def _sign(self, url, body_str, secret):
         return hmac.new(secret.encode('utf-8'), f"{url}|{body_str}".encode('utf-8'), hashlib.sha256).hexdigest()
+
+    def test_non_ascii_utf8_payload_authenticates_and_dispatches(self):
+        """Issue #26: literal Vietnamese UTF-8 bytes authenticate unchanged on both routes."""
+        from ..controllers.webhook import ShopeeWebhook
+        data = {'ordersn': 'ĐƠN-HÀNG-26', 'status': 'READY_TO_SHIP'}
+        body = json.dumps({'shop_id': '990011', 'code': 3, 'data': data}, ensure_ascii=False).encode('utf-8')
+        self.assertIn('ĐƠN-HÀNG'.encode('utf-8'), body)
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.store.id}']:
+            signature = hmac.new(b'PUSH_KEY_SECURITY_TEST_456',
+                                 f'{self.base_url()}{path}'.encode('utf-8') + b'|' + body,
+                                 hashlib.sha256).hexdigest()
+            with self.subTest(path=path), \
+                    patch.object(type(self.store), '_shopee_dispatch_webhook_event') as dispatch, \
+                    patch.object(ShopeeWebhook, '_parse_post_json', wraps=ShopeeWebhook()._parse_post_json) as parse:
+                response = self.url_open(path, data=body, headers={
+                    'Authorization': signature, 'Content-Type': 'application/json',
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {'code': 0, 'message': 'Success'})
+                dispatch.assert_called_once_with(3, data)
+                parse.assert_called_once()
+
+    def test_invalid_utf8_uniform_401_for_raw_and_legacy_signatures(self):
+        """Issue #26: even correctly signed invalid UTF-8 never reaches JSON, logs or dispatch."""
+        from ..controllers.webhook import ShopeeWebhook
+        body = b'{"shop_id":"990011","code":3,"data":{"ordersn":"\xffSECRET_MARKER"}}'
+        jobs_before = self.env['queue.job'].search_count([])
+        baseline = None
+        with patch.object(ShopeeWebhook, '_parse_post_json',
+                          side_effect=AssertionError('Invalid UTF-8 reached JSON parser')) as parse, \
+                patch.object(type(self.store), '_shopee_dispatch_webhook_event') as dispatch, \
+                patch('odoo.addons.omni_core.controllers.webhook_base._logger.info') as log:
+            for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.store.id}']:
+                raw_signature = hmac.new(b'PUSH_KEY_SECURITY_TEST_456',
+                                         f'{self.base_url()}{path}'.encode('utf-8') + b'|' + body,
+                                         hashlib.sha256).hexdigest()
+                legacy_signature = self._sign(f'{self.base_url()}{path}', body.decode('utf-8', errors='replace'),
+                                              'PUSH_KEY_SECURITY_TEST_456')
+                for signature in ['0' * 64, raw_signature, legacy_signature]:
+                    with self.subTest(path=path, signature=signature):
+                        response = self.url_open(path, data=body, headers={
+                            'Authorization': signature, 'Content-Type': 'application/json',
+                        })
+                        self.assertEqual(response.status_code, 401)
+                        self.assertEqual(response.json(), {'error': 'Unauthorized'})
+                        stable_headers = {k.lower(): v for k, v in response.headers.items()
+                                          if k.lower() not in ('date', 'set-cookie')}
+                        actual = (response.content, stable_headers)
+                        if baseline is None:
+                            baseline = actual
+                        self.assertEqual(actual, baseline)
+            parse.assert_not_called()
+            dispatch.assert_not_called()
+            log.assert_not_called()
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
 
     def test_body_at_one_mib_limit_is_accepted_with_valid_hmac(self):
         """The declared 1 MiB limit is inclusive, measured in bytes on both endpoints."""
