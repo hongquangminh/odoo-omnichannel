@@ -30,9 +30,10 @@ head -c 1048577 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' \
   -X POST --data-binary @- https://<host>/omni/shopee/webhook          # mong đợi 413
 # 401 đồng nhất khi thiếu chữ ký
 curl -s -X POST -d '{}' https://<host>/omni/shopee/webhook             # {"error": "Unauthorized"}
-# 429 khi vượt ngưỡng (chạy từ máy test, không phải IP Shopee)
-for i in $(seq 1 120); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' \
-  https://<host>/omni/shopee/webhook; done | sort | uniq -c             # có dòng 429
+# 429 khi vượt ngưỡng (chạy từ máy test, không phải IP Shopee). Gửi song song:
+# gửi tuần tự qua Internet thường chậm hơn 10 r/s nên không bao giờ chạm ngưỡng.
+seq 1 120 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' \
+  https://<host>/omni/shopee/webhook | sort | uniq -c                   # có dòng 429
 ```
 
 ## 2. Odoo: `proxy_mode` sau reverse proxy tin cậy
