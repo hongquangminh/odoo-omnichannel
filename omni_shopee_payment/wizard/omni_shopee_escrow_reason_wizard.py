@@ -10,7 +10,7 @@ class ShopeeEscrowReasonWizard(models.TransientModel):
     _description = 'Shopee Escrow Reason'
 
     escrow_id = fields.Many2one('omni.shopee.escrow', required=True)
-    action = fields.Selection([('cancel', 'Huỷ đối soát'), ('manual', 'Đánh dấu đã xử lý tay')], required=True)
+    action = fields.Selection([('cancel', 'Cancel Settlement'), ('manual', 'Mark as Handled Manually')], required=True)
     reason = fields.Text(required=True)
 
     def action_confirm(self):

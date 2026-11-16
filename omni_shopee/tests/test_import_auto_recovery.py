@@ -56,7 +56,8 @@ class TestImportAutoRecovery(ImportCase):
 
     def todos(self, summary):
         return self.env['mail.activity'].search([
-            ('res_model', '=', 'omni.store'), ('res_id', '=', self.integration.id), ('summary', '=', summary)])
+            ('res_model', '=', 'omni.store'), ('res_id', '=', self.integration.id),
+            ('summary', '=', self.env._(summary))])
 
     # -- tests --------------------------------------------------------------------------------------------
     def test_hold_starts_its_recovery_without_the_wizard(self):
@@ -120,9 +121,9 @@ class TestImportAutoRecovery(ImportCase):
     def test_the_warning_todo_says_recovery_started_by_itself(self):
         self.held_run()
         note = self.todos(const.HOLD_ACTIVITY_SUMMARY).note
-        self.assertIn('tự bắt đầu đối chiếu', note)
+        self.assertIn('Recovery started automatically', note)
         # a recovery job that fails for good leaves no technical to-do: the operator must still look
-        self.assertIn('sau vài giờ mốc vẫn bị giữ', note)
+        self.assertIn('checkpoint is still held after a few hours', note)
 
     def test_continue_on_the_wizard_while_the_automatic_chain_waits(self):
         """The production path: the line already has a pass when someone presses "Tiếp tục" (with pasted codes).

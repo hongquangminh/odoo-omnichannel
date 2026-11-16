@@ -323,7 +323,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                                                               seller_return_refund=-100000))
         self.assertFalse(return_so._shopee_refund_settled())
         self.assertFalse(self.refunds(return_so))
-        with self.assertRaisesRegex(UserError, 'chưa chốt hoàn tiền'):
+        with self.assertRaisesRegex(UserError, 'has not finalized the refund'):
             return_so.action_shopee_create_credit_note()
 
     def test_positive_return_adjustment_is_not_a_refund_signal(self):
@@ -414,13 +414,13 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         refund, lines, _income = self._settled_note(
             'ALW-1', 'ALW-R1', solution='REFUND_ONLY', logistics='LOGISTICS_NOT_STARTED')
         self.assertEqual(lines.account_id, allowance)
-        self.assertEqual(refund.ref, 'Giảm giá hàng bán – khách giữ hàng, đơn hoàn ALW-R1')
-        self.assertIn('khách giữ hàng', str(refund.narration))
+        self.assertEqual(refund.ref, 'Sales allowance - customer keeps goods, return order ALW-R1')
+        self.assertIn('customer keeps goods', str(refund.narration))
 
     def test_no_goods_note_without_allowance_account_keeps_the_income_account(self):
         refund, lines, income = self._settled_note('ALW-2', 'ALW-R2', logistics='LOGISTICS_REQUEST_CANCELED')
         self.assertEqual(lines.account_id, income)
-        self.assertEqual(refund.ref, 'Giảm giá hàng bán – khách giữ hàng, đơn hoàn ALW-R2')
+        self.assertEqual(refund.ref, 'Sales allowance - customer keeps goods, return order ALW-R2')
 
     def test_goods_back_note_goes_to_the_sales_return_account(self):
         goods = self._deduction_account('SPRET1', 'Hàng bán bị trả lại')
@@ -428,16 +428,16 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                                 'shopee_return_goods_account_id': goods.id})
         refund, lines, _income = self._settled_note('ALW-3', 'ALW-R3', logistics='LOGISTICS_DELIVERY_DONE')
         self.assertEqual(lines.account_id, goods)
-        self.assertEqual(refund.ref, 'Hàng bán bị trả lại – đơn hoàn ALW-R3')
+        self.assertEqual(refund.ref, 'Sales returns - return order ALW-R3')
 
     def test_goods_back_note_without_account_keeps_the_income_account(self):
         refund, lines, income = self._settled_note('ALW-4', 'ALW-R4', logistics='LOGISTICS_DELIVERY_DONE')
         self.assertEqual(lines.account_id, income)
-        self.assertEqual(refund.ref, 'Hàng bán bị trả lại – đơn hoàn ALW-R4')
+        self.assertEqual(refund.ref, 'Sales returns - return order ALW-R4')
 
     def test_the_two_deduction_accounts_cannot_be_the_same(self):
         account = self._deduction_account('SPDED1', 'Các khoản giảm trừ doanh thu')
-        with self.assertRaisesRegex(ValidationError, 'phải khác nhau'):
+        with self.assertRaisesRegex(ValidationError, 'must be different'):
             self.shopee_store.write({'shopee_return_allowance_account_id': account.id,
                                     'shopee_return_goods_account_id': account.id})
 
@@ -445,7 +445,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         expense = self.env['account.account'].create({'name': 'Not income', 'code': 'SPALW2',
                                                       'account_type': 'expense'})
         for field in ('shopee_return_allowance_account_id', 'shopee_return_goods_account_id'):
-            with self.assertRaisesRegex(ValidationError, 'phải là tài khoản doanh thu'):
+            with self.assertRaisesRegex(ValidationError, 'must be an income account'):
                 self.shopee_store[field] = expense
 
     # -- Task 3 (#3): multi-return escrow evidence (D1, D7) ---------------------------------------------
@@ -471,7 +471,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'ready')
         with patch.object(type(escrow), '_wait_or_timeout', autospec=True) as wait:
             escrow._try_post()
-        self.assertIn('xác nhận hoàn tiền', wait.call_args.args[1])
+        self.assertIn('confirm the refund', wait.call_args.args[1])
 
     def test_refund_covering_both_returns_settles_both(self):
         _origin, return_a, return_b = self._two_returns_origin('T3-2')

@@ -23,24 +23,24 @@ class OmniStore(models.Model):
     _inherit = 'omni.store'
 
     shopee_auth_expire_datetime = fields.Datetime(
-        string='Uỷ quyền shop hết hạn',
+        string='Shop Authorization Expires at',
         readonly=True,
         copy=False,
         tracking=True,
     )
     shopee_auth_checked_datetime = fields.Datetime(
-        string='Kiểm uỷ quyền lần cuối',
+        string='Last Authorization Check',
         readonly=True,
         copy=False,
     )
     shopee_auth_state = fields.Selection(
         [
-            ('ok', 'Còn hạn'),
-            ('expiring', 'Sắp hết hạn'),
-            ('expired', 'Đã hết hạn'),
-            ('unknown', 'Chưa rõ'),
+            ('ok', 'Valid'),
+            ('expiring', 'Expiring Soon'),
+            ('expired', 'Expired'),
+            ('unknown', 'Unknown'),
         ],
-        string='Uỷ quyền shop',
+        string='Shop Authorization',
         compute='_compute_shopee_auth_state',
     )
 
@@ -92,7 +92,7 @@ class OmniStore(models.Model):
 
     def _shopee_warn_auth(self, note):
         self._omni_alert(
-            summary=const.SHOP_AUTH_ACTIVITY_SUMMARY,
+            summary=self.env._(const.SHOP_AUTH_ACTIVITY_SUMMARY),
             note=note,
             key='shopee_shop_auth',
         )
@@ -114,8 +114,8 @@ class OmniStore(models.Model):
         except ShopeeAuthError as ex:
             return self._shopee_warn_auth(
                 self.env._(
-                    'Uỷ quyền shop đã hết hạn hoặc bị thu hồi (%s). '
-                    'Chạy lại "Kết nối Shopee" trên cửa hàng bằng tài khoản chủ shop.',
+                    'Shop authorization has expired or been revoked (%s). Run "Connect Shopee" again on the store'
+                    ' as the shop owner.',
                     ex.error_code,
                 )
             )
@@ -123,8 +123,8 @@ class OmniStore(models.Model):
             if ex.base_code in const.AUTH_ERROR_CODES:
                 return self._shopee_warn_auth(
                     self.env._(
-                        'Uỷ quyền shop đã hết hạn hoặc bị thu hồi (%s). '
-                        'Chạy lại "Kết nối Shopee" trên cửa hàng bằng tài khoản chủ shop.',
+                        'Shop authorization has expired or been revoked (%s). Run "Connect Shopee" again on the '
+                        'store as the shop owner.',
                         ex.base_code,
                     )
                 )
@@ -138,8 +138,8 @@ class OmniStore(models.Model):
         if self.shopee_auth_state in ('expiring', 'expired'):
             self._shopee_warn_auth(
                 self.env._(
-                    'Uỷ quyền shop hết hạn lúc %(when)s (UTC). '
-                    'Gia hạn bằng "Kết nối Shopee" trên cửa hàng, đăng nhập tài khoản chủ shop.',
+                    'Shop authorization expires at %(when)s (UTC). Renew using "Connect Shopee" on the store and '
+                    'sign in as the shop owner.',
                     when=self.shopee_auth_expire_datetime,
                 )
             )

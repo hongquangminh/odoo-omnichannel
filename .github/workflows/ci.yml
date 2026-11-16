@@ -31,6 +31,11 @@ jobs:
       - name: Run pylint
         run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment
 
+      - name: Check Vietnamese catalogs
+        run: |
+          python3 .github/scripts/test_check_i18n.py
+          python3 .github/scripts/check_i18n.py
+
       - name: Check guarantee test references
         run: |
           python3 .github/scripts/test_check_guarantee_refs.py
@@ -44,17 +49,17 @@ jobs:
       matrix:
         include:
           - module: omni_core
-            min_tests: 205
+            min_tests: 209
           - module: omni_shopee
-            min_tests: 726
+            min_tests: 734
           - module: omni_shopee_return
-            min_tests: 101
+            min_tests: 106
           - module: omni_shopee_payment
-            min_tests: 224
+            min_tests: 229
           - module: omni_core
             install_mode: standalone
             install_modules: omni_core
-            min_tests: 205
+            min_tests: 209
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:

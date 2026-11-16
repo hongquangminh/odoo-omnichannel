@@ -11,8 +11,8 @@
                     <field name="reason"/>
                 </group>
                 <footer>
-                    <button name="action_confirm" type="object" string="Xác nhận" class="btn-primary"/>
-                    <button string="Huỷ" special="cancel"/>
+                    <button name="action_confirm" type="object" string="Confirm" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
                 </footer>
             </form>
         </field>

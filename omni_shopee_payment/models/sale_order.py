@@ -74,24 +74,27 @@ class SaleOrder(models.Model):
         self.ensure_one()
         origin = self.omni_return_origin_id
         if not self._shopee_is_return():
-            return self.env._('Không phải đơn hoàn Shopee.')
+            return self.env._('This is not a Shopee return order.')
         if not manual and (not origin.omni_store_id
                            or not origin.omni_store_id._shopee_payment_settings()['auto_credit_note']):
-            return self.env._('Tự tạo credit note đang tắt.')
+            return self.env._('Automatic credit note creation is disabled.')
         if not self._shopee_refund_settled():
-            return self.env._('Shopee chưa chốt hoàn tiền (trạng thái %s, chưa có escrow đã trả trừ tiền hoàn).',
+            return self.env._('Shopee has not finalized the refund (status %s, no released escrow deducting the '
+                              'refund yet).',
                               self.omni_shopee_return_status or '-')
         if self.state != 'sale':
-            return self.env._('Đơn hoàn chưa được xác nhận.')
+            return self.env._('The return order is not confirmed yet.')
         if not origin.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'posted'):
-            return self.env._('Đơn gốc chưa có hoá đơn đã post.')
+            return self.env._('The original order has no posted invoice yet.')
         if self.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state != 'cancel'):
-            return self.env._('Đơn hoàn đã có credit note.')
+            return self.env._('The return order already has a credit note.')
         lines = self.order_line.filtered(lambda line: not line.display_type)
         if any(line.product_uom_id.compare(line.qty_to_invoice, line.product_uom_qty) for line in lines):
             if self._shopee_goods_expected():
-                return self.env._('Hàng hoàn chưa nhập đủ: chưa xuất được credit note cho mọi dòng.')
-            return self.env._('Hàng không về nhưng sản phẩm xuất hoá đơn theo số giao: cần tạo credit note tay.')
+                return self.env._('Returned goods have not all been received: cannot issue a credit note for '
+                                  'every line yet.')
+            return self.env._('No goods returned but the product is invoiced on delivered quantities: create the '
+                              'credit note manually.')
         return False
 
     def _shopee_lock_order(self):
@@ -116,7 +119,8 @@ class SaleOrder(models.Model):
         refund = self._create_invoices(final=True)
         expected = self.order_line.filtered(lambda line: not line.display_type)
         if refund.move_type != 'out_refund' or set(refund.invoice_line_ids.sale_line_ids.ids) != set(expected.ids):
-            raise UserError(self.env._('Credit note đơn hoàn %s không đủ dòng.', self.omni_shopee_return_sn))
+            raise UserError(self.env._('The credit note for return order %s has missing lines.',
+                            self.omni_shopee_return_sn))
         # the shop's day, as every Shopee accounting date: not the timezone of whoever runs the job
         integration = self.omni_return_origin_id.omni_store_id
         refund.invoice_date = (integration._shopee_local_date(fields.Datetime.now()) if integration
@@ -133,10 +137,10 @@ class SaleOrder(models.Model):
         integration = self.omni_return_origin_id.omni_store_id
         settings = integration._shopee_payment_settings() if integration else {}
         if self._shopee_goods_expected():
-            reason = self.env._('Hàng bán bị trả lại – đơn hoàn %s', self.omni_shopee_return_sn)
+            reason = self.env._('Sales returns - return order %s', self.omni_shopee_return_sn)
             account = settings.get('return_goods_account')
         else:
-            reason = self.env._('Giảm giá hàng bán – khách giữ hàng, đơn hoàn %s', self.omni_shopee_return_sn)
+            reason = self.env._('Sales allowance - customer keeps goods, return order %s', self.omni_shopee_return_sn)
             account = settings.get('return_allowance_account')
         if account:
             refund.invoice_line_ids.filtered(
@@ -152,7 +156,7 @@ class SaleOrder(models.Model):
             except BUSINESS_ERRORS as ex:
                 self.env['omni.store']._omni_reraise_if_transient(ex)
                 _logger.warning('Shopee return %s: credit note failed [%s]', order.id, type(ex).__name__)
-                summary = self.env._('Lỗi tạo credit note đơn hoàn Shopee: %s', order.omni_shopee_return_sn)
+                summary = self.env._('Shopee Return Credit Note Creation Error: %s', order.omni_shopee_return_sn)
                 reason = str(ex.args[0] if ex.args else ex)
                 # the reason is plain text: escaped, or the note's sanitizer drops what looks like a tag (<Account>)
                 note = plaintext2html(reason)
@@ -174,14 +178,15 @@ class SaleOrder(models.Model):
         """Create and open a credit note, explaining any unmet requirement."""
         self.ensure_one()
         if not self.env.su and not self.env.user.has_group('account.group_account_user'):
-            raise AccessError(self.env._('Cần quyền kế toán để tạo credit note Shopee.'))
+            raise AccessError(self.env._('Accounting permissions are required to create Shopee credit notes.'))
         self.check_access('read')
         blocker = self._shopee_credit_note_blocker(manual=True)
         if blocker:
             raise UserError(blocker)
         refund = self._shopee_create_return_credit_note(manual=True)
         if not refund:
-            raise UserError(self.env._('Đơn hoàn đang được xử lý ở giao dịch khác, thử lại sau.'))
+            raise UserError(self.env._('The return order is being processed in another transaction; try again '
+                                       'later.'))
         return {'type': 'ir.actions.act_window', 'res_model': 'account.move', 'res_id': refund.id,
                 'view_mode': 'form'}
 
@@ -199,7 +204,7 @@ class SaleOrder(models.Model):
         """Refresh through the caller's store access; never supply a release timestamp."""
         if not (self.env.user.has_group('omni_core.group_omni_user')
                 and self.env.user.has_group('account.group_account_user')):
-            raise AccessError(self.env._('Cần quyền Omnichannel và kế toán để lấy escrow.'))
+            raise AccessError(self.env._('Omnichannel and accounting permissions are required to fetch escrow.'))
         self.check_access('read')
         self.omni_store_id.check_access('read')
         for order in self.filtered(lambda order: order.omni_store_id.channel == 'shopee'):

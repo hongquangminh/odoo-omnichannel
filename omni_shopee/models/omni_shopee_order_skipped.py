@@ -21,23 +21,23 @@ from .. import ship_cutoff
 _logger = logging.getLogger(__name__)
 
 REASONS = [
-    ('shipped_before_cutoff', 'Đã giao vận chuyển trước mốc cắt'),
-    ('unknown_ship_time', 'Đã giao, không rõ giờ lấy hàng'),
-    ('multi_package', 'Đơn nhiều kiện hàng'),
+    ('shipped_before_cutoff', 'Handed to Carrier Before Cutoff'),
+    ('unknown_ship_time', 'Shipped, Pickup Time Unknown'),
+    ('multi_package', 'Multiple Packages'),
 ]
 STATES = [
-    ('pending_review', 'Chờ đối chiếu'),
-    ('auto_legacy', 'Hệ thống cũ (tự động)'),
-    ('confirmed_legacy', 'Hệ thống cũ (KT xác nhận)'),
-    ('import_requested', 'Đã yêu cầu nhập vào Odoo'),
+    ('pending_review', 'Awaiting Review'),
+    ('auto_legacy', 'Legacy System (Automatic)'),
+    ('confirmed_legacy', 'Legacy System (Accountant Confirmed)'),
+    ('import_requested', 'Import into Odoo Requested'),
 ]
 IMPORT_STATUSES = [
-    ('waiting', 'Đang chờ lấy dữ liệu'),
-    ('fetch_failed', 'Lỗi lấy dữ liệu'),
-    ('failed_create_order', 'Lỗi tạo đơn bán'),
-    ('failed_pipeline', 'Lỗi xử lý đơn'),
-    ('in_progress', 'Đang xử lý'),
-    ('imported', 'Đã nhập'),
+    ('waiting', 'Waiting for Data'),
+    ('fetch_failed', 'Data Fetch Error'),
+    ('failed_create_order', 'Sale Order Creation Error'),
+    ('failed_pipeline', 'Order Processing Error'),
+    ('in_progress', 'Processing'),
+    ('imported', 'Imported'),
 ]
 REOPEN_STATES = ('pending_review', 'auto_legacy')
 LEGACY_STATES = ('auto_legacy', 'confirmed_legacy')
@@ -47,7 +47,7 @@ REVIEW_OVERDUE_DAYS = 7
 
 class OmniShopeeOrderSkipped(models.Model):
     _name = 'omni.shopee.order.skipped'
-    _description = 'Đơn Shopee bỏ qua khi chuyển hệ thống'
+    _description = 'Shopee Orders Skipped at Migration'
     _inherit = ['mail.thread']
     _order = 'first_seen desc, id desc'
     _rec_name = 'order_sn'
@@ -55,44 +55,44 @@ class OmniShopeeOrderSkipped(models.Model):
 
     _store_order_uniq = models.Constraint(
         'unique(store_id, order_sn)',
-        'Mỗi đơn Shopee chỉ có một dòng trong danh sách bỏ qua.',
+        'Each Shopee order can appear only once in the skipped-order list.',
     )
 
     store_id = fields.Many2one(
-        comodel_name='omni.store', string='Cửa hàng', required=True, index=True, ondelete='cascade',
+        comodel_name='omni.store', required=True, index=True, ondelete='cascade',
         readonly=True, check_company=True)
     company_id = fields.Many2one(
-        'res.company', string='Company', related='store_id.company_id', store=True, readonly=True, index=True)
-    order_sn = fields.Char(string='Mã đơn Shopee', required=True, index=True, readonly=True)
-    reason = fields.Selection(REASONS, string='Lý do', required=True, readonly=True)
-    order_status = fields.Char(string='Trạng thái Shopee', readonly=True)
-    pickup_done_time = fields.Datetime(string='Giờ lấy hàng', readonly=True)
-    first_seen = fields.Datetime(string='Thấy lần đầu', required=True, default=fields.Datetime.now, readonly=True)
-    last_seen = fields.Datetime(string='Thấy lần cuối', readonly=True)
-    state = fields.Selection(STATES, string='Kết luận', required=True, tracking=True, readonly=True)
-    legacy_confirmed_by = fields.Many2one('res.users', string='KT xác nhận', readonly=True)
-    legacy_confirmed_at = fields.Datetime(string='Thời điểm xác nhận', readonly=True)
-    legacy_evidence = fields.Text(string='Căn cứ đối chiếu', readonly=True)
-    import_requested_by = fields.Many2one('res.users', string='Người yêu cầu nhập', readonly=True)
-    import_requested_at = fields.Datetime(string='Thời điểm yêu cầu nhập', readonly=True)
-    import_fetch_error = fields.Text(string='Lỗi lấy dữ liệu', readonly=True)
+        'res.company', related='store_id.company_id', store=True, readonly=True, index=True)
+    order_sn = fields.Char(string='Shopee Order Number', required=True, index=True, readonly=True)
+    reason = fields.Selection(REASONS, required=True, readonly=True)
+    order_status = fields.Char(string='Shopee Status', readonly=True)
+    pickup_done_time = fields.Datetime(string='Pickup Time', readonly=True)
+    first_seen = fields.Datetime(required=True, default=fields.Datetime.now, readonly=True)
+    last_seen = fields.Datetime(readonly=True)
+    state = fields.Selection(STATES, string='Decision', required=True, tracking=True, readonly=True)
+    legacy_confirmed_by = fields.Many2one('res.users', string='Confirmed by Accountant', readonly=True)
+    legacy_confirmed_at = fields.Datetime(string='Confirmed at', readonly=True)
+    legacy_evidence = fields.Text(string='Review Evidence', readonly=True)
+    import_requested_by = fields.Many2one('res.users', readonly=True)
+    import_requested_at = fields.Datetime(string='Import Requested at', readonly=True)
+    import_fetch_error = fields.Text(string='Data Fetch Error', readonly=True)
     input_record_id = fields.Many2one(
-        comodel_name='omni.input.record', string='Bản ghi đầu vào', compute='_compute_input_record_id')
+        comodel_name='omni.input.record', compute='_compute_input_record_id')
     input_file_id = fields.Many2one(
-        comodel_name='omni.input.record', string='File đầu vào', compute='_compute_input_record_id')
+        comodel_name='omni.input.record', compute='_compute_input_record_id')
     import_status = fields.Selection(
-        IMPORT_STATUSES, string='Tiến độ nhập', compute='_compute_import_status')
+        IMPORT_STATUSES, string='Import Progress', compute='_compute_import_status')
     input_record_last_error = fields.Text(
-        string='Lỗi xử lý file đầu vào', compute='_compute_import_status',
-        help='Lỗi chi tiết từ job tạo đơn bán của file đầu vào.')
+        string='Input File Processing Error', compute='_compute_import_status',
+        help="Detailed error from the input file's sale order creation job.")
     order_state_error = fields.Text(
-        string='Lỗi xử lý trạng thái đơn', compute='_compute_import_status',
-        help='Lỗi chi tiết từ bước xử lý trạng thái của đơn bán.')
-    is_review_overdue = fields.Boolean(string='Chờ đối chiếu quá 7 ngày', compute='_compute_is_review_overdue')
+        string='Order Status Processing Error', compute='_compute_import_status',
+        help='Detailed error from sale order status processing.')
+    is_review_overdue = fields.Boolean(string='Awaiting Review for Over 7 Days', compute='_compute_is_review_overdue')
 
     def write(self, vals):
         if not self.env.su:
-            raise AccessError(_('Không được sửa trực tiếp danh sách đơn bỏ qua.'))
+            raise AccessError(_('The skipped-order list cannot be edited directly.'))
         return super().write(vals)
 
     @api.private
@@ -160,14 +160,14 @@ class OmniShopeeOrderSkipped(models.Model):
         """Operational actions: Omni User or Omni Manager."""
         if not (self.env.user.has_group('omni_core.group_omni_user')
                 or self.env.user.has_group('omni_core.group_omni_manager')):
-            raise AccessError(_('Chỉ người dùng Omni hoặc quản trị viên được thực hiện thao tác này.'))
+            raise AccessError(_('Only Omni users or administrators may perform this action.'))
         self.sudo(False).check_access('read')
 
     def _shopee_check_accountant(self):
         """Accounting decisions: Accountant or Omni Manager."""
         if not (self.env.user.has_group(ACCOUNTANT_GROUP)
                 or self.env.user.has_group('omni_core.group_omni_manager')):
-            raise AccessError(_('Chỉ kế toán hoặc quản trị viên được thực hiện thao tác này.'))
+            raise AccessError(_('Only accountants or administrators may perform this action.'))
         self.sudo(False).check_access('read')
 
     def action_open_confirm_wizard(self):
@@ -194,15 +194,17 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_accountant()
         evidence = (evidence or '').strip()
         if not evidence:
-            raise UserError(_('Nhập căn cứ đối chiếu (ví dụ số chứng từ xuất kho hoặc doanh thu ở hệ thống cũ).'))
+            raise UserError(_('Enter review evidence (for example, a delivery or revenue document number from the'
+                              ' legacy system).'))
         wrong = self.filtered(lambda r: r.state not in REOPEN_STATES)
         if wrong:
-            raise UserError(_('Chỉ xác nhận được đơn đang chờ đối chiếu hoặc thuộc hệ thống cũ (tự động): %s')
+            raise UserError(_('Only orders awaiting review or automatically assigned to the legacy system can be '
+                              'confirmed: %s')
                             % ', '.join(wrong.mapped('order_sn')))
         self.sudo().write({'state': 'confirmed_legacy', 'legacy_confirmed_by': self.env.uid,
                            'legacy_confirmed_at': fields.Datetime.now(), 'legacy_evidence': evidence})
         for rec in self.sudo():
-            rec.message_post(body=_('Xác nhận thuộc hệ thống cũ. Căn cứ: %s') % evidence,
+            rec.message_post(body=_('Confirmed as belonging to the legacy system. Evidence: %s') % evidence,
                              author_id=self.env.user.partner_id.id)
 
     def _shopee_unconfirm_legacy(self, reason):
@@ -210,15 +212,15 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_accountant()
         reason = (reason or '').strip()
         if not reason:
-            raise UserError(_('Nhập lý do huỷ xác nhận.'))
+            raise UserError(_('Enter a reason for undoing the confirmation.'))
         wrong = self.filtered(lambda r: r.state != 'confirmed_legacy')
         if wrong:
-            raise UserError(_('Chỉ huỷ được đơn đã xác nhận thuộc hệ thống cũ: %s')
+            raise UserError(_('Only orders confirmed as belonging to the legacy system can be unconfirmed: %s')
                             % ', '.join(wrong.mapped('order_sn')))
         self.sudo().write({'state': 'pending_review', 'legacy_confirmed_by': False, 'legacy_confirmed_at': False,
                            'legacy_evidence': False})
         for rec in self.sudo():
-            rec.message_post(body=_('Huỷ xác nhận thuộc hệ thống cũ. Lý do: %s') % reason,
+            rec.message_post(body=_('Legacy-system confirmation undone. Reason: %s') % reason,
                              author_id=self.env.user.partner_id.id)
 
     def action_import_order(self):
@@ -226,7 +228,8 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_operational()
         locked = self.filtered(lambda r: r.state == 'confirmed_legacy')
         if locked:
-            raise UserError(_('Đơn %s đã được KT xác nhận thuộc hệ thống cũ; huỷ xác nhận trước khi nhập.')
+            raise UserError(_('Order %s was confirmed by an accountant as belonging to the legacy system; undo '
+                              'the confirmation before importing.')
                             % ', '.join(locked.mapped('order_sn')))
         for rec in self.filtered(lambda r: r.state in REOPEN_STATES):
             rec._shopee_request_import(user=self.env.user)
@@ -243,7 +246,7 @@ class OmniShopeeOrderSkipped(models.Model):
             with self.env.cr.savepoint():
                 input_record = self.store_id.sudo(False)._omni_import_order(self.order_sn)
             if not input_record:
-                error = _('Shopee không trả dữ liệu cho đơn %s.') % self.order_sn
+                error = _('Shopee did not return data for order %s.') % self.order_sn
         except (
             RetryableJobError,
             psycopg2.errors.SerializationFailure,
@@ -331,7 +334,8 @@ class OmniShopeeOrderSkipped(models.Model):
                          store.name, order_sn)
             if self.env.context.get('job_uuid'):
                 raise RetryableJobError(_(
-                    'Đơn Shopee %s vừa được ghi vào danh sách bỏ qua bởi một tác vụ khác; thử lại sau.') % order_sn)
+                    'Shopee order %s was just added to the skipped-order list by another task; try again later.',
+                    order_sn))
             raise UserError(_(
-                'Đơn Shopee %s vừa được ghi vào danh sách bỏ qua bởi một tác vụ khác; thử lại sau.') % order_sn)
+                'Shopee order %s was just added to the skipped-order list by another task; try again later.', order_sn))
         return self._shopee_record_skip(store, order_sn, detail, decision, row=row)

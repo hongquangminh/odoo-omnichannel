@@ -309,7 +309,7 @@ class TestImportRecovery(ImportCase):
                     self.assertEqual(line.state, 'open')
                     self.assertTrue(self.env['mail.activity'].search_count([
                         ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
-                        ('summary', '=', 'Shopee: cửa sổ dày cần kỹ thuật xử lý')]))
+                        ('summary', '=', 'Shopee: dense window needs technical attention')]))
                 finally:
                     savepoint.close(rollback=True)
                     self.env.invalidate_all()
@@ -362,7 +362,7 @@ class TestImportRecovery(ImportCase):
             self.assertTrue(line.recovery_scan_state)
         self.assertTrue(self.env['mail.activity'].search_count([
             ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
-            ('summary', '=', 'Shopee: cửa sổ dày cần kỹ thuật xử lý')]))
+            ('summary', '=', 'Shopee: dense window needs technical attention')]))
         self.fake.on_list = None
         lines = self.recover(hold)
         self.assertEqual(set(lines.mapped('state')), {'resolved'}, lines.mapped('blocking_reason'))
@@ -377,7 +377,7 @@ class TestImportRecovery(ImportCase):
         self.recover(hold)
         activity = self.env['mail.activity'].search([
             ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
-            ('summary', '=', 'Shopee: cửa sổ dày cần kỹ thuật xử lý')])
+            ('summary', '=', 'Shopee: dense window needs technical attention')])
         self.assertEqual(len(activity), 1)
         for status in ('READY_TO_SHIP', 'PROCESSED'):
             self.assertEqual(activity.note.count(f'({status})'), 1, activity.note)
@@ -417,7 +417,7 @@ class TestImportRecovery(ImportCase):
             self.assertNotIn(fake_secret, line.blocking_reason or '')
         activity = self.env['mail.activity'].search([
             ('res_id', '=', self.integration.id), ('res_model', '=', 'omni.store'),
-            ('summary', '=', 'Shopee: cửa sổ dày cần kỹ thuật xử lý'),
+            ('summary', '=', 'Shopee: dense window needs technical attention'),
         ])
         for act in activity:
             self.assertNotIn(fake_secret, act.note or '')

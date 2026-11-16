@@ -66,7 +66,7 @@ class SaleOrder(models.Model):
         )
         if code == 'IN_CANCEL':
             # Buyer cancellation request: seller can accept/reject, order stays open.
-            summary = self.env._("Shopee Yêu Cầu Hủy: %(ordersn)s", ordersn=ordersn)
+            summary = self.env._('Shopee Cancellation Request: %(ordersn)s', ordersn=ordersn)
             already_notified = self.env['mail.activity'].search_count([
                 ('res_model', '=', self._name),
                 ('res_id', '=', self.id),
@@ -76,8 +76,8 @@ class SaleOrder(models.Model):
                 self.env['mail.activity'].create({
                     'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
                     'note': self.env._(
-                        "Người mua yêu cầu hủy đơn %(ordersn)s trên Shopee. Vui lòng chấp nhận hoặc từ chối "
-                        "trên Shopee Seller Center; đơn trong Odoo chỉ bị hủy khi Shopee xác nhận CANCELLED.",
+                        'The buyer requested cancellation of order %(ordersn)s on Shopee. Accept or reject it in '
+                        'Shopee Seller Center; the Odoo order is cancelled only when Shopee confirms CANCELLED.',
                         ordersn=ordersn,
                     ),
                     'res_id': self.id,

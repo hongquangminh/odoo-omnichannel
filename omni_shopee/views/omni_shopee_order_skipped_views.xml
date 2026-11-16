@@ -5,16 +5,16 @@
         <field name="name">omni.shopee.order.skipped.list</field>
         <field name="model">omni.shopee.order.skipped</field>
         <field name="arch" type="xml">
-            <list string="Đơn Shopee bỏ qua" create="0" delete="0"
+            <list string="Skipped Shopee Orders" create="0" delete="0"
                   decoration-danger="is_review_overdue" decoration-muted="state == 'confirmed_legacy'">
                 <header>
-                    <button name="action_import_order" type="object" string="Nhập đơn này"
+                    <button name="action_import_order" type="object" string="Import This Order"
                             groups="omni_core.group_omni_user,omni_core.group_omni_manager"/>
-                    <button name="action_retry_import" type="object" string="Thử lại"
+                    <button name="action_retry_import" type="object" string="Retry"
                             groups="omni_core.group_omni_user,omni_core.group_omni_manager"/>
-                    <button name="action_open_confirm_wizard" type="object" string="Xác nhận thuộc hệ thống cũ"
+                    <button name="action_open_confirm_wizard" type="object" string="Confirm Legacy System"
                             groups="account.group_account_user,omni_core.group_omni_manager"/>
-                    <button name="action_open_unconfirm_wizard" type="object" string="Huỷ xác nhận"
+                    <button name="action_open_unconfirm_wizard" type="object" string="Undo Confirmation"
                             groups="account.group_account_user,omni_core.group_omni_manager"/>
                 </header>
                 <field name="order_sn"/>
@@ -36,18 +36,18 @@
         <field name="name">omni.shopee.order.skipped.form</field>
         <field name="model">omni.shopee.order.skipped</field>
         <field name="arch" type="xml">
-            <form string="Đơn Shopee bỏ qua" create="0" delete="0">
+            <form string="Skipped Shopee Orders" create="0" delete="0">
                 <header>
-                    <button name="action_import_order" type="object" string="Nhập đơn này"
+                    <button name="action_import_order" type="object" string="Import This Order"
                             groups="omni_core.group_omni_user,omni_core.group_omni_manager"
                             invisible="state not in ('pending_review', 'auto_legacy')"/>
-                    <button name="action_retry_import" type="object" string="Thử lại"
+                    <button name="action_retry_import" type="object" string="Retry"
                             groups="omni_core.group_omni_user,omni_core.group_omni_manager"
                             invisible="import_status not in ('fetch_failed', 'failed_create_order', 'failed_pipeline')"/>
-                    <button name="action_open_confirm_wizard" type="object" string="Xác nhận thuộc hệ thống cũ"
+                    <button name="action_open_confirm_wizard" type="object" string="Confirm Legacy System"
                             groups="account.group_account_user,omni_core.group_omni_manager"
                             invisible="state not in ('pending_review', 'auto_legacy')"/>
-                    <button name="action_open_unconfirm_wizard" type="object" string="Huỷ xác nhận"
+                    <button name="action_open_unconfirm_wizard" type="object" string="Undo Confirmation"
                             groups="account.group_account_user,omni_core.group_omni_manager" invisible="state != 'confirmed_legacy'"/>
                     <field name="state" widget="statusbar"/>
                 </header>
@@ -64,7 +64,7 @@
                             <field name="first_seen"/>
                             <field name="last_seen"/>
                         </group>
-                        <group name="conclusion" string="Kết luận">
+                        <group name="conclusion" string="Decision">
                             <field name="legacy_confirmed_by"/>
                             <field name="legacy_confirmed_at"/>
                             <field name="legacy_evidence"/>
@@ -90,29 +90,29 @@
             <search>
                 <field name="order_sn"/>
                 <field name="store_id"/>
-                <filter name="pending_review" string="Chờ đối chiếu" domain="[('state', '=', 'pending_review')]"/>
-                <filter name="legacy" string="Thuộc hệ thống cũ"
+                <filter name="pending_review" string="Awaiting Review" domain="[('state', '=', 'pending_review')]"/>
+                <filter name="legacy" string="Belongs to Legacy System"
                         domain="[('state', 'in', ('auto_legacy', 'confirmed_legacy'))]"/>
-                <filter name="import_requested" string="Đã yêu cầu nhập" domain="[('state', '=', 'import_requested')]"/>
+                <filter name="import_requested" string="Import Requested" domain="[('state', '=', 'import_requested')]"/>
                 <separator/>
-                <filter name="first_seen" string="Ngày thấy lần đầu" date="first_seen"/>
+                <filter name="first_seen" string="First Seen Date" date="first_seen"/>
                 <group>
-                    <filter name="group_reason" string="Lý do" context="{'group_by': 'reason'}"/>
-                    <filter name="group_state" string="Kết luận" context="{'group_by': 'state'}"/>
-                    <filter name="group_first_seen" string="Ngày thấy lần đầu" context="{'group_by': 'first_seen:day'}"/>
+                    <filter name="group_reason" string="Reason" context="{'group_by': 'reason'}"/>
+                    <filter name="group_state" string="Decision" context="{'group_by': 'state'}"/>
+                    <filter name="group_first_seen" string="First Seen Date" context="{'group_by': 'first_seen:day'}"/>
                 </group>
             </search>
         </field>
     </record>
 
     <record id="action_omni_shopee_order_skipped" model="ir.actions.act_window">
-        <field name="name">Đơn Shopee bỏ qua (chuyển hệ thống)</field>
+        <field name="name">Skipped Shopee Orders (Migration)</field>
         <field name="res_model">omni.shopee.order.skipped</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_omni_shopee_order_skipped_search"/>
     </record>
 
-    <menuitem id="menu_omni_shopee_order_skipped" name="Đơn Shopee bỏ qua" parent="omni_core.menu_omni_operations"
+    <menuitem id="menu_omni_shopee_order_skipped" name="Skipped Shopee Orders" parent="omni_core.menu_omni_operations"
               action="action_omni_shopee_order_skipped" sequence="45"
               groups="account.group_account_user,omni_core.group_omni_user,omni_core.group_omni_manager"/>
 

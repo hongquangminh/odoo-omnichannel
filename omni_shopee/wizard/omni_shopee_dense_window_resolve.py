@@ -13,12 +13,12 @@ class OmniShopeeDenseWindowResolve(models.TransientModel):
     """Wizard to start or resume dense window recovery."""
 
     _name = 'omni.shopee.dense.window.resolve'
-    _description = 'Shopee: đối chiếu cửa sổ dày'
+    _description = 'Shopee: recover dense windows'
     _check_company_auto = True
 
     hold_id = fields.Many2one(
         'omni.shopee.import.hold',
-        string='Lần nhập giữ mốc',
+        string='Held Import',
         required=True,
         check_company=True,
         domain="[('state', '=', 'held')]",
@@ -31,8 +31,9 @@ class OmniShopeeDenseWindowResolve(models.TransientModel):
         readonly=True,
     )
     pasted_order_sns = fields.Text(
-        string='Mã đơn từ Seller Center (tuỳ chọn)',
-        help='Mỗi dòng một mã. Chỉ là nguồn phụ: không thay được quét lịch sử và không tự xác nhận được.',
+        string='Seller Center Order Numbers (optional)',
+        help=('One number per line. Secondary source only: cannot replace the history scan or confirm completeness'
+              ' on its own.'),
     )
 
     def action_start(self):
@@ -42,7 +43,7 @@ class OmniShopeeDenseWindowResolve(models.TransientModel):
         hold = self.hold_id
         hold.check_access('read')
         if hold.state != 'held':
-            raise UserError(self.env._('Chỉ đối chiếu được lần nhập đang giữ mốc.'))
+            raise UserError(self.env._('Only an import with a held checkpoint can be recovered.'))
         hold._shopee_reopen_stale()
         pasted = list(dict.fromkeys(sn for sn in re.split(r'[\s,;]+', self.pasted_order_sns or '') if sn))
         hold.line_ids.filtered(lambda line: line.state == 'open')._shopee_recovery_start(pasted)

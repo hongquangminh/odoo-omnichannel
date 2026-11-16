@@ -183,7 +183,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(returned.order_line.product_uom_qty, -2)
         self.assertFalse(returned.omni_store_id)
         self.assertFalse(returned.picking_ids)
-        self.assertTrue(any('Kiểm tra số lượng trả thất bại' in (activity.note or '')
+        self.assertTrue(any('Return quantity validation failed' in (activity.note or '')
                             for activity in returned.activity_ids))
 
     def _make_delivered_origin(self, ordersn, price=100):
@@ -442,7 +442,7 @@ class TestShopeeReturns(ShopeeReturnCase):
             ('res_id', '=', return_so_t06.id),
         ])
         self.assertTrue(any(
-            'Kiểm tra số lượng trả thất bại' in a.note or 'Quantity validation' in a.note
+            'Return quantity validation failed' in a.note or 'Quantity validation' in a.note
             for a in activities if a.note
         ))
 
@@ -498,7 +498,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         messages = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', existing.id),
-            ('body', 'ilike', 'CẢNH BÁO LỆCH TIỀN HOÀN')
+            ('body', 'ilike', 'REFUND AMOUNT MISMATCH WARNING')
         ])
         self.assertTrue(messages, "Should have a mismatch warning message")
 
@@ -551,7 +551,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         messages = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
-            ('body', 'ilike', 'Đơn trả hàng và Phiếu nhập kho đã được tự động HỦY')
+            ('body', 'ilike', 'The return order and receipt have been automatically CANCELLED')
         ])
         self.assertTrue(messages, "Should have logged cancel message")
 
@@ -589,7 +589,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         messages_t11 = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so_t11.id),
-            ('body', 'ilike', '%CẢNH BÁO TỪ SHOPEE%')
+            ('body', 'ilike', '%WARNING FROM SHOPEE%')
         ])
         self.assertTrue(messages_t11, "Should have logged blocked message")
 
@@ -658,7 +658,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         # 1st run
         res1 = self.shopee_store._shopee_process_return('RET_UNMATCHED_DEDUPE')
         self.assertFalse(res1)
-        summary = "Shopee Hủy/Trả Chưa Khớp: RET_UNMATCHED_DEDUPE"
+        summary = "Shopee Cancellation/Return Mismatch: RET_UNMATCHED_DEDUPE"
         act_count_1 = self.env['mail.activity'].search_count([
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', origin_so.id),
@@ -708,7 +708,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         warning_msg_count = self.env['mail.message'].search_count([
             ('model', '=', 'sale.order'),
             ('res_id', '=', origin_so.id),
-            ('body', 'ilike', '%CẢNH BÁO TỪ SHOPEE%'),
+            ('body', 'ilike', '%WARNING FROM SHOPEE%'),
         ])
         self.assertEqual(act_count_3, 1, "Activity should still be exactly 1 (archived) and not re-created")
         self.assertEqual(warning_msg_count, 1, "Chatter warning should not be re-posted after activity is done")
@@ -745,7 +745,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         mismatch_msgs = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%CẢNH BÁO LỆCH TIỀN HOÀN%'),
+            ('body', 'ilike', '%REFUND AMOUNT MISMATCH WARNING%'),
         ])
         self.assertEqual(len(mismatch_msgs), 1)
 
@@ -754,7 +754,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         mismatch_msgs_after = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%CẢNH BÁO LỆCH TIỀN HOÀN%'),
+            ('body', 'ilike', '%REFUND AMOUNT MISMATCH WARNING%'),
         ])
         self.assertEqual(len(mismatch_msgs_after), 1)
 
@@ -794,14 +794,14 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertTrue(return_so)
         self.assertEqual(return_so.state, 'draft')
 
-        summary = "Xử Lý Đơn Trả Hàng Shopee: RET_DRAFT_ACT"
+        summary = "Process Shopee Return: RET_DRAFT_ACT"
         activity = self.env['mail.activity'].search([
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
             ('summary', '=', summary),
         ])
         self.assertTrue(activity, "Activity should be scheduled on return SO when left in draft")
-        self.assertIn("Tự động xác nhận đơn trả hàng đang tắt", activity.note)
+        self.assertIn('Automatic return order confirmation is disabled', activity.note)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return')
@@ -838,7 +838,7 @@ class TestShopeeReturns(ShopeeReturnCase):
 
         self.assertTrue(return_so)
         self.assertEqual(return_so.state, 'draft')
-        summary = "Lỗi Xác Nhận Đơn Trả Hàng Shopee: RET_CONFIRM_FAIL"
+        summary = 'Shopee Return Confirmation Error: RET_CONFIRM_FAIL'
         activity = self.env['mail.activity'].search([
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
@@ -882,7 +882,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         confirm_msgs = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%Shopee đã xác nhận hoàn tiền%'),
+            ('body', 'ilike', '%Shopee confirmed the refund%'),
         ])
         self.assertEqual(len(confirm_msgs), 1)
 
@@ -894,7 +894,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         confirm_msgs_after = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
             ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%Shopee đã xác nhận hoàn tiền%'),
+            ('body', 'ilike', '%Shopee confirmed the refund%'),
         ])
         self.assertEqual(len(confirm_msgs_after), 1, "Confirmation should not be posted twice")
 
@@ -908,12 +908,12 @@ class TestShopeeReturns(ShopeeReturnCase):
         return_so = self.shopee_store._shopee_process_return('RET_F10')
         self.assertFalse(self.env['mail.message'].search_count([
             ('model', '=', 'sale.order'), ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%LỆCH TIỀN HOÀN%')]))
+            ('body', 'ilike', '%REFUND AMOUNT MISMATCH WARNING%')]))
         mock_detail.return_value = dict(mock_detail.return_value, status='REFUND_PAID', refund_amount=25)
         self.shopee_store._shopee_process_return('RET_F10')
         self.assertEqual(self.env['mail.message'].search_count([
             ('model', '=', 'sale.order'), ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%LỆCH TIỀN HOÀN%')]), 1)
+            ('body', 'ilike', '%REFUND AMOUNT MISMATCH WARNING%')]), 1)
         self.assertTrue(origin)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
@@ -928,7 +928,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.shopee_store._shopee_process_return('RET_DEDUPE')
         self.assertEqual(self.env['mail.message'].search_count([
             ('model', '=', 'sale.order'), ('res_id', '=', return_so.id),
-            ('body', 'ilike', '%LỆCH TIỀN HOÀN%')]), 2)
+            ('body', 'ilike', '%REFUND AMOUNT MISMATCH WARNING%')]), 2)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_return_chatter_html_is_not_escaped(self, mock_detail):
@@ -1057,8 +1057,8 @@ class TestShopeeReturns(ShopeeReturnCase):
         def count(text):
             return messages.search_count([
                 ('model', '=', 'sale.order'), ('res_id', '=', return_so.id), ('body', 'ilike', text)])
-        self.assertEqual(count('%Shopee đã xác nhận hoàn tiền%'), 0)
-        self.assertEqual(count('%Shopee đã đóng yêu cầu hoàn%'), 1)
+        self.assertEqual(count('%Shopee confirmed the refund%'), 0)
+        self.assertEqual(count('%Shopee closed return request%'), 1)
         self.assertTrue(origin)
 
     def _origin_import_jobs(self, code):

@@ -111,7 +111,7 @@ class ShopeeOAuth(Controller):
         if not code:
             wizard.write({
                 'access_granted': False,
-                'error_message': 'Shopee did not return an authorization code.',
+                'error_message': env._('Shopee did not return an authorization code.'),
                 'error_traceback': False,
             })
             return wizard

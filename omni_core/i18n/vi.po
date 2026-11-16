@@ -1,0 +1,1441 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_core
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-16 04:31+0000\n"
+"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction
+msgid "Action Needed"
+msgstr "Tác vụ cần thiết"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Activate"
+msgstr "Kích hoạt"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__active
+msgid "Active"
+msgstr "Đang hoạt động"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_ids
+msgid "Activities"
+msgstr "Hoạt động"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_mail_activity
+msgid "Activity"
+msgstr "Hoạt động"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Hoạt động ngoại lệ"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Kế hoạch hoạt động"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_state
+msgid "Activity State"
+msgstr "Trạng thái hoạt động"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Biểu tượng loại hoạt động"
+
+#. module: omni_core
+#: model:res.groups,name:omni_core.group_omni_manager
+msgid "Administrator"
+msgstr "Quản trị viên"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__alert_user_ids
+msgid "Alert Users"
+msgstr "Người nhận cảnh báo"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Alerts"
+msgstr "Cảnh báo"
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_res_uniq
+msgid "An Odoo record can only be mapped once per store."
+msgstr "Mỗi bản ghi Odoo chỉ được ánh xạ một lần trên mỗi cửa hàng."
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_code_uniq
+msgid "An external code can only be mapped once per store and model."
+msgstr "Mỗi mã bên ngoài chỉ được ánh xạ một lần trên mỗi cửa hàng và model."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_attachment_count
+msgid "Attachment Count"
+msgstr "Số lượng tệp đính kèm"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_product_attribute_value
+msgid "Attribute Value"
+msgstr "Giá trị thuộc tính"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__auto_create_products
+msgid "Auto Create Products"
+msgstr "Tự tạo sản phẩm"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__cancel_order
+msgid "Cancel Order"
+msgstr "Huỷ đơn hàng"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"Cannot map %(model)s record belonging to company %(rec_comp)s to store "
+"%(store)s belonging to company %(store_comp)s."
+msgstr ""
+"Không thể ánh xạ bản ghi %(model)s thuộc công ty %(rec_comp)s vào cửa hàng "
+"%(store)s thuộc công ty %(store_comp)s."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "Cannot modify non-checkpoint field(s): %s"
+msgstr "Không được sửa các trường ngoài mốc đồng bộ: %s"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__channel
+msgid "Channel"
+msgstr "Kênh"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/res_partner.py:0
+msgid "Channel Customer"
+msgstr "Khách hàng trên kênh"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_payment_method
+msgid "Channel Payment Method"
+msgstr "Phương thức thanh toán trên kênh"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_state_error
+msgid "Channel State Error"
+msgstr "Lỗi trạng thái trên kênh"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Channel status %s handling failed."
+msgstr "Xử lý trạng thái %s trên kênh thất bại."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__code
+msgid "Code"
+msgstr "Mã"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__company_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__company_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__company_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__company_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__company_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__company_id
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"Concurrent mapping conflict for %(model)s (code: %(code)s, reference: "
+"%(ref)s) on store %(store)s; retrying."
+msgstr ""
+"Xung đột ánh xạ đồng thời cho %(model)s (mã: %(code)s, tham chiếu: %(ref)s) "
+"trên cửa hàng %(store)s; sẽ thử lại."
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_config
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Configuration"
+msgstr "Cấu hình"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__confirm_order
+msgid "Confirm Order"
+msgstr "Xác nhận đơn hàng"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_res_partner
+msgid "Contact"
+msgstr "Liên hệ"
+
+#. module: omni_core
+#: model:ir.module.module,summary:base.module_omni_core
+msgid "Core framework for omnichannel e-commerce integration"
+msgstr "Nền tảng tích hợp thương mại điện tử đa kênh"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_invoice
+msgid "Create Invoice"
+msgstr "Tạo hoá đơn"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_store
+msgid "Create a new Omnichannel store"
+msgstr "Tạo cửa hàng Omnichannel mới"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_uid
+msgid "Created by"
+msgstr "Được tạo bởi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_date
+msgid "Created on"
+msgstr "Được tạo vào"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Currency '%(currency)s' not found or inactive on store %(store)s."
+msgstr ""
+"Không tìm thấy hoặc chưa kích hoạt tiền tệ '%(currency)s' trên cửa hàng "
+"%(store)s."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__cursor
+msgid "Cursor"
+msgstr "Con trỏ"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Deactivate"
+msgstr "Vô hiệu"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Defaults & Products"
+msgstr "Mặc định & Sản phẩm"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_order_state
+msgid "Define omnichannel order status workflow mappings."
+msgstr "Định nghĩa ánh xạ quy trình trạng thái đơn hàng đa kênh."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__discount_product_id
+msgid "Discount Product"
+msgstr "Sản phẩm chiết khấu"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Discount: %s"
+msgstr "Giảm giá: %s"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_mail_activity__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__display_name
+#: model:ir.model.fields,field_description:omni_core.field_product_attribute__display_name
+#: model:ir.model.fields,field_description:omni_core.field_product_attribute_value__display_name
+#: model:ir.model.fields,field_description:omni_core.field_product_product__display_name
+#: model:ir.model.fields,field_description:omni_core.field_product_template__display_name
+#: model:ir.model.fields,field_description:omni_core.field_res_partner__display_name
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_core.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__done
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__done
+msgid "Done"
+msgstr "Xong"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__draft
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__draft
+msgid "Draft"
+msgstr "Nháp"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__ended_at
+msgid "Ended At"
+msgstr "Kết thúc lúc"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Export Inventory"
+msgstr "Xuất tồn kho"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Export inventory failed for external code %(code)s: %(err)s"
+msgstr "Xuất tồn kho thất bại cho mã bên ngoài %(code)s: %(err)s"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__code
+msgid "External Code"
+msgstr "Mã bên ngoài"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order_line__omni_external_id
+msgid "External Line ID"
+msgstr "Mã dòng bên ngoài"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__external_location_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
+msgid "External Location ID"
+msgstr "Mã vị trí bên ngoài"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__name
+msgid "External Name"
+msgstr "Tên bên ngoài"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_external_ref
+msgid "External Order Ref"
+msgstr "Tham chiếu đơn bên ngoài"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__reference
+msgid "External Reference"
+msgstr "Thông tin công khai"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"External code %(code)s on store %(store)s is already mapped to another "
+"record, cannot map to %(record)s."
+msgstr ""
+"Mã bên ngoài %(code)s trên cửa hàng %(store)s đã ánh xạ tới bản ghi khác, "
+"không thể ánh xạ tới %(record)s."
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_store_location_store_ext_loc_uniq
+msgid "External location ID must be unique per store."
+msgstr "Mã vị trí bên ngoài phải duy nhất trên mỗi cửa hàng."
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_product_product__omni_variant_extra_price
+msgid "Extra price applied to this variant from e-commerce channel listings."
+msgstr ""
+"Giá cộng thêm cho biến thể từ danh sách sản phẩm trên kênh thương mại điện "
+"tử."
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__failed
+msgid "Failed"
+msgstr "Không thành công"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Failed to create invoice for order %s."
+msgstr "Không tạo được hoá đơn cho đơn %s."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__fallback_product_id
+msgid "Fallback Product"
+msgstr "Sản phẩm thay thế"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Field 'inventory_cron_id' cannot be modified directly."
+msgstr "Không được sửa trực tiếp trường 'inventory_cron_id'."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Field 'inventory_cron_id' cannot be set via context defaults."
+msgstr ""
+"Không được đặt trường 'inventory_cron_id' qua giá trị mặc định của context."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_input_record.py:0
+msgid "Field 'job_uuid' cannot be modified directly."
+msgstr "Không được sửa trực tiếp trường 'job_uuid'."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_input_record.py:0
+msgid "Field 'job_uuid' cannot be set directly."
+msgstr "Không được đặt trực tiếp trường 'job_uuid'."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_input_record.py:0
+msgid "Field 'job_uuid' cannot be set via context defaults."
+msgstr "Không được đặt trường 'job_uuid' qua giá trị mặc định của context."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Field 'receive_orders_cron_id' cannot be modified directly."
+msgstr "Không được sửa trực tiếp trường 'receive_orders_cron_id'."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Field 'receive_orders_cron_id' cannot be set via context defaults."
+msgstr ""
+"Không được đặt trường 'receive_orders_cron_id' qua giá trị mặc định của "
+"context."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_follower_ids
+msgid "Followers"
+msgstr "Người theo dõi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Người theo dõi (Đối tác)"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__virtual_available
+msgid "Forecasted Quantity"
+msgstr "Số lượng dự báo"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__free_qty
+msgid "Free Quantity"
+msgstr "Số lượng khả dụng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message
+msgid "Has Message"
+msgstr "Có tin nhắn"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__held
+msgid "Held"
+msgstr "Giữ mốc"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_mail_activity__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__id
+#: model:ir.model.fields,field_description:omni_core.field_product_attribute__id
+#: model:ir.model.fields,field_description:omni_core.field_product_attribute_value__id
+#: model:ir.model.fields,field_description:omni_core.field_product_product__id
+#: model:ir.model.fields,field_description:omni_core.field_product_template__id
+#: model:ir.model.fields,field_description:omni_core.field_res_partner__id
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_core.field_sale_order_line__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_exception_icon
+msgid "Icon"
+msgstr "Biểu tượng"
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Biểu tượng cho thấy một hoạt động ngoại lệ."
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Nếu chọn, bạn cần chú ý tới các tin nhắn mới."
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__message_has_error
+#: model:ir.model.fields,help:omni_core.field_omni_store__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Nếu chọn, một số tin nhắn sẽ có lỗi gửi."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Import Locations"
+msgstr "Nhập vị trí"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__import_enabled
+msgid "Import Orders Enabled"
+msgstr "Bật nhập đơn"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Import Orders Now"
+msgstr "Nhập đơn ngay"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_form
+msgid "Import Run"
+msgstr "Lần nhập đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__import_run_count
+msgid "Import Run Count"
+msgstr "Số lần nhập đơn"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_import_run
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__import_run_ids
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Import Runs"
+msgstr "Các lần nhập đơn"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__inactive
+msgid "Inactive"
+msgstr "Không hoạt động"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid "Input Record"
+msgstr "Bản ghi đầu vào"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_input_record
+#: model:ir.ui.menu,name:omni_core.menu_omni_input_record
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_list
+msgid "Input Records"
+msgstr "Bản ghi đầu vào"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Input record for store %(store)s and order %(name)s was created "
+"concurrently; retry in a moment."
+msgstr ""
+"Bản ghi đầu vào cho cửa hàng %(store)s và đơn %(name)s đang được tạo đồng "
+"thời; thử lại sau."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Inventory & Locations"
+msgstr "Tồn kho & Vị trí"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_cron_id
+msgid "Inventory Cron"
+msgstr "Lịch đồng bộ tồn kho"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Inventory Export"
+msgstr "Xuất tồn kho"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_export_enabled
+msgid "Inventory Export Enabled"
+msgstr "Bật xuất tồn kho"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_qty_field
+msgid "Inventory Quantity Field"
+msgstr "Trường số lượng tồn kho"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Invoice %(name)s could not be posted."
+msgstr "Không ghi sổ được hoá đơn %(name)s."
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_order_state__invoice_date_source__invoice_creation_date
+msgid "Invoice Creation Date"
+msgstr "Ngày tạo hoá đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__invoice_date_source
+msgid "Invoice Date Source"
+msgstr "Nguồn ngày hoá đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__invoice_journal_id
+msgid "Invoice Journal"
+msgstr "Sổ nhật ký hoá đơn"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_order_state.py:0
+msgid "Invoice Journal company must match Store company."
+msgstr "Công ty của sổ nhật ký hoá đơn phải trùng công ty cửa hàng."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_order_state.py:0
+msgid "Invoice Journal is required when 'Create Invoice' is enabled."
+msgstr "Phải chọn sổ nhật ký hoá đơn khi bật 'Tạo hoá đơn'."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+msgid "Invoicing"
+msgstr "Xuất hóa đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__is_active
+msgid "Is Active"
+msgstr "Có hiệu lực"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_is_follower
+msgid "Is Follower"
+msgstr "Là người theo dõi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__job_uuid
+msgid "Job UUID"
+msgstr "UUID tác vụ"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__lang_id
+msgid "Lang"
+msgstr "Ngôn ngữ"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__last_error
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid "Last Error"
+msgstr "Lỗi cuối cùng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__last_order_sync_datetime
+msgid "Last Order Sync Datetime"
+msgstr "Thời điểm đồng bộ đơn cuối"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__last_receive_orders_datetime
+msgid "Last Receive Orders Datetime"
+msgstr "Thời điểm nhận đơn cuối"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_uid
+msgid "Last Updated by"
+msgstr "Cập nhật lần cuối bởi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_date
+msgid "Last Updated on"
+msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
+msgid "Location Name"
+msgstr "Tên vị trí"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__location_ids
+msgid "Locations"
+msgstr "Vị trí"
+
+#. module: omni_core
+#: model:ir.module.category,description:omni_core.module_category_omnichannel
+msgid "Manage Omnichannel stores and integrations."
+msgstr "Quản lý cửa hàng và tích hợp Omnichannel."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_store_location
+msgid "Map external channel locations to Odoo stock locations."
+msgstr "Ánh xạ vị trí trên kênh bên ngoài vào vị trí kho Odoo."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"Mapping unique constraint violated for %(model)s (code: %(code)s, reference:"
+" %(ref)s) on store %(store)s."
+msgstr ""
+"Vi phạm ràng buộc ánh xạ duy nhất cho %(model)s (mã: %(code)s, tham chiếu: "
+"%(ref)s) trên cửa hàng %(store)s."
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Biểu tượng Material Symbols, ví dụ checklist"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_error
+msgid "Message Delivery error"
+msgstr "Lỗi gửi tin nhắn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_ids
+msgid "Messages"
+msgstr "Tin nhắn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Thời hạn hoạt động của tôi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__name
+msgid "Name"
+msgstr "Tên"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__negative_price_difference_product_id
+msgid "Negative Price Difference Product"
+msgstr "Sản phẩm chênh lệch giá âm"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__newest_change
+msgid "Newest Change"
+msgstr "Thay đổi mới nhất"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Thời hạn cho hoạt động tiếp theo"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_summary
+msgid "Next Activity Summary"
+msgstr "Tóm tắt hoạt động tiếp theo"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_type_id
+msgid "Next Activity Type"
+msgstr "Loại hoạt động tiếp theo"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__seq
+msgid "Next Expected Page"
+msgstr "Trang tiếp theo dự kiến"
+
+#. module: omni_core
+#: model:res.groups.privilege,placeholder:omni_core.privilege_omnichannel
+msgid "No"
+msgstr "Không"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"No %(model)s mapping found for external code %(code)s on store %(store)s."
+msgstr ""
+"Không tìm thấy ánh xạ %(model)s cho mã bên ngoài %(code)s trên cửa hàng "
+"%(store)s."
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__no_progress
+msgid "No Progress"
+msgstr "Không tiến triển"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "No adapter configured for channel '%s'"
+msgstr "Chưa cấu hình adapter cho kênh '%s'"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_import_run
+msgid "No import runs recorded yet."
+msgstr "Chưa có lần nhập đơn nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
+msgid "No input records found."
+msgstr "Chưa có bản ghi đầu vào."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid ""
+"No pricelist found for currency '%(currency)s' and company '%(company)s' on "
+"store %(store)s."
+msgstr ""
+"Không tìm thấy bảng giá cho tiền tệ '%(currency)s' và công ty '%(company)s' "
+"trên cửa hàng %(store)s."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid ""
+"No shipping product configured on store %(store)s to create carrier "
+"%(carrier)s."
+msgstr ""
+"Chưa cấu hình sản phẩm vận chuyển trên cửa hàng %(store)s để tạo đơn vị vận "
+"chuyển %(carrier)s."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "No stock locations mapped for store '%(store)s'."
+msgstr "Chưa ánh xạ vị trí kho cho cửa hàng '%(store)s'."
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__channel__none
+msgid "None"
+msgstr "Không có"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Nothing can be invoiced yet for order %s."
+msgstr "Chưa có gì để xuất hoá đơn cho đơn %s."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Số lượng tác vụ"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_error_counter
+msgid "Number of errors"
+msgstr "Số lượng lỗi"
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Số tin nhắn cần xử lý"
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Số tin nhắn bị gửi lỗi"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_mail_activity__omni_alert_key
+msgid "Omni Alert Key"
+msgstr "Khoá cảnh báo Omni"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_product_product__omni_variant_extra_price
+msgid "Omni Variant Extra Price"
+msgstr "Giá cộng thêm biến thể Omni"
+
+#. module: omni_core
+#: model:ir.module.category,name:omni_core.module_category_omnichannel
+#: model:ir.ui.menu,name:omni_core.menu_omni_root
+#: model:res.groups.privilege,name:omni_core.privilege_omnichannel
+msgid "Omnichannel"
+msgstr "Omnichannel"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_state_ids
+msgid "Omnichannel Applied States"
+msgstr "Trạng thái Omnichannel đã áp dụng"
+
+#. module: omni_core
+#: model:ir.module.module,shortdesc:base.module_omni_core
+msgid "Omnichannel Core"
+msgstr "Omnichannel Core"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_external_mapping
+msgid "Omnichannel External Mapping"
+msgstr "Ánh xạ bên ngoài Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_import_run
+msgid "Omnichannel Import Run"
+msgstr "Lần nhập đơn Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_input_record
+msgid "Omnichannel Input Record"
+msgstr "Bản ghi đầu vào Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_mapping_mixin
+msgid "Omnichannel Mapping Mixin"
+msgstr "Mixin ánh xạ Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_order_state
+msgid "Omnichannel Order State"
+msgstr "Trạng thái đơn Omnichannel"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_status_applied_code
+msgid "Omnichannel Status Applied Code"
+msgstr "Mã trạng thái Omnichannel đã áp dụng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_status_code
+msgid "Omnichannel Status Code"
+msgstr "Mã trạng thái Omnichannel"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_status_time
+msgid "Omnichannel Status Time"
+msgstr "Thời điểm trạng thái Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_store
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_store_id
+msgid "Omnichannel Store"
+msgstr "Cửa hàng Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_store_location
+msgid "Omnichannel Store Location"
+msgstr "Vị trí cửa hàng Omnichannel"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__qty_available
+msgid "On Hand Quantity"
+msgstr "Số lượng hiện có"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "Only Omnichannel Managers can activate a store."
+msgstr "Chỉ quản trị viên Omnichannel được kích hoạt cửa hàng."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "Only Omnichannel Managers can deactivate a store."
+msgstr "Chỉ quản trị viên Omnichannel được ngừng kích hoạt cửa hàng."
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_operations
+msgid "Operations"
+msgstr "Hoạt động"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Order %(name)s no longer exists on the channel."
+msgstr "Đơn %(name)s không còn trên kênh."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Order '%(code)s' not found on channel %(channel)s"
+msgstr "Không tìm thấy đơn '%(code)s' trên kênh %(channel)s"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_order_state__invoice_date_source__order_date
+msgid "Order Date"
+msgstr "Ngày đặt hàng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__is_order_import_enabled
+msgid "Order Import Enabled"
+msgstr "Bật nhập đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__name
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid "Order Reference"
+msgstr "Mã đơn hàng"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+msgid "Order State"
+msgstr "Trạng thái đơn"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_order_state
+#: model:ir.ui.menu,name:omni_core.menu_omni_order_state
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Order States"
+msgstr "Trạng thái đơn"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Order dictionary must contain an order identifier (e.g. 'id', 'order_sn', "
+"'name', or 'code')"
+msgstr ""
+"Dữ liệu đơn phải có mã định danh đơn (ví dụ 'id', 'order_sn', 'name' hoặc "
+"'code')"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_import_run.py:0
+msgid ""
+"Order import \"%(run)s\" (store \"%(store)s\"): page %(seq)s is being "
+"processed by another worker."
+msgstr ""
+"Lần nhập đơn \"%(run)s\" (cửa hàng \"%(store)s\"): trang %(seq)s đang được "
+"xử lý ở tiến trình khác."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_import_run.py:0
+msgid ""
+"Order import \"%(run)s\" (store \"%(store)s\"): skipping page %(seq)s "
+"because the state is invalid or the page does not match (expected page "
+"%(expected)s, state %(state)s)."
+msgstr ""
+"Lần nhập đơn \"%(run)s\" (cửa hàng \"%(store)s\"): bỏ qua trang %(seq)s vì "
+"trạng thái không hợp lệ hoặc trang không khớp (dự kiến trang %(expected)s, "
+"trạng thái %(state)s)."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Order import is not enabled for store \"%s\"."
+msgstr "Chức năng nhập đơn chưa được bật cho cửa hàng \"%s\"."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Order import queued for store \"%s\"."
+msgstr "Đã xếp hàng nhập đơn cho cửa hàng \"%s\"."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__orders_cut_off_datetime
+msgid "Orders Cut Off Datetime"
+msgstr "Thời điểm cắt nhập đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__orders_seen
+msgid "Orders Seen"
+msgstr "Số đơn đã thấy"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__parent_id
+msgid "Parent Mapping"
+msgstr "Ánh xạ cha"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid "Parent mapping for product.product must map a product.template."
+msgstr "Ánh xạ cha của product.product phải ánh xạ tới product.template."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid "Parent mapping must be an omni.external.mapping record."
+msgstr "Ánh xạ cha phải là bản ghi omni.external.mapping."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid "Parent mapping must belong to the same store."
+msgstr "Ánh xạ cha phải thuộc cùng cửa hàng."
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__pending
+msgid "Pending"
+msgstr "Đang chờ"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Picking %(name)s could not be validated automatically."
+msgstr "Không tự xác nhận được phiếu kho %(name)s."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order_state.py:0
+msgid "Picking %(name)s requires manual validation."
+msgstr "Phiếu kho %(name)s cần xác nhận thủ công."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__positive_price_difference_product_id
+msgid "Positive Price Difference Product"
+msgstr "Sản phẩm chênh lệch giá dương"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Price difference"
+msgstr "Chênh lệch giá"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "Processed"
+msgstr "Đã xử lý"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_product_template
+msgid "Product"
+msgstr "Sản phẩm"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_product_attribute
+msgid "Product Attribute"
+msgstr "Thuộc tính sản phẩm"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_product_product
+msgid "Product Variant"
+msgstr "Biến thể sản phẩm"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid ""
+"Product not found for line [%(ref)s] %(name)s on store %(store)s, and no "
+"fallback product configured."
+msgstr ""
+"Không tìm thấy sản phẩm cho dòng [%(ref)s] %(name)s trên cửa hàng %(store)s "
+"và chưa cấu hình sản phẩm thay thế."
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_reference_uniq
+msgid "Product reference (SKU) must be unique per store."
+msgstr "Mã sản phẩm (SKU) phải duy nhất trên mỗi cửa hàng."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Product with SKU '%(reference)s' is already mapped to another external "
+"listing."
+msgstr ""
+"Sản phẩm có SKU '%(reference)s' đã được ánh xạ tới danh sách sản phẩm bên "
+"ngoài khác."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__raw_data
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid "Raw Data"
+msgstr "Dữ liệu thô"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
+msgid ""
+"Raw order records will appear here as orders are imported from channels."
+msgstr "Bản ghi đơn thô sẽ xuất hiện ở đây khi nhập đơn từ các kênh."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__receive_orders_cron_id
+msgid "Receive Orders Cron"
+msgstr "Lịch nhận đơn"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_mapping_mixin.py:0
+msgid ""
+"Record %(record)s already mapped to external code %(existing)s on store "
+"%(store)s, cannot map to %(code)s."
+msgstr ""
+"Bản ghi %(record)s đã ánh xạ tới mã bên ngoài %(existing)s trên cửa hàng "
+"%(store)s, không thể ánh xạ tới %(code)s."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__res_id
+msgid "Resource ID"
+msgstr "ID tài nguyên"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__res_model
+msgid "Resource Model"
+msgstr "Mô hình tài nguyên"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_user_id
+msgid "Responsible User"
+msgstr "Người phụ trách"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid "Retry"
+msgstr "Thử lại"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__running
+msgid "Running"
+msgstr "Đang chạy"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Lỗi gửi SMS"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__order_id
+msgid "Sale Order"
+msgstr "Đơn bán hàng"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Sales & Logistics"
+msgstr "Bán hàng & Giao vận"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_sale_order
+msgid "Sales Order"
+msgstr "Đơn bán hàng"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__user_id
+msgid "Salesperson"
+msgstr "Chuyên viên sales"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "Search Input Records"
+msgstr "Tìm bản ghi đầu vào"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__sequence
+msgid "Sequence"
+msgstr "Trình tự"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__shipping_product_id
+msgid "Shipping Product"
+msgstr "Sản phẩm vận chuyển"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__skip_reason
+msgid "Skip Reason"
+msgstr "Lý do bỏ qua"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__skipped
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__skipped
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "Skipped"
+msgstr "Bỏ qua"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__started_at
+msgid "Started At"
+msgstr "Bắt đầu lúc"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__state
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__state
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__state
+msgid "State"
+msgstr "Trạng thái"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+msgid "State Code"
+msgstr "Mã Tỉnh/TP"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__name
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+msgid "State Name"
+msgstr "Tên Tỉnh/TP"
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_order_state_store_code_uniq
+msgid "State code must be unique per store."
+msgstr "Mã trạng thái phải duy nhất trên mỗi cửa hàng."
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+"Trạng thái dựa trên hoạt động\n"
+"Quá hạn: Hạn chót hạn đã qua\n"
+"Hôm nay: Hôm nay là ngày phải thực hiện\n"
+"Kế hoạch: Cần thực hiện trong tương lai."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__location_ids
+msgid "Stock Locations"
+msgstr "Vị trí tồn kho"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__stop_reason
+msgid "Stop Reason"
+msgstr "Lý do dừng"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__stopped
+msgid "Stopped"
+msgstr "Đã dừng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid ""
+"Store \"%s\": an order import is already running in the background; wait for"
+" it to finish."
+msgstr "Cửa hàng \"%s\": đang có một lần nhập đơn chạy nền, hãy chờ nó xong."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Store %(store)s has no discount product configured."
+msgstr "Cửa hàng %(store)s chưa cấu hình sản phẩm giảm giá."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Store %(store)s has no negative price difference product configured."
+msgstr "Cửa hàng %(store)s chưa cấu hình sản phẩm chênh lệch giá âm."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Store %(store)s has no positive price difference product configured."
+msgstr "Cửa hàng %(store)s chưa cấu hình sản phẩm chênh lệch giá dương."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
+msgid "Store Location"
+msgstr "Vị trí cửa hàng"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_store_location
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_list
+msgid "Store Locations"
+msgstr "Vị trí cửa hàng"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Store Name"
+msgstr "Tên cửa hàng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__shop_tz
+msgid "Store Timezone"
+msgstr "Múi giờ cửa hàng"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_store
+#: model:ir.ui.menu,name:omni_core.menu_omni_store
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_list
+msgid "Stores"
+msgstr "Cửa hàng"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__superseded
+msgid "Superseded"
+msgstr "Được thay thế"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Sync & Checkpoints"
+msgstr "Đồng bộ & Mốc"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__team_id
+msgid "Team"
+msgstr "Đội ngũ"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
+msgid "Too Long"
+msgstr "Quá lâu"
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Loại hoạt động ngoại lệ trong bản ghi."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_input_record__update_required
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "Update Required"
+msgstr "Cần cập nhật"
+
+#. module: omni_core
+#: model:res.groups,name:omni_core.group_omni_user
+msgid "User"
+msgstr "Người dùng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__validate_invoice
+msgid "Validate Invoice"
+msgstr "Ghi sổ hoá đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__validate_picking
+msgid "Validate Picking"
+msgstr "Xác nhận phiếu kho"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__warehouse_id
+msgid "Warehouse"
+msgstr "Kho hàng"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
+msgid "Workflow Actions"
+msgstr "Thao tác quy trình"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/res_partner.py:0
+msgid "company_id"
+msgstr "company_id"

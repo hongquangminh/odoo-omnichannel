@@ -128,8 +128,8 @@ class TestImportRunGuard(ImportCase):
         run_id = self.integration.shopee_import_run_id
         with self.assertRaises(UserError) as caught:
             self.integration.adapter.receive_orders(page_token=None)
-        self.assertIn('Nhập đơn ngay', str(caught.exception))
-        self.assertIn('chờ tác vụ định kỳ', str(caught.exception))
+        self.assertIn('Import Orders Now', str(caught.exception))
+        self.assertIn('wait for the scheduled action', str(caught.exception))
         self.assertEqual(self.integration.shopee_import_run_id, run_id)
         self.assertFalse(self.fake.calls)
 
@@ -149,7 +149,7 @@ class TestImportRunGuard(ImportCase):
         jobs_before = len(self.pending_pages())
         with self.assertRaises(UserError) as caught:
             self.integration.action_omni_import_orders_now()
-        self.assertIn('đang có một lần nhập đơn chạy nền', str(caught.exception))
+        self.assertIn('an order import is already running in the background', str(caught.exception))
         jobs_after = len(self.pending_pages())
         self.assertEqual(jobs_after - jobs_before, 0)
 
@@ -164,7 +164,7 @@ class TestImportRunGuard(ImportCase):
         jobs_before = len(self.pending_pages())
         with self.assertRaises(UserError) as caught:
             self.integration.action_omni_import_orders_now()
-        self.assertIn('nhập đơn đang bị giữ mốc vì cửa sổ dày', str(caught.exception))
+        self.assertIn('order import is held at a dense window', str(caught.exception))
         jobs_after = len(self.pending_pages())
         self.assertEqual(jobs_after - jobs_before, 0)
         self.assertFalse(self.pending_pages())

@@ -29,7 +29,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
         escrow.ready_since = fields.Datetime.now() - timedelta(days=8)
         escrow._try_post()
         self.assertEqual(escrow.state, 'to_review')
-        self.assertIn('hoá đơn', escrow.review_reason)
+        self.assertIn('invoice', escrow.review_reason)
 
     def test_balanced_goes_to_post(self):
         order = self.make_order(SN, self.invoice_amount(SN))
@@ -113,7 +113,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
         self.invoice(order)
         escrow = self.sync(SN, shopee_currency='XXX')
         self.assertEqual(escrow.state, 'to_review')
-        self.assertIn('tiền tệ', escrow.review_reason)
+        self.assertIn('currency', escrow.review_reason)
 
     def test_to_review_not_picked_by_try_post(self):
         self.make_order(SN, 1)
@@ -129,7 +129,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
                   'order_income': {'original_cost_of_goods_sold': 37700, 'commission_fee': 37700}}
         escrow = self.sync(SN, detail=detail)
         self.assertEqual(escrow.state, 'to_review')
-        self.assertIn('bằng 0', escrow.review_reason)
+        self.assertIn('zero', escrow.review_reason)
 
     def test_pending_return_missing_in_odoo_to_review(self):
         order = self.make_order(SN, self.invoice_amount(SN))

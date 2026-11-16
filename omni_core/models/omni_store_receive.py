@@ -293,19 +293,20 @@ class OmniStore(models.Model):
         self.check_access("read")
         if not self.is_order_import_enabled:
             raise UserError(
-                self.env._('Chức năng nhập đơn chưa được bật cho cửa hàng "%s".', self.name)
+                self.env._('Order import is not enabled for store "%s".', self.name)
             )
         job = self._omni_receive_orders_start()
         if job is True:
             raise UserError(
-                self.env._('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name)
+                self.env._('Store "%s": an order import is already running in the background; wait for it to '
+                           'finish.', self.name)
             )
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
-                "title": self.env._("Nhập đơn ngay"),
-                "message": self.env._('Đã xếp hàng nhập đơn cho cửa hàng "%s".', self.name),
+                "title": self.env._('Import Orders Now'),
+                "message": self.env._('Order import queued for store "%s".', self.name),
                 "type": "success",
                 "sticky": False,
             },

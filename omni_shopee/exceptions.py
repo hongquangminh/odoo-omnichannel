@@ -4,9 +4,12 @@
 import requests
 
 from odoo.exceptions import UserError
+from odoo.tools import LazyTranslate
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from . import const
+
+_lt = LazyTranslate(__name__, default_lang='en_US')
 
 
 class ShopeeAPIError(Exception):
@@ -40,10 +43,11 @@ class ShopeeAPIError(Exception):
 class ShopeeAuthError(UserError):
     """Shopee refused the token refresh with an authorisation error: the shop authorisation is gone."""
 
-    def __init__(self, error_code, message=None):
+    def __init__(self, error_code, message=None, env=None):
         self.error_code = error_code
         self.raw_message = message
-        super().__init__(f'Shopee từ chối làm mới token ({error_code})')
+        term = _lt('Shopee refused token refresh (%s)', error_code)
+        super().__init__(env._(term) if env is not None else str(term))
 
 
 def raise_transient_error(env, message, seconds=60):
@@ -51,7 +55,9 @@ def raise_transient_error(env, message, seconds=60):
     msg = str(message)
     if env and env.context.get('job_uuid'):
         raise RetryableJobError(msg, seconds=seconds) from None
-    msg = msg.replace(' Retrying...', '').replace('. Retrying...', '.')
+    retrying = _lt('Retrying...')
+    retrying = env._(retrying) if env is not None else str(retrying)
+    msg = msg.replace(' ' + retrying, '').replace(' Retrying...', '')
     raise UserError(msg) from None
 
 
@@ -80,7 +86,8 @@ def reraise_if_transient(env, ex):
     if isinstance(ex, RetryableJobError):
         raise ex
     if isinstance(ex, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
-        raise_transient_error(env, f"Shopee transient network error: [{ex.__class__.__name__}]")
+        term = _lt('Shopee transient network error: [%s]', ex.__class__.__name__)
+        raise_transient_error(env, env._(term) if env is not None else str(term))
     if is_transient_error(ex):
         raise_transient_error(env, str(ex))
 
@@ -88,10 +95,18 @@ def reraise_if_transient(env, ex):
 class DenseWindowError(UserError):
     """More than one page of orders in a window that cannot be narrowed."""
 
-    def __init__(self, lo, hi, order_status=None):
+    def __init__(self, lo, hi, order_status=None, env=None):
         self.lo, self.hi, self.order_status = lo, hi, order_status
-        super().__init__(
-            f'Shopee có hơn {const.ORDER_LIST_PAGE_SIZE} đơn'
-            f'{" trạng thái " + order_status if order_status else ""} trong khoảng {lo}..{hi} (epoch), '
-            f'không chia nhỏ được nữa; danh sách sẽ thiếu nên dừng tại đây.'
-        )
+        if order_status:
+            term = _lt(
+                'Shopee has more than %(limit)s orders with status %(status)s in window %(lo)s..%(hi)s '
+                '(epoch), which cannot be narrowed further; stopping because the list would be incomplete.',
+                limit=const.ORDER_LIST_PAGE_SIZE, status=order_status, lo=lo, hi=hi,
+            )
+        else:
+            term = _lt(
+                'Shopee has more than %(limit)s orders in window %(lo)s..%(hi)s (epoch), which cannot be '
+                'narrowed further; stopping because the list would be incomplete.',
+                limit=const.ORDER_LIST_PAGE_SIZE, lo=lo, hi=hi,
+            )
+        super().__init__(env._(term) if env is not None else str(term))

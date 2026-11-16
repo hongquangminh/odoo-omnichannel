@@ -86,10 +86,10 @@ class TestShopeeSaleTaxConfig(ShopeeSaleTaxCase):
         other_group = self.env['account.tax.group'].create({
             'name': 'Other VAT', 'company_id': other_company.id, 'country_id': vn.id})
         cases = {
-            'gồm trong giá': self.make_tax(name='8% Giá chưa gồm thuế', price_include_override='tax_excluded'),
-            'thuế bán': self.make_tax(name='8% Thuế mua vào', type_tax_use='purchase'),
-            'phần trăm': self.make_tax(name='8đ Thuế cố định', amount_type='fixed'),
-            'công ty': self.make_tax(name='8% Công ty khác', company_id=other_company.id, country_id=vn.id,
+            'included in the price': self.make_tax(name='8% Giá chưa gồm thuế', price_include_override='tax_excluded'),
+            'sales tax': self.make_tax(name='8% Thuế mua vào', type_tax_use='purchase'),
+            'percentage-based': self.make_tax(name='8đ Thuế cố định', amount_type='fixed'),
+            'company': self.make_tax(name='8% Công ty khác', company_id=other_company.id, country_id=vn.id,
                                      tax_group_id=other_group.id),
         }
         for needle, tax in cases.items():
@@ -97,7 +97,7 @@ class TestShopeeSaleTaxConfig(ShopeeSaleTaxCase):
                 self.integration.shopee_sale_tax_id = tax
 
     def test_tax_without_tax_account_is_refused(self):
-        with self.assertRaisesRegex(ValidationError, 'tài khoản'):
+        with self.assertRaisesRegex(ValidationError, 'account'):
             self.integration.shopee_sale_tax_id = self.make_tax(name='8% Không tài khoản thuế', no_tax_account=True)
 
 
@@ -174,7 +174,7 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
             'product_code': 'SHOPEE_DISCOUNT',
             'reference': 'SHOPEE_DISCOUNT',
             'sku': 'SHOPEE_DISCOUNT',
-            'name': 'Voucher người bán Shopee',
+            'name': 'Shopee Seller Voucher',
             'price_unit': -amount,
             'price_unit_tax_incl': -amount,
             'qty': 1.0,
