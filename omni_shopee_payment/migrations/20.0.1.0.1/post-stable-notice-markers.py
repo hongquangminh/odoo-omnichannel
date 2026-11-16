@@ -14,7 +14,7 @@ def migrate(cr, version):
         UPDATE mail_activity AS activity SET activity_type_id = %s
           FROM omni_shopee_escrow AS escrow
          WHERE activity.res_model = 'omni.shopee.escrow' AND activity.res_id = escrow.id
-           AND activity.activity_type_id = %s
+           AND activity.activity_type_id = %s AND activity.active IS TRUE
            AND activity.summary IN (
                'Shopee Escrow Posting Error: ' || escrow.order_sn,
                'Lỗi hạch toán escrow Shopee: ' || escrow.order_sn)

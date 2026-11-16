@@ -71,8 +71,12 @@ class TestVietnamese(TransactionCase):
 
     def test_upgrade_tags_only_legacy_refund_notifications(self):
         store = self.env["omni.store"].create({"name": "Legacy Refund", "channel": "shopee"})
-        order = self.env["sale.order"].create({
+        origin = self.env["sale.order"].create({
             "partner_id": self.env.user.partner_id.id, "omni_store_id": store.id})
+        # Real Shopee return orders carry no store; they reach it through the origin order.
+        order = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": False, "omni_is_return": True,
+            "omni_return_origin_id": origin.id, "omni_shopee_return_sn": "LEGACY-RET-1"})
         for lang, amount in (("en_US", 123), ("vi_VN", 456)):
             store.with_context(lang=lang)._shopee_check_refund_amount_mismatch(order, amount)
         warnings = order.message_ids.filtered("omni_shopee_refund_key")

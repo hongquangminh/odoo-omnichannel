@@ -25,7 +25,7 @@ def migrate(cr, version):
             UPDATE mail_activity AS activity SET activity_type_id = %s
               FROM omni_store AS store
              WHERE activity.res_model = 'omni.store' AND activity.res_id = store.id
-               AND store.channel = 'shopee' AND activity.activity_type_id = %s
+               AND store.channel = 'shopee' AND activity.activity_type_id = %s AND activity.active IS TRUE
                AND activity.summary = ANY(%s)
         """, (env.ref(xmlid).id, todo, titles))
     env['mail.activity'].invalidate_model(['activity_type_id'])
