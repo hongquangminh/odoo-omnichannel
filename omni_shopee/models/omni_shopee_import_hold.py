@@ -372,7 +372,7 @@ class OmniShopeeImportHoldLine(models.Model):
                 line.candidate_ids.unlink()
                 provable = bool(scope[0] and scope[1] and scope[1] <= scope[0])
                 # L after the window: no order of the window can exist before L, so there is no history to scan
-                scan_from = order_sweep.shop_day_start_ts(scope[0]) if provable else None
+                scan_from = order_sweep.shop_day_start_ts(scope[0], line.store_id.shop_tz) if provable else None
                 start = order_sweep.first_state(uuid.uuid4().hex, scan_from, line.hi) \
                     if provable and scan_from <= line.hi else None
                 vals.update({

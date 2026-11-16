@@ -93,6 +93,14 @@ class TestImportRecovery(ImportCase):
             self.fake.add(f'P{i:03d}', self.DENSE, status='PROCESSED', create_time=NOW - 5 * DAY - i)
 
     # 7c --------------------------------------------------------------------------------------------------
+    def test_history_scan_starts_at_store_local_midnight(self):
+        self.integration.shop_tz = 'America/Sao_Paulo'
+        hold = self.held_run()
+        self.start(hold)
+        _kind, scan = order_sweep.decode(hold.line_ids[0].recovery_scan_state)
+        # 2026-01-01 00:00 in Sao Paulo is 03:00 UTC (the previous day in Vietnam is different).
+        self.assertEqual(scan.time_from, 1767236400)
+
     def test_history_scan_finds_what_the_cursor_missed(self):
         hold = self.held_run()
         self.fake.add('X90', self.DENSE, status='READY_TO_SHIP', create_time=NOW - 90 * DAY)

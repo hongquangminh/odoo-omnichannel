@@ -51,21 +51,14 @@ class ShopeeAPIClient(OmniAdapter):
         if isinstance(store_or_settings, dict):
             self.store = None
             self._settings = store_or_settings
-            self._integration_id = 1
-            self._integration_name = 'Shopee'
+            self._store_name = self.get_settings_value('shop_name') or 'Unbound store'
         else:
             super().__init__(store_or_settings)
             self._settings = self.store._omni_adapter_settings()
-            self._integration_id = self.store.id
-            self._integration_name = self.store.name
+            self._store_name = self.store.name
 
         self._run_end = None
         self._run_held = False
-
-    @property
-    def integration(self):
-        """Compatibility property for tests expecting adapter.integration."""
-        return self.store
 
     @property
     def lang(self):
@@ -197,19 +190,19 @@ class ShopeeAPIClient(OmniAdapter):
         if not partner_id or not refresh_token:
             return False
 
-        integration = self.integration
-        if not integration:
+        store = self.store
+        if not store:
             return False
 
-        with integration._shopee_token_session() as token_rec:
+        with store._shopee_token_session() as token_rec:
             stored_refresh = getattr(token_rec, 'refresh_token', None) or ''
             stored_key = getattr(token_rec, 'access_token', None) or ''
             stored_exp_dt = getattr(token_rec, 'token_expire_datetime', None)
             stored_exp = fields.Datetime.to_string(stored_exp_dt) if stored_exp_dt else ''
-            if not stored_refresh and hasattr(token_rec, '_get_settings_value'):
-                stored_refresh = token_rec._get_settings_value('refresh_token')
-                stored_key = token_rec._get_settings_value('key')
-                stored_exp = token_rec._get_settings_value('access_token_expiration_date')
+            if not stored_refresh and hasattr(token_rec, '_get_token_setting'):
+                stored_refresh = token_rec._get_token_setting('refresh_token')
+                stored_key = token_rec._get_token_setting('key')
+                stored_exp = token_rec._get_token_setting('access_token_expiration_date')
             if (
                 stored_key
                 and stored_key != self.get_settings_value('key')
@@ -331,7 +324,7 @@ class ShopeeAPIClient(OmniAdapter):
                 raise
             _logger.warning(
                 'Shopee "%s": %s rejected the access token, refreshing once.',
-                self._integration_name, operation
+                self._store_name, operation
             )
             self.check_and_refresh_token(force=True)
             return self._shopee_request_once(operation, method, params, body, is_file)
@@ -509,14 +502,14 @@ class ShopeeAPIClient(OmniAdapter):
     def receive_orders(self, page_token=None):
         self._run_end = None
         self._run_held = False
-        integration = self.integration
-        if not integration or not hasattr(integration, '_shopee_import_claim_page'):
+        store = self.store
+        if not store or not hasattr(store, '_shopee_import_claim_page'):
             return [], None
 
-        state = integration._shopee_import_claim_page(page_token)
+        state = store._shopee_import_claim_page(page_token)
         if state.seq == 1 and state.t0 - state.time_from > const.ORDER_LIST_MAX_DAYS_RANGE * 86400:
-            if hasattr(integration, '_shopee_import_log'):
-                integration._shopee_import_log(
+            if hasattr(store, '_shopee_import_log'):
+                store._shopee_import_log(
                     'run.backlog',
                     f'resume date is {(state.t0 - state.time_from) // 86400} days old; sweeping '
                     f'[{state.time_from}, {state.t0}] in windows of at most {const.ORDER_LIST_MAX_DAYS_RANGE} days',
@@ -528,13 +521,13 @@ class ShopeeAPIClient(OmniAdapter):
                 raise UserError(
                     "Import state is terminal with holds, but omni.shopee.import.hold model is not available."
                 )
-            hold = env['omni.shopee.import.hold']._shopee_for_run(integration, state)
+            hold = env['omni.shopee.import.hold']._shopee_for_run(store, state)
             hold._shopee_mark_held()
-            integration._shopee_import_finish_page(None)
+            store._shopee_import_finish_page(None)
             self._run_held = True
             return [], page_token
         if state.time_from > state.t0:
-            integration._shopee_import_finish_page(None)
+            store._shopee_import_finish_page(None)
             self._run_end = state.t0
             return [], None
         lo, hi = order_sweep.window(state)
@@ -542,7 +535,7 @@ class ShopeeAPIClient(OmniAdapter):
         if more:
             narrowed = order_sweep.after_overflow(state, lo)
             if narrowed is not None:
-                integration._shopee_import_finish_page(narrowed)
+                store._shopee_import_finish_page(narrowed)
                 return [], order_sweep.encode(narrowed)
             sns, dense = self._split_by_status(lo, hi)
             if dense:
@@ -552,7 +545,7 @@ class ShopeeAPIClient(OmniAdapter):
                         f"Dense window [{lo}, {hi}] has overflowing statuses {dense}, "
                         "but omni.shopee.import.hold model is not available."
                     )
-                hold = env['omni.shopee.import.hold']._shopee_for_run(integration, state)
+                hold = env['omni.shopee.import.hold']._shopee_for_run(store, state)
                 for status in dense:
                     hold._shopee_add_line(lo, hi, status)
         orders_data = self._orders_data_for(sns, state.t0)
@@ -563,11 +556,11 @@ class ShopeeAPIClient(OmniAdapter):
                 env
                 and 'omni.shopee.import.hold' in env
                 and env['omni.shopee.import.hold'].sudo().search_count([
-                    ('store_id', '=', integration.id), ('run_id', '=', state.run_id)
+                    ('store_id', '=', store.id), ('run_id', '=', state.run_id)
                 ])
             ):
                 nxt = order_sweep.terminal(state)
-        integration._shopee_import_finish_page(nxt)
+        store._shopee_import_finish_page(nxt)
         if nxt is None:
             self._run_end = state.t0
         return orders_data, (order_sweep.encode(nxt) if nxt else None)
@@ -670,7 +663,7 @@ class ShopeeAPIClient(OmniAdapter):
         return self._shopee_request('get_model_list', method='GET', params=params)
 
     def get_categories(self):
-        _logger.info('Shopee "%s": get_categories()', self._integration_name)
+        _logger.info('Shopee "%s": get_categories()', self._store_name)
         try:
             res = self.get_category()
             cat_list = res.get('category_list') or []
@@ -690,11 +683,11 @@ class ShopeeAPIClient(OmniAdapter):
             return results
         except Exception as ex:
             reraise_if_transient(self._bound_env(), ex)
-            _logger.warning('Shopee "%s": failed to fetch categories: %s', self._integration_name, ex)
+            _logger.warning('Shopee "%s": failed to fetch categories: %s', self._store_name, ex)
             return []
 
     def get_product_template_ids(self):
-        _logger.info('Shopee "%s": get_product_template_ids()', self._integration_name)
+        _logger.info('Shopee "%s": get_product_template_ids()', self._store_name)
         item_ids = []
         offset = 0
         has_next = True
@@ -789,7 +782,7 @@ class ShopeeAPIClient(OmniAdapter):
 
     def get_product_templates(self, template_ids, **kw):
         del kw
-        _logger.info('Shopee "%s": get_product_templates for %d templates', self._integration_name, len(template_ids))
+        _logger.info('Shopee "%s": get_product_templates for %d templates', self._store_name, len(template_ids))
         ext_templates_data = {}
         failed_external_template_ids = []
         errors = []
@@ -825,7 +818,7 @@ class ShopeeAPIClient(OmniAdapter):
                         reraise_if_transient(self._bound_env(), model_ex)
                         _logger.warning(
                             'Shopee "%s": failed to fetch model list for item %s: %s',
-                            self._integration_name, item_id, model_ex,
+                            self._store_name, item_id, model_ex,
                         )
                         failed_external_template_ids.append(item_id)
                         errors.append(f'Shopee item {item_id}: {model_ex}')
@@ -835,7 +828,7 @@ class ShopeeAPIClient(OmniAdapter):
         return ext_templates_data, list(set(failed_external_template_ids)), errors
 
     def get_locations(self):
-        _logger.info('Shopee "%s": get_locations()', self._integration_name)
+        _logger.info('Shopee "%s": get_locations()', self._store_name)
         try:
             res = self.get_warehouse_detail()
             wh_list = res.get('warehouse_list') or []
@@ -851,7 +844,7 @@ class ShopeeAPIClient(OmniAdapter):
             reraise_if_transient(self._bound_env(), ex)
             _logger.warning(
                 'Shopee "%s": get_locations failed (%s), falling back to default warehouse.',
-                self._integration_name, ex,
+                self._store_name, ex,
             )
 
         return [{
@@ -860,7 +853,7 @@ class ShopeeAPIClient(OmniAdapter):
         }]
 
     def export_inventory(self, inventory):
-        _logger.info('Shopee "%s": export_inventory() for %d items', self._integration_name, len(inventory))
+        _logger.info('Shopee "%s": export_inventory() for %d items', self._store_name, len(inventory))
         results = []
         if not inventory:
             return results
@@ -875,7 +868,7 @@ class ShopeeAPIClient(OmniAdapter):
             except (ValueError, TypeError) as ex:
                 _logger.error(
                     'Shopee "%s": invalid external_code "%s": %s',
-                    self._integration_name, external_code, ex,
+                    self._store_name, external_code, ex,
                 )
                 results.append((external_code, False, f'Invalid external_code format: {ex}'))
                 reported_codes.add(external_code)
@@ -934,7 +927,7 @@ class ShopeeAPIClient(OmniAdapter):
                         req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
                         _logger.warning(
                             'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
-                            self._integration_name, item_id, ex.error_code, req_info,
+                            self._store_name, item_id, ex.error_code, req_info,
                         )
                         for m_id in chunk_model_ids:
                             for code in items_code_map[item_id].get(m_id, []):
@@ -947,7 +940,7 @@ class ShopeeAPIClient(OmniAdapter):
                         reraise_if_transient(self._bound_env(), ex)
                         _logger.error(
                             'Shopee "%s": failed to update stock for item %s: %s',
-                            self._integration_name, item_id, ex,
+                            self._store_name, item_id, ex,
                         )
                         for m_id in chunk_model_ids:
                             for code in items_code_map[item_id].get(m_id, []):
@@ -959,7 +952,7 @@ class ShopeeAPIClient(OmniAdapter):
                     error_msg = str(ex)
                     _logger.error(
                         'Shopee "%s": unexpected error updating stock for item %s: %s',
-                        self._integration_name, item_id, error_msg,
+                        self._store_name, item_id, error_msg,
                     )
                     for m_id in chunk_model_ids:
                         for code in items_code_map[item_id].get(m_id, []):
@@ -1110,7 +1103,7 @@ class ShopeeAPIClient(OmniAdapter):
         item_id = template['id']
         images = [
             ExternalImage(
-                integration_id=self._integration_id, code=url, name=url.rsplit('/', 1)[-1], src=url,
+                store_id=self.store.id if self.store else False, code=url, name=url.rsplit('/', 1)[-1], src=url,
                 is_cover=(idx == 0), template_code=item_id, ttype=ProductType.PRODUCT_TEMPLATE,
             )
             for idx, url in enumerate(template.get('_shopee_image_urls') or [])
@@ -1119,7 +1112,7 @@ class ShopeeAPIClient(OmniAdapter):
             url = variant.get('_shopee_image_url')
             if url:
                 images.append(ExternalImage(
-                    integration_id=self._integration_id, code=f"{variant['id']}:{url}",
+                    store_id=self.store.id if self.store else False, code=f"{variant['id']}:{url}",
                     name=url.rsplit('/', 1)[-1], src=url, is_cover=True, template_code=item_id,
                     variant_code=variant['id'], ttype=ProductType.PRODUCT_PRODUCT,
                 ))
@@ -1132,7 +1125,7 @@ class ShopeeAPIClient(OmniAdapter):
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             _logger.info(
                 'Shopee "%s": image download transient network error: [%s]',
-                self._integration_name,
+                self._store_name,
                 ex.__class__.__name__,
             )
             raise_transient_error(
@@ -1141,6 +1134,6 @@ class ShopeeAPIClient(OmniAdapter):
             )
         except requests.exceptions.HTTPError as ex:
             status = getattr(ex.response, 'status_code', 'HTTP error')
-            _logger.warning('Shopee "%s": image not downloadable (status %s)', self._integration_name, status)
+            _logger.warning('Shopee "%s": image not downloadable (status %s)', self._store_name, status)
             return False
         return base64.b64encode(resp.content)

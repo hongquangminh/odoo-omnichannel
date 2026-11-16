@@ -138,6 +138,7 @@ class TestShopeeProductForImport(TransactionCase):
         self.assertEqual([i.is_cover for i in images], [True, False])
         self.assertTrue(all(i.ttype == ProductType.PRODUCT_TEMPLATE for i in images))
         self.assertTrue(all(i.template_code == '5001' for i in images))
+        self.assertTrue(all(i.store_id == self.integration.id for i in images))
 
     def test_variant_item_contract_and_variant_images(self):
         _template, variants, __, images = self._call(VARIANT_ITEM, VARIANT_MODELS)
@@ -741,6 +742,12 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
 
     def _other_transaction(self):
         return db_connect(self.env.cr.dbname).cursor()
+
+    def test_concurrent_create_only_matches_our_mapping_constraint(self):
+        self.assertTrue(self.integration._shopee_is_concurrent_create_error(
+            UserError('duplicate key violates omni_external_mapping_code_uniq')))
+        self.assertFalse(self.integration._shopee_is_concurrent_create_error(
+            UserError('duplicate key violates integration_product_external_uniq_code')))
 
     def test_item_being_created_by_another_job_retries(self):
         other = self._other_transaction()

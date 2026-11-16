@@ -57,35 +57,20 @@ class TestShopeeWebhooks(TransactionCase):
         self.assertEqual(self.integration._shopee_push_secret(), 'custom_push_secret')
 
     def test_04_topic_mapping_codes(self):
-        """Verify numeric push codes map to framework topic strings."""
+        """The registry used by the real controller maps push codes to topics."""
+        handlers = self.integration._shopee_webhook_handlers()
+        self.assertEqual(handlers[3][0], 'order_status_update')
+        self.assertEqual(handlers[4][0], 'order_tracking_no')
+        self.assertNotIn(99, handlers)
+
+    def test_05_authorization_header_required(self):
+        """Check the header validation used by the real endpoints."""
         from ..controllers.webhook import ShopeeWebhook
         controller = ShopeeWebhook()
-
-        with self._mock_request():
-            with patch.object(controller, '_get_post_data') as mock_post:
-                mock_post.return_value = {'code': 3, 'data': {'ordersn': 'SN123'}}
-                self.assertEqual(controller.get_webhook_topic(), 'order_status_update')
-
-                mock_post.return_value = {'code': '3', 'data': {'ordersn': 'SN123'}}
-                self.assertEqual(controller.get_webhook_topic(), 'order_status_update')
-
-                mock_post.return_value = {'code': 4, 'data': {'ordersn': 'SN123'}}
-                self.assertEqual(controller.get_webhook_topic(), 'order_tracking_no')
-
-                mock_post.return_value = {'code': '4', 'data': {'ordersn': 'SN123'}}
-                self.assertEqual(controller.get_webhook_topic(), 'order_tracking_no')
-
-                mock_post.return_value = {'code': 99, 'data': {}}
-                self.assertEqual(controller.get_webhook_topic(), 'unknown')
-
-                mock_post.return_value = {'code': 'invalid', 'data': {}}
-                self.assertEqual(controller.get_webhook_topic(), 'unknown')
-
-    def test_05_essential_headers(self):
-        """Verify _get_essential_headers returns Authorization."""
-        from ..controllers.webhook import ShopeeWebhook
-        controller = ShopeeWebhook()
-        self.assertEqual(controller._get_essential_headers(), ['Authorization'])
+        for headers, missing in [({}, ['Authorization']), ({'Authorization': 'signature'}, []),
+                                 ({'authorization': 'signature'}, [])]:
+            with self.subTest(headers=headers), self._mock_request(Mock(headers=headers)):
+                self.assertEqual(controller._get_missing_headers(), missing)
 
     def test_06_signature_verification_valid(self):
         """Verify HMAC-SHA256 digital signature passes when correctly calculated."""

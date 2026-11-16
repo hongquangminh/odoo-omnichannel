@@ -74,6 +74,43 @@ class TestOmniStore(OmniCase):
         store_mgr.write({"name": "Modified by Manager"})
         self.assertEqual(self.store.name, "Modified by Manager")
 
+    def test_user_can_only_read_order_state_manager_keeps_crud(self):
+        """Import users read workflow configuration; only managers can change it."""
+        vals = {"store_id": self.store.id, "code": "ACL", "name": "ACL state"}
+        state = self.env["omni.order.state"].with_user(self.manager_a).create(vals)
+        user_state = state.with_user(self.user_a)
+        self.assertEqual(user_state.read(["code"])[0]["code"], "ACL")
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.env["omni.order.state"].with_user(self.user_a).create(dict(vals, code="DENIED"))
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            user_state.write({"name": "Denied"})
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            user_state.unlink()
+        state.write({"name": "Manager edit"})
+        self.assertEqual(state.name, "Manager edit")
+        state.unlink()
+        self.assertFalse(state.exists())
+
+    def test_user_keeps_import_data_create_write_but_cannot_unlink(self):
+        """Jobs retain create/read/write on inputs/mappings, managers retain deletion."""
+        records = [
+            self.env["omni.input.record"].with_user(self.user_a).create({
+                "store_id": self.store.id, "name": "ACL input", "raw_data": {"order_sn": "ACL"},
+            }),
+            self.env["omni.external.mapping"].with_user(self.user_a).create({
+                "store_id": self.store.id, "res_model": "res.partner", "res_id": self.user_a.partner_id.id,
+                "code": "ACL", "name": "ACL mapping",
+            }),
+        ]
+        for record in records:
+            with self.subTest(model=record._name):
+                record.write({"name": "Updated by import job"})
+                self.assertEqual(record.read(["name"])[0]["name"], "Updated by import job")
+                with self.assertRaises(AccessError), self.env.cr.savepoint():
+                    record.unlink()
+                record.with_user(self.manager_a).unlink()
+                self.assertFalse(record.exists())
+
     def test_05_omni_alert_deduplication_and_recreation(self):
         """_omni_alert creates one open activity per key; allows recreation after completion."""
         self.store.alert_user_ids = self.user_a

@@ -9,7 +9,6 @@
     "license": "OPL-1",
     "depends": [
         "omni_core",
-        "mail_tracking",
     ],
     "data": [
         "security/ir.access.csv",

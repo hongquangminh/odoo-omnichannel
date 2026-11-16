@@ -163,7 +163,7 @@ class TestShopeeStore(OmniCase):
         token = verify_env['omni.shopee.token'].sudo().search([('store_id', '=', store_id)], limit=1)
         self.assertEqual(token.access_token, 'SESSION_ACC_TOKEN')
         self.assertEqual(token.refresh_token, 'SESSION_REF_TOKEN')
-        self.assertEqual(token._get_settings_value('key'), 'SESSION_ACC_TOKEN')
+        self.assertEqual(token._get_token_setting('key'), 'SESSION_ACC_TOKEN')
 
     def test_shopee_reraise_if_transient_preserves_retryable_job_error(self):
         orig = RetryableJobError("Shopee delay", seconds=300, ignore_retry=True)

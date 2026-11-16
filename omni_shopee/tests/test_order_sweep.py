@@ -88,3 +88,9 @@ class TestOrderSweep(TransactionCase):
     def test_future_resume_date_gives_a_valid_first_window(self):
         state = sw.first_state('r', 2000, 1000)
         self.assertGreaterEqual(state.width, sw.MIN_WIDTH)
+
+    def test_shop_day_start_uses_timezone_and_vietnam_fallback(self):
+        day = date(2026, 12, 1)
+        midnight_utc = 1796083200
+        self.assertEqual(sw.shop_day_start_ts(day, 'America/Sao_Paulo'), midnight_utc + 3 * 3600)
+        self.assertEqual(sw.shop_day_start_ts(day, False), midnight_utc - 7 * 3600)
