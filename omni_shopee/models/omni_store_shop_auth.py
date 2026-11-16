@@ -162,7 +162,7 @@ class OmniStore(models.Model):
             },
         }
 
-    def get_integration_lang_code(self):
-        """Language code compatibility helper."""
+    def get_store_lang_code(self):
+        """Return the configured store language code."""
         self.ensure_one()
         return self._omni_get_lang().code

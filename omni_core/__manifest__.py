@@ -13,6 +13,7 @@
         "stock_delivery",
         "account",
         "mail",
+        "mail_tracking",
     ],
     "data": [
         "security/omni_security.xml",

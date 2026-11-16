@@ -51,8 +51,8 @@ class OmniShopeeToken(models.Model):
         self.write(vals)
 
     @api.private
-    def _get_settings_value(self, key: str):
-        """Retrieve token setting by legacy framework key name."""
+    def _get_token_setting(self, key: str):
+        """Retrieve token setting by adapter token key."""
         self.ensure_one()
         if key == 'key':
             return self.access_token or ''
@@ -63,8 +63,8 @@ class OmniShopeeToken(models.Model):
         return False
 
     @api.private
-    def _set_settings_value(self, key: str, value):
-        """Update token setting by legacy framework key name."""
+    def _set_token_setting(self, key: str, value):
+        """Update token setting by adapter token key."""
         self.ensure_one()
         if key == 'key':
             self.write({'access_token': value or False})

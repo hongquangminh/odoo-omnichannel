@@ -44,6 +44,9 @@ class TestShopeeAPIClient(TransactionCase):
     def test_client_instantiation(self):
         client = ShopeeAPIClient(self.settings)
         self.assertIsNotNone(client)
+        self.assertIsNone(client.store)
+        images = client._shopee_external_images({'id': '1', '_shopee_image_urls': ['https://example.com/image']}, [])
+        self.assertFalse(images[0].store_id)
 
     def test_hmac_signing(self):
         client = ShopeeAPIClient(self.settings)
@@ -99,10 +102,9 @@ class TestShopeeAPIClient(TransactionCase):
         mock_token.refresh_token = 'test_refresh_token'
         mock_token.access_token = 'test_access_token'
         mock_token.token_expire_datetime = False
-        mock_integration = MagicMock()
-        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_token
-        client._integration_id = 1
-        with patch.object(ShopeeAPIClient, 'integration', new=mock_integration):
+        mock_store = MagicMock()
+        mock_store._shopee_token_session.return_value.__enter__.return_value = mock_token
+        with patch.object(client, 'store', new=mock_store):
             with patch('requests.post') as mock_post:
                 mock_resp = Mock()
                 mock_resp.status_code = 200
@@ -155,10 +157,9 @@ class TestShopeeAPIClient(TransactionCase):
         mock_token.refresh_token = 'test_refresh_token'
         mock_token.access_token = 'test_access_token'
         mock_token.token_expire_datetime = False
-        mock_integration = MagicMock()
-        mock_integration._shopee_token_session.return_value.__enter__.return_value = mock_token
-        client._integration_id = 1
-        with patch.object(ShopeeAPIClient, 'integration', new=mock_integration):
+        mock_store = MagicMock()
+        mock_store._shopee_token_session.return_value.__enter__.return_value = mock_token
+        with patch.object(client, 'store', new=mock_store):
             with patch('requests.post') as mock_post:
                 mock_resp = Mock()
                 mock_resp.status_code = 200

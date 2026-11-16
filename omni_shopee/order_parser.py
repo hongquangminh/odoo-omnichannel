@@ -136,7 +136,7 @@ class ShopeeOrderParser:
             'status': order_status,
             'status_time': status_time,
             'current_order_state': order_status,
-            'integration_workflow_states': [order_status] if order_status else [],
+            'order_workflow_states': [order_status] if order_status else [],
             'is_cancelled': is_cancelled,
             'customer': customer_data,
             'billing': billing_data,

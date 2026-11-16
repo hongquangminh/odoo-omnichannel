@@ -19,17 +19,18 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử chuẩn trên database mới (CI chạy cùng dạng lệnh này với `-i omni_core,omni_shopee`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Lệnh chạy kiểm thử 4 module trên database mới (CI cài cùng 4 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i web_enterprise,omni_core,omni_shopee \
-  --test-enable --test-tags /omni_core,/omni_shopee --without-demo=True --stop-after-init \
+  -i web_enterprise,omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return \
+  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return \
+  --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```
 
-Chỉ cần thử `omni_core`: bỏ `omni_shopee` khỏi `-i` và `/omni_shopee` khỏi `--test-tags`. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
+Chỉ cần thử `omni_core`: dùng `-i omni_core --test-tags /omni_core` để kiểm cả dependency của core khi không cài các connector. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
 
 *Lưu ý:* Trong Odoo 20 (`odoo/tests/suite.py`), bộ thống kê test theo module (`odoo.tests.stats`) tính cả entry `setUpClass` và `tearDownClass` của mỗi test class. Do đó, một test class gồm 2 test method sẽ ghi nhận 4 tests trong thống kê.
 
@@ -43,6 +44,7 @@ Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:
 
 - **`Omnichannel / User`** (`omni_core.group_omni_user`): Xem thông tin cửa hàng và bấm kích hoạt các tác vụ nhập đơn. Khi người dùng bấm nút ("Nhập đơn ngay", nhập lại đơn bỏ qua, thử lại đơn lỗi), job nền được xếp hàng và thực thi dưới quyền của chính người dùng đó. Do đó, để nhập đơn từ nút bấm, người dùng cần được cấp thêm quyền Bán hàng (`sales_team.group_sale_salesman`), quyền tạo Liên hệ (`base.group_partner_manager`), cùng quyền Kho và Kế toán (Invoicing) phù hợp với các bước xử lý trạng thái đơn hàng (được kiểm chứng qua bài test `test_omni_user_import_end_to_end`).
 - **Tiến trình nhập đơn định kỳ**: Chạy tự động dưới quyền user của cron.
+- **Dữ liệu nhập và cấu hình trạng thái**: User chỉ đọc `omni.order.state`; chỉ Administrator được tạo/sửa/xoá quy trình. User giữ quyền tạo/đọc/sửa `omni.input.record` và `omni.external.mapping` để job dưới quyền người bấm lưu dữ liệu thô, trạng thái xử lý và ánh xạ; không được xoá hai loại bản ghi này. Administrator giữ đủ quyền tạo/đọc/sửa/xoá.
 - **Cron escrow và returns (bắt buộc trước khi bật đồng bộ)**: Tạo user riêng khác OdooBot/uid=1, có đủ `omni_core.group_omni_user`, `sales_team.group_sale_salesman`, `account.group_account_user`; allowed companies chứa mọi công ty có store, quyền sở hữu/đội bán hàng cho phép xử lý tất cả đơn liên quan. Gán `user_id` của cả `omni_shopee_payment.ir_cron_shopee_escrow`, `omni_shopee_return.ir_cron_shopee_sync_returns` và `omni_shopee_return.ir_cron_shopee_sync_returns_daily` cho user này. Hai entrypoint dừng trước mọi xử lý/enqueue và ghi một ERROR mỗi lượt nếu `env.su=True` (gồm uid=1 và user thường được nâng quyền). XML `noupdate="1"` không tự sửa `user_id` khi nâng cấp. Không tự tạo user/cấp quyền bằng XML.
 - **Kế toán escrow**: Có menu riêng dưới Kế toán, không cần quyền Omnichannel. Nút **Lấy escrow** trên đơn bán cần cả Omnichannel và Accounting, cùng quyền đọc cửa hàng. Salesman không đọc được `raw_data`; escrow chỉ liên kết đơn cùng công ty. Trạng thái đơn chỉ tạo/post hoá đơn, không có cờ ghi payment; payment tự động đi qua escrow.
 - **`Omnichannel / Administrator`** (`omni_core.group_omni_manager`): Dành cho quản trị viên cấu hình cửa hàng và quản lý danh mục/kho: kết nối Shopee OAuth, nhập sản phẩm Shopee, xuất tồn kho và quản lý/đồng bộ vị trí kho (`omni.store.location`).
