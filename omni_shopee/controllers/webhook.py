@@ -6,9 +6,12 @@
 
 import hashlib
 import hmac
+from contextvars import ContextVar
 
 from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
+
+_SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
 
 
 class ShopeeWebhook(WebhookBaseController):
@@ -19,6 +22,13 @@ class ShopeeWebhook(WebhookBaseController):
         headers = request.httprequest.headers
         has_auth = headers.get('Authorization') or headers.get('authorization')
         return [] if has_auth else ['Authorization']
+
+    def _omni_check_signature(self, store, signature: str) -> bool:
+        """Reuse decoded body within one app request while preserving the channel verification hook."""
+        cache = _SIGNATURE_CACHE.get()
+        if cache is None:
+            return super()._omni_check_signature(store, signature)
+        return self._verify_channel_signature(store, cache['raw_body'], signature)
 
     def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
@@ -38,19 +48,22 @@ class ShopeeWebhook(WebhookBaseController):
                 candidate_urls.append(canonical_url)
 
         raw_body_str = raw_body if isinstance(raw_body, str) else (raw_body or b'').decode('utf-8', errors='replace')
+        cache = _SIGNATURE_CACHE.get()
+        if cache is None:
+            cache = {'messages': {}, 'matches': {}}
 
         matched = False
         for url in candidate_urls:
-            base_string = f"{url}|{raw_body_str}"
-            expected_sign = hmac.new(
-                signing_key,
-                base_string.encode('utf-8'),
-                hashlib.sha256
-            ).hexdigest()
-            try:
-                matched |= hmac.compare_digest(expected_sign.lower(), signature.strip().lower())
-            except (TypeError, ValueError):
-                return False
+            pair = (signing_key, url)
+            if pair not in cache['matches']:
+                if url not in cache['messages']:
+                    cache['messages'][url] = f"{url}|{raw_body_str}".encode('utf-8')
+                expected_sign = hmac.new(signing_key, cache['messages'][url], hashlib.sha256).hexdigest()
+                try:
+                    cache['matches'][pair] = hmac.compare_digest(expected_sign.lower(), signature.strip().lower())
+                except (TypeError, ValueError):
+                    return False
+            matched |= cache['matches'][pair]
 
         return bool(secret_key) and matched
 
@@ -60,7 +73,7 @@ class ShopeeWebhook(WebhookBaseController):
 
     @route([
         '/omni/shopee/webhook/<int:store_id>',
-    ], type='http', auth='public', methods=['POST'], csrf=False)
+    ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_store_webhook(self, store_id=None, **_kw):
         """Store-specific webhook endpoint."""
         if self._get_missing_headers():
@@ -124,7 +137,7 @@ class ShopeeWebhook(WebhookBaseController):
 
     @route([
         '/omni/shopee/webhook',
-    ], type='http', auth='public', methods=['POST'], csrf=False)
+    ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_app_webhook(self, **_kw):
         """Authenticate before parsing JSON, then resolve shop only among authenticated stores."""
         if self._get_missing_headers():
@@ -139,11 +152,17 @@ class ShopeeWebhook(WebhookBaseController):
             return self._authentication_failure()
 
         stores = request.env['omni.store'].sudo().search([('channel', '=', 'shopee')])
-        if not stores:
-            self._omni_check_signature(stores, auth_header)
-            return self._authentication_failure()
-        # Do not stop at the first matching key: apps may share a key across shops.
-        authenticated_stores = stores.filtered(lambda store: self._omni_check_signature(store, auth_header))
+        token = _SIGNATURE_CACHE.set({
+            'raw_body': request.httprequest.get_data(as_text=True), 'messages': {}, 'matches': {},
+        })
+        try:
+            # Inspect every store, but hash/compare each shared key/URL only once.
+            authenticated_stores = stores.filtered(lambda store: self._omni_check_signature(store, auth_header))
+            if not stores:
+                self._omni_check_signature(stores, auth_header)
+        finally:
+            # No body, key or authentication result survives into another request.
+            _SIGNATURE_CACHE.reset(token)
         if not authenticated_stores:
             return self._authentication_failure()
 
