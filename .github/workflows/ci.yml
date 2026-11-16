@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install lint dependencies
-        run: pip3 install --break-system-packages flake8 pylint pylint-odoo==10.0.12
+        run: pip3 install --break-system-packages flake8==7.5.0 pylint==4.0.10 pylint-odoo==10.0.12
 
       - name: Run flake8
         run: flake8 .
@@ -31,20 +31,30 @@ jobs:
       - name: Run pylint
         run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment
 
+      - name: Check guarantee test references
+        run: |
+          python3 .github/scripts/test_check_guarantee_refs.py
+          python3 .github/scripts/check_guarantee_refs.py
+
   test:
+    name: Tests (${{ matrix.module }}, ${{ matrix.install_mode || 'all' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - module: omni_core
-            min_tests: 202
+            min_tests: 205
           - module: omni_shopee
-            min_tests: 706
+            min_tests: 709
           - module: omni_shopee_return
-            min_tests: 98
+            min_tests: 101
           - module: omni_shopee_payment
-            min_tests: 211
+            min_tests: 224
+          - module: omni_core
+            install_mode: standalone
+            install_modules: omni_core
+            min_tests: 205
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -82,7 +92,7 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment \
+            -i ${{ matrix.install_modules || 'omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment' }} \
             --test-enable --test-tags /${{ matrix.module }} --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 

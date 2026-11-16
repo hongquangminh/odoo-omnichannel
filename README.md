@@ -19,17 +19,18 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử chuẩn trên database mới (CI chạy cùng dạng lệnh này với `-i omni_core,omni_shopee`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Lệnh chạy kiểm thử 4 module trên database mới (CI cài cùng 4 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i web_enterprise,omni_core,omni_shopee \
-  --test-enable --test-tags /omni_core,/omni_shopee --without-demo=True --stop-after-init \
+  -i web_enterprise,omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return \
+  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return \
+  --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```
 
-Chỉ cần thử `omni_core`: bỏ `omni_shopee` khỏi `-i` và `/omni_shopee` khỏi `--test-tags`. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
+Chỉ cần thử `omni_core`: dùng `-i omni_core --test-tags /omni_core` để kiểm cả dependency của core khi không cài các connector. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
 
 *Lưu ý:* Trong Odoo 20 (`odoo/tests/suite.py`), bộ thống kê test theo module (`odoo.tests.stats`) tính cả entry `setUpClass` và `tearDownClass` của mỗi test class. Do đó, một test class gồm 2 test method sẽ ghi nhận 4 tests trong thống kê.
 
