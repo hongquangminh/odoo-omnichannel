@@ -6,12 +6,12 @@
 
 import hashlib
 import hmac
-import logging
+from contextvars import ContextVar
 
 from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
 
-_logger = logging.getLogger(__name__)
+_SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
 
 
 class ShopeeWebhook(WebhookBaseController):
@@ -23,46 +23,61 @@ class ShopeeWebhook(WebhookBaseController):
         has_auth = headers.get('Authorization') or headers.get('authorization')
         return [] if has_auth else ['Authorization']
 
+    def _omni_check_signature(self, store, signature: str) -> bool:
+        """Reuse decoded body within one app request while preserving the channel verification hook."""
+        cache = _SIGNATURE_CACHE.get()
+        if cache is None:
+            return super()._omni_check_signature(store, signature)
+        return self._verify_channel_signature(store, cache['raw_body'], signature)
+
     def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
         if not signature or not isinstance(signature, str) or not signature.isascii():
             return False
 
-        secret_key = store.sudo()._shopee_push_secret()
-        if not secret_key:
-            return False
+        secret_key = store.sudo()._shopee_push_secret() if store else ''
+        # Missing stores/keys still pay the HMAC cost; a dummy match never authenticates.
+        signing_key = secret_key.encode('utf-8') if secret_key else b'\0' * 32
 
         candidate_urls = [request.httprequest.url]
-        base_url = store.sudo().get_base_url_config()
+        base_url = (store.sudo().get_base_url_config() if store else
+                    request.env['ir.config_parameter'].sudo().get_str('web.base.url') or '').rstrip('/')
         if base_url:
             canonical_url = f"{base_url}{request.httprequest.path}"
             if canonical_url not in candidate_urls:
                 candidate_urls.append(canonical_url)
 
         raw_body_str = raw_body if isinstance(raw_body, str) else (raw_body or b'').decode('utf-8', errors='replace')
+        cache = _SIGNATURE_CACHE.get()
+        if cache is None:
+            cache = {'messages': {}, 'matches': {}}
 
+        matched = False
         for url in candidate_urls:
-            base_string = f"{url}|{raw_body_str}"
-            expected_sign = hmac.new(
-                secret_key.encode('utf-8'),
-                base_string.encode('utf-8'),
-                hashlib.sha256
-            ).hexdigest()
-            try:
-                if hmac.compare_digest(expected_sign.lower(), signature.strip().lower()):
-                    return True
-            except (TypeError, ValueError):
-                return False
+            pair = (signing_key, url)
+            if pair not in cache['matches']:
+                if url not in cache['messages']:
+                    cache['messages'][url] = f"{url}|{raw_body_str}".encode('utf-8')
+                expected_sign = hmac.new(signing_key, cache['messages'][url], hashlib.sha256).hexdigest()
+                try:
+                    cache['matches'][pair] = hmac.compare_digest(expected_sign.lower(), signature.strip().lower())
+                except (TypeError, ValueError):
+                    return False
+            matched |= cache['matches'][pair]
 
-        return False
+        return bool(secret_key) and matched
+
+    def _authentication_failure(self):
+        """Do not disclose which identity, header, key or signature check failed."""
+        return self._json_response({'error': 'Unauthorized'}, status=401)
 
     @route([
         '/omni/shopee/webhook/<int:store_id>',
-    ], type='http', auth='public', methods=['POST'], csrf=False)
+    ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_store_webhook(self, store_id=None, **_kw):
         """Store-specific webhook endpoint."""
         if self._get_missing_headers():
-            return self._json_response({'error': 'Missing Authorization header'}, status=401)
+            return self._authentication_failure()
 
         auth_header = (
             request.httprequest.headers.get('Authorization')
@@ -70,30 +85,29 @@ class ShopeeWebhook(WebhookBaseController):
             or ''
         ).strip()
         if not auth_header or not auth_header.isascii():
-            return self._json_response({'error': 'Wrong digital signature'}, status=401)
+            return self._authentication_failure()
 
         store = request.env['omni.store'].sudo().browse(store_id).exists()
-        if not store or store.channel != 'shopee':
-            return self._json_response({'error': 'Store not found'}, status=404)
+        if store and store.channel != 'shopee':
+            store = store.browse()
+
+        if not self._omni_check_signature(store, auth_header):
+            return self._authentication_failure()
 
         post_data, is_valid_dict = self._parse_post_json()
         if not is_valid_dict:
             return self._json_response({'error': 'Malformed JSON body'}, status=400)
 
+        return self._receive_authenticated_webhook(store, post_data)
+
+    def _receive_authenticated_webhook(self, store, post_data):
+        """Bind the authenticated store to the payload shop before any state check or dispatch."""
         payload_shop_id = post_data.get('shop_id')
-        if not payload_shop_id or not store.shopee_shop_id or str(payload_shop_id) != str(store.shopee_shop_id):
-            _logger.info(
-                "Shopee webhook shop_id %s rejected for store %s (configured: %s)",
-                payload_shop_id, store.id, store.shopee_shop_id,
-            )
-            return self._json_response({'error': 'Payload shop_id does not match store'}, status=401)
-
-        secret_key = store.sudo()._shopee_push_secret()
-        if not secret_key:
-            return self._json_response({'error': 'Push secret not configured'}, status=401)
-
-        if not self._omni_check_signature(store, auth_header):
-            return self._json_response({'error': 'Wrong digital signature'}, status=401)
+        if not store or not isinstance(payload_shop_id, (str, int)) or isinstance(payload_shop_id, bool):
+            return self._authentication_failure()
+        if (not payload_shop_id or not store.shopee_shop_id
+                or str(payload_shop_id) != store.shopee_shop_id):
+            return self._authentication_failure()
 
         if not store.is_active:
             return self._json_response({'code': 0, 'message': 'Store inactive'}, status=200)
@@ -123,11 +137,11 @@ class ShopeeWebhook(WebhookBaseController):
 
     @route([
         '/omni/shopee/webhook',
-    ], type='http', auth='public', methods=['POST'], csrf=False)
-    def receive_app_webhook(self, **kw):
-        """App-level webhook endpoint resolving store by shop_id."""
+    ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
+    def receive_app_webhook(self, **_kw):
+        """Authenticate before parsing JSON, then resolve shop only among authenticated stores."""
         if self._get_missing_headers():
-            return self._json_response({'error': 'Missing Authorization header'}, status=401)
+            return self._authentication_failure()
 
         auth_header = (
             request.httprequest.headers.get('Authorization')
@@ -135,21 +149,27 @@ class ShopeeWebhook(WebhookBaseController):
             or ''
         ).strip()
         if not auth_header or not auth_header.isascii():
-            return self._json_response({'error': 'Wrong digital signature'}, status=401)
+            return self._authentication_failure()
+
+        stores = request.env['omni.store'].sudo().search([('channel', '=', 'shopee')])
+        token = _SIGNATURE_CACHE.set({
+            'raw_body': request.httprequest.get_data(as_text=True), 'messages': {}, 'matches': {},
+        })
+        try:
+            # Inspect every store, but hash/compare each shared key/URL only once.
+            authenticated_stores = stores.filtered(lambda store: self._omni_check_signature(store, auth_header))
+            if not stores:
+                self._omni_check_signature(stores, auth_header)
+        finally:
+            # No body, key or authentication result survives into another request.
+            _SIGNATURE_CACHE.reset(token)
+        if not authenticated_stores:
+            return self._authentication_failure()
 
         post_data, is_valid_dict = self._parse_post_json()
         if not is_valid_dict:
             return self._json_response({'error': 'Malformed JSON body'}, status=400)
 
         shop_id = post_data.get('shop_id')
-        if not shop_id:
-            return self._json_response({'error': 'Missing shop_id in payload'}, status=400)
-
-        store = request.env['omni.store'].sudo().search([
-            ('channel', '=', 'shopee'),
-            ('shopee_shop_id', '=', str(shop_id)),
-        ], limit=1)
-        if not store:
-            return self._json_response({'error': 'Store not found'}, status=404)
-
-        return self.receive_store_webhook(store_id=store.id, **kw)
+        store = authenticated_stores.filtered(lambda candidate: candidate.shopee_shop_id == str(shop_id))[:1]
+        return self._receive_authenticated_webhook(store, post_data)
