@@ -169,7 +169,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         with self.return_detail('ORIG_NO_IMPORT'), patch.object(
                 ShopeeAPIClient, 'get_order_detail', return_value={'order_status': 'READY_TO_SHIP'}):
             self.pending('RET_NO_IMPORT').with_user(self.accountant).action_replay()
-        self.assertPending('RET_NO_IMPORT', 'Chưa có đơn gốc')
+        self.assertPending('RET_NO_IMPORT', 'Original order')
         self.assertFalse(self.import_jobs('ORIG_NO_IMPORT'))
         self.assertFalse(self.wait_jobs('RET_NO_IMPORT'))
 
@@ -242,7 +242,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         unknown_item = [{'item_id': 'item9', 'model_id': 'model9', 'amount': 1}]
         with self.return_detail('ORIG_NOMATCH', item=unknown_item):
             self.perform(replay)
-        self.assertPending('RET_NOMATCH', 'khớp')
+        self.assertPending('RET_NOMATCH', 'match')
         self.assertFalse(self.return_orders('RET_NOMATCH'))
         self.map_product('item9-model9')  # accounting fixes the product mapping
         with self.return_detail('ORIG_NOMATCH', item=unknown_item):
@@ -257,7 +257,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertPending('RET_ODD', 'JUDGING')
         with self.return_detail('ORIG_ODD', status=None):
             self.pending('RET_ODD').with_user(self.accountant).action_replay()
-        self.assertPending('RET_ODD', 'trống')
+        self.assertPending('RET_ODD', 'empty')
         with self.return_detail('ORIG_ODD'):  # Shopee moved it on to ACCEPTED
             self.pending('RET_ODD').with_user(self.accountant).action_replay()
         self.assertDone('RET_ODD')
@@ -269,7 +269,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         pending = self.pending('RET_CANCEL')
         self.assertEqual(pending.replay_result, 'closed')
         self.assertTrue(pending.processed_at)
-        self.assertIn('huỷ', pending.replay_reason)
+        self.assertIn('cancelled', pending.replay_reason)
         self.assertFalse(self.return_orders('RET_CANCEL'))
 
     @mute_logger('odoo.addons.omni_shopee_return.models.omni_store_return',
@@ -282,7 +282,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(replay)
         return_order = self.return_orders('RET_DRAFT')
         self.assertEqual(return_order.state, 'draft')
-        self.assertPending('RET_DRAFT', 'Lỗi Xác Nhận')
+        self.assertPending('RET_DRAFT', 'Shopee Return Confirmation Error')
         return_order.action_confirm()  # accounting confirms it by hand
         with self.return_detail('ORIG_DRAFT'):
             self.pending('RET_DRAFT').with_user(self.accountant).action_replay()

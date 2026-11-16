@@ -1,100 +1,103 @@
 Shopee Returns & Refunds — Odoo 20
 ==================================
 
-Đơn hoàn là ``sale.order`` có ``omni_is_return=True``, số lượng âm,
-liên kết đơn và dòng gốc. Module phụ thuộc ``omni_shopee`` và ``sale_stock``;
-phần nền đơn hoàn được viết mới, không phụ thuộc ``a1_sale_return``.
+A return is a ``sale.order`` with ``omni_is_return=True``, negative quantities,
+and links to the original order and lines. The module depends on ``omni_shopee``
+and ``sale_stock``; the return foundation is new and does not depend on ``a1_sale_return``.
 
-Cấu hình
---------
+Configuration
+-------------
 
 .. note::
-   Mục này port từ ``integration_shopee_return/README.rst`` (R/), phần
-   **Configuration** tại commit ``7c945c2`` của XEDAP; đổi tên trường,
-   màn hình và đường dẫn webhook sang lát 2 Odoo 20.
+   Adapted from ``integration_shopee_return/README.rst`` (R/), section
+   **Configuration**, at XEDAP commit ``7c945c2``. Field names, screens and
+   webhook paths are adapted to Odoo 20 slice 2.
 
-1. **Trước khi bật đồng bộ returns**, tạo user cron thường khác OdooBot /
-   uid=1, đủ ba nhóm ``omni_core.group_omni_user``,
-   ``sales_team.group_sale_salesman``, ``account.group_account_user``.
-   Allowed companies phải chứa các công ty có cửa hàng, rule sở hữu/đội bán
-   hàng phải cho phép xử lý toàn bộ đơn gốc và đơn hoàn liên quan.
-   Gán ``user_id`` trong Scheduled Actions:
+1. **Before enabling return synchronization**, create a regular cron user other
+   than OdooBot / uid=1, with all three groups: ``omni_core.group_omni_user``,
+   ``sales_team.group_sale_salesman`` and ``account.group_account_user``.
+   Allowed companies must include the companies of the stores. Ownership and
+   sales team rules must allow processing all relevant original and return orders.
+   Assign this user to ``user_id`` in Scheduled Actions:
 
-   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — mỗi giờ, quét 3 giờ.
-   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — mỗi ngày, quét 7 ngày.
-   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — mỗi giờ, nếu cài payment.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — hourly, scanning 3 hours.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — daily, scanning 7 days.
+   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — hourly, if payment is installed.
 
-   Hai entrypoint cron dừng ngay, ghi một ERROR mỗi lượt khi ``env.su=True``
-   (uid=1 hoặc user thường được nâng quyền), trước khi tìm cửa hàng, gọi API,
-   ghi dữ liệu hay enqueue job. XML ``noupdate="1"`` không tự sửa ``user_id``
-   khi nâng cấp; phải kiểm và gán user trên database thực tế.
-   Trước khi bật lại worker/đồng bộ, hoàn thành bước 5 checklist nâng cấp
-   trong `README payment <../omni_shopee_payment/README.rst>`_: rà mọi
-   ``queue.job`` Shopee cũ còn chờ có recordset lưu ``su=True``, gồm returns
-   và job phát sinh; không chỉ lọc identity ``shopee_escrow:*``. Đổi
-   ``ir.cron.user_id`` không sửa job đã lưu; lưu bằng chứng, huỷ/dọn theo
-   quy trình rồi cho user thường đủ quyền xếp lại hoặc đối soát tay.
-   Khi có payment, hoàn thành thêm cấu hình queue trong checklist đó.
+   Both cron entry points stop immediately and log one ERROR per run when
+   ``env.su=True`` (uid=1 or an elevated regular user), before searching stores,
+   calling the API, writing data or enqueueing jobs. XML ``noupdate="1"`` does
+   not change ``user_id`` on upgrade; check and assign it on the actual database.
+   Before restarting workers or synchronization, complete deployment checklist
+   step 5 in the `payment README <../omni_shopee_payment/README.rst>`_: review
+   all old pending Shopee ``queue.job`` records whose stored recordsets have
+   ``su=True``, including returns and jobs they create. Do not filter only by
+   ``shopee_escrow:*`` identity. Changing ``ir.cron.user_id`` does not fix stored
+   jobs; keep evidence, cancel/clean them through the operating procedure, then
+   let an authorized regular user enqueue them again or reconcile manually.
+   When payment is installed, also complete its queue configuration checklist.
 
-2. Trong cửa hàng Shopee tại Omnichannel, cấu hình:
+2. In the Omnichannel Shopee store, configure:
 
-   * ``shopee_auto_confirm_returns``: tự xác nhận đơn hoàn hợp lệ.
-   * ``shopee_return_dest_location_id``: vị trí nhận hàng hoàn nội bộ,
-     thuộc công ty cửa hàng và cây vị trí của kho giao một bước.
-     Kho nhiều bước dùng tuyến nhập chuẩn.
-   * ``shopee_webhook_return``: bật nhận cập nhật yêu cầu hoàn.
-   * ``shop_tz``: múi giờ thực tế của shop, ví dụ ``Asia/Ho_Chi_Minh``.
+   * ``shopee_auto_confirm_returns``: automatically confirm valid return orders.
+   * ``shopee_return_dest_location_id``: internal return destination belonging to
+     the store company and location tree of a warehouse with one-step delivery.
+     Multi-step warehouses use the standard receipt route.
+   * ``shopee_webhook_return``: receive return request updates.
+   * ``shop_tz``: the shop's actual timezone, e.g. ``Asia/Ho_Chi_Minh``.
 
-3. Bật Push Code 29 trên Shopee Open Platform, trỏ về một trong hai URL:
+3. Enable Push Code 29 in Shopee Open Platform, using either URL:
 
    * ``https://<domain>/omni/shopee/webhook``
    * ``https://<domain>/omni/shopee/webhook/<store_id>``
 
-   Mỗi tên miền phải chọn đúng một database bằng ``dbfilter``.
-   Chữ ký và bí mật Push phải khớp cấu hình cửa hàng.
+   Each domain must select exactly one database through ``dbfilter``.
+   The signature and Push secret must match the store configuration.
 
-Vận hành
---------
+Operations
+----------
 
 .. note::
-   Port có điều chỉnh từ R/README.rst, phần **Operational Guidelines**
-   tại ``7c945c2``: queue, yêu cầu hoàn chờ đơn gốc và việc cần xem xét.
+   Adapted from R/README.rst, **Operational Guidelines**, at ``7c945c2``:
+   queue, return requests waiting for their original order, and review activities.
 
-Các job chạy trên ``root.shopee``. Cấu hình ``odoo.conf``::
+Jobs run on ``root.shopee``. Configure ``odoo.conf``::
 
    [queue_job]
    channels = root:4,root.shopee:2
 
-Cron mỗi giờ quét 3 giờ; cron hằng ngày quét lại 7 ngày. Trạng thái đơn
-``TO_RETURN`` kích hoạt đối chiếu 2 giờ. Yêu cầu chưa có đơn gốc được nhớ ở
-``omni.shopee.order.skipped.return`` và phát lại khi đơn gốc đến, kể cả ngoài
-cửa sổ 7 ngày; theo dõi kết quả ``pending`` / ``done`` / ``closed``.
+The hourly cron scans 3 hours; the daily cron rescans 7 days. Order status
+``TO_RETURN`` starts a 2-hour reconciliation. Requests missing their original
+order are remembered in ``omni.shopee.order.skipped.return`` and replayed when
+the original arrives, even outside the 7-day window; monitor the explicit
+``pending`` / ``done`` / ``closed`` outcome.
 
-Khi có việc cần xem xét, kiểm sản phẩm, số lượng đã giao và số lượng đã trả
-trước khi xác nhận tay. Đơn ``REFUND_ONLY`` và yêu cầu đã ở trạng thái cuối
-khi nhập lần đầu giữ ở nháp để tránh sinh tồn kho ảo. ``CLOSED`` không tự
-chứng minh đã hoàn tiền; cờ ``omni_shopee_refund_paid`` chỉ bật khi đã thấy
-``REFUND_PAID`` và không tự tắt. Huỷ yêu cầu sau khi nhập trả đã hoàn thành
-không huỷ hàng đã nhận, mà tạo cảnh báo cho người xử lý.
+When review is needed, check products, delivered quantities and quantities already
+returned before manual confirmation. ``REFUND_ONLY`` orders and requests already
+in a terminal status when first imported stay in draft to avoid fictitious stock.
+``CLOSED`` alone does not prove a refund; ``omni_shopee_refund_paid`` is set only
+after ``REFUND_PAID`` and never cleared. Cancellation after a completed return
+receipt does not cancel received stock; it creates an operator warning.
 
-Khi cài ``omni_shopee_payment``, user kho không có quyền Invoicing chỉ hoàn
-tất nhập kho; cron Stage C tạo credit note sau, không tạo activity lỗi quyền.
-Stage C chỉ quét đơn hoàn được tạo trong 90 ngày gần nhất; đơn quá hạn
-cần kế toán tạo credit note tay. Trước go-live, hoàn thành checklist user cron,
-công ty và queue.job cũ trong ``omni_shopee_payment/README.rst``.
+With ``omni_shopee_payment``, warehouse users without Invoicing permissions only
+complete the receipt; cron Stage C creates the credit note later without a
+permission-error activity. Stage C scans return orders created in the last
+90 days only; older returns need a manually created credit note. Before go-live,
+complete the cron user, company and old queue.job checklist in
+``omni_shopee_payment/README.rst``.
 
-Khác biệt đã duyệt so với XEDAP
+Approved differences from XEDAP
 -------------------------------
 
-Không chuyển ràng buộc cờ ghi payment theo trạng thái: lát 2 không có các cờ
-đó; payment tự động đi qua escrow. Nút **Lấy escrow** yêu cầu đồng thời
-Omnichannel và Accounting, cùng quyền đọc cửa hàng. Kế toán dùng menu
-**Kế toán → Shopee Escrow** mà không cần được cấp quyền Omnichannel.
+Payment-registration flags by order status are not ported: slice 2 has no such
+flags, and automatic payments go through escrow. **Fetch Escrow** requires both
+Omnichannel and Accounting permissions and read access to the store. Accountants
+use **Accounting → Shopee Escrow** without Omnichannel permissions.
 
-Giấy phép và phạm vi
---------------------
+License and scope
+-----------------
 
-OPL-1; tác giả module Odoo 20: Minh Hong. Nội dung port nêu nguồn tại từng mục;
-không port phần Dependencies/Authors/Changelog của nguồn. Không có migration,
-backfill, wizard tạo hoàn tay cho đơn ngoài Shopee, đối soát ví hoặc hoá đơn
-phí tháng trong module này.
+OPL-1; Odoo 20 module author: Minh Hong. Ported content cites its source in each
+section; source Dependencies/Authors/Changelog sections are not ported. Migration,
+backfill, a manual return wizard for non-Shopee orders, wallet reconciliation and
+monthly fee invoices are outside this module's scope.

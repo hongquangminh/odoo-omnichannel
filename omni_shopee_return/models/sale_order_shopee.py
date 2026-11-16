@@ -27,7 +27,7 @@ class SaleOrder(models.Model):
         copy=False,
     )
     omni_shopee_refund_paid = fields.Boolean(
-        string='Shopee đã báo hoàn tiền',
+        string='Shopee Refund Reported',
         readonly=True,
         copy=False,
         help='Set once Shopee has reported REFUND_PAID for this return; never cleared, so a later CLOSED keeps it.',

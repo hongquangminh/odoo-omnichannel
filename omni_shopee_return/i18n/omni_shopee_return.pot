@@ -1,0 +1,873 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_return
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-16 04:31+0000\n"
+"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.sale_order_form_return
+msgid "<span class=\"o_stat_text\">Original Order</span>"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "A return order requires an original order."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__active
+msgid "Active"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_auto_confirm_returns
+msgid "Auto-Confirm Returns"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Automatic confirmation failed: %s. Please check and confirm manually."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Automatic return order confirmation is disabled in the integration settings."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_omni_store__shopee_auto_confirm_returns
+msgid "Automatically confirm return sale orders if valid."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Cannot create the return order: no request items match original order %s; "
+"see activities on the original order."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Check Shopee return request with unmatched items: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__closed
+msgid "Closed, No Return Order Needed"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__code
+msgid "Code"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_res_company
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__company_id
+msgid "Company"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__processed_at
+msgid "Completed at"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Concurrent return reason creation; retry in 10 seconds."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "Configure the return order sequence for this company."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__create_uid
+msgid "Created by"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__create_date
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__create_date
+msgid "Created on"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Created return order <a href=# data-oe-model=sale.order data-oe-"
+"id=%(id)d>%(name)s</a> for the Shopee return request (Code: "
+"<code>%(sn)s</code>)."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid ""
+"Delivered: %(delivered)s; already returned: %(returned)s; returnable: "
+"%(available)s."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_dest_location_id
+msgid "Destination location for returned goods from Shopee"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_res_company__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_stock_rule__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Draft return order needs manual handling: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Draft return order needs review (some items are unmatched): %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_omni_shopee_order_skipped_return_store_return_uniq
+msgid "Each Shopee return request can be recorded only once."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__first_seen
+msgid "First Seen"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "First Seen Date"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_res_company__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_stock_rule__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_account_move
+msgid "Journal Entry"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__write_uid
+msgid "Last Updated by"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__write_date
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__write_date
+msgid "Last Updated on"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__name
+msgid "Name"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "None"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_order_count
+msgid "Omni Return Order Count"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_return_reason
+msgid "Omnichannel Return Reason"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_return
+msgid "Omnichannel Shopee Returns"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_store
+msgid "Omnichannel Store"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
+msgid "Only Shopee accountants may perform this action."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_origin_id
+msgid "Original Order"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_origin_line_id
+msgid "Original Order Line"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__order_sn
+msgid "Original Order Number"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_bank_statement_line__omni_return_origin_invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__omni_return_origin_invoice_id
+msgid "Original Return Invoice"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Original order %s is cancelled in Odoo; an accountant must review the return"
+" request."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Original order %s is not yet in Odoo."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "Original orders cannot form a cycle."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Process Shopee Return: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "REFUND AMOUNT MISMATCH WARNING"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
+msgid ""
+"RRBOC: refunded before the order completed (deducted from the escrow); "
+"RRAOC: refunded after it (taken back from the wallet)."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__replay_reason
+msgid "Reason"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__sale_order__omni_shopee_return_solution__refund_only
+msgid "Refund Only"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
+msgid "Reprocess"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__done
+msgid "Resolved"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__replay_result
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "Result"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__sale_order__omni_shopee_return_solution__return_and_refund
+msgid "Return & Refund"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_return_dest_location_id
+msgid "Return Destination Location"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_return_line_ids
+msgid "Return Lines"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__return_order_id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_is_return
+msgid "Return Order"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_order_ids
+msgid "Return Orders"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_reason_id
+msgid "Return Reason"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__return_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_form_returns
+msgid "Return Request"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__return_sn
+msgid "Return Request Number"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.actions.act_window,name:omni_shopee_return.action_shopee_order_skipped_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return_accounting
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
+msgid "Return Requests Awaiting Original Order"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_form_shopee_return
+msgid "Return Settings"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_webhook_return
+msgid "Return Webhook"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "Return lines require a negative quantity."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return order %(order)s is still in draft; action needed: %(todo)s"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return order %s is confirmed."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• "
+"Reason: %(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected"
+" refund: %(amount)s %(currency)s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.module.module,summary:base.module_omni_shopee_return
+msgid "Return order foundation for Shopee"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "Return product lines require an original order line."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return quantity validation failed: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_omni_return_reason_code_unique
+msgid "Return reason codes must be unique."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Return request status \"%s\" is not supported yet; click \"Reprocess\" after"
+" Shopee updates it."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_qty_returnable
+msgid "Returnable Quantity"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_qty_returned
+msgid "Returned Quantity"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.sale_order_form_return
+msgid "Returns"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_sale_order
+msgid "Sales Order"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_sale_order_line
+msgid "Sales Order Line"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_refund_paid
+msgid ""
+"Set once Shopee has reported REFUND_PAID for this return; never cleared, so "
+"a later CLOSED keeps it."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Cancellation/Return Mismatch: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_accounting
+msgid "Shopee Escrow"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_shopee_order_skipped
+msgid "Shopee Orders Skipped at Migration"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_amount
+msgid "Shopee Refund Amount"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_paid
+msgid "Shopee Refund Reported"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
+msgid "Shopee Refund Type"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Return Cancellation: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Return Confirmation Error: %s"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_dest_location_id
+msgid "Shopee Return Destination Location"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_shopee_order_skipped_return
+msgid "Shopee Return Request Awaiting Original Order"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_sn
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_sales_order_filter_inherit_shopee_return
+msgid "Shopee Return SN"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_sale_order_shopee_return_sn_unique
+msgid "Shopee Return SN must be unique per company!"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_sn
+msgid "Shopee Return Serial Number"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_reverse_logistics_status
+msgid "Shopee Return Shipping Status"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_solution
+msgid "Shopee Return Solution"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_status
+msgid "Shopee Return Status"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.module.module,description:base.module_omni_shopee_return
+msgid ""
+"Shopee Returns & Refunds — Odoo 20\n"
+"==================================\n"
+"\n"
+"A return is a ``sale.order`` with ``omni_is_return=True``, negative quantities,\n"
+"and links to the original order and lines. The module depends on ``omni_shopee``\n"
+"and ``sale_stock``; the return foundation is new and does not depend on ``a1_sale_return``.\n"
+"\n"
+"Configuration\n"
+"-------------\n"
+"\n"
+".. note::\n"
+"   Adapted from ``integration_shopee_return/README.rst`` (R/), section\n"
+"   **Configuration**, at XEDAP commit ``7c945c2``. Field names, screens and\n"
+"   webhook paths are adapted to Odoo 20 slice 2.\n"
+"\n"
+"1. **Before enabling return synchronization**, create a regular cron user other\n"
+"   than OdooBot / uid=1, with all three groups: ``omni_core.group_omni_user``,\n"
+"   ``sales_team.group_sale_salesman`` and ``account.group_account_user``.\n"
+"   Allowed companies must include the companies of the stores. Ownership and\n"
+"   sales team rules must allow processing all relevant original and return orders.\n"
+"   Assign this user to ``user_id`` in Scheduled Actions:\n"
+"\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — hourly, scanning 3 hours.\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — daily, scanning 7 days.\n"
+"   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — hourly, if payment is installed.\n"
+"\n"
+"   Both cron entry points stop immediately and log one ERROR per run when\n"
+"   ``env.su=True`` (uid=1 or an elevated regular user), before searching stores,\n"
+"   calling the API, writing data or enqueueing jobs. XML ``noupdate=\"1\"`` does\n"
+"   not change ``user_id`` on upgrade; check and assign it on the actual database.\n"
+"   Before restarting workers or synchronization, complete deployment checklist\n"
+"   step 5 in the `payment README <../omni_shopee_payment/README.rst>`_: review\n"
+"   all old pending Shopee ``queue.job`` records whose stored recordsets have\n"
+"   ``su=True``, including returns and jobs they create. Do not filter only by\n"
+"   ``shopee_escrow:*`` identity. Changing ``ir.cron.user_id`` does not fix stored\n"
+"   jobs; keep evidence, cancel/clean them through the operating procedure, then\n"
+"   let an authorized regular user enqueue them again or reconcile manually.\n"
+"   When payment is installed, also complete its queue configuration checklist.\n"
+"\n"
+"2. In the Omnichannel Shopee store, configure:\n"
+"\n"
+"   * ``shopee_auto_confirm_returns``: automatically confirm valid return orders.\n"
+"   * ``shopee_return_dest_location_id``: internal return destination belonging to\n"
+"     the store company and location tree of a warehouse with one-step delivery.\n"
+"     Multi-step warehouses use the standard receipt route.\n"
+"   * ``shopee_webhook_return``: receive return request updates.\n"
+"   * ``shop_tz``: the shop's actual timezone, e.g. ``Asia/Ho_Chi_Minh``.\n"
+"\n"
+"3. Enable Push Code 29 in Shopee Open Platform, using either URL:\n"
+"\n"
+"   * ``https://<domain>/omni/shopee/webhook``\n"
+"   * ``https://<domain>/omni/shopee/webhook/<store_id>``\n"
+"\n"
+"   Each domain must select exactly one database through ``dbfilter``.\n"
+"   The signature and Push secret must match the store configuration.\n"
+"\n"
+"Operations\n"
+"----------\n"
+"\n"
+".. note::\n"
+"   Adapted from R/README.rst, **Operational Guidelines**, at ``7c945c2``:\n"
+"   queue, return requests waiting for their original order, and review activities.\n"
+"\n"
+"Jobs run on ``root.shopee``. Configure ``odoo.conf``::\n"
+"\n"
+"   [queue_job]\n"
+"   channels = root:4,root.shopee:2\n"
+"\n"
+"The hourly cron scans 3 hours; the daily cron rescans 7 days. Order status\n"
+"``TO_RETURN`` starts a 2-hour reconciliation. Requests missing their original\n"
+"order are remembered in ``omni.shopee.order.skipped.return`` and replayed when\n"
+"the original arrives, even outside the 7-day window; monitor the explicit\n"
+"``pending`` / ``done`` / ``closed`` outcome.\n"
+"\n"
+"When review is needed, check products, delivered quantities and quantities already\n"
+"returned before manual confirmation. ``REFUND_ONLY`` orders and requests already\n"
+"in a terminal status when first imported stay in draft to avoid fictitious stock.\n"
+"``CLOSED`` alone does not prove a refund; ``omni_shopee_refund_paid`` is set only\n"
+"after ``REFUND_PAID`` and never cleared. Cancellation after a completed return\n"
+"receipt does not cancel received stock; it creates an operator warning.\n"
+"\n"
+"With ``omni_shopee_payment``, warehouse users without Invoicing permissions only\n"
+"complete the receipt; cron Stage C creates the credit note later without a\n"
+"permission-error activity. Stage C scans return orders created in the last\n"
+"90 days only; older returns need a manually created credit note. Before go-live,\n"
+"complete the cron user, company and old queue.job checklist in\n"
+"``omni_shopee_payment/README.rst``.\n"
+"\n"
+"Approved differences from XEDAP\n"
+"-------------------------------\n"
+"\n"
+"Payment-registration flags by order status are not ported: slice 2 has no such\n"
+"flags, and automatic payments go through escrow. **Fetch Escrow** requires both\n"
+"Omnichannel and Accounting permissions and read access to the store. Accountants\n"
+"use **Accounting → Shopee Escrow** without Omnichannel permissions.\n"
+"\n"
+"License and scope\n"
+"-----------------\n"
+"\n"
+"OPL-1; Odoo 20 module author: Minh Hong. Ported content cites its source in each\n"
+"section; source Dependencies/Authors/Changelog sections are not ported. Migration,\n"
+"backfill, a manual return wizard for non-Shopee orders, wallet reconciliation and\n"
+"monthly fee invoices are outside this module's scope.\n"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled return request %s but the warehouse has already received "
+"the goods. Check urgently!"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled the return request but return order %s could not be "
+"cancelled; see activities on the order."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled the return request; no return order exists, so no action is"
+" needed."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee cancelled the return request; return order %s is cancelled."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee closed return request %s without reporting a refund."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee confirmed the refund: %(amount)s %(currency)s"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee has not returned details for return request %s; try again later."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee return request %s: concurrent order creation detected; will retry in "
+"a new transaction."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.actions.server,name:omni_shopee_return.ir_cron_shopee_sync_returns_ir_actions_server
+msgid "Shopee: Synchronize Returns & Refunds"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.actions.server,name:omni_shopee_return.ir_cron_shopee_sync_returns_daily_ir_actions_server
+msgid "Shopee: sync returns for 7 days"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Some return request items are unmatched."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Status %s is a terminal Shopee status; keeping the order in draft."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Status %s is not eligible for automatic confirmation."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_stock_rule
+msgid "Stock Rule"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__store_id
+msgid "Store"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"The REFUND_ONLY solution does not create stock transfers and requires manual"
+" handling."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "The original line must belong to the original order."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "The return product and unit must match the original line."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "The return request does not belong to this store."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "The type of a confirmed order cannot be changed."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__pending
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "Unresolved"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_omni_store__shopee_return_dest_location_id
+msgid ""
+"Where returned goods are received, for warehouses with one-step delivery "
+"(ship_only)."
+msgstr ""
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_reverse_logistics_status
+msgid ""
+"Whether the goods really come back (LOGISTICS_DELIVERY_DONE) or not "
+"(LOGISTICS_REQUEST_CANCELED)."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "confirm the return order"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "empty"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "id"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"ℹ️ The return order and receipt have been automatically CANCELLED following "
+"Shopee's cancellation notice (Code: <code>%s</code>)."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>REFUND AMOUNT MISMATCH WARNING:</b> Shopee's refund (%(refund)s "
+"%(currency)s) differs from the return order total (%(total)s %(currency)s). "
+"Please check the reconciliation!"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Received a return request (Code: "
+"<code>%s</code>), but none of its items match the order details."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
+"<code>%s</code>), but the return receipt is already DONE. Urgently check and"
+" handle the package!"
+msgstr ""

@@ -13,37 +13,37 @@ _logger = logging.getLogger(__name__)
 
 UNIQUE_CONSTRAINT = 'omni_shopee_order_skipped_return_store_return_uniq'
 REPLAY_RESULTS = [
-    ('pending', 'Chưa xử lý xong'),
-    ('done', 'Đã xử lý'),
-    ('closed', 'Kết thúc, không cần đơn hoàn'),
+    ('pending', 'Unresolved'),
+    ('done', 'Resolved'),
+    ('closed', 'Closed, No Return Order Needed'),
 ]
 
 
 class ShopeeOrderSkippedReturn(models.Model):
     _name = 'omni.shopee.order.skipped.return'
-    _description = 'Yêu cầu hoàn Shopee chờ đơn gốc'
+    _description = 'Shopee Return Request Awaiting Original Order'
     _order = 'first_seen desc, id desc'
     _rec_name = 'return_sn'
     _check_company_auto = True
 
     _store_return_uniq = models.Constraint(
         'unique(store_id, return_sn)',
-        'Mỗi yêu cầu hoàn Shopee chỉ được ghi một lần.',
+        'Each Shopee return request can be recorded only once.',
     )
 
     store_id = fields.Many2one(
-        comodel_name='omni.store', string='Cửa hàng', required=True, index=True, ondelete='cascade',
+        comodel_name='omni.store', required=True, index=True, ondelete='cascade',
         readonly=True, check_company=True)
     company_id = fields.Many2one(
         'res.company', related='store_id.company_id', store=True, index=True, readonly=True)
-    order_sn = fields.Char(string='Mã đơn gốc', required=True, index=True, readonly=True)
-    return_sn = fields.Char(string='Mã yêu cầu hoàn', required=True, readonly=True)
-    first_seen = fields.Datetime(string='Thấy lần đầu', required=True, default=fields.Datetime.now, readonly=True)
-    processed_at = fields.Datetime(string='Hoàn tất lúc', readonly=True)
+    order_sn = fields.Char(string='Original Order Number', required=True, index=True, readonly=True)
+    return_sn = fields.Char(string='Return Request Number', required=True, readonly=True)
+    first_seen = fields.Datetime(required=True, default=fields.Datetime.now, readonly=True)
+    processed_at = fields.Datetime(string='Completed at', readonly=True)
     replay_result = fields.Selection(
-        REPLAY_RESULTS, string='Kết quả', required=True, default='pending', readonly=True)
-    replay_reason = fields.Text(string='Lý do', readonly=True)
-    return_order_id = fields.Many2one('sale.order', string='Đơn hoàn', readonly=True, check_company=True)
+        REPLAY_RESULTS, string='Result', required=True, default='pending', readonly=True)
+    replay_reason = fields.Text(string='Reason', readonly=True)
+    return_order_id = fields.Many2one('sale.order', readonly=True, check_company=True)
 
     @api.model
     def _shopee_remember(self, store, order_sn, return_sn):
@@ -74,7 +74,7 @@ class ShopeeOrderSkippedReturn(models.Model):
     def action_replay(self):
         """KT: run the replay again after fixing its cause (product mapping, manual confirmation...)."""
         if not self.env.user.has_group('account.group_account_user'):
-            raise AccessError(self.env._('Chỉ kế toán Shopee được thực hiện thao tác này.'))
+            raise AccessError(self.env._('Only Shopee accountants may perform this action.'))
         self.sudo(False).check_access('read')
         for rec in self.filtered(lambda r: not r.processed_at):
             try:
@@ -94,7 +94,7 @@ class ShopeeOrderSkipped(models.Model):
     _inherit = 'omni.shopee.order.skipped'
 
     return_ids = fields.Many2many(
-        comodel_name='omni.shopee.order.skipped.return', string='Yêu cầu hoàn', compute='_compute_return_ids')
+        comodel_name='omni.shopee.order.skipped.return', string='Return Request', compute='_compute_return_ids')
 
     def _compute_return_ids(self):
         # Display pending returns for these skipped origins without changing their accounting-only ACL.

@@ -11,7 +11,7 @@
             <field name="active" eval="True"/>
         </record>
         <record id="ir_cron_shopee_sync_returns_daily" model="ir.cron">
-            <field name="name">Shopee: Đồng bộ trả hàng 7 ngày</field>
+            <field name="name">Shopee: sync returns for 7 days</field>
             <field name="model_id" ref="omni_core.model_omni_store"/>
             <field name="state">code</field>
             <field name="code">model._cron_shopee_sync_returns(hours_back=168)</field>
