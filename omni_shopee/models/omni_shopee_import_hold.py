@@ -34,19 +34,18 @@ def _epoch(ts):
 
 def _check_manager(env):
     if not env.su and not env.user.has_group('omni_core.group_omni_manager'):
-        raise AccessError(_('Chỉ quản trị viên tích hợp được đối chiếu cửa sổ dày.'))
+        raise AccessError(_('Only integration administrators may recover dense windows.'))
 
 
 class OmniShopeeImportHold(models.Model):
     _name = 'omni.shopee.import.hold'
-    _description = 'Shopee: lần nhập đơn giữ mốc'
+    _description = 'Shopee: held order import'
     _order = 'id desc'
     _rec_name = 'run_id'
     _check_company_auto = True
 
     store_id = fields.Many2one(
         'omni.store',
-        string='Cửa hàng',
         required=True,
         ondelete='cascade',
         readonly=True,
@@ -60,21 +59,21 @@ class OmniShopeeImportHold(models.Model):
         readonly=True,
         index=True,
     )
-    run_id = fields.Char(string='Mã lần chạy', required=True, readonly=True)
-    t0 = fields.Integer(string='Bắt đầu lần chạy (epoch)', readonly=True)
-    time_from = fields.Integer(string='Mốc của lần chạy (epoch)', readonly=True)
-    t0_datetime = fields.Datetime(string='Bắt đầu lần chạy', compute='_compute_datetimes')
-    time_from_datetime = fields.Datetime(string='Mốc của lần chạy', compute='_compute_datetimes')
+    run_id = fields.Char(string='Run Identifier', required=True, readonly=True)
+    t0 = fields.Integer(string='Run Start (epoch)', readonly=True)
+    time_from = fields.Integer(string='Run Checkpoint (epoch)', readonly=True)
+    t0_datetime = fields.Datetime(string='Run Start', compute='_compute_datetimes')
+    time_from_datetime = fields.Datetime(string='Run Checkpoint', compute='_compute_datetimes')
     state = fields.Selection([
-        ('scanning', 'Đang quét'),
-        ('held', 'Đang giữ mốc'),
-        ('resolved', 'Đã xử lý'),
-        ('abandoned', 'Bỏ (lần chạy không hoàn tất)'),
+        ('scanning', 'Scanning'),
+        ('held', 'Checkpoint Held'),
+        ('resolved', 'Resolved'),
+        ('abandoned', 'Discarded (incomplete run)'),
     ], default='scanning', required=True, readonly=True)
-    line_ids = fields.One2many('omni.shopee.import.hold.line', 'hold_id', string='Cửa sổ dày', readonly=True)
+    line_ids = fields.One2many('omni.shopee.import.hold.line', 'hold_id', string='Dense Window', readonly=True)
     release_checks = fields.Integer(readonly=True, copy=False)
 
-    _run_uniq = models.Constraint('UNIQUE(store_id, run_id)', 'Một lần chạy chỉ có một bản ghi giữ mốc.')
+    _run_uniq = models.Constraint('UNIQUE(store_id, run_id)', 'Each run can have only one held-checkpoint record.')
 
     @api.depends('t0', 'time_from')
     def _compute_datetimes(self):
@@ -126,9 +125,10 @@ class OmniShopeeImportHold(models.Model):
             store._shopee_notify(
                 const.HOLD_ACTIVITY_SUMMARY,
                 _(
-                    'Lần nhập đơn %(run)s gặp %(count)s cửa sổ có hơn 100 đơn cùng trạng thái trong 1–2 giây. Mốc nhập '
-                    'đơn đang được giữ và lịch nhập định kỳ tạm dừng (webhook vẫn chạy). Hệ thống không tự bắt đầu '
-                    'đối chiếu được (%(error)s): mở "Đối chiếu cửa sổ dày" trên cửa hàng và bấm "Bắt đầu".',
+                    'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
+                    'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
+                    'still run). Automatic recovery could not start (%(error)s): open "Recover Dense Windows" on '
+                    'the store and click "Start".',
                     run=self.run_id,
                     count=len(self.line_ids),
                     error=error,
@@ -138,10 +138,11 @@ class OmniShopeeImportHold(models.Model):
             store._shopee_notify(
                 const.HOLD_ACTIVITY_SUMMARY,
                 _(
-                    'Lần nhập đơn %(run)s gặp %(count)s cửa sổ có hơn 100 đơn cùng trạng thái trong 1–2 giây. Mốc nhập '
-                    'đơn đang được giữ và lịch nhập định kỳ tạm dừng (webhook vẫn chạy). Hệ thống đã tự bắt đầu đối '
-                    'chiếu: khi chứng minh được đủ đơn, mốc tự được mở và việc này tự đóng. Nếu có việc "%(tech)s", '
-                    'hoặc sau vài giờ mốc vẫn bị giữ, mở "Đối chiếu cửa sổ dày" trên cửa hàng.',
+                    'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
+                    'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
+                    'still run). Recovery started automatically: once completeness is proven, the checkpoint is '
+                    'released and this activity closes. If there is a "%(tech)s" activity, or the checkpoint is '
+                    'still held after a few hours, open "Recover Dense Windows" on the store.',
                     run=self.run_id,
                     count=len(self.line_ids),
                     tech=const.HOLD_TECH_ACTIVITY_SUMMARY,
@@ -203,8 +204,8 @@ class OmniShopeeImportHold(models.Model):
             'method': False,
             'resolved_at': False,
             'blocking_reason': _(
-                'Cấu hình "Ngày shop có đơn đầu tiên" hoặc giới hạn API đã đổi sau khi dòng được xử lý; '
-                'cần đối chiếu lại.'
+                '"Shop First Order Date" or the API limit changed after this line was resolved; run recovery '
+                'again.'
             ),
         })
         return bool(stale)
@@ -225,7 +226,7 @@ class OmniShopeeImportHold(models.Model):
 
 class OmniShopeeImportHoldCandidate(models.Model):
     _name = 'omni.shopee.import.hold.candidate'
-    _description = 'Shopee: ứng viên của cửa sổ dày'
+    _description = 'Shopee: dense-window candidate'
     _order = 'id'
     _check_company_auto = True
 
@@ -242,28 +243,28 @@ class OmniShopeeImportHoldCandidate(models.Model):
     )
     company_id = fields.Many2one(related='line_id.company_id', store=True, readonly=True, index=True)
     pass_id = fields.Char(required=True, readonly=True)
-    order_sn = fields.Char(string='Mã đơn', required=True, readonly=True)
-    from_history = fields.Boolean(string='Từ quét lịch sử', readonly=True)
-    from_cursor = fields.Boolean(string='Từ cursor', readonly=True)
-    from_pasted = fields.Boolean(string='Từ danh sách dán', readonly=True)
+    order_sn = fields.Char(string='Order Number', required=True, readonly=True)
+    from_history = fields.Boolean(string='From History Scan', readonly=True)
+    from_cursor = fields.Boolean(readonly=True)
+    from_pasted = fields.Boolean(string='From Pasted List', readonly=True)
     outcome = fields.Selection([
-        ('imported', 'Đã nhập'),
-        ('skipped_9_1', 'Bỏ qua (9.1)'),
-        ('newer', 'Đổi sau lần chạy'),
-        ('not_member', 'Ngoài cửa sổ'),
-        ('not_synced_status', 'Trạng thái không nhập'),
-        ('missing_detail', 'Thiếu chi tiết'),
-        ('error', 'Lỗi'),
-    ], string='Kết quả', readonly=True, help='Trống = chưa xử lý.')
+        ('imported', 'Imported'),
+        ('skipped_9_1', 'Skipped (9.1)'),
+        ('newer', 'Changed After Run'),
+        ('not_member', 'Outside Window'),
+        ('not_synced_status', 'Non-importable Status'),
+        ('missing_detail', 'Missing Details'),
+        ('error', 'Error'),
+    ], string='Result', readonly=True, help='Empty = unresolved.')
     update_time = fields.Integer(readonly=True)
-    message = fields.Char(string='Ghi chú', readonly=True)
+    message = fields.Char(string='Notes', readonly=True)
 
-    _pass_order_uniq = models.Constraint('UNIQUE(line_id, pass_id, order_sn)', 'Ứng viên bị ghi trùng.')
+    _pass_order_uniq = models.Constraint('UNIQUE(line_id, pass_id, order_sn)', 'Duplicate candidate.')
 
 
 class OmniShopeeImportHoldLine(models.Model):
     _name = 'omni.shopee.import.hold.line'
-    _description = 'Shopee: cửa sổ dày của lần nhập đơn'
+    _description = 'Shopee: order import dense window'
     _order = 'hi desc, order_status'
     _check_company_auto = True
 
@@ -278,45 +279,45 @@ class OmniShopeeImportHoldLine(models.Model):
         related='hold_id.store_id', store=True, readonly=True, index=True, check_company=True
     )
     company_id = fields.Many2one(related='hold_id.company_id', store=True, readonly=True, index=True)
-    lo = fields.Integer(string='Từ (epoch)', required=True, readonly=True)
-    hi = fields.Integer(string='Đến (epoch)', required=True, readonly=True)
-    order_status = fields.Char(string='Trạng thái Shopee', required=True, readonly=True)
+    lo = fields.Integer(string='From (epoch)', required=True, readonly=True)
+    hi = fields.Integer(string='To (epoch)', required=True, readonly=True)
+    order_status = fields.Char(string='Shopee Status', required=True, readonly=True)
     state = fields.Selection([
-        ('open', 'Chưa xử lý'),
-        ('resolved', 'Đã xử lý'),
+        ('open', 'Unresolved'),
+        ('resolved', 'Resolved'),
     ], default='open', required=True, readonly=True)
-    method = fields.Selection([('auto', 'Tự động (đã chứng minh đủ)')], readonly=True)
-    orders_since = fields.Date(string='Ngày L đã dùng', readonly=True)
-    order_count = fields.Integer(string='Số đơn thuộc cửa sổ', readonly=True)
-    outcome_summary = fields.Char(string='Kết quả', readonly=True)
-    blocking_reason = fields.Text(string='Vì sao chưa xử lý xong', readonly=True)
-    resolved_at = fields.Datetime(string='Xử lý lúc', readonly=True)
+    method = fields.Selection([('auto', 'Automatic (Completeness Proven)')], readonly=True)
+    orders_since = fields.Date(string='L Date Used', readonly=True)
+    order_count = fields.Integer(string='Orders in Window', readonly=True)
+    outcome_summary = fields.Char(string='Result', readonly=True)
+    blocking_reason = fields.Text(string='Unresolved Reason', readonly=True)
+    resolved_at = fields.Datetime(string='Resolved at', readonly=True)
 
     recovery_pass_id = fields.Char(readonly=True, copy=False)
     recovery_chain_id = fields.Char(readonly=True, copy=False)
     recovery_seq = fields.Integer(readonly=True, copy=False)
     recovery_waiting = fields.Boolean(readonly=True, copy=False)
-    pin_orders_since = fields.Date(string='L của lượt đối chiếu', readonly=True)
-    pin_history_floor = fields.Date(string='Giới hạn API của lượt đối chiếu', readonly=True)
+    pin_orders_since = fields.Date(string='Recovery L', readonly=True)
+    pin_history_floor = fields.Date(string='Recovery API Limit', readonly=True)
     recovery_phase = fields.Selection([
-        ('cursor', 'Nguồn phụ: cursor'),
-        ('classify', 'Phân loại ứng viên'),
-        ('history', 'Quét lịch sử'),
-        ('done', 'Xong'),
-    ], string='Bước đối chiếu', readonly=True)
+        ('cursor', 'Secondary Source: Cursor'),
+        ('classify', 'Classify Candidates'),
+        ('history', 'History Scan'),
+        ('done', 'Done'),
+    ], string='Recovery Step', readonly=True)
     recovery_cursor_walk = fields.Integer(readonly=True)
     recovery_cursor = fields.Char(readonly=True)
     recovery_cursor_pages = fields.Integer(readonly=True)
     recovery_scan_state = fields.Char(readonly=True, copy=False)
-    recovery_list_calls = fields.Integer(string='Số lệnh liệt kê đã gọi', readonly=True)
-    count_not_member = fields.Integer(string='Ứng viên ngoài cửa sổ', readonly=True)
-    count_newer = fields.Integer(string='Ứng viên đã đổi sau lần chạy', readonly=True)
+    recovery_list_calls = fields.Integer(string='List Calls Made', readonly=True)
+    count_not_member = fields.Integer(string='Candidates Outside Window', readonly=True)
+    count_newer = fields.Integer(string='Candidates Changed After Run', readonly=True)
     recovery_pasted_sns = fields.Text(readonly=True)
-    history_error = fields.Char(string='Lỗi quét lịch sử', readonly=True)
-    cursor_error = fields.Char(string='Lỗi nguồn phụ (cursor)', readonly=True)
+    history_error = fields.Char(string='History Scan Error', readonly=True)
+    cursor_error = fields.Char(string='Secondary Source Error (cursor)', readonly=True)
     candidate_ids = fields.One2many('omni.shopee.import.hold.candidate', 'line_id', readonly=True)
 
-    _window_uniq = models.Constraint('UNIQUE(hold_id, lo, hi, order_status)', 'Cửa sổ dày bị ghi trùng.')
+    _window_uniq = models.Constraint('UNIQUE(hold_id, lo, hi, order_status)', 'Duplicate dense window.')
 
     _RECOVERY_LIST_CALLS = const.RECOVERY_LIST_CALLS_PER_JOB
     _RECOVERY_HISTORY_LIST_CALLS = const.RECOVERY_HISTORY_LIST_CALLS_PER_JOB
@@ -559,10 +560,10 @@ class OmniShopeeImportHoldLine(models.Model):
                     continue        # already processed in this pass: only the source flag changes
             detail = details.get(sn)
             if detail is None:
-                outcome, update_time, message = 'missing_detail', 0, _('Shopee không trả chi tiết sau hai lần gọi')
+                outcome, update_time, message = 'missing_detail', 0, _('Shopee did not return details after two calls')
             elif not detail.get('update_time'):
                 outcome, update_time, message = 'error', 0, _(
-                    'Chi tiết thiếu update_time: không xác định được đơn có thuộc cửa sổ không'
+                    'Detail is missing update_time: cannot determine whether the order belongs to the window'
                 )
             else:
                 update_time = int(detail['update_time'])
@@ -616,7 +617,8 @@ class OmniShopeeImportHoldLine(models.Model):
                 kept = store._omni_filter_received_orders([order_data])
                 if not kept:
                     skipped = self._shopee_has_skipped_order(store, sn)
-                    return ('skipped_9_1', False) if skipped else ('error', _('Bị lọc nhưng không có dòng bỏ qua'))
+                    return ('skipped_9_1', False) if skipped else (
+                        'error', _('Filtered but no skipped-order record exists'))
                 store._omni_create_input_record(order_data)
         except (
             psycopg2.errors.SerializationFailure,
@@ -633,11 +635,11 @@ class OmniShopeeImportHoldLine(models.Model):
             ('name', '=', sn),
         ], limit=1)
         if not record:
-            return 'error', _('Không tra được file đầu vào sau khi nhập')
+            return 'error', _('Cannot find the input file after import')
         stored = record._to_dict().get('order_status')
         if stored != detail.get('order_status'):
             return 'error', _(
-                'File đầu vào vẫn giữ trạng thái %(old)s, Shopee là %(new)s',
+                'The input file still has status %(old)s; Shopee has %(new)s',
                 old=stored,
                 new=detail.get('order_status'),
             )
@@ -651,32 +653,36 @@ class OmniShopeeImportHoldLine(models.Model):
         reasons = []
         l_date, floor = line.pin_orders_since, line.pin_history_floor
         if not l_date:
-            reasons.append(_('Chưa đặt "Ngày shop có đơn đầu tiên".'))
+            reasons.append(_('"Shop First Order Date" is not set.'))
         if not floor or (l_date and floor > l_date):
-            reasons.append(_('Chưa có bằng chứng Shopee trả đủ lịch sử từ ngày shop có đơn đầu tiên.'))
+            reasons.append(_("There is no evidence that Shopee returns complete history from the shop's first "
+                             'order date.'))
         if line.history_error:
-            reasons.append(_('Quét lịch sử không trọn: %s') % line.history_error)
+            reasons.append(_('Incomplete history scan: %s') % line.history_error)
         if line.cursor_error:
-            reasons.append(_('Nguồn phụ (cursor) lỗi: %s; bấm "Tiếp tục" để quét lại.') % line.cursor_error)
+            reasons.append(_('Secondary source (cursor) error: %s; click "Continue" to scan again.') %
+                           line.cursor_error)
         if line.recovery_scan_state:
-            reasons.append(_('Quét lịch sử chưa xong; bấm "Tiếp tục" để thử lại cửa sổ bị dừng.'))
+            reasons.append(_('The history scan is incomplete; click "Continue" to retry the stopped window.'))
         if (l_date, floor) != line._shopee_scope():
-            reasons.append(_('Cấu hình đã đổi sau khi bắt đầu lượt đối chiếu; bấm "Tiếp tục" để chạy lượt mới.'))
+            reasons.append(_('Settings changed after this recovery attempt started; click "Continue" to start a '
+                             'new attempt.'))
         current = line._shopee_current_candidates()
         if current.filtered(lambda c: not c.outcome):
-            reasons.append(_('Còn ứng viên chưa phân loại.'))
+            reasons.append(_('Some candidates are not classified yet.'))
         bad = current.filtered(lambda c: c.outcome in BLOCKING_OUTCOMES)
         if bad:
-            reasons.append(_('Chưa xử lý được: %s') % ', '.join(
+            reasons.append(_('Could not process: %s') % ', '.join(
                 f'{c.order_sn} ({c.outcome}{": " + c.message if c.message else ""})' for c in bad[:20]
             ))
         orphans = current.filtered(lambda c: c.outcome in MEMBER_OUTCOMES and not c.from_history)
         if orphans:
-            reasons.append(_('Đơn thuộc cửa sổ chỉ tìm thấy qua nguồn phụ, mâu thuẫn với quét lịch sử: %s')
+            reasons.append(_('Orders in the window found only via the secondary source, contradicting the history'
+                             ' scan: %s')
                            % ', '.join(orphans[:20].mapped('order_sn')))
         members = current.filtered(lambda c: c.outcome in MEMBER_OUTCOMES)
         summary = _(
-            '%(members)s đơn thuộc cửa sổ, %(not_member)s ngoài cửa sổ, %(newer)s đổi sau lần chạy',
+            '%(members)s orders in the window, %(not_member)s outside the window, %(newer)s changed after the run',
             members=len(members),
             not_member=line.count_not_member + len(current.filtered(lambda c: c.outcome == 'not_member')),
             newer=line.count_newer + len(current.filtered(lambda c: c.outcome == 'newer')),
@@ -690,7 +696,7 @@ class OmniShopeeImportHoldLine(models.Model):
             line.store_id._shopee_notify(
                 const.HOLD_TECH_ACTIVITY_SUMMARY,
                 _(
-                    'Cửa sổ dày %(lo)s..%(hi)s (%(status)s) chưa chứng minh được đủ đơn: %(reasons)s',
+                    'Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: %(reasons)s',
                     lo=line.lo,
                     hi=line.hi,
                     status=line.order_status,

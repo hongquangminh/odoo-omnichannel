@@ -1,0 +1,2424 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-16 04:31+0000\n"
+"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "\"Shop First Order Date\" is not set."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"\"Shop First Order Date\" or the API limit changed after this line was "
+"resolved; run recovery again."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"%(members)s orders in the window, %(not_member)s outside the window, "
+"%(newer)s changed after the run"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "%s input files already exist"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "%s sale orders already exist"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid ""
+".\n"
+"                        Renew using \"Connect Shopee\" as the shop owner."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid ""
+"2412XXXXXXX\n"
+"2412YYYYYYY"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
+msgid "API Endpoint"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "AWB Document Processing"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__access_granted
+msgid "Access Granted"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__key
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__access_token
+msgid "Access Token"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Access token is missing. Please connect to Shopee first."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__mode
+msgid "Action"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_needaction
+msgid "Action Needed"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__receive_orders_cron_id_active
+msgid "Active"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "App Credentials"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Are you sure you want to disconnect this Shopee shop?"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_attachment_count
+msgid "Attachment Count"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__authorize_url
+msgid "Authorize Url"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__method__auto
+msgid "Automatic (Completeness Proven)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__auto
+msgid "Automatic (Prefer Dropoff, fallback Pickup)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__pending_review
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Awaiting Review"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__is_review_overdue
+msgid "Awaiting Review for Over 7 Days"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Belongs to Legacy System"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Cancel"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__candidate_ids
+msgid "Candidate"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__count_newer
+msgid "Candidates Changed After Run"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__count_not_member
+msgid "Candidates Outside Window"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Cannot arrange shipment for Shopee order %(order_sn)s. Current Shopee status"
+" is \"%(shopee_status)s\" (%(error_code)s)%(req_info)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Cannot arrange shipment for return receipts."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Cannot find the input file after import"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_shopee_tracking_ref
+msgid ""
+"Carrier tracking code retrieved from Shopee for FBS or pre-shipped orders."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__newer
+msgid "Changed After Run"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
+msgid "Channel"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__held
+msgid "Checkpoint Held"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__classify
+msgid "Classify Candidates"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid "Close"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__company_id
+msgid "Company"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Confirm"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped_confirm__mode__confirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Confirm Legacy System"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_order_skipped_confirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Confirm Shopee Order Belongs to Legacy System"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Confirmed as belonging to the legacy system. Evidence: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_confirmed_at
+msgid "Confirmed at"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_confirmed_by
+msgid "Confirmed by Accountant"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Connect Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Connect to Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Connected"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Could not apply Shopee status %(status)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Could not apply Shopee status %(status)s: %(error)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Could not process: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_uid
+msgid "Created by"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_date
+msgid "Created on"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_fetch_error
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__fetch_failed
+msgid "Data Fetch Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__state
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Decision"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_default_categ_id
+msgid "Default category assigned to newly created Shopee products."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__line_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+msgid "Dense Window"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: "
+"%(reasons)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Dense window [%(lo)s, %(hi)s] has overflowing statuses %(dense)s, but "
+"omni.shopee.import.hold model is not available."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Detail is missing update_time: cannot determine whether the order belongs to"
+" the window"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__order_state_error
+msgid "Detailed error from sale order status processing."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__input_record_last_error
+msgid "Detailed error from the input file's sale order creation job."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_shopee_fulfillment_type
+#: model:ir.model.fields,help:omni_shopee.field_stock_picking__omni_shopee_fulfillment_type
+msgid "Determined by Shopee fulfillment_flag on order import."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__abandoned
+msgid "Discarded (incomplete run)"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Disconnected"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__done
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Done"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__dropoff
+msgid "Dropoff Only (Seller brings to carrier branch)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_candidate_pass_order_uniq
+msgid "Duplicate candidate."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_line_window_uniq
+msgid "Duplicate dense window."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_order_skipped_store_order_uniq
+msgid "Each Shopee order can appear only once in the skipped-order list."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_run_uniq
+msgid "Each run can have only one held-checkpoint record."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_order_history_floor
+msgid ""
+"Earliest date with evidence (checked against a Seller Center export) that "
+"Shopee returns all orders by creation date. Cannot be later than \"Shop "
+"First Order Date\". Leave empty without evidence: dense-window recovery will"
+" always need technical attention."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
+msgid "Empty = unresolved."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Enter a Partner ID and Partner Key before starting authentication."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Enter a reason for undoing the confirmation."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Enter review evidence (for example, a delivery or revenue document number "
+"from the legacy system)."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__error
+msgid "Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_message
+msgid "Error Message"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_traceback
+msgid "Error Traceback"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Example: delivery document number in the legacy system"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__expired
+msgid "Expired"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__expiring
+msgid "Expiring Soon"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Export tracking expects pickings from a single sales order."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid ""
+"FBS orders are fulfilled by Shopee SBS and cannot be arranged manually."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__failed
+msgid "Failed"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Failed to generate AWB for order %(order)s: %(message)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Failed to refresh Shopee access token: %(error_code)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Failed to refresh Shopee access token: %(error_code)s: Timestamp is expired."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Filtered but no skipped-order record exists"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__first_seen
+msgid "First Seen"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "First Seen Date"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_follower_ids
+msgid "Followers"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_partner_ids
+msgid "Followers (Partners)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__lo
+msgid "From (epoch)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_cursor
+msgid "From Cursor"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_history
+msgid "From History Scan"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_pasted
+msgid "From Pasted List"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__hybrid
+msgid "Fulfillment by Cross Border Seller"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__fbm
+msgid "Fulfillment by Merchant"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__fbs
+msgid "Fulfillment by Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__shipped_before_cutoff
+msgid "Handed to Carrier Before Cutoff"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__has_message
+msgid "Has Message"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__hold_id
+msgid "Held Import"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_import_hold
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_list
+msgid "Held Order Import"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_import_hold
+msgid "Held Shopee Order Import"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__history
+msgid "History Scan"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__history_error
+msgid "History Scan Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_orders_since
+msgid ""
+"History scan start date for dense-window recovery. Set this to \"Shopee "
+"Complete History From\", rather than the shop's actual first order date: the"
+" Shopee API cannot list very old orders, so an earlier date prevents "
+"automatic dense-window recovery."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__hold_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__hold_id
+msgid "Hold"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_error
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Import Orders"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_status
+msgid "Import Progress"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Import Requested"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_requested_by
+msgid "Import Requested By"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_requested_at
+msgid "Import Requested at"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Import Shopee Products"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Import This Order"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__import_requested
+msgid "Import into Odoo Requested"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Import state is terminal with holds, but omni.shopee.import.hold model is "
+"not available."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__imported
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__imported
+msgid "Imported"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Incomplete history scan: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_file_id
+msgid "Input File"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_record_last_error
+msgid "Input File Processing Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_record_id
+msgid "Input Record"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "Invalid dry-run mode: %s (choose current or empty_production)."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
+msgid "Is Follower"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_is_picking
+msgid "Is Shopee Picking"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__orders_since
+msgid "L Date Used"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_checked_datetime
+msgid "Last Authorization Check"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__last_seen
+msgid "Last Seen"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_uid
+msgid "Last Updated by"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_date
+msgid "Last Updated on"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__confirmed_legacy
+msgid "Legacy System (Accountant Confirmed)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__auto_legacy
+msgid "Legacy System (Automatic)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Legacy-system confirmation undone. Reason: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__line_id
+msgid "Line"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_list_calls
+msgid "List Calls Made"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error
+msgid "Message Delivery error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_ids
+msgid "Messages"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__method
+msgid "Method"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__missing_detail
+msgid "Missing Details"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__multi_package
+msgid "Multiple Packages"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "No shipping cutoff is set for a dry run."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "No shipping cutoff is set for timestamp conversion."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_synced_status
+msgid "Non-importable Status"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__not_available
+msgid "Not Available"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__message
+msgid "Notes"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_needaction_counter
+msgid "Number of Actions"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error_counter
+msgid "Number of errors"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__oauth_state
+msgid "OAuth State"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__oauth_state_created_at
+msgid "OAuth State Issued At"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.module.module,shortdesc:base.module_omni_shopee
+msgid "Omnichannel Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_store
+msgid "Omnichannel Store"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_dense_window_resolve__pasted_order_sns
+msgid ""
+"One number per line. Secondary source only: cannot replace the history scan "
+"or confirm completeness on its own."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Only Omni users or administrators may perform this action."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Only Shopee stores can be authorized via Shopee OAuth."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#: code:addons/omni_shopee/wizard/omni_shopee_order_skipped_confirm.py:0
+msgid "Only accountants or administrators may perform this action."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_dense_window_resolve.py:0
+msgid "Only an import with a held checkpoint can be recovered."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Only integration administrators may recover dense windows."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Only orders awaiting review or automatically assigned to the legacy system "
+"can be confirmed: %s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Only orders confirmed as belonging to the legacy system can be unconfirmed: "
+"%s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__skipped_ids
+msgid "Order"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/order_parser.py:0
+msgid ""
+"Order %(order)s has multiple packages (%(count)s). Split-package fulfillment"
+" is not supported in Phase 3."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Order %(order_sn)s is PROCESSED on Shopee but tracking number is not "
+"available yet. Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Order %s was confirmed by an accountant as belonging to the legacy system; "
+"undo the confirmation before importing."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__order_sn
+msgid "Order Number"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__failed_pipeline
+msgid "Order Processing Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_state_error
+msgid "Order Status Processing Error"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Order import %(run)s encountered %(count)s windows with over 100 orders of "
+"the same status in 1-2 seconds. The import checkpoint is held and scheduled "
+"imports are paused (webhooks still run). Automatic recovery could not start "
+"(%(error)s): open \"Recover Dense Windows\" on the store and click "
+"\"Start\"."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Order import %(run)s encountered %(count)s windows with over 100 orders of "
+"the same status in 1-2 seconds. The import checkpoint is held and scheduled "
+"imports are paused (webhooks still run). Recovery started automatically: "
+"once completeness is proven, the checkpoint is released and this activity "
+"closes. If there is a \"%(tech)s\" activity, or the checkpoint is still held"
+" after a few hours, open \"Recover Dense Windows\" on the store."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__order_count
+msgid "Orders in Window"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Orders in the window found only via the secondary source, contradicting the "
+"history scan: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_member
+msgid "Outside Window"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_id
+msgid "Partner ID"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_key
+msgid "Partner Key"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Partner Key is missing"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Partner Key is missing."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__pass_id
+msgid "Pass"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__pickup
+msgid "Pickup Only (Carrier collects at warehouse)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__pickup_done_time
+msgid "Pickup Time"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Please arrange shipment first before printing AWB."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Print Shopee AWB"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__in_progress
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__processing
+msgid "Processing"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Product Import Enqueued"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Product not found."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Product with SKU '%(reference)s' is already mapped to another Shopee "
+"listing."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_brazil
+msgid "Production Brazil"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_china
+msgid "Production China"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_singapore
+msgid "Production Singapore"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__ready
+msgid "Ready"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__reason
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Reason"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_dense_window_resolve
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+msgid "Recover Dense Windows"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__pin_history_floor
+msgid "Recovery API Limit"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_chain_id
+msgid "Recovery Chain"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor
+msgid "Recovery Cursor"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor_pages
+msgid "Recovery Cursor Pages"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor_walk
+msgid "Recovery Cursor Walk"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__pin_orders_since
+msgid "Recovery L"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_pass_id
+msgid "Recovery Pass"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_pasted_sns
+msgid "Recovery Pasted Sns"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_scan_state
+msgid "Recovery Scan State"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_seq
+msgid "Recovery Seq"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_phase
+msgid "Recovery Step"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_waiting
+msgid "Recovery Waiting"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__redirect_uri
+msgid "Redirect Uri"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__refresh_token
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__refresh_token
+msgid "Refresh Token"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Regenerate AWB"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__release_checks
+msgid "Release Checks"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Reset Credentials"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__resolved
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__state__resolved
+msgid "Resolved"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__resolved_at
+msgid "Resolved at"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "Resolved automatically."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__outcome_summary
+msgid "Result"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Retry"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_evidence
+msgid "Review Evidence"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__note
+msgid "Review Evidence / Reason"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__time_from_datetime
+msgid "Run Checkpoint"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__time_from
+msgid "Run Checkpoint (epoch)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__run_id
+msgid "Run Identifier"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__t0_datetime
+msgid "Run Start"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__t0
+msgid "Run Start (epoch)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"SKU: %(sku)s, name: %(name)s, Shopee code: %(code)s, reason: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__failed_create_order
+msgid "Sale Order Creation Error"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_sale_order
+msgid "Sales Order"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__scanning
+msgid "Scanning"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Scheduled order imports are held at a dense window."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__cursor_error
+msgid "Secondary Source Error (cursor)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__cursor
+msgid "Secondary Source: Cursor"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Secondary source (cursor) error: %s; click \"Continue\" to scan again."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__pasted_order_sns
+msgid "Seller Center Order Numbers (optional)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Settings changed after this recovery attempt started; click \"Continue\" to "
+"start a new attempt."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Ship to Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment can only be arranged when picking is Ready or Done."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment has already been arranged for this picking."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__unknown_ship_time
+msgid "Shipped, Pickup Time Unknown"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shipping & Taxes"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_state
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shop Authorization"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_expire_datetime
+msgid "Shop Authorization Expires at"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_orders_since
+msgid "Shop First Order Date"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Shop Information"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid ""
+"Shop authorization expires at %(when)s (UTC). Renew using \"Connect Shopee\""
+" on the store and sign in as the shop owner."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid ""
+"Shop authorization has expired or been revoked (%s). Run \"Connect Shopee\" "
+"again on the store as the shop owner."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_endpoint
+msgid "Shopee API Endpoint"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API HTTP %(status_code)s (%(operation)s)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API connection error (%(operation)s): %(__name__)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee API connection error: %s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API server error %(status_code)s (%(operation)s). Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee AWB Creation Failed"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_awb_attachment_id
+msgid "Shopee AWB PDF"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee AWB Processing Failed"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_auth_wizard
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Shopee Authentication"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid "Shopee Cancellation Request: %(ordersn)s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_order_history_floor
+msgid "Shopee Complete History From"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee Credentials"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_default_categ_id
+msgid "Shopee Default Category"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Shopee Fulfillment"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_shopee_fulfillment_type
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_fulfillment_type
+msgid "Shopee Fulfillment Type"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_handover_mode
+msgid "Shopee Handover Mode"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_is_held
+msgid "Shopee Import Is Held"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_run_id
+msgid "Shopee Import Run"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_run_seq
+msgid "Shopee Import Run Seq"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_label_status
+msgid "Shopee Label Status"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee Order Cancellation: %s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_sn
+msgid "Shopee Order Number"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_webhook_order_status
+msgid "Shopee Order Status Webhook"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_order_skipped
+msgid "Shopee Orders Skipped at Migration"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_partner_id
+msgid "Shopee Partner"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_partner_key
+msgid "Shopee Partner Key"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_brazil
+msgid "Shopee Production (Brazil)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_china
+msgid "Shopee Production (China)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
+msgid "Shopee Production (Vietnam / Global)"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee Products"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_push_partner_key
+msgid "Shopee Push Partner Key"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_sale_tax_id
+msgid "Shopee Sales VAT (Tax Included)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test_china
+msgid "Shopee Sandbox (China)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test
+msgid "Shopee Sandbox / Testing"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/order_parser.py:0
+msgid "Shopee Seller Voucher"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee Shipment Arranged"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_id
+msgid "Shopee Shop"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_id
+msgid "Shopee Shop ID"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee Shop ID is missing. Please connect to Shopee first."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_store_shopee_shop_id_uniq
+msgid "Shopee Shop ID must be unique across the entire database."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_name
+msgid "Shopee Shop Name"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__order_status
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_status
+msgid "Shopee Status"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee Status Update Error: %(name)s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
+msgid "Shopee Store Authorization Wizard"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_token
+msgid "Shopee Store OAuth Tokens"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_shopee_tracking_ref
+msgid "Shopee Tracking Reference"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_webhook_tracking
+msgid "Shopee Tracking Webhook"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return an authorization code."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Shopee did not return data for order %s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Shopee did not return details after two calls"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee did not return shop information for this connection."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Shopee did not return the detail of %(value)s orders (%(sample_str)s); the "
+"import run stops and keeps its resume date."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee document generation failed for order %(order)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid ""
+"Shopee has more than %(limit)s orders in window %(lo)s..%(hi)s (epoch), "
+"which cannot be narrowed further; stopping because the list would be "
+"incomplete."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid ""
+"Shopee has more than %(limit)s orders with status %(status)s in window "
+"%(lo)s..%(hi)s (epoch), which cannot be narrowed further; stopping because "
+"the list would be incomplete."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee image download transient network error: [%(__name__)s]"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid ""
+"Shopee is still processing the Airway Bill for %(order)s. Please click "
+"\"Print Shopee AWB\" again in a few moments."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee item %(item_id)s cannot be imported"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee items could not be imported: %(items)s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.module.module,summary:base.module_omni_shopee
+msgid "Shopee marketplace integration for omnichannel"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Shopee order %s was just added to the skipped-order list by another task; "
+"try again later."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo: "
+"%(reason)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s is being created by another job; retry in a moment."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s was just created by another job; retry in a moment."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s%(sku)s has no matching Odoo product and automatic "
+"product creation is off."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee product import job has been enqueued."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Shopee refused token refresh (%s)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee return_sn is required."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee returned error: %s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee ship_order failed (%(error_code)s)%(req_info)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh connection error: %(__name__)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh error: %(ex)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh error: HTTP %(value)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh server error %(status_code)s. Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee tracking number updated to <code>%s</code> via webhook."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Shopee transient network error: [%s]"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee wallet sync stopped"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: Carrier does not support Dropoff for order %(order_sn)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: Carrier does not support Pickup for order %(order_sn)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Shopee: Carrier supports neither dropoff nor pickup for order %(order_sn)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: No pickup address configured for order %(order_sn)s."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_shop_auth_check_ir_actions_server
+msgid "Shopee: check shop authorization expiry"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: dense window needs technical attention"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold_candidate
+msgid "Shopee: dense-window candidate"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold
+msgid "Shopee: held order import"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: order import checkpoint held (dense window)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold_line
+msgid "Shopee: order import dense window"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_dense_window_resolve
+msgid "Shopee: recover dense windows"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: shop authorization expiring"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
+msgid "Skip Orders Handed to Carrier Before"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__skipped_9_1
+msgid "Skipped (9.1)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_skipped
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Skipped Shopee Orders"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_skipped
+msgid "Skipped Shopee Orders (Migration)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Skipping a stale or completed recovery step (line %(line)s, chain %(chain)s,"
+" step %(seq)s)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Some candidates are not classified yet."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid "Start / Continue"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__state
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__state
+msgid "State"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_stock_move
+msgid "Stock Move"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
+msgid "Store"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "Store \"%(store)s\" is not ready for migration: %(problems)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%(store)s\": order import cannot be enabled before the shipping "
+"cutoff (%(cutoff)s UTC)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "Store \"%(store)s\": skipping a legacy import page (%(token)s)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%(store)s\": skipping a stale or completed run page (run %(run)s, "
+"page %(seq)s)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%(store)s\": the shipping cutoff (%(cutoff)s UTC) has not been "
+"reached; no orders will be imported."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": an order import is already running in the background; wait for"
+" it to finish."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%s\": do not set both \"Skip Orders Handed to Carrier Before\" and "
+"the order creation date cutoff; the shipping cutoff replaces the creation "
+"date cutoff."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": order import is held at a dense window. Open \"Recover Dense "
+"Windows\" to resolve it first."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": skipping an import page without a run identifier (job created "
+"before the upgrade). Click \"Import Orders Now\" on the store or wait for "
+"the scheduled action."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_token_store_id_uniq
+msgid "Store token must be unique."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__stored
+msgid "Stored"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
+msgid ""
+"System migration: orders not yet in Odoo that Shopee handed to a carrier "
+"before this time belong to the legacy system. They are not imported and are "
+"recorded in \"Skipped Shopee Orders\". No orders are imported before this "
+"time. Leave empty to disable filtering."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s does not belong to company %(co)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"Tax %(tax)s is missing a tax account on an invoice or refund repartition "
+"line: duplicate the verified 8%% tax instead of creating a new one."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be a sales tax."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be included in the price: Shopee prices include tax."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be percentage-based."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_sale_tax_id
+msgid ""
+"Tax for product, discount, seller voucher and shipping lines on Shopee "
+"orders when Shopee does not provide tax. Must be a percentage-based sales "
+"tax included in the price. Leave empty to keep lines tax-free as before."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test
+msgid "Test"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test_china
+msgid "Test China"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"The buyer cancelled order %s on Shopee but the warehouse has already packed "
+"it. Urgently check and hold the shipment!"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid ""
+"The buyer requested cancellation of order %(ordersn)s on Shopee. Accept or "
+"reject it in Shopee Seller Center; the Odoo order is cancelled only when "
+"Shopee confirms CANCELLED."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "The held import does not belong to this store."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"The history scan is incomplete; click \"Continue\" to retry the stopped "
+"window."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "The input file still has status %(old)s; Shopee has %(new)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "The recovery line does not belong to this store."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "The shipping cutoff is not set."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "The skipped-order list cannot be edited directly."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid ""
+"The system scans again by order creation date from \"Shop First Order Date\", fetches details and imports each\n"
+"                    order. The checkpoint advances only when completeness is proven; otherwise the line stays \"Unresolved\" and needs technical\n"
+"                    attention. Runs in the background; click again to continue after an error or a settings change."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"There is no evidence that Shopee returns complete history from the shop's "
+"first order date."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"These order lines use the fallback product because no Odoo product could be "
+"matched or created from Shopee. Fix the cause, then replace the product on "
+"the line."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "This Shopee shop is already connected to another store."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "This action is only available for Shopee orders."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__hi
+msgid "To (epoch)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__token_expire_datetime
+msgid "Token Expire Datetime"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Tracking number %(tracking)s has been assigned."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Tracking number for order %(order_sn)s has not yet been allocated by "
+"carrier. Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_stock_picking
+msgid "Transfer"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped_confirm__mode__unconfirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Undo Confirmation"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__unknown
+msgid "Unknown"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__state__open
+msgid "Unresolved"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__blocking_reason
+msgid "Unresolved Reason"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__update_time
+msgid "Update Time"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__ok
+msgid "Valid"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "View Held Import"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__waiting
+msgid "Waiting for Data"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Webhooks"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "missing the external reference for model %s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "order import is enabled"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "shipping cutoff is not set"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"the import checkpoint (%(resume)s) is after the cutoff: orders updated in "
+"between will be missed"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"the import checkpoint (%(resume)s) is more than %(days)s days before the "
+"cutoff: likely a configuration mistake"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"the model SKU%(sku)s is already used by another Shopee listing; SKUs must be"
+" unique across all Shopee listings."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"ℹ️ The order and delivery have been automatically CANCELLED following "
+"Shopee's cancellation notice (Code: <code>%s</code>)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but the delivery "
+"is already DONE. Urgently check and hold the shipment!"
+msgstr ""

@@ -4,15 +4,15 @@
         <field name="name">omni.shopee.order.skipped.confirm.form</field>
         <field name="model">omni.shopee.order.skipped.confirm</field>
         <field name="arch" type="xml">
-            <form string="Xác nhận đơn Shopee thuộc hệ thống cũ">
+            <form string="Confirm Shopee Order Belongs to Legacy System">
                 <group>
                     <field name="mode" readonly="1"/>
                     <field name="skipped_ids" widget="many2many_tags" readonly="1"/>
-                    <field name="note" placeholder="Ví dụ: số phiếu xuất kho ở hệ thống cũ"/>
+                    <field name="note" placeholder="Example: delivery document number in the legacy system"/>
                 </group>
                 <footer>
-                    <button name="action_apply" type="object" string="Xác nhận" class="btn-primary"/>
-                    <button string="Huỷ" special="cancel"/>
+                    <button name="action_apply" type="object" string="Confirm" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
                 </footer>
             </form>
         </field>

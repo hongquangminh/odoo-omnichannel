@@ -287,7 +287,7 @@ class TestShopeeOrderParser(TransactionCase):
         data = ShopeeOrderParser(self.sample_order, self.settings).parse()
 
         self.assertEqual(len(data.get('discounts') or []), 1)
-        self.assertEqual(data['discounts'][0]['name'], 'Voucher người bán Shopee')
+        self.assertEqual(data['discounts'][0]['name'], 'Shopee Seller Voucher')
         self.assertEqual(data['discounts'][0]['amount'], 15000.0)
         self.assertFalse([line for line in data['lines'] if line.get('id', '').endswith(('-voucher-shopee', '-coins'))])
 

@@ -4,24 +4,24 @@
         <field name="name">omni.shopee.dense.window.resolve.form</field>
         <field name="model">omni.shopee.dense.window.resolve</field>
         <field name="arch" type="xml">
-            <form string="Đối chiếu cửa sổ dày">
-                <p>Hệ thống quét lại theo ngày tạo đơn từ "Ngày shop có đơn đầu tiên", lấy chi tiết và nhập từng
-                    đơn. Mốc chỉ tiến khi chứng minh được đủ đơn; nếu không, dòng giữ "Chưa xử lý" và cần kỹ thuật
-                    xử lý. Chạy nền; bấm lại để tiếp tục sau lỗi hoặc sau khi đổi cấu hình.</p>
+            <form string="Recover Dense Windows">
+                <p>The system scans again by order creation date from "Shop First Order Date", fetches details and imports each
+                    order. The checkpoint advances only when completeness is proven; otherwise the line stays "Unresolved" and needs technical
+                    attention. Runs in the background; click again to continue after an error or a settings change.</p>
                 <group>
                     <field name="hold_id" options="{'no_create': True}"/>
                     <field name="pasted_order_sns" placeholder="2412XXXXXXX&#10;2412YYYYYYY"/>
                 </group>
                 <footer>
-                    <button name="action_start" type="object" string="Bắt đầu / Tiếp tục" class="btn-primary"/>
-                    <button special="cancel" string="Đóng"/>
+                    <button name="action_start" type="object" string="Start / Continue" class="btn-primary"/>
+                    <button special="cancel" string="Close"/>
                 </footer>
             </form>
         </field>
     </record>
 
     <record id="action_omni_shopee_dense_window_resolve" model="ir.actions.act_window">
-        <field name="name">Đối chiếu cửa sổ dày</field>
+        <field name="name">Recover Dense Windows</field>
         <field name="res_model">omni.shopee.dense.window.resolve</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

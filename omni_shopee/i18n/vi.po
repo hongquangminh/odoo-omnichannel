@@ -1,0 +1,2548 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-16 04:31+0000\n"
+"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "\"Shop First Order Date\" is not set."
+msgstr "Chưa đặt \"Ngày shop có đơn đầu tiên\"."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"\"Shop First Order Date\" or the API limit changed after this line was "
+"resolved; run recovery again."
+msgstr ""
+"Cấu hình \"Ngày shop có đơn đầu tiên\" hoặc giới hạn API đã đổi sau khi dòng"
+" được xử lý; cần đối chiếu lại."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"%(members)s orders in the window, %(not_member)s outside the window, "
+"%(newer)s changed after the run"
+msgstr ""
+"%(members)s đơn thuộc cửa sổ, %(not_member)s ngoài cửa sổ, %(newer)s đổi sau"
+" lần chạy"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "%s input files already exist"
+msgstr "đã có %s file đầu vào"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "%s sale orders already exist"
+msgstr "đã có %s đơn bán"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid ""
+".\n"
+"                        Renew using \"Connect Shopee\" as the shop owner."
+msgstr ""
+".\n"
+"                        Gia hạn bằng \"Kết nối Shopee\" với tài khoản chủ shop."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid ""
+"2412XXXXXXX\n"
+"2412YYYYYYY"
+msgstr ""
+"2412XXXXXXX\n"
+"2412YYYYYYY"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
+msgid "API Endpoint"
+msgstr "Endpoint API"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "AWB Document Processing"
+msgstr "Đang xử lý vận đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__access_granted
+msgid "Access Granted"
+msgstr "Chấp thuận quyền truy cập"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__key
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__access_token
+msgid "Access Token"
+msgstr "Token truy cập"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Access token is missing. Please connect to Shopee first."
+msgstr "Chưa có access token. Vui lòng kết nối Shopee trước."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__mode
+msgid "Action"
+msgstr "Thao tác"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_needaction
+msgid "Action Needed"
+msgstr "Tác vụ cần thiết"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__receive_orders_cron_id_active
+msgid "Active"
+msgstr "Đang hoạt động"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "App Credentials"
+msgstr "Thông tin ứng dụng"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Are you sure you want to disconnect this Shopee shop?"
+msgstr "Bạn có chắc muốn ngắt kết nối shop Shopee này?"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_attachment_count
+msgid "Attachment Count"
+msgstr "Số lượng tệp đính kèm"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__authorize_url
+msgid "Authorize Url"
+msgstr "URL uỷ quyền"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__method__auto
+msgid "Automatic (Completeness Proven)"
+msgstr "Tự động (đã chứng minh đủ)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__auto
+msgid "Automatic (Prefer Dropoff, fallback Pickup)"
+msgstr "Tự động (ưu tiên gửi tại bưu cục, dự phòng lấy hàng tại kho)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__pending_review
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Awaiting Review"
+msgstr "Chờ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__is_review_overdue
+msgid "Awaiting Review for Over 7 Days"
+msgstr "Chờ đối chiếu quá 7 ngày"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Belongs to Legacy System"
+msgstr "Thuộc hệ thống cũ"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Cancel"
+msgstr "Huỷ"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__candidate_ids
+msgid "Candidate"
+msgstr "Ứng viên"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__count_newer
+msgid "Candidates Changed After Run"
+msgstr "Ứng viên đã đổi sau lần chạy"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__count_not_member
+msgid "Candidates Outside Window"
+msgstr "Ứng viên ngoài cửa sổ"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Cannot arrange shipment for Shopee order %(order_sn)s. Current Shopee status"
+" is \"%(shopee_status)s\" (%(error_code)s)%(req_info)s"
+msgstr ""
+"Không thể tạo giao vận cho đơn Shopee %(order_sn)s. Trạng thái Shopee hiện "
+"tại là \"%(shopee_status)s\" (%(error_code)s)%(req_info)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Cannot arrange shipment for return receipts."
+msgstr "Không thể tạo giao vận cho phiếu nhập trả hàng."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Cannot find the input file after import"
+msgstr "Không tra được file đầu vào sau khi nhập"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_shopee_tracking_ref
+msgid ""
+"Carrier tracking code retrieved from Shopee for FBS or pre-shipped orders."
+msgstr "Mã vận đơn từ Shopee cho đơn FBS hoặc đơn đã giao vận chuyển."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__newer
+msgid "Changed After Run"
+msgstr "Đổi sau lần chạy"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
+msgid "Channel"
+msgstr "Kênh"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__held
+msgid "Checkpoint Held"
+msgstr "Đang giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__classify
+msgid "Classify Candidates"
+msgstr "Phân loại ứng viên"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid "Close"
+msgstr "Đóng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__company_id
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Confirm"
+msgstr "Xác nhận"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped_confirm__mode__confirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Confirm Legacy System"
+msgstr "Xác nhận thuộc hệ thống cũ"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_order_skipped_confirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Confirm Shopee Order Belongs to Legacy System"
+msgstr "Xác nhận đơn Shopee thuộc hệ thống cũ"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Confirmed as belonging to the legacy system. Evidence: %s"
+msgstr "Xác nhận thuộc hệ thống cũ. Căn cứ: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_confirmed_at
+msgid "Confirmed at"
+msgstr "Thời điểm xác nhận"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_confirmed_by
+msgid "Confirmed by Accountant"
+msgstr "KT xác nhận"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Connect Shopee"
+msgstr "Kết nối Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Connect to Shopee"
+msgstr "Kết nối Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Connected"
+msgstr "Đã kết nối"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Could not apply Shopee status %(status)s"
+msgstr "Không áp dụng được trạng thái %(status)s từ Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Could not apply Shopee status %(status)s: %(error)s"
+msgstr "Không áp dụng được trạng thái %(status)s từ Shopee: %(error)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Could not process: %s"
+msgstr "Chưa xử lý được: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_uid
+msgid "Created by"
+msgstr "Được tạo bởi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_date
+msgid "Created on"
+msgstr "Được tạo vào"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_fetch_error
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__fetch_failed
+msgid "Data Fetch Error"
+msgstr "Lỗi lấy dữ liệu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__state
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Decision"
+msgstr "Kết luận"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_default_categ_id
+msgid "Default category assigned to newly created Shopee products."
+msgstr "Danh mục mặc định cho sản phẩm Shopee mới tạo."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__line_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+msgid "Dense Window"
+msgstr "Cửa sổ dày"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: "
+"%(reasons)s"
+msgstr ""
+"Cửa sổ dày %(lo)s..%(hi)s (%(status)s) chưa chứng minh được đủ đơn: "
+"%(reasons)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Dense window [%(lo)s, %(hi)s] has overflowing statuses %(dense)s, but "
+"omni.shopee.import.hold model is not available."
+msgstr ""
+"Cửa sổ dày [%(lo)s, %(hi)s] có các trạng thái vượt giới hạn %(dense)s, nhưng"
+" không có model omni.shopee.import.hold."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Detail is missing update_time: cannot determine whether the order belongs to"
+" the window"
+msgstr ""
+"Chi tiết thiếu update_time: không xác định được đơn có thuộc cửa sổ không"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__order_state_error
+msgid "Detailed error from sale order status processing."
+msgstr "Lỗi chi tiết từ bước xử lý trạng thái của đơn bán."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__input_record_last_error
+msgid "Detailed error from the input file's sale order creation job."
+msgstr "Lỗi chi tiết từ job tạo đơn bán của file đầu vào."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_shopee_fulfillment_type
+#: model:ir.model.fields,help:omni_shopee.field_stock_picking__omni_shopee_fulfillment_type
+msgid "Determined by Shopee fulfillment_flag on order import."
+msgstr "Được xác định từ fulfillment_flag của Shopee khi nhập đơn."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__abandoned
+msgid "Discarded (incomplete run)"
+msgstr "Bỏ (lần chạy không hoàn tất)"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Disconnected"
+msgstr "Bị ngắt kết nối"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__done
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Done"
+msgstr "Xong"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__dropoff
+msgid "Dropoff Only (Seller brings to carrier branch)"
+msgstr "Chỉ gửi tại bưu cục (người bán mang hàng đến chi nhánh vận chuyển)"
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_candidate_pass_order_uniq
+msgid "Duplicate candidate."
+msgstr "Ứng viên bị ghi trùng."
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_line_window_uniq
+msgid "Duplicate dense window."
+msgstr "Cửa sổ dày bị ghi trùng."
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_order_skipped_store_order_uniq
+msgid "Each Shopee order can appear only once in the skipped-order list."
+msgstr "Mỗi đơn Shopee chỉ có một dòng trong danh sách bỏ qua."
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_import_hold_run_uniq
+msgid "Each run can have only one held-checkpoint record."
+msgstr "Một lần chạy chỉ có một bản ghi giữ mốc."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_order_history_floor
+msgid ""
+"Earliest date with evidence (checked against a Seller Center export) that "
+"Shopee returns all orders by creation date. Cannot be later than \"Shop "
+"First Order Date\". Leave empty without evidence: dense-window recovery will"
+" always need technical attention."
+msgstr ""
+"Ngày cũ nhất đã có bằng chứng (đối chiếu bản xuất Seller Center) là Shopee "
+"trả đủ đơn theo ngày tạo. Không được muộn hơn \"Ngày shop có đơn đầu tiên\"."
+" Để trống nếu chưa có bằng chứng: khi đó đối chiếu cửa sổ dày luôn cần kỹ "
+"thuật xử lý."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
+msgid "Empty = unresolved."
+msgstr "Trống = chưa xử lý."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Enter a Partner ID and Partner Key before starting authentication."
+msgstr "Nhập Partner ID và Partner Key trước khi bắt đầu xác thực."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Enter a reason for undoing the confirmation."
+msgstr "Nhập lý do huỷ xác nhận."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Enter review evidence (for example, a delivery or revenue document number "
+"from the legacy system)."
+msgstr ""
+"Nhập căn cứ đối chiếu (ví dụ số chứng từ xuất kho hoặc doanh thu ở hệ thống "
+"cũ)."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__error
+msgid "Error"
+msgstr "Lỗi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_message
+msgid "Error Message"
+msgstr "Thông điệp lỗi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_traceback
+msgid "Error Traceback"
+msgstr "Chi tiết truy vết lỗi"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+msgid "Example: delivery document number in the legacy system"
+msgstr "Ví dụ: số phiếu xuất kho ở hệ thống cũ"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__expired
+msgid "Expired"
+msgstr "Đã hết hạn"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__expiring
+msgid "Expiring Soon"
+msgstr "Sắp hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Export tracking expects pickings from a single sales order."
+msgstr "Xuất vận đơn yêu cầu các phiếu kho thuộc cùng một đơn bán."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid ""
+"FBS orders are fulfilled by Shopee SBS and cannot be arranged manually."
+msgstr "Đơn FBS do Shopee SBS giao và không thể tạo giao vận thủ công."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__failed
+msgid "Failed"
+msgstr "Không thành công"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Failed to generate AWB for order %(order)s: %(message)s"
+msgstr "Không tạo được vận đơn cho đơn %(order)s: %(message)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Failed to refresh Shopee access token: %(error_code)s"
+msgstr "Không làm mới được access token Shopee: %(error_code)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Failed to refresh Shopee access token: %(error_code)s: Timestamp is expired."
+msgstr ""
+"Không làm mới được access token Shopee: %(error_code)s: Timestamp đã hết "
+"hạn."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Filtered but no skipped-order record exists"
+msgstr "Bị lọc nhưng không có dòng bỏ qua"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__first_seen
+msgid "First Seen"
+msgstr "Thấy lần đầu"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "First Seen Date"
+msgstr "Ngày thấy lần đầu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_follower_ids
+msgid "Followers"
+msgstr "Người theo dõi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Người theo dõi (Đối tác)"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__lo
+msgid "From (epoch)"
+msgstr "Từ (epoch)"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_cursor
+msgid "From Cursor"
+msgstr "Từ cursor"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_history
+msgid "From History Scan"
+msgstr "Từ quét lịch sử"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__from_pasted
+msgid "From Pasted List"
+msgstr "Từ danh sách dán"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__hybrid
+msgid "Fulfillment by Cross Border Seller"
+msgstr "Xử lý bởi Người bán xuyên biên giới"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__fbm
+msgid "Fulfillment by Merchant"
+msgstr "Xử lý bởi người bán"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_shopee_fulfillment_type__fbs
+msgid "Fulfillment by Shopee"
+msgstr "Xử lý bởi Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__shipped_before_cutoff
+msgid "Handed to Carrier Before Cutoff"
+msgstr "Đã giao vận chuyển trước mốc cắt"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__has_message
+msgid "Has Message"
+msgstr "Có tin nhắn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__hold_id
+msgid "Held Import"
+msgstr "Lần nhập giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_import_hold
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_list
+msgid "Held Order Import"
+msgstr "Nhập đơn giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_import_hold
+msgid "Held Shopee Order Import"
+msgstr "Nhập đơn Shopee giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__history
+msgid "History Scan"
+msgstr "Quét lịch sử"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__history_error
+msgid "History Scan Error"
+msgstr "Lỗi quét lịch sử"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_orders_since
+msgid ""
+"History scan start date for dense-window recovery. Set this to \"Shopee "
+"Complete History From\", rather than the shop's actual first order date: the"
+" Shopee API cannot list very old orders, so an earlier date prevents "
+"automatic dense-window recovery."
+msgstr ""
+"Ngày bắt đầu quét lịch sử khi đối chiếu cửa sổ dày. Đặt bằng \"Shopee trả đủ"
+" lịch sử từ ngày\", không đặt theo ngày đơn đầu tiên thật của shop: API "
+"Shopee không liệt kê đơn quá cũ, nên đặt sớm hơn ngày đó thì cửa sổ dày "
+"không tự giải được."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__hold_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__hold_id
+msgid "Hold"
+msgstr "Giữ"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Nếu chọn, bạn cần chú ý tới các tin nhắn mới."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_error
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Nếu chọn, một số tin nhắn sẽ có lỗi gửi."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Import Orders"
+msgstr "Nhập đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_status
+msgid "Import Progress"
+msgstr "Tiến độ nhập"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Import Requested"
+msgstr "Đã yêu cầu nhập"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_requested_by
+msgid "Import Requested By"
+msgstr "Người yêu cầu nhập"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__import_requested_at
+msgid "Import Requested at"
+msgstr "Thời điểm yêu cầu nhập"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Import Shopee Products"
+msgstr "Nhập sản phẩm Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Import This Order"
+msgstr "Nhập đơn này"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__import_requested
+msgid "Import into Odoo Requested"
+msgstr "Đã yêu cầu nhập vào Odoo"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Import state is terminal with holds, but omni.shopee.import.hold model is "
+"not available."
+msgstr ""
+"Lần nhập đã kết thúc nhưng còn giữ mốc, mà không có model "
+"omni.shopee.import.hold."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__imported
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__imported
+msgid "Imported"
+msgstr "Đã nhập"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Incomplete history scan: %s"
+msgstr "Quét lịch sử không trọn: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_file_id
+msgid "Input File"
+msgstr "File đầu vào"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_record_last_error
+msgid "Input File Processing Error"
+msgstr "Lỗi xử lý file đầu vào"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__input_record_id
+msgid "Input Record"
+msgstr "Bản ghi đầu vào"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "Invalid dry-run mode: %s (choose current or empty_production)."
+msgstr ""
+"Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production)."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
+msgid "Is Follower"
+msgstr "Là người theo dõi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_is_picking
+msgid "Is Shopee Picking"
+msgstr "Là phiếu kho Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__orders_since
+msgid "L Date Used"
+msgstr "Ngày L đã dùng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_checked_datetime
+msgid "Last Authorization Check"
+msgstr "Kiểm uỷ quyền lần cuối"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__last_seen
+msgid "Last Seen"
+msgstr "Thấy lần cuối"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_uid
+msgid "Last Updated by"
+msgstr "Cập nhật lần cuối bởi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_date
+msgid "Last Updated on"
+msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__confirmed_legacy
+msgid "Legacy System (Accountant Confirmed)"
+msgstr "Hệ thống cũ (KT xác nhận)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__auto_legacy
+msgid "Legacy System (Automatic)"
+msgstr "Hệ thống cũ (tự động)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Legacy-system confirmation undone. Reason: %s"
+msgstr "Huỷ xác nhận thuộc hệ thống cũ. Lý do: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__line_id
+msgid "Line"
+msgstr "Dòng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_list_calls
+msgid "List Calls Made"
+msgstr "Số lệnh liệt kê đã gọi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error
+msgid "Message Delivery error"
+msgstr "Lỗi gửi tin nhắn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_ids
+msgid "Messages"
+msgstr "Tin nhắn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__method
+msgid "Method"
+msgstr "Phương thức"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__missing_detail
+msgid "Missing Details"
+msgstr "Thiếu chi tiết"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__multi_package
+msgid "Multiple Packages"
+msgstr "Đơn nhiều kiện hàng"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "No shipping cutoff is set for a dry run."
+msgstr "Chưa có thời điểm cắt để chạy thử."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "No shipping cutoff is set for timestamp conversion."
+msgstr "Chưa có thời điểm cắt để chuyển đổi timestamp."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_synced_status
+msgid "Non-importable Status"
+msgstr "Trạng thái không nhập"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__not_available
+msgid "Not Available"
+msgstr "Không có hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__message
+msgid "Notes"
+msgstr "Ghi chú"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Số lượng tác vụ"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error_counter
+msgid "Number of errors"
+msgstr "Số lượng lỗi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Số tin nhắn cần xử lý"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_order_skipped__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Số tin nhắn bị gửi lỗi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__oauth_state
+msgid "OAuth State"
+msgstr "Trạng thái OAuth"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__oauth_state_created_at
+msgid "OAuth State Issued At"
+msgstr "Thời điểm cấp trạng thái OAuth"
+
+#. module: omni_shopee
+#: model:ir.module.module,shortdesc:base.module_omni_shopee
+msgid "Omnichannel Shopee"
+msgstr "Omnichannel Shopee"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_store
+msgid "Omnichannel Store"
+msgstr "Cửa hàng Omnichannel"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_dense_window_resolve__pasted_order_sns
+msgid ""
+"One number per line. Secondary source only: cannot replace the history scan "
+"or confirm completeness on its own."
+msgstr ""
+"Mỗi dòng một mã. Chỉ là nguồn phụ: không thay được quét lịch sử và không tự "
+"xác nhận được."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Only Omni users or administrators may perform this action."
+msgstr "Chỉ người dùng Omni hoặc quản trị viên được thực hiện thao tác này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Only Shopee stores can be authorized via Shopee OAuth."
+msgstr "Chỉ cửa hàng Shopee mới được uỷ quyền qua Shopee OAuth."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#: code:addons/omni_shopee/wizard/omni_shopee_order_skipped_confirm.py:0
+msgid "Only accountants or administrators may perform this action."
+msgstr "Chỉ kế toán hoặc quản trị viên được thực hiện thao tác này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_dense_window_resolve.py:0
+msgid "Only an import with a held checkpoint can be recovered."
+msgstr "Chỉ đối chiếu được lần nhập đang giữ mốc."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Only integration administrators may recover dense windows."
+msgstr "Chỉ quản trị viên tích hợp được đối chiếu cửa sổ dày."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Only orders awaiting review or automatically assigned to the legacy system "
+"can be confirmed: %s"
+msgstr ""
+"Chỉ xác nhận được đơn đang chờ đối chiếu hoặc thuộc hệ thống cũ (tự động): "
+"%s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Only orders confirmed as belonging to the legacy system can be unconfirmed: "
+"%s"
+msgstr "Chỉ huỷ được đơn đã xác nhận thuộc hệ thống cũ: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__skipped_ids
+msgid "Order"
+msgstr "Đơn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/order_parser.py:0
+msgid ""
+"Order %(order)s has multiple packages (%(count)s). Split-package fulfillment"
+" is not supported in Phase 3."
+msgstr ""
+"Đơn %(order)s có nhiều kiện hàng (%(count)s). Giai đoạn 3 chưa hỗ trợ giao "
+"hàng tách kiện."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Order %(order_sn)s is PROCESSED on Shopee but tracking number is not "
+"available yet. Retrying..."
+msgstr ""
+"Đơn %(order_sn)s ở trạng thái PROCESSED trên Shopee nhưng chưa có mã vận "
+"đơn. Sẽ thử lại..."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Order %s was confirmed by an accountant as belonging to the legacy system; "
+"undo the confirmation before importing."
+msgstr ""
+"Đơn %s đã được KT xác nhận thuộc hệ thống cũ; huỷ xác nhận trước khi nhập."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__order_sn
+msgid "Order Number"
+msgstr "Mã đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__failed_pipeline
+msgid "Order Processing Error"
+msgstr "Lỗi xử lý đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_state_error
+msgid "Order Status Processing Error"
+msgstr "Lỗi xử lý trạng thái đơn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Order import %(run)s encountered %(count)s windows with over 100 orders of "
+"the same status in 1-2 seconds. The import checkpoint is held and scheduled "
+"imports are paused (webhooks still run). Automatic recovery could not start "
+"(%(error)s): open \"Recover Dense Windows\" on the store and click "
+"\"Start\"."
+msgstr ""
+"Lần nhập đơn %(run)s gặp %(count)s cửa sổ có hơn 100 đơn cùng trạng thái "
+"trong 1–2 giây. Mốc nhập đơn đang được giữ và lịch nhập định kỳ tạm dừng "
+"(webhook vẫn chạy). Hệ thống không tự bắt đầu đối chiếu được (%(error)s): mở"
+" \"Đối chiếu cửa sổ dày\" trên cửa hàng và bấm \"Bắt đầu\"."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Order import %(run)s encountered %(count)s windows with over 100 orders of "
+"the same status in 1-2 seconds. The import checkpoint is held and scheduled "
+"imports are paused (webhooks still run). Recovery started automatically: "
+"once completeness is proven, the checkpoint is released and this activity "
+"closes. If there is a \"%(tech)s\" activity, or the checkpoint is still held"
+" after a few hours, open \"Recover Dense Windows\" on the store."
+msgstr ""
+"Lần nhập đơn %(run)s gặp %(count)s cửa sổ có hơn 100 đơn cùng trạng thái "
+"trong 1–2 giây. Mốc nhập đơn đang được giữ và lịch nhập định kỳ tạm dừng "
+"(webhook vẫn chạy). Hệ thống đã tự bắt đầu đối chiếu: khi chứng minh được đủ"
+" đơn, mốc tự được mở và việc này tự đóng. Nếu có việc \"%(tech)s\", hoặc sau"
+" vài giờ mốc vẫn bị giữ, mở \"Đối chiếu cửa sổ dày\" trên cửa hàng."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__order_count
+msgid "Orders in Window"
+msgstr "Số đơn thuộc cửa sổ"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Orders in the window found only via the secondary source, contradicting the "
+"history scan: %s"
+msgstr ""
+"Đơn thuộc cửa sổ chỉ tìm thấy qua nguồn phụ, mâu thuẫn với quét lịch sử: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_member
+msgid "Outside Window"
+msgstr "Ngoài cửa sổ"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_id
+msgid "Partner ID"
+msgstr "ID đối tác"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_key
+msgid "Partner Key"
+msgstr "Khoá đối tác"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Partner Key is missing"
+msgstr "Thiếu Partner Key"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Partner Key is missing."
+msgstr "Thiếu Partner Key."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__pass_id
+msgid "Pass"
+msgstr "Đạt"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_handover_mode__pickup
+msgid "Pickup Only (Carrier collects at warehouse)"
+msgstr "Chỉ lấy hàng tại kho (đơn vị vận chuyển đến lấy)"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__pickup_done_time
+msgid "Pickup Time"
+msgstr "Giờ lấy hàng"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Please arrange shipment first before printing AWB."
+msgstr "Vui lòng tạo giao vận trước khi in vận đơn."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Print Shopee AWB"
+msgstr "In vận đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__in_progress
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__processing
+msgid "Processing"
+msgstr "Đang xử lý"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Product Import Enqueued"
+msgstr "Đã xếp hàng nhập sản phẩm"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Product not found."
+msgstr "Không tìm thấy sản phẩm."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Product with SKU '%(reference)s' is already mapped to another Shopee "
+"listing."
+msgstr ""
+"Sản phẩm có SKU '%(reference)s' đã được ánh xạ tới danh sách sản phẩm Shopee"
+" khác."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_brazil
+msgid "Production Brazil"
+msgstr "Môi trường thật Brazil"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_china
+msgid "Production China"
+msgstr "Môi trường thật Trung Quốc"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_singapore
+msgid "Production Singapore"
+msgstr "Môi trường thật Singapore"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__ready
+msgid "Ready"
+msgstr "Sẵn sàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__reason
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_search
+msgid "Reason"
+msgstr "Lý do"
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_dense_window_resolve
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
+msgid "Recover Dense Windows"
+msgstr "Đối chiếu cửa sổ dày"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__pin_history_floor
+msgid "Recovery API Limit"
+msgstr "Giới hạn API của lượt đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_chain_id
+msgid "Recovery Chain"
+msgstr "Chuỗi đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor
+msgid "Recovery Cursor"
+msgstr "Con trỏ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor_pages
+msgid "Recovery Cursor Pages"
+msgstr "Số trang con trỏ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_cursor_walk
+msgid "Recovery Cursor Walk"
+msgstr "Lượt quét con trỏ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__pin_orders_since
+msgid "Recovery L"
+msgstr "L của lượt đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_pass_id
+msgid "Recovery Pass"
+msgstr "Lượt đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_pasted_sns
+msgid "Recovery Pasted Sns"
+msgstr "Mã đơn dán để đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_scan_state
+msgid "Recovery Scan State"
+msgstr "Trạng thái quét đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_seq
+msgid "Recovery Seq"
+msgstr "Số thứ tự đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_phase
+msgid "Recovery Step"
+msgstr "Bước đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__recovery_waiting
+msgid "Recovery Waiting"
+msgstr "Đang chờ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__redirect_uri
+msgid "Redirect Uri"
+msgstr "URI chuyển hướng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__refresh_token
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__refresh_token
+msgid "Refresh Token"
+msgstr "Làm mới token"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Regenerate AWB"
+msgstr "Tạo lại vận đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__release_checks
+msgid "Release Checks"
+msgstr "Kiểm tra mở mốc"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Reset Credentials"
+msgstr "Đặt lại thông tin kết nối"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__resolved
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__state__resolved
+msgid "Resolved"
+msgstr "Đã xử lý"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__resolved_at
+msgid "Resolved at"
+msgstr "Xử lý lúc"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "Resolved automatically."
+msgstr "Đã xử lý tự động."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__outcome_summary
+msgid "Result"
+msgstr "Kết quả"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Retry"
+msgstr "Thử lại"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Retrying..."
+msgstr "Sẽ thử lại..."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__legacy_evidence
+msgid "Review Evidence"
+msgstr "Căn cứ đối chiếu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__note
+msgid "Review Evidence / Reason"
+msgstr "Căn cứ đối chiếu / lý do"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__time_from_datetime
+msgid "Run Checkpoint"
+msgstr "Mốc của lần chạy"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__time_from
+msgid "Run Checkpoint (epoch)"
+msgstr "Mốc của lần chạy (epoch)"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__run_id
+msgid "Run Identifier"
+msgstr "Mã lần chạy"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__t0_datetime
+msgid "Run Start"
+msgstr "Bắt đầu lần chạy"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__t0
+msgid "Run Start (epoch)"
+msgstr "Bắt đầu lần chạy (epoch)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"SKU: %(sku)s, name: %(name)s, Shopee code: %(code)s, reason: %(reason)s"
+msgstr "SKU: %(sku)s, tên: %(name)s, mã Shopee: %(code)s, lý do: %(reason)s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Lỗi gửi SMS"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__failed_create_order
+msgid "Sale Order Creation Error"
+msgstr "Lỗi tạo đơn bán"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_sale_order
+msgid "Sales Order"
+msgstr "Đơn bán hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__scanning
+msgid "Scanning"
+msgstr "Đang quét"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Scheduled order imports are held at a dense window."
+msgstr "Nhập đơn định kỳ đang bị giữ mốc vì cửa sổ dày."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__cursor_error
+msgid "Secondary Source Error (cursor)"
+msgstr "Lỗi nguồn phụ (cursor)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__cursor
+msgid "Secondary Source: Cursor"
+msgstr "Nguồn phụ: cursor"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Secondary source (cursor) error: %s; click \"Continue\" to scan again."
+msgstr "Nguồn phụ (cursor) lỗi: %s; bấm \"Tiếp tục\" để quét lại."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__pasted_order_sns
+msgid "Seller Center Order Numbers (optional)"
+msgstr "Mã đơn từ Seller Center (tuỳ chọn)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"Settings changed after this recovery attempt started; click \"Continue\" to "
+"start a new attempt."
+msgstr ""
+"Cấu hình đã đổi sau khi bắt đầu lượt đối chiếu; bấm \"Tiếp tục\" để chạy "
+"lượt mới."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Ship to Shopee"
+msgstr "Giao hàng qua Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment can only be arranged when picking is Ready or Done."
+msgstr ""
+"Chỉ được tạo giao vận khi phiếu kho ở trạng thái Sẵn sàng hoặc Hoàn thành."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment has already been arranged for this picking."
+msgstr "Phiếu kho này đã được tạo giao vận."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__unknown_ship_time
+msgid "Shipped, Pickup Time Unknown"
+msgstr "Đã giao, không rõ giờ lấy hàng"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shipping & Taxes"
+msgstr "Giao vận & Thuế"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_state
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shop Authorization"
+msgstr "Uỷ quyền shop"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_auth_expire_datetime
+msgid "Shop Authorization Expires at"
+msgstr "Uỷ quyền shop hết hạn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_orders_since
+msgid "Shop First Order Date"
+msgstr "Ngày shop có đơn đầu tiên"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Shop Information"
+msgstr "Thông tin cửa hàng"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid ""
+"Shop authorization expires at %(when)s (UTC). Renew using \"Connect Shopee\""
+" on the store and sign in as the shop owner."
+msgstr ""
+"Uỷ quyền shop hết hạn lúc %(when)s (UTC). Gia hạn bằng \"Kết nối Shopee\" "
+"trên cửa hàng, đăng nhập tài khoản chủ shop."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid ""
+"Shop authorization has expired or been revoked (%s). Run \"Connect Shopee\" "
+"again on the store as the shop owner."
+msgstr ""
+"Uỷ quyền shop đã hết hạn hoặc bị thu hồi (%s). Chạy lại \"Kết nối Shopee\" "
+"trên cửa hàng bằng tài khoản chủ shop."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee"
+msgstr "Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_endpoint
+msgid "Shopee API Endpoint"
+msgstr "Môi trường API Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API HTTP %(status_code)s (%(operation)s)"
+msgstr "Shopee API HTTP %(status_code)s (%(operation)s)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API connection error (%(operation)s): %(__name__)s"
+msgstr "Lỗi kết nối API Shopee (%(operation)s): %(__name__)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee API connection error: %s"
+msgstr "Lỗi kết nối API Shopee: %s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee API server error %(status_code)s (%(operation)s). Retrying..."
+msgstr "Lỗi máy chủ API Shopee %(status_code)s (%(operation)s). Sẽ thử lại..."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee AWB Creation Failed"
+msgstr "Tạo vận đơn Shopee thất bại"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_awb_attachment_id
+msgid "Shopee AWB PDF"
+msgstr "PDF vận đơn Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee AWB Processing Failed"
+msgstr "Xử lý vận đơn Shopee thất bại"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_auth_wizard
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Shopee Authentication"
+msgstr "Xác thực Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid "Shopee Cancellation Request: %(ordersn)s"
+msgstr "Shopee Yêu Cầu Hủy: %(ordersn)s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_order_history_floor
+msgid "Shopee Complete History From"
+msgstr "Shopee trả đủ lịch sử từ ngày"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee Credentials"
+msgstr "Thông tin kết nối Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_default_categ_id
+msgid "Shopee Default Category"
+msgstr "Danh mục mặc định Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Shopee Fulfillment"
+msgstr "Hình thức giao hàng Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_shopee_fulfillment_type
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_fulfillment_type
+msgid "Shopee Fulfillment Type"
+msgstr "Loại hình xử lý trên Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_handover_mode
+msgid "Shopee Handover Mode"
+msgstr "Cách bàn giao Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_is_held
+msgid "Shopee Import Is Held"
+msgstr "Nhập đơn Shopee đang giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_run_id
+msgid "Shopee Import Run"
+msgstr "Lần nhập đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_import_run_seq
+msgid "Shopee Import Run Seq"
+msgstr "Trang của lần nhập đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_label_status
+msgid "Shopee Label Status"
+msgstr "Trạng thái nhãn Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee Order Cancellation: %s"
+msgstr "Shopee Hủy Đơn: %s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_sn
+msgid "Shopee Order Number"
+msgstr "Mã đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_webhook_order_status
+msgid "Shopee Order Status Webhook"
+msgstr "Webhook trạng thái đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_order_skipped
+msgid "Shopee Orders Skipped at Migration"
+msgstr "Đơn Shopee bỏ qua khi chuyển hệ thống"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_partner_id
+msgid "Shopee Partner"
+msgstr "Đối tác Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_partner_key
+msgid "Shopee Partner Key"
+msgstr "Partner Key Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_brazil
+msgid "Shopee Production (Brazil)"
+msgstr "Shopee thật (Brazil)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_china
+msgid "Shopee Production (China)"
+msgstr "Shopee thật (Trung Quốc)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
+msgid "Shopee Production (Vietnam / Global)"
+msgstr "Shopee thật (Việt Nam / Toàn cầu)"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee Products"
+msgstr "Sản phẩm Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_push_partner_key
+msgid "Shopee Push Partner Key"
+msgstr "Partner Key Shopee Push"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_sale_tax_id
+msgid "Shopee Sales VAT (Tax Included)"
+msgstr "Thuế GTGT đơn bán Shopee (đã gồm thuế)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test_china
+msgid "Shopee Sandbox (China)"
+msgstr "Shopee thử nghiệm (Trung Quốc)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test
+msgid "Shopee Sandbox / Testing"
+msgstr "Shopee thử nghiệm"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/order_parser.py:0
+msgid "Shopee Seller Voucher"
+msgstr "Voucher người bán Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee Shipment Arranged"
+msgstr "Đã tạo giao vận Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_id
+msgid "Shopee Shop"
+msgstr "Cửa hàng Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_id
+msgid "Shopee Shop ID"
+msgstr "ID cửa hàng Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee Shop ID is missing. Please connect to Shopee first."
+msgstr "Chưa có Shopee Shop ID. Vui lòng kết nối Shopee trước."
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_store_shopee_shop_id_uniq
+msgid "Shopee Shop ID must be unique across the entire database."
+msgstr "Shopee Shop ID phải duy nhất trong toàn bộ cơ sở dữ liệu."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_name
+msgid "Shopee Shop Name"
+msgstr "Tên shop Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__order_status
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__order_status
+msgid "Shopee Status"
+msgstr "Trạng thái Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee Status Update Error: %(name)s"
+msgstr "Shopee Cập Nhật Trạng Thái Lỗi: %(name)s"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
+msgid "Shopee Store Authorization Wizard"
+msgstr "Trình uỷ quyền cửa hàng Shopee"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_token
+msgid "Shopee Store OAuth Tokens"
+msgstr "Token OAuth cửa hàng Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_shopee_tracking_ref
+msgid "Shopee Tracking Reference"
+msgstr "Tham chiếu vận đơn Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_webhook_tracking
+msgid "Shopee Tracking Webhook"
+msgstr "Webhook vận đơn Shopee"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return an authorization code."
+msgstr "Shopee không trả mã uỷ quyền."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Shopee did not return data for order %s."
+msgstr "Shopee không trả dữ liệu cho đơn %s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Shopee did not return details after two calls"
+msgstr "Shopee không trả chi tiết sau hai lần gọi"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee did not return shop information for this connection."
+msgstr "Shopee không trả thông tin shop cho kết nối này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Shopee did not return the detail of %(value)s orders (%(sample_str)s); the "
+"import run stops and keeps its resume date."
+msgstr ""
+"Shopee không trả chi tiết của %(value)s đơn (%(sample_str)s); lần nhập đơn "
+"dừng và giữ nguyên mốc nhập."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shopee document generation failed for order %(order)s."
+msgstr "Shopee tạo chứng từ thất bại cho đơn %(order)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid ""
+"Shopee has more than %(limit)s orders in window %(lo)s..%(hi)s (epoch), "
+"which cannot be narrowed further; stopping because the list would be "
+"incomplete."
+msgstr ""
+"Shopee có hơn %(limit)s đơn trong khoảng %(lo)s..%(hi)s (epoch), không chia "
+"nhỏ được nữa; danh sách sẽ thiếu nên dừng tại đây."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid ""
+"Shopee has more than %(limit)s orders with status %(status)s in window "
+"%(lo)s..%(hi)s (epoch), which cannot be narrowed further; stopping because "
+"the list would be incomplete."
+msgstr ""
+"Shopee có hơn %(limit)s đơn trạng thái %(status)s trong khoảng "
+"%(lo)s..%(hi)s (epoch), không chia nhỏ được nữa; danh sách sẽ thiếu nên dừng"
+" tại đây."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee image download transient network error: [%(__name__)s]"
+msgstr "Lỗi mạng tạm thời khi tải ảnh Shopee: [%(__name__)s]"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid ""
+"Shopee is still processing the Airway Bill for %(order)s. Please click "
+"\"Print Shopee AWB\" again in a few moments."
+msgstr ""
+"Shopee vẫn đang xử lý vận đơn cho %(order)s. Vui lòng bấm \"In vận đơn "
+"Shopee\" lại sau ít phút."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee item %(item_id)s cannot be imported"
+msgstr "Không thể nhập sản phẩm Shopee %(item_id)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee items could not be imported: %(items)s"
+msgstr "Không thể nhập các sản phẩm Shopee: %(items)s"
+
+#. module: omni_shopee
+#: model:ir.module.module,summary:base.module_omni_shopee
+msgid "Shopee marketplace integration for omnichannel"
+msgstr "Tích hợp sàn Shopee cho Omnichannel"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid ""
+"Shopee order %s was just added to the skipped-order list by another task; "
+"try again later."
+msgstr ""
+"Đơn Shopee %s vừa được ghi vào danh sách bỏ qua bởi một tác vụ khác; thử lại"
+" sau."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo."
+msgstr "Không tạo được sản phẩm Shopee %(code)s (SKU \"%(sku)s\") trong Odoo."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo: "
+"%(reason)s"
+msgstr ""
+"Không tạo được sản phẩm Shopee %(code)s (SKU \"%(sku)s\") trong Odoo: "
+"%(reason)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s is being created by another job; retry in a moment."
+msgstr "Sản phẩm Shopee %(code)s đang được tác vụ khác tạo; thử lại sau."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s was just created by another job; retry in a moment."
+msgstr "Sản phẩm Shopee %(code)s vừa được tác vụ khác tạo; thử lại sau."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"Shopee product %(code)s%(sku)s has no matching Odoo product and automatic "
+"product creation is off."
+msgstr ""
+"Sản phẩm Shopee %(code)s%(sku)s không khớp sản phẩm Odoo nào và chức năng tự"
+" tạo sản phẩm đang tắt."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "Shopee product import job has been enqueued."
+msgstr "Đã xếp hàng tác vụ nhập sản phẩm Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Shopee refused token refresh (%s)"
+msgstr "Shopee từ chối làm mới token (%s)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee return_sn is required."
+msgstr "Phải có return_sn Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Shopee returned error: %s"
+msgstr "Shopee trả lỗi: %s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee ship_order failed (%(error_code)s)%(req_info)s"
+msgstr "Shopee ship_order thất bại (%(error_code)s)%(req_info)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh connection error: %(__name__)s"
+msgstr "Lỗi kết nối làm mới token Shopee: %(__name__)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh error: %(ex)s"
+msgstr "Lỗi làm mới token Shopee: %(ex)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh error: HTTP %(value)s"
+msgstr "Lỗi làm mới token Shopee: HTTP %(value)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee token refresh server error %(status_code)s. Retrying..."
+msgstr "Lỗi máy chủ làm mới token Shopee %(status_code)s. Sẽ thử lại..."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee tracking number updated to <code>%s</code> via webhook."
+msgstr "Đã cập nhật mã vận đơn Shopee: <code>%s</code> qua Webhook."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/exceptions.py:0
+msgid "Shopee transient network error: [%s]"
+msgstr "Lỗi mạng tạm thời Shopee: [%s]"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee wallet sync stopped"
+msgstr "Đồng bộ ví Shopee bị dừng"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: Carrier does not support Dropoff for order %(order_sn)s."
+msgstr ""
+"Shopee: Đơn vị vận chuyển không hỗ trợ gửi tại bưu cục cho đơn %(order_sn)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: Carrier does not support Pickup for order %(order_sn)s."
+msgstr ""
+"Shopee: Đơn vị vận chuyển không hỗ trợ lấy hàng tại kho cho đơn "
+"%(order_sn)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Shopee: Carrier supports neither dropoff nor pickup for order %(order_sn)s."
+msgstr ""
+"Shopee: Đơn vị vận chuyển không hỗ trợ gửi tại bưu cục hoặc lấy hàng tại kho"
+" cho đơn %(order_sn)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid "Shopee: No pickup address configured for order %(order_sn)s."
+msgstr "Shopee: Chưa cấu hình địa chỉ lấy hàng cho đơn %(order_sn)s."
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_shop_auth_check_ir_actions_server
+msgid "Shopee: check shop authorization expiry"
+msgstr "Shopee: kiểm hạn uỷ quyền shop"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: dense window needs technical attention"
+msgstr "Shopee: cửa sổ dày cần kỹ thuật xử lý"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold_candidate
+msgid "Shopee: dense-window candidate"
+msgstr "Shopee: ứng viên của cửa sổ dày"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold
+msgid "Shopee: held order import"
+msgstr "Shopee: lần nhập đơn giữ mốc"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: order import checkpoint held (dense window)"
+msgstr "Shopee: nhập đơn bị giữ mốc (cửa sổ dày)"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_import_hold_line
+msgid "Shopee: order import dense window"
+msgstr "Shopee: cửa sổ dày của lần nhập đơn"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_dense_window_resolve
+msgid "Shopee: recover dense windows"
+msgstr "Shopee: đối chiếu cửa sổ dày"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/const.py:0
+msgid "Shopee: shop authorization expiring"
+msgstr "Shopee: uỷ quyền shop sắp hết hạn"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
+msgid "Skip Orders Handed to Carrier Before"
+msgstr "Bỏ qua đơn đã giao vận chuyển trước"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__skipped_9_1
+msgid "Skipped (9.1)"
+msgstr "Bỏ qua (9.1)"
+
+#. module: omni_shopee
+#: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_skipped
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Skipped Shopee Orders"
+msgstr "Đơn Shopee bỏ qua"
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_skipped
+msgid "Skipped Shopee Orders (Migration)"
+msgstr "Đơn Shopee bỏ qua (chuyển hệ thống)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Skipping a stale or completed recovery step (line %(line)s, chain %(chain)s,"
+" step %(seq)s)."
+msgstr ""
+"Bỏ qua bước đối chiếu cũ hoặc đã chạy (dòng %(line)s, chuỗi %(chain)s, bước "
+"%(seq)s)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "Some candidates are not classified yet."
+msgstr "Còn ứng viên chưa phân loại."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid "Start / Continue"
+msgstr "Bắt đầu / Tiếp tục"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__state
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__state
+msgid "State"
+msgstr "Trạng thái"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_stock_move
+msgid "Stock Move"
+msgstr "Điều chuyển tồn kho"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "Store \"%(store)s\" is not ready for migration: %(problems)s."
+msgstr "Cửa hàng \"%(store)s\" chưa sẵn sàng chuyển hệ thống: %(problems)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%(store)s\": order import cannot be enabled before the shipping "
+"cutoff (%(cutoff)s UTC)."
+msgstr ""
+"Cửa hàng \"%(store)s\": không bật nhập đơn trước thời điểm cắt giao vận "
+"chuyển (%(cutoff)s UTC)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "Store \"%(store)s\": skipping a legacy import page (%(token)s)."
+msgstr "Cửa hàng \"%(store)s\": bỏ qua trang nhập đơn kiểu cũ (%(token)s)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%(store)s\": skipping a stale or completed run page (run %(run)s, "
+"page %(seq)s)."
+msgstr ""
+"Cửa hàng \"%(store)s\": bỏ qua trang của lần chạy cũ hoặc đã chạy (lần chạy "
+"%(run)s, trang %(seq)s)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%(store)s\": the shipping cutoff (%(cutoff)s UTC) has not been "
+"reached; no orders will be imported."
+msgstr ""
+"Cửa hàng \"%(store)s\": chưa đến thời điểm cắt giao vận chuyển (%(cutoff)s "
+"UTC), chưa nhập đơn nào."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": an order import is already running in the background; wait for"
+" it to finish."
+msgstr "Cửa hàng \"%s\": đang có một lần nhập đơn chạy nền, hãy chờ nó xong."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"Store \"%s\": do not set both \"Skip Orders Handed to Carrier Before\" and "
+"the order creation date cutoff; the shipping cutoff replaces the creation "
+"date cutoff."
+msgstr ""
+"Cửa hàng \"%s\": không đặt cùng lúc \"Bỏ qua đơn đã giao vận chuyển trước\" "
+"và ngày cắt theo ngày tạo đơn; thời điểm cắt giao vận chuyển thay cho ngày "
+"cắt theo ngày tạo đơn."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": order import is held at a dense window. Open \"Recover Dense "
+"Windows\" to resolve it first."
+msgstr ""
+"Cửa hàng \"%s\": nhập đơn đang bị giữ mốc vì cửa sổ dày. Mở \"Đối chiếu cửa "
+"sổ dày\" để xử lý trước."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid ""
+"Store \"%s\": skipping an import page without a run identifier (job created "
+"before the upgrade). Click \"Import Orders Now\" on the store or wait for "
+"the scheduled action."
+msgstr ""
+"Cửa hàng \"%s\": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước "
+"khi nâng cấp). Bấm \"Nhập đơn ngay\" trên cửa hàng hoặc chờ tác vụ định kỳ."
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_token_store_id_uniq
+msgid "Store token must be unique."
+msgstr "Token cửa hàng phải duy nhất."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__stored
+msgid "Stored"
+msgstr "Đã lưu"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
+msgid ""
+"System migration: orders not yet in Odoo that Shopee handed to a carrier "
+"before this time belong to the legacy system. They are not imported and are "
+"recorded in \"Skipped Shopee Orders\". No orders are imported before this "
+"time. Leave empty to disable filtering."
+msgstr ""
+"Chuyển hệ thống: đơn chưa có trong Odoo mà Shopee đã giao cho đơn vị vận "
+"chuyển trước thời điểm này thuộc hệ thống cũ, không được nhập và được ghi "
+"vào danh sách \"Đơn Shopee bỏ qua\". Trước thời điểm này không nhập đơn nào."
+" Để trống: không lọc."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s does not belong to company %(co)s."
+msgstr "Thuế %(tax)s không thuộc công ty %(co)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"Tax %(tax)s is missing a tax account on an invoice or refund repartition "
+"line: duplicate the verified 8%% tax instead of creating a new one."
+msgstr ""
+"Thuế %(tax)s thiếu tài khoản thuế trên dòng phân bổ (hoá đơn hoặc hoàn "
+"tiền): hãy nhân bản thuế 8%% đã kiểm chứng thay vì tạo mới."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be a sales tax."
+msgstr "Thuế %(tax)s phải là thuế bán."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be included in the price: Shopee prices include tax."
+msgstr "Thuế %(tax)s phải đã gồm trong giá: giá Shopee là giá đã gồm thuế."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Tax %(tax)s must be percentage-based."
+msgstr "Thuế %(tax)s phải tính theo phần trăm."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_sale_tax_id
+msgid ""
+"Tax for product, discount, seller voucher and shipping lines on Shopee "
+"orders when Shopee does not provide tax. Must be a percentage-based sales "
+"tax included in the price. Leave empty to keep lines tax-free as before."
+msgstr ""
+"Thuế gắn cho dòng sản phẩm, giảm giá, voucher người bán và phí ship của đơn "
+"Shopee khi Shopee không gửi thuế. Phải là thuế bán, tính theo phần trăm, đã "
+"gồm trong giá. Để trống: dòng không có thuế như trước."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test
+msgid "Test"
+msgstr "Kiểm thử"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test_china
+msgid "Test China"
+msgstr "Thử nghiệm Trung Quốc"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"The buyer cancelled order %s on Shopee but the warehouse has already packed "
+"it. Urgently check and hold the shipment!"
+msgstr ""
+"Khách hủy đơn %s trên Shopee nhưng kho đã đóng hàng. Kiểm tra giữ hàng khẩn "
+"cấp!"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid ""
+"The buyer requested cancellation of order %(ordersn)s on Shopee. Accept or "
+"reject it in Shopee Seller Center; the Odoo order is cancelled only when "
+"Shopee confirms CANCELLED."
+msgstr ""
+"Người mua yêu cầu hủy đơn %(ordersn)s trên Shopee. Vui lòng chấp nhận hoặc "
+"từ chối trên Shopee Seller Center; đơn trong Odoo chỉ bị hủy khi Shopee xác "
+"nhận CANCELLED."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "The held import does not belong to this store."
+msgstr "Lần nhập giữ mốc không thuộc cửa hàng này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"The history scan is incomplete; click \"Continue\" to retry the stopped "
+"window."
+msgstr "Quét lịch sử chưa xong; bấm \"Tiếp tục\" để thử lại cửa sổ bị dừng."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid "The input file still has status %(old)s; Shopee has %(new)s"
+msgstr "File đầu vào vẫn giữ trạng thái %(old)s, Shopee là %(new)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_import_run.py:0
+msgid "The recovery line does not belong to this store."
+msgstr "Dòng đối chiếu không thuộc cửa hàng này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "The shipping cutoff is not set."
+msgstr "Chưa đặt thời điểm cắt giao vận chuyển."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "The skipped-order list cannot be edited directly."
+msgstr "Không được sửa trực tiếp danh sách đơn bỏ qua."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
+msgid ""
+"The system scans again by order creation date from \"Shop First Order Date\", fetches details and imports each\n"
+"                    order. The checkpoint advances only when completeness is proven; otherwise the line stays \"Unresolved\" and needs technical\n"
+"                    attention. Runs in the background; click again to continue after an error or a settings change."
+msgstr ""
+"Hệ thống quét lại theo ngày tạo đơn từ \"Ngày shop có đơn đầu tiên\", lấy chi tiết và nhập từng\n"
+"                    đơn. Mốc chỉ tiến khi chứng minh được đủ đơn; nếu không, dòng giữ \"Chưa xử lý\" và cần kỹ thuật\n"
+"                    xử lý. Chạy nền; bấm lại để tiếp tục sau lỗi hoặc sau khi đổi cấu hình."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+msgid ""
+"There is no evidence that Shopee returns complete history from the shop's "
+"first order date."
+msgstr ""
+"Chưa có bằng chứng Shopee trả đủ lịch sử từ ngày shop có đơn đầu tiên."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"These order lines use the fallback product because no Odoo product could be "
+"matched or created from Shopee. Fix the cause, then replace the product on "
+"the line."
+msgstr ""
+"Các dòng đơn này dùng sản phẩm thay thế vì không thể khớp hoặc tạo sản phẩm "
+"Odoo từ Shopee. Khắc phục nguyên nhân, rồi thay sản phẩm trên dòng."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "This Shopee shop is already connected to another store."
+msgstr "Shop Shopee này đã được kết nối với cửa hàng khác."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "This action is only available for Shopee orders."
+msgstr "Thao tác này chỉ dành cho đơn Shopee."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__hi
+msgid "To (epoch)"
+msgstr "Đến (epoch)"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__token_expire_datetime
+msgid "Token Expire Datetime"
+msgstr "Thời điểm token hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Tracking number %(tracking)s has been assigned."
+msgstr "Đã cấp mã vận đơn %(tracking)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/shopee_api.py:0
+msgid ""
+"Tracking number for order %(order_sn)s has not yet been allocated by "
+"carrier. Retrying..."
+msgstr ""
+"Đơn vị vận chuyển chưa cấp mã vận đơn cho đơn %(order_sn)s. Sẽ thử lại..."
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_stock_picking
+msgid "Transfer"
+msgstr "Lệnh chuyển hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped_confirm__mode__unconfirm
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
+msgid "Undo Confirmation"
+msgstr "Huỷ xác nhận"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__unknown
+msgid "Unknown"
+msgstr "Chưa rõ"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__state__open
+msgid "Unresolved"
+msgstr "Chưa xử lý xong"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__blocking_reason
+msgid "Unresolved Reason"
+msgstr "Vì sao chưa xử lý xong"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__update_time
+msgid "Update Time"
+msgstr "Thời điểm cập nhật"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__ok
+msgid "Valid"
+msgstr "Còn hạn"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "View Held Import"
+msgstr "Xem lần nhập giữ mốc"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__import_status__waiting
+msgid "Waiting for Data"
+msgstr "Đang chờ lấy dữ liệu"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Webhooks"
+msgstr "Webhook"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid "missing the external reference for model %s"
+msgstr "thiếu tham chiếu bên ngoài cho model %s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "order import is enabled"
+msgstr "nhập đơn đang bật"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid "shipping cutoff is not set"
+msgstr "chưa đặt thời điểm cắt giao vận chuyển"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"the import checkpoint (%(resume)s) is after the cutoff: orders updated in "
+"between will be missed"
+msgstr ""
+"mốc nhập đơn (%(resume)s) sau thời điểm cắt: sẽ bỏ sót đơn cập nhật ở giữa"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"the import checkpoint (%(resume)s) is more than %(days)s days before the "
+"cutoff: likely a configuration mistake"
+msgstr ""
+"mốc nhập đơn (%(resume)s) sớm hơn thời điểm cắt quá %(days)s ngày: nhiều khả"
+" năng đặt nhầm"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_product.py:0
+msgid ""
+"the model SKU%(sku)s is already used by another Shopee listing; SKUs must be"
+" unique across all Shopee listings."
+msgstr ""
+"SKU biến thể %(sku)s đã được dùng cho danh sách sản phẩm Shopee khác; SKU "
+"phải duy nhất trên toàn bộ danh sách sản phẩm Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"ℹ️ The order and delivery have been automatically CANCELLED following "
+"Shopee's cancellation notice (Code: <code>%s</code>)."
+msgstr ""
+"ℹ️ Đơn hàng và Phiếu xuất kho đã được tự động HỦY theo thông báo hủy từ "
+"Shopee (Mã: <code>%s</code>)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but the delivery "
+"is already DONE. Urgently check and hold the shipment!"
+msgstr ""
+"⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %s, nhưng Phiếu xuất "
+"kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!"

@@ -7,11 +7,13 @@ import logging
 import math
 
 from odoo.exceptions import ValidationError
+from odoo.tools import LazyTranslate
 
 from . import const
 from .product_code import build_product_code, pick_sku
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__, default_lang='en_US')
 
 
 def _unmask(value):
@@ -70,7 +72,8 @@ def get_streets_from_full_address(address_dict):
 class ShopeeOrderParser:
     """Parser for Shopee raw order payloads conforming to Task 5 Order Contract."""
 
-    def __init__(self, raw_data, settings=None):
+    def __init__(self, raw_data, settings=None, env=None):
+        self._env = env
         self.raw_data = raw_data or {}
         self.settings = settings or {}
 
@@ -82,10 +85,12 @@ class ShopeeOrderParser:
                 "Order %s has %s packages. Phase 3 only supports single-package fulfillment.",
                 order_sn, len(package_list),
             )
-            raise ValidationError(
-                f"Order {order_sn} has multiple packages ({len(package_list)}). "
-                "Split-package fulfillment is not supported in Phase 3."
+            term = _lt(
+                'Order %(order)s has multiple packages (%(count)s). '
+                'Split-package fulfillment is not supported in Phase 3.',
+                order=order_sn, count=len(package_list),
             )
+            raise ValidationError(self._env._(term) if self._env is not None else str(term))
 
         fulfillment_flag = self.raw_data.get('fulfillment_flag') or 'fulfilled_by_local_seller'
         shopee_fulfillment_type = const.FULFILLMENT_TYPE_MAPPING.get(fulfillment_flag, 'fbm')
@@ -255,7 +260,8 @@ class ShopeeOrderParser:
 
         if seller_voucher > 0:
             discounts.append({
-                'name': 'Voucher người bán Shopee',
+                'name': (self._env._(_lt('Shopee Seller Voucher')) if self._env is not None
+                         else str(_lt('Shopee Seller Voucher'))),
                 'amount': seller_voucher,
             })
 

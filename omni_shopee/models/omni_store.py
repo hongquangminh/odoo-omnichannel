@@ -81,12 +81,12 @@ class OmniStore(models.Model):
     )
     shopee_sale_tax_id = fields.Many2one(
         comodel_name='account.tax',
-        string='Thuế GTGT đơn bán Shopee (đã gồm thuế)',
+        string='Shopee Sales VAT (Tax Included)',
         check_company=True,
         domain=[('type_tax_use', '=', 'sale'), ('amount_type', '=', 'percent')],
-        help='Thuế gắn cho dòng sản phẩm, giảm giá, voucher người bán và phí ship của đơn Shopee khi Shopee '
-             'không gửi thuế. Phải là thuế bán, tính theo phần trăm, đã gồm trong giá. '
-             'Để trống: dòng không có thuế như trước.',
+        help=('Tax for product, discount, seller voucher and shipping lines on Shopee orders when Shopee does not '
+              'provide tax. Must be a percentage-based sales tax included in the price. Leave empty to keep lines '
+              'tax-free as before.'),
     )
 
     @api.constrains('shopee_sale_tax_id', 'company_id')
@@ -96,25 +96,25 @@ class OmniStore(models.Model):
             if not tax:
                 continue
             if tax.type_tax_use != 'sale':
-                msg = self.env._('Thuế %(tax)s phải là thuế bán.', tax=tax.display_name)
+                msg = self.env._('Tax %(tax)s must be a sales tax.', tax=tax.display_name)
             elif tax.amount_type != 'percent':
-                msg = self.env._('Thuế %(tax)s phải tính theo phần trăm.', tax=tax.display_name)
+                msg = self.env._('Tax %(tax)s must be percentage-based.', tax=tax.display_name)
             elif not tax.price_include:
                 msg = self.env._(
-                    'Thuế %(tax)s phải đã gồm trong giá: giá Shopee là giá đã gồm thuế.',
+                    'Tax %(tax)s must be included in the price: Shopee prices include tax.',
                     tax=tax.display_name,
                 )
             elif rec.company_id and tax.company_id != rec.company_id:
                 msg = self.env._(
-                    'Thuế %(tax)s không thuộc công ty %(co)s.',
+                    'Tax %(tax)s does not belong to company %(co)s.',
                     tax=tax.display_name,
                     co=rec.company_id.name,
                 )
             elif any(ln.repartition_type == 'tax' and not ln.account_id
                      for ln in tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids):
                 msg = self.env._(
-                    'Thuế %(tax)s thiếu tài khoản thuế trên dòng phân bổ (hoá đơn hoặc hoàn tiền): '
-                    'hãy nhân bản thuế 8%% đã kiểm chứng thay vì tạo mới.',
+                    'Tax %(tax)s is missing a tax account on an invoice or refund repartition line: duplicate the'
+                    ' verified 8%% tax instead of creating a new one.',
                     tax=tax.display_name,
                 )
             else:
@@ -363,10 +363,10 @@ class OmniStore(models.Model):
             if not self.env['mail.activity'].search_count([
                 ('res_model', '=', existing.order_id._name),
                 ('res_id', '=', existing.order_id.id),
-                ('summary', '=', self.env._("Shopee Cập Nhật Trạng Thái Lỗi: %(name)s", name=existing.name)),
+                ('summary', '=', self.env._('Shopee Status Update Error: %(name)s', name=existing.name)),
             ]):
                 err = existing.order_id.omni_state_error or self.env._(
-                    "Không áp dụng được trạng thái %(status)s từ Shopee",
+                    'Could not apply Shopee status %(status)s',
                     status=new_status,
                 )
                 self._shopee_flag_status_failure(existing, new_status, err)
@@ -379,7 +379,7 @@ class OmniStore(models.Model):
         order = input_record.order_id
         if not order:
             return
-        summary = self.env._("Shopee Cập Nhật Trạng Thái Lỗi: %(name)s", name=input_record.name)
+        summary = self.env._('Shopee Status Update Error: %(name)s', name=input_record.name)
         if self.env['mail.activity'].search_count([
             ('res_model', '=', order._name),
             ('res_id', '=', order.id),
@@ -389,7 +389,7 @@ class OmniStore(models.Model):
         self.env['mail.activity'].create({
             'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
             'note': self.env._(
-                "Không áp dụng được trạng thái %(status)s từ Shopee: %(error)s",
+                'Could not apply Shopee status %(status)s: %(error)s',
                 status=status,
                 error=error,
             ),
@@ -404,17 +404,18 @@ class OmniStore(models.Model):
         del order
         return {
             'blocked_body': Markup(self.env._(
-                "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %s, "
-                "nhưng Phiếu xuất kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!"
+                '⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but the delivery is already DONE. '
+                'Urgently check and hold the shipment!'
             )) % reference,
             'blocked_note': self.env._(
-                "Khách hủy đơn %s trên Shopee nhưng kho đã đóng hàng. Kiểm tra giữ hàng khẩn cấp!",
+                'The buyer cancelled order %s on Shopee but the warehouse has already packed it. Urgently check '
+                'and hold the shipment!',
                 reference,
             ),
-            'blocked_summary': self.env._("Shopee Hủy Đơn: %s", reference),
+            'blocked_summary': self.env._('Shopee Order Cancellation: %s', reference),
             'cancelled_body': Markup(self.env._(
-                "ℹ️ Đơn hàng và Phiếu xuất kho đã được tự động HỦY "
-                "theo thông báo hủy từ Shopee (Mã: <code>%s</code>)."
+                "ℹ️ The order and delivery have been automatically CANCELLED following Shopee's cancellation "
+                'notice (Code: <code>%s</code>).'
             )) % reference,
         }
 
@@ -583,7 +584,7 @@ class OmniStore(models.Model):
                 picking.carrier_tracking_ref = tracking_no
                 picking.message_post(
                     body=Markup(self.env._(
-                        "Đã cập nhật mã vận đơn Shopee: <code>%s</code> qua Webhook."
+                        'Shopee tracking number updated to <code>%s</code> via webhook.'
                     )) % tracking_no,
                     message_type='notification',
                 )

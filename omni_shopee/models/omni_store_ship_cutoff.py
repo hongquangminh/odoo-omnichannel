@@ -31,12 +31,12 @@ class OmniStore(models.Model):
     _inherit = 'omni.store'
 
     shopee_ship_cutoff_datetime = fields.Datetime(
-        string='Bỏ qua đơn đã giao vận chuyển trước',
+        string='Skip Orders Handed to Carrier Before',
         copy=False,
         tracking=True,
-        help='Chuyển hệ thống: đơn chưa có trong Odoo mà Shopee đã giao cho đơn vị vận chuyển trước thời điểm này '
-             'thuộc hệ thống cũ, không được nhập và được ghi vào danh sách "Đơn Shopee bỏ qua". '
-             'Trước thời điểm này không nhập đơn nào. Để trống: không lọc.',
+        help=('System migration: orders not yet in Odoo that Shopee handed to a carrier before this time belong to'
+              ' the legacy system. They are not imported and are recorded in "Skipped Shopee Orders". No orders '
+              'are imported before this time. Leave empty to disable filtering.'),
     )
     receive_orders_cron_id_active = fields.Boolean(
         related='receive_orders_cron_id.active',
@@ -48,8 +48,8 @@ class OmniStore(models.Model):
         for rec in self:
             if rec.channel == 'shopee' and rec.shopee_ship_cutoff_datetime and rec.orders_cut_off_datetime:
                 raise ValidationError(_(
-                    'Cửa hàng "%s": không đặt cùng lúc "Bỏ qua đơn đã giao vận chuyển trước" và ngày cắt theo '
-                    'ngày tạo đơn; thời điểm cắt giao vận chuyển thay cho ngày cắt theo ngày tạo đơn.') % rec.name)
+                    'Store "%s": do not set both "Skip Orders Handed to Carrier Before" and the order creation '
+                    'date cutoff; the shipping cutoff replaces the creation date cutoff.') % rec.name)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -61,8 +61,8 @@ class OmniStore(models.Model):
                 and rec._shopee_before_ship_cutoff()
             ):
                 raise ValidationError(_(
-                    'Cửa hàng "%(store)s": không bật nhập đơn trước thời điểm cắt giao vận chuyển '
-                    '(%(cutoff)s UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
+                    'Store "%(store)s": order import cannot be enabled before the shipping cutoff (%(cutoff)s '
+                    'UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
         return records
 
     def write(self, vals):
@@ -76,8 +76,8 @@ class OmniStore(models.Model):
                     and rec._shopee_before_ship_cutoff()
                 ):
                     raise ValidationError(_(
-                        'Cửa hàng "%(store)s": không bật nhập đơn trước thời điểm cắt giao vận chuyển '
-                        '(%(cutoff)s UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
+                        'Store "%(store)s": order import cannot be enabled before the shipping cutoff (%(cutoff)s'
+                        ' UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
         return result
 
     def _shopee_before_ship_cutoff(self):
@@ -91,13 +91,14 @@ class OmniStore(models.Model):
         self.sudo(False).check_access('read')
         if self._shopee_before_ship_cutoff():
             raise UserError(_(
-                'Cửa hàng "%(store)s": chưa đến thời điểm cắt giao vận chuyển (%(cutoff)s UTC), chưa nhập đơn nào.',
+                'Store "%(store)s": the shipping cutoff (%(cutoff)s UTC) has not been reached; no orders will be '
+                'imported.',
                 store=self.name, cutoff=self.shopee_ship_cutoff_datetime))
 
     def _shopee_cutoff_ts(self, cutoff=None):
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
         if not cutoff:
-            raise UserError(_('Chưa có thời điểm cắt để chuyển đổi timestamp.'))
+            raise UserError(_('No shipping cutoff is set for timestamp conversion.'))
         return int(cutoff.replace(tzinfo=timezone.utc).timestamp())
 
     @api.private
@@ -186,10 +187,10 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.sudo(False).check_access('read')
         if mode not in DRY_RUN_MODES:
-            raise UserError(_('Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production).') % mode)
+            raise UserError(_('Invalid dry-run mode: %s (choose current or empty_production).') % mode)
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
         if not cutoff:
-            raise UserError(_('Chưa có thời điểm cắt để chạy thử.'))
+            raise UserError(_('No shipping cutoff is set for a dry run.'))
         return self._shopee_dry_run_evaluate(self._shopee_dry_run_fetch(days), cutoff, mode)
 
     @api.private
@@ -208,7 +209,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.sudo(False).check_access('read')
         if mode not in DRY_RUN_MODES:
-            raise UserError(_('Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production).') % mode)
+            raise UserError(_('Invalid dry-run mode: %s (choose current or empty_production).') % mode)
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
         cutoff_ts = self._shopee_cutoff_ts(cutoff)
         sns, details = fetched['sns'], fetched['details']
@@ -279,7 +280,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.sudo(False).check_access('read')
         if not self.shopee_ship_cutoff_datetime:
-            raise UserError(_('Chưa đặt thời điểm cắt giao vận chuyển.'))
+            raise UserError(_('The shipping cutoff is not set.'))
         self._shopee_ship_cutoff_gate()
         collected = self._shopee_collect_unshipped(history_days)
         unshipped = list(collected['orders'])
@@ -336,29 +337,30 @@ class OmniStore(models.Model):
         self.sudo(False).check_access('read')
         problems = []
         if not self.shopee_ship_cutoff_datetime:
-            problems.append(_('chưa đặt thời điểm cắt giao vận chuyển'))
+            problems.append(_('shipping cutoff is not set'))
         if self.receive_orders_cron_id_active or self.import_enabled:
-            problems.append(_('nhập đơn đang bật'))
+            problems.append(_('order import is enabled'))
         resume = self.last_receive_orders_datetime
         cutoff = self.shopee_ship_cutoff_datetime
         if resume and cutoff and resume > cutoff:
-            problems.append(_('mốc nhập đơn (%(resume)s) sau thời điểm cắt: sẽ bỏ sót đơn cập nhật ở giữa',
+            problems.append(_('the import checkpoint (%(resume)s) is after the cutoff: orders updated in between '
+                              'will be missed',
                               resume=resume))
         if resume and cutoff and resume < cutoff - timedelta(days=const.SHIP_CUTOFF_RESUME_MAX_DAYS):
-            problems.append(_('mốc nhập đơn (%(resume)s) sớm hơn thời điểm cắt quá %(days)s ngày: nhiều khả năng '
-                              'đặt nhầm', resume=resume, days=const.SHIP_CUTOFF_RESUME_MAX_DAYS))
+            problems.append(_('the import checkpoint (%(resume)s) is more than %(days)s days before the cutoff: '
+                              'likely a configuration mistake', resume=resume, days=const.SHIP_CUTOFF_RESUME_MAX_DAYS))
         files = self.env['omni.input.record'].sudo().search_count([('store_id', '=', self.id)])
         if files:
-            problems.append(_('đã có %s file đầu vào') % files)
+            problems.append(_('%s input files already exist') % files)
         orders = self.env['sale.order'].sudo().search_count([('omni_store_id', '=', self.id)])
         order_mappings = self.env['omni.external.mapping'].sudo().search_count([
             ('store_id', '=', self.id), ('res_model', '=', 'sale.order'), ('res_id', '!=', False)
         ])
         total_orders = max(orders, order_mappings)
         if total_orders:
-            problems.append(_('đã có %s đơn bán') % total_orders)
+            problems.append(_('%s sale orders already exist') % total_orders)
         if problems:
-            raise UserError(_('Cửa hàng "%(store)s" chưa sẵn sàng chuyển hệ thống: %(problems)s.',
+            raise UserError(_('Store "%(store)s" is not ready for migration: %(problems)s.',
                               store=self.name, problems='; '.join(problems)))
         return True
 

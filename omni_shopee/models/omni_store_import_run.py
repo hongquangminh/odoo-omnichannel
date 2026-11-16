@@ -28,22 +28,22 @@ class OmniStore(models.Model):
     shopee_import_run_id = fields.Char(copy=False, readonly=True)
     shopee_import_run_seq = fields.Integer(copy=False, readonly=True)
     shopee_orders_since = fields.Date(
-        string='Ngày shop có đơn đầu tiên',
+        string='Shop First Order Date',
         copy=False,
         tracking=True,
         groups='omni_core.group_omni_manager',
-        help='Ngày bắt đầu quét lịch sử khi đối chiếu cửa sổ dày. Đặt bằng "Shopee trả đủ lịch sử từ ngày", '
-             'không đặt theo ngày đơn đầu tiên thật của shop: API Shopee không liệt kê đơn quá cũ, nên đặt sớm '
-             'hơn ngày đó thì cửa sổ dày không tự giải được.',
+        help=('History scan start date for dense-window recovery. Set this to "Shopee Complete History From", '
+              "rather than the shop's actual first order date: the Shopee API cannot list very old orders, so an "
+              'earlier date prevents automatic dense-window recovery.'),
     )
     shopee_order_history_floor = fields.Date(
-        string='Shopee trả đủ lịch sử từ ngày',
+        string='Shopee Complete History From',
         copy=False,
         tracking=True,
         groups='omni_core.group_omni_manager',
-        help='Ngày cũ nhất đã có bằng chứng (đối chiếu bản xuất Seller Center) là Shopee trả đủ đơn theo ngày '
-             'tạo. Không được muộn hơn "Ngày shop có đơn đầu tiên". Để trống nếu chưa có bằng chứng: khi đó đối '
-             'chiếu cửa sổ dày luôn cần kỹ thuật xử lý.',
+        help=('Earliest date with evidence (checked against a Seller Center export) that Shopee returns all orders'
+              ' by creation date. Cannot be later than "Shop First Order Date". Leave empty without evidence: '
+              'dense-window recovery will always need technical attention.'),
     )
     shopee_import_is_held = fields.Boolean(compute='_compute_shopee_import_is_held')
 
@@ -58,11 +58,14 @@ class OmniStore(models.Model):
         it may hold the message of an exception.
         """
         self.ensure_one()
+        summaries = [self.with_context(lang=code).env._(summary)
+                     for code in self.env['res.lang'].search([]).mapped('code')]
+        summary = self.env._(summary)
         activity_model = self.env['mail.activity'].sudo()
         activity = activity_model.search([
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
-            ('summary', '=', summary),
+            ('summary', 'in', summaries),
         ], limit=1)
         html = Markup('<p>%s</p>') % note
         if activity:
@@ -83,11 +86,13 @@ class OmniStore(models.Model):
     def _shopee_close_notice(self, summary):
         """Mark done the open to-do of this summary on the store: its cause is gone."""
         self.ensure_one()
+        summaries = [self.with_context(lang=code).env._(summary)
+                     for code in self.env['res.lang'].search([]).mapped('code')]
         self.env['mail.activity'].sudo().search([
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
-            ('summary', '=', summary),
-        ]).action_feedback(feedback=_('Đã xử lý tự động.'))
+            ('summary', 'in', summaries),
+        ]).action_feedback(feedback=_('Resolved automatically.'))
 
     def action_shopee_open_holds(self):
         self.ensure_one()
@@ -127,22 +132,22 @@ class OmniStore(models.Model):
         self.ensure_one()
         if page_token is None:
             raise UserError(_(
-                'Cửa hàng "%s": bỏ qua trang nhập đơn không có mã lần chạy (job tạo trước khi nâng cấp). '
-                'Bấm "Nhập đơn ngay" trên cửa hàng hoặc chờ tác vụ định kỳ.',
+                'Store "%s": skipping an import page without a run identifier (job created before the upgrade). '
+                'Click "Import Orders Now" on the store or wait for the scheduled action.',
                 self.name,
             ))
         try:
             kind, value = order_sweep.decode(page_token)
         except order_sweep.LegacyTokenError:
             raise UserError(_(
-                'Cửa hàng "%(store)s": bỏ qua trang nhập đơn kiểu cũ (%(token)s).',
+                'Store "%(store)s": skipping a legacy import page (%(token)s).',
                 store=self.name,
                 token=page_token,
             )) from None
         run_id, seq = (value, 1) if kind == 'start' else (value.run_id, value.seq)
         if run_id != self.shopee_import_run_id or seq != self.shopee_import_run_seq:
             raise UserError(_(
-                'Cửa hàng "%(store)s": bỏ qua trang của lần chạy cũ hoặc đã chạy (lần chạy %(run)s, trang %(seq)s).',
+                'Store "%(store)s": skipping a stale or completed run page (run %(run)s, page %(seq)s).',
                 store=self.name,
                 run=run_id,
                 seq=seq,
@@ -205,10 +210,11 @@ class OmniStore(models.Model):
         if not self.is_order_import_enabled:
             return False
         if self._shopee_import_held():
-            _logger.info('Cửa hàng "%s": bỏ qua lượt nhập tự động vì đang giữ mốc cửa sổ dày.', self.name)
+            _logger.info('Store "%s": skipping automatic import because a dense-window checkpoint is held.', self.name)
             return False
         if self._omni_receive_orders_run_in_progress():
-            _logger.info('Cửa hàng "%s": bỏ qua lượt nhập tự động vì lượt trước đang chạy nền.', self.name)
+            _logger.info('Store "%s": skipping automatic import because the previous run is still running in the '
+                         'background.', self.name)
             return False
         return super()._omni_receive_orders_start()
 
@@ -218,11 +224,13 @@ class OmniStore(models.Model):
         if self.channel == 'shopee':
             if self._shopee_import_held():
                 raise UserError(_(
-                    'Cửa hàng "%s": nhập đơn đang bị giữ mốc vì cửa sổ dày. Mở "Đối chiếu cửa sổ dày" để xử lý trước.',
+                    'Store "%s": order import is held at a dense window. Open "Recover Dense Windows" to resolve '
+                    'it first.',
                     self.name,
                 ))
             if self._omni_receive_orders_run_in_progress():
-                raise UserError(_('Cửa hàng "%s": đang có một lần nhập đơn chạy nền, hãy chờ nó xong.', self.name))
+                raise UserError(_('Store "%s": an order import is already running in the background; wait for it '
+                                  'to finish.', self.name))
         return super().action_omni_import_orders_now()
 
     def _omni_import_resume_after(self, run, adapter) -> datetime | None:
@@ -254,10 +262,10 @@ class OmniStore(models.Model):
         line = self.env['omni.shopee.import.hold.line'].sudo().browse(line_id)
         line.ensure_one()
         if line.store_id.id != self.id:
-            raise AccessError(self.env._('Dòng đối chiếu không thuộc cửa hàng này.'))
+            raise AccessError(self.env._('The recovery line does not belong to this store.'))
         if line.state != 'open' or line.recovery_chain_id != chain_id or line.recovery_seq != seq:
             raise UserError(self.env._(
-                'Bỏ qua bước đối chiếu cũ hoặc đã chạy (dòng %(line)s, chuỗi %(chain)s, bước %(seq)s).',
+                'Skipping a stale or completed recovery step (line %(line)s, chain %(chain)s, step %(seq)s).',
                 line=line.id,
                 chain=chain_id,
                 seq=seq,
@@ -283,7 +291,7 @@ class OmniStore(models.Model):
         hold = self.env['omni.shopee.import.hold'].sudo().browse(hold_id)
         hold.ensure_one()
         if hold.store_id.id != self.id:
-            raise AccessError(self.env._('Lần nhập giữ mốc không thuộc cửa hàng này.'))
+            raise AccessError(self.env._('The held import does not belong to this store.'))
         hold.release_checks += 1
         if hold.state != 'held':
             return False
