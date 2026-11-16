@@ -18,7 +18,6 @@ MIN_WIDTH = 2
 TARGET_PER_WINDOW = 80   # aim below the page size of 100 so the next window rarely overflows
 TOKEN_PREFIX = 'v2:'
 START_PREFIX = 'v2s:'
-SHOP_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
 
 
 class LegacyTokenError(ValueError):
@@ -49,9 +48,9 @@ def utc_ts(dt):
     return int(dt.replace(tzinfo=timezone.utc).timestamp())
 
 
-def shop_day_start_ts(day):
-    """00:00 Vietnam time of day -> epoch seconds."""
-    return int(datetime.combine(day, dt_time.min, tzinfo=SHOP_TZ).timestamp())
+def shop_day_start_ts(day, shop_tz=None):
+    """Store-local midnight -> epoch seconds; an unset timezone defaults to Vietnam."""
+    return int(datetime.combine(day, dt_time.min, tzinfo=ZoneInfo(shop_tz or 'Asia/Ho_Chi_Minh')).timestamp())
 
 
 def first_state(run_id, time_from, t0):
