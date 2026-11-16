@@ -55,6 +55,10 @@ Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:
 
 Cài chung với `sale_shopee` không gây lỗi model/field vì các trường mở rộng của core đều dùng tiền tố `omni_`. Tuy nhiên, **tuyệt đối không cho `sale_shopee` và `omni_shopee` cùng đồng bộ một shop** để tránh xung đột dữ liệu và nhân đôi đơn hàng.
 
+`omni_shopee` chặn kích hoạt cửa hàng nếu model tuỳ chọn `shopee.shop` có bản ghi cùng `shop_identifier` với `active=True`, không giới hạn công ty hay trạng thái Shopee (`status`). Cần lưu trữ shop ở `sale_shopee` trước khi kích hoạt `omni_shopee`. Chốt chặn cũng áp dụng khi tạo cửa hàng đang hoạt động, ghi trực tiếp trạng thái, đổi mã shop hoặc chuyển kênh của cửa hàng đang hoạt động; không thêm phụ thuộc `sale_shopee`.
+
+**Giới hạn:** Chốt chặn chỉ kiểm tra khi cấu hình phía `omni_shopee` thay đổi. Bật lại/tạo shop từ phía `sale_shopee` sau đó, cấu hình xung đột đã tồn tại trước khi nâng cấp, hoặc hai giao dịch kích hoạt đồng thời ở hai connector chưa được ngăn chặn. Kế thừa model chuẩn để chặn chiều ngược lại bằng cơ chế Odoo cần module cầu nối phụ thuộc cả hai connector; không dùng vá động registry trong module này. Quản trị viên phải giữ một connector duy nhất hoạt động cho mỗi shop, kể cả khi có nhiều database Odoo.
+
 ## Bảo đảm nghiệp vụ & Kỹ thuật
 
 Danh sách bảo đảm nghiệp vụ (Spec 5.3) và test chứng minh từng bảo đảm nằm ở [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
