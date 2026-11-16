@@ -14,7 +14,7 @@ Dừng ở bậc đầu tiên còn dùng được, theo thứ tự:
 
 Lazy về giải pháp, không lazy về việc đọc hiểu: phải đọc code vùng bị đổi và luồng thực tế (bao gồm R/ cho phần shopee_return, P/ cho shopee_payment — không bao giờ đọc `A/` hay `integration/`) trước khi chọn bậc.
 
-**Không bao giờ cắt bớt:** validate ở biên tin cậy (webhook, input Shopee), xử lý mất dữ liệu, bảo mật (không để lộ token/secret ra log hay traceback — xem tiền lệ trong README), và các bảo đảm nghiệp vụ đã liệt kê trong README.
+**Không bao giờ cắt bớt:** validate ở biên tin cậy (webhook, input Shopee), xử lý mất dữ liệu, bảo mật (không để lộ token/secret ra log hay traceback — xem tiền lệ trong README), và các bảo đảm nghiệp vụ đã liệt kê trong `docs/GUARANTEES.md`.
 
 Logic có rẽ nhánh, vòng lặp, liên quan tiền hoặc bảo mật: để lại ít nhất 1 test nhỏ, viết test fail trước khi sửa và pass sau khi sửa (không tự chỉnh số kỳ vọng cho khớp kết quả — gặp sai lệch thì dừng và báo cáo).
 

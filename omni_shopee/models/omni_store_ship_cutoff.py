@@ -301,7 +301,7 @@ class OmniStore(models.Model):
                 psycopg2.errors.LockNotAvailable,
             ):
                 raise
-            except Exception as ex:  # noqa: BLE001 - reported, the scan goes on
+            except Exception as ex:  # reported, the scan goes on
                 self._omni_reraise_if_transient(ex)
                 errors[sn] = str(ex)
             else:
