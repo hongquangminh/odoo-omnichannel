@@ -38,6 +38,8 @@ Chỉ cần thử `omni_core`: dùng `-i omni_core --test-tags /omni_core` để
 
 Webhook chạy với `auth="public"`, không có tham số database trong đường dẫn. Do đó khi triển khai, mỗi database phải có tên miền riêng hoặc cấu hình `dbfilter` chọn đúng một database cho mỗi tên miền tiếp nhận webhook.
 
+Hai đường dẫn Shopee (cấp store và cấp app) trả cùng `401` với body `{"error": "Unauthorized"}` cho store/shop lạ, thiếu/sai Authorization, sai HMAC hoặc shop không khớp. Chỉ phân tích JSON sau HMAC hợp lệ và chỉ trả 2xx khi chữ ký thuộc đúng store có `shop_id` khớp. Đường dẫn cấp app phải thử khoá của mọi store Shopee trước khi đọc shop từ JSON, nên chi phí tăng theo số store; chi tiết và giới hạn giảm chênh lệch thời gian: [B6 / issue #13](docs/WEBHOOK_REVIEW_B6.md).
+
 ## Phân quyền
 
 Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:

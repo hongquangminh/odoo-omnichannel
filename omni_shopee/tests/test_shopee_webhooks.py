@@ -203,8 +203,7 @@ class TestShopeeWebhooks(TransactionCase):
             self.assertEqual(resp_data, {'code': 0, 'message': 'Success'})
 
     def test_11_app_route_missing_or_unknown_shop_id(self):
-        """Verify app route requires Authorization first, returns 400 for missing shop_id,
-        and 404 for unknown shop_id."""
+        """Issue #13: Missing/unknown shop must not disclose identity through 400/404."""
         from ..controllers.webhook import ShopeeWebhook
         controller = ShopeeWebhook()
 
@@ -222,7 +221,7 @@ class TestShopeeWebhooks(TransactionCase):
             resp = controller.receive_app_webhook()
             self.assertEqual(resp.status_code, 401)
 
-        # Authorized, but missing shop_id -> 400
+        # A present header is not authentication; missing shop_id must return 401.
         builder_no_shop = EnvironBuilder(
             path='/omni/shopee/webhook',
             base_url='https://odoo.example.com',
@@ -233,9 +232,9 @@ class TestShopeeWebhooks(TransactionCase):
         fake_request_no_shop = Request(builder_no_shop.get_environ())
         with self._mock_request(fake_request_no_shop):
             resp = controller.receive_app_webhook()
-            self.assertEqual(resp.status_code, 400)
+            self.assertEqual(resp.status_code, 401)
 
-        # Authorized, but unknown shop_id -> 404 (body must not echo shop_id)
+        # Customer-approved #13 contract replaces the old unknown-shop 404 with 401.
         payload_unknown_shop = json.dumps({'code': 3, 'shop_id': 999999, 'data': {'ordersn': 'SN123'}})
         builder_unknown = EnvironBuilder(
             path='/omni/shopee/webhook',
@@ -247,7 +246,7 @@ class TestShopeeWebhooks(TransactionCase):
         fake_request_unknown = Request(builder_unknown.get_environ())
         with self._mock_request(fake_request_unknown):
             resp = controller.receive_app_webhook()
-            self.assertEqual(resp.status_code, 404)
+            self.assertEqual(resp.status_code, 401)
             resp_data = json.loads(resp.get_data(as_text=True))
             self.assertNotIn('999999', str(resp_data))
 
@@ -454,6 +453,122 @@ class TestShopeeWebhooks(TransactionCase):
         self.assertNotIn('&lt;code&gt;', body)
         self.assertIn('SN&lt;HTML&gt;', body)
 
+    def _call_webhook(self, path, payload, signature=None):
+        from ..controllers.webhook import ShopeeWebhook
+        headers = {'Content-Type': 'application/json'}
+        if signature is not None:
+            headers['Authorization'] = signature
+        fake_request = Request(EnvironBuilder(
+            path=path, base_url='https://odoo.example.com', method='POST', data=payload, headers=headers,
+        ).get_environ())
+        with self._mock_request(fake_request):
+            controller = ShopeeWebhook()
+            if path == '/omni/shopee/webhook':
+                return controller.receive_app_webhook()
+            return controller.receive_store_webhook(store_id=int(path.rsplit('/', 1)[1]))
+
+    def test_uniform_authentication_failure_response(self):
+        """All identity/header/HMAC failures have identical status, body and complete controller headers."""
+        unknown_id = self.env['omni.store'].search([], order='id desc', limit=1).id + 1000
+        non_shopee = self.env['omni.store'].create({'name': 'Other channel', 'channel': 'none'})
+        paths = ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}',
+                 f'/omni/shopee/webhook/{unknown_id}', f'/omni/shopee/webhook/{non_shopee.id}']
+        baseline = None
+        with patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as dispatch:
+            for path in paths:
+                for shop in [123456, 'UNKNOWN_SECRET_MARKER', None, '', ['invalid'], {'invalid': 'shop'}]:
+                    payload = json.dumps({'shop_id': shop, 'code': 3, 'data': {}})
+                    for signature in [None, '', ' ', 'invalid_sig_é', 'wrong', '0' * 64]:
+                        with self.subTest(path=path, shop=shop, signature=signature):
+                            response = self._call_webhook(path, payload, signature)
+                            self.assertEqual(response.status_code, 401)
+                            actual = (response.status_code, response.get_data(), response.headers.to_wsgi_list())
+                            if baseline is None:
+                                baseline = actual
+                            self.assertEqual(actual, baseline)
+            dispatch.assert_not_called()
+
+    def test_unauthenticated_body_is_never_parsed(self):
+        """Even a plausible ASCII header cannot reach JSON parsing or dispatch before HMAC succeeds."""
+        from ..controllers.webhook import ShopeeWebhook
+        with patch.object(ShopeeWebhook, '_parse_post_json',
+                          side_effect=AssertionError('JSON parsed before HMAC authentication')) as parse, \
+                patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as dispatch:
+            for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+                for body in ['{bad json', '[1]', b'\xffSECRET_MARKER', '{}']:
+                    for signature in [None, 'wrong', '0' * 64]:
+                        with self.subTest(path=path, body=body, signature=signature):
+                            self.assertEqual(self._call_webhook(path, body, signature).status_code, 401)
+            parse.assert_not_called()
+            dispatch.assert_not_called()
+
+    def test_authenticated_malformed_json_still_returns_400(self):
+        """Only correctly signed bodies may receive the existing malformed-JSON 400 response."""
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+            for body in ['{bad json', '[1]']:
+                signature = self._generate_shopee_signature(
+                    f'https://odoo.example.com{path}', body, 'test_primary_partner_key',
+                )
+                with self.subTest(path=path, body=body):
+                    self.assertEqual(self._call_webhook(path, body, signature).status_code, 400)
+
+    def test_unknown_store_and_missing_key_perform_dummy_hmac(self):
+        """Unknown/non-Shopee/unconfigured/empty-app cases compare HMAC but never accept a dummy signature."""
+        unknown_id = self.env['omni.store'].search([], order='id desc', limit=1).id + 1000
+        non_shopee = self.env['omni.store'].create({'name': 'Other channel', 'channel': 'none'})
+        self.integration.write({'shopee_partner_key': False, 'shopee_push_partner_key': False})
+        payload = json.dumps({'shop_id': 123456, 'code': 3, 'data': {}})
+        for path in [f'/omni/shopee/webhook/{unknown_id}', f'/omni/shopee/webhook/{non_shopee.id}',
+                     f'/omni/shopee/webhook/{self.integration.id}', '/omni/shopee/webhook']:
+            with self.subTest(path=path), patch('hmac.compare_digest', return_value=True) as compare:
+                self.assertEqual(self._call_webhook(path, payload, '0' * 64).status_code, 401)
+                compare.assert_called()
+        self.integration.channel = 'none'
+        with patch('hmac.compare_digest', return_value=True) as compare:
+            self.assertEqual(self._call_webhook('/omni/shopee/webhook', payload, '0' * 64).status_code, 401)
+            compare.assert_called()
+
+    def test_app_hmac_must_belong_to_payload_shop(self):
+        """A signature for store A cannot authorize shop B, while a shared key still binds the right shop."""
+        other = self.env['omni.store'].create({
+            'name': 'Other Shopee Store', 'channel': 'shopee', 'state': 'active',
+            'shopee_shop_id': '654321', 'shopee_partner_key': 'different_secret',
+        })
+        path = '/omni/shopee/webhook'
+        for shop in [other.shopee_shop_id, 'UNKNOWN_SECRET_MARKER', None, ['123456'], {'id': 123456}]:
+            payload = json.dumps({'shop_id': shop, 'code': 3, 'data': {}})
+            signature = self._generate_shopee_signature(
+                f'https://odoo.example.com{path}', payload, 'test_primary_partner_key',
+            )
+            with self.subTest(shop=shop), \
+                    patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as dispatch:
+                self.assertEqual(self._call_webhook(path, payload, signature).status_code, 401)
+                dispatch.assert_not_called()
+        other.shopee_partner_key = 'test_primary_partner_key'
+        payload = json.dumps({'shop_id': other.shopee_shop_id, 'code': 3, 'data': {}})
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, 'test_primary_partner_key',
+        )
+        with patch.object(type(self.integration), '_shopee_dispatch_webhook_event', autospec=True) as dispatch:
+            self.assertEqual(self._call_webhook(path, payload, signature).status_code, 200)
+            dispatch.assert_called_once_with(other, 3, {})
+
+    def test_shop_binding_rejection_does_not_log_payload(self):
+        """Attacker-controlled shop IDs and secrets never appear in controller logs or responses."""
+        marker = 'DO_NOT_LOG_SECRET_MARKER'
+        path = f'/omni/shopee/webhook/{self.integration.id}'
+        payload = json.dumps({'shop_id': marker, 'code': 3, 'data': {}})
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, 'test_primary_partner_key',
+        )
+        with patch('logging.Logger._log') as log:
+            response = self._call_webhook(path, payload, signature)
+            self.assertEqual(response.status_code, 401)
+            self.assertNotIn(marker, response.get_data(as_text=True))
+            self.assertNotIn(marker, str(log.call_args_list))
+            self.assertNotIn(signature, str(log.call_args_list))
+            self.assertNotIn('test_primary_partner_key', str(log.call_args_list))
+
 
 class TestShopeeWebhookSecurity(HttpCase):
 
@@ -513,6 +628,35 @@ class TestShopeeWebhookSecurity(HttpCase):
         jobs_after = self.env['queue.job'].search_count([])
         self.assertEqual(jobs_after, jobs_before)
 
+    def test_http_uniform_401_body_and_headers(self):
+        """Real anonymous HTTP requests cannot distinguish store/shop/header/HMAC failures."""
+        jobs_before = self.env['queue.job'].search_count([])
+        unknown_id = self.env['omni.store'].search([], order='id desc', limit=1).id + 1000
+        baseline = None
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.store.id}',
+                     f'/omni/shopee/webhook/{unknown_id}']:
+            for shop in ['990011', 'UNKNOWN_99999', None]:
+                payload = json.dumps({'shop_id': shop, 'code': 3, 'data': {}})
+                signed = self._sign(f'{self.base_url()}{path}', payload, 'PUSH_KEY_SECURITY_TEST_456')
+                signatures = [None, '', 'invalid_sig_é', 'wrong', '0' * 64]
+                if shop != '990011' or path.endswith(str(unknown_id)):
+                    signatures.append(signed)
+                for signature in signatures:
+                    with self.subTest(path=path, shop=shop, signature=signature):
+                        headers = {'Content-Type': 'application/json'}
+                        if signature is not None:
+                            headers['Authorization'] = signature
+                        response = self.url_open(path, data=payload, headers=headers)
+                        self.assertEqual(response.status_code, 401)
+                        # Date and a new anonymous session cookie vary independently of auth results.
+                        stable_headers = {k.lower(): v for k, v in response.headers.items()
+                                          if k.lower() not in ('date', 'set-cookie')}
+                        actual = (response.content, stable_headers)
+                        if baseline is None:
+                            baseline = actual
+                        self.assertEqual(actual, baseline)
+        self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
     def test_missing_authorization_header_401(self):
         """Spec 4.2.2: Missing Authorization header returns 401."""
         payload = json.dumps({
@@ -542,8 +686,8 @@ class TestShopeeWebhookSecurity(HttpCase):
         jobs_after = self.env['queue.job'].search_count([])
         self.assertEqual(jobs_after, jobs_before)
 
-    def test_unknown_shop_id_returns_404(self):
-        """Spec 4.2.2: Unknown shop_id on app webhook endpoint returns 404."""
+    def test_unknown_shop_id_returns_401(self):
+        """Issue #13: Customer-approved uniform 401 replaces the old unknown-shop 404 contract."""
         payload = json.dumps({
             'code': 3, 'shop_id': 'UNKNOWN_99999',
             'data': {'ordersn': 'SN_4', 'status': 'READY_TO_SHIP'},
@@ -556,7 +700,7 @@ class TestShopeeWebhookSecurity(HttpCase):
             data=payload,
             headers={'Authorization': sign, 'Content-Type': 'application/json'},
         )
-        self.assertEqual(res.status_code, 404)
+        self.assertEqual(res.status_code, 401)
         self.assertNotIn('UNKNOWN_99999', res.text)
 
     def test_store_route_missing_or_empty_shop_id_401_no_job(self):
