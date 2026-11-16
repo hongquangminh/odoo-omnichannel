@@ -143,6 +143,33 @@ class OmniStore(models.Model):
                 store._shopee_ensure_order_states()
         return res
 
+    @api.constrains('state', 'channel', 'shopee_shop_id')
+    def _check_shopee_sync_owner(self):
+        """Prevent activation/rebinding to an active standard Shopee connector.
+
+        The optional model is queried under sudo so company rules and missing
+        Enterprise ACLs cannot hide a conflicting shop. No credentials are read.
+        """
+        if 'shopee.shop' not in self.env:
+            return
+        for store in self:
+            if store.channel != 'shopee' or store.state != 'active' or not store.shopee_shop_id:
+                continue
+            try:
+                shop_identifier = int(store.shopee_shop_id)
+            except ValueError:
+                # The standard connector uses an Integer identifier, so a
+                # non-numeric value cannot refer to one of its shops.
+                continue
+            if self.env['shopee.shop'].sudo().search_count([
+                ('shop_identifier', '=', shop_identifier), ('active', '=', True),
+            ], limit=1):
+                raise UserError(self.env._(
+                    'Cannot activate Shopee synchronization: shop %(shop_id)s is already synchronized '
+                    'by sale_shopee. Archive the shop in sale_shopee before activating omni_shopee.',
+                    shop_id=store.shopee_shop_id,
+                ))
+
     @api.private
     def _shopee_ensure_token(self):
         """Ensure an omni.shopee.token row exists for this store."""

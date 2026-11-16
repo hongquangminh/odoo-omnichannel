@@ -43,3 +43,4 @@ from . import test_ship_cutoff_import  # noqa: F401
 from . import test_ship_cutoff_golive  # noqa: F401
 from . import test_webhook_limits  # noqa: F401
 from . import test_i18n  # noqa: F401
+from . import test_dual_shopee_sync  # noqa: F401

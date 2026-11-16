@@ -51,7 +51,7 @@ jobs:
           - module: omni_core
             min_tests: 209
           - module: omni_shopee
-            min_tests: 734
+            min_tests: 748
           - module: omni_shopee_return
             min_tests: 106
           - module: omni_shopee_payment
