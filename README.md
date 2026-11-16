@@ -46,6 +46,8 @@ Webhook chạy với `auth="public"`, không có tham số database trong đư�
 
 Hai đường dẫn Shopee (cấp store và cấp app) giới hạn body 1 MiB, vượt giới hạn trả `413` trước khi tính HMAC. Với body trong giới hạn, cả hai trả cùng `401` với body `{"error": "Unauthorized"}` cho store/shop lạ, thiếu/sai Authorization, sai HMAC hoặc shop không khớp. Chỉ phân tích JSON sau HMAC hợp lệ và chỉ trả 2xx khi chữ ký thuộc đúng store có `shop_id` khớp. Đường dẫn cấp app phải kiểm mọi store Shopee trước khi đọc shop từ JSON, dùng lại HMAC cho các store chung khoá/URL, nên vẫn có chi phí tăng theo số store; chi tiết và giới hạn giảm chênh lệch thời gian: [B6 / issue #13](docs/WEBHOOK_REVIEW_B6.md).
 
+Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` và push key riêng cho từng môi trường: [hướng dẫn vận hành webhook / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
+
 ## Phân quyền
 
 Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:

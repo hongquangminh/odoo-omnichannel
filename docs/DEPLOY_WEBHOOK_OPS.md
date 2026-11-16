@@ -1,0 +1,97 @@
+# Vận hành webhook Shopee: reverse proxy, proxy_mode, push key (issue #27)
+
+Hướng dẫn này chuẩn bị sẵn phần hạ tầng cho các rủi ro đã chấp nhận ở
+[B6 / #13](WEBHOOK_REVIEW_B6.md). Repo không tự đổi cấu hình môi trường:
+mỗi môi trường (staging, prod) phải làm và kiểm theo checklist dưới đây
+thì #27 mới đóng được.
+
+Cấu hình mẫu: [`deploy/nginx-omni-shopee.conf`](deploy/nginx-omni-shopee.conf).
+
+## 1. Nginx: rate limit và giới hạn body
+
+- `limit_req_zone ... zone=omni_shopee_webhook rate=10r/s` (khối `http`) và
+  `limit_req zone=omni_shopee_webhook burst=50 nodelay` chỉ trên hai route
+  `/omni/shopee/webhook` và `/omni/shopee/webhook/<store_id>`. Vượt ngưỡng trả `429`
+  tại nginx, không vào Odoo, nên không tốn chi phí O(số store) của route app.
+- `client_max_body_size 1m` trên hai route này, khớp `max_content_length` 1 MiB
+  của Odoo. Body lớn hơn bị nginx trả `413` trước khi tới Odoo.
+- Mức `10r/s`, `burst=50` là mặc định thận trọng. Shopee gửi push từ một nhóm IP
+  chung cho mọi shop, nên khoá theo IP có thể chặn cả push thật khi có đợt cao điểm.
+  Sau 1–2 tuần chạy staging/prod, xem log `429` (`grep ' 429 ' access.log | grep omni/shopee`)
+  và nâng `rate`/`burst` nếu có push hợp lệ bị chặn. Shopee gửi lại push khi nhận mã khác 2xx,
+  và cron nhập đơn định kỳ vẫn bù đơn bị lỡ.
+
+Kiểm tra sau khi áp dụng:
+
+```bash
+nginx -t && systemctl reload nginx
+# 413 tại nginx (body 1 MiB + 1 byte)
+head -c 1048577 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' \
+  -X POST --data-binary @- https://<host>/omni/shopee/webhook          # mong đợi 413
+# 401 đồng nhất khi thiếu chữ ký
+curl -s -X POST -d '{}' https://<host>/omni/shopee/webhook             # {"error": "Unauthorized"}
+# 429 khi vượt ngưỡng (chạy từ máy test, không phải IP Shopee)
+for i in $(seq 1 120); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' \
+  https://<host>/omni/shopee/webhook; done | sort | uniq -c             # có dòng 429
+```
+
+## 2. Odoo: `proxy_mode` sau reverse proxy tin cậy
+
+Trong `odoo.conf` của từng môi trường:
+
+```ini
+[options]
+proxy_mode = True
+http_interface = 127.0.0.1   ; hoặc IP mạng nội bộ; không mở 8069/8072 ra Internet
+dbfilter = ^CHANGE_ME$       ; mỗi tên miền đúng một database (xem README)
+```
+
+- Chỉ bật `proxy_mode` khi Odoo **chỉ** nhận kết nối từ nginx (bind localhost hoặc
+  firewall chặn 8069/8072 từ ngoài). Nếu không, client có thể giả `X-Forwarded-*`.
+- Nginx phải **đặt** `X-Forwarded-For $remote_addr` (không nối chuỗi) và
+  `X-Forwarded-Host`, `X-Forwarded-Proto` như file mẫu.
+- Đặt `web.base.url` = URL public `https://<host>` và bật `web.base.url.freeze`.
+  HMAC của Shopee ký cả URL; Odoo thử URL request (đúng scheme/host nhờ `proxy_mode`)
+  và URL ghép từ `web.base.url`. URL đăng ký Push trên Shopee Open Platform phải trùng
+  một trong hai URL này, nếu không mọi push trả 401.
+
+Kiểm tra: gửi push thử từ Shopee Open Platform (Push Mechanism → Test), log Odoo
+không có 401 cho request đó; trên Odoo, store nhận được bản ghi dữ liệu thô.
+
+## 3. Push key riêng cho từng môi trường
+
+Push key (field `Shopee Push Partner Key` trên store Shopee, `shopee_push_partner_key`, chỉ Omnichannel Administrator thấy) dùng để
+xác thực webhook. Nếu để trống, code dùng tạm Partner Key, nên phải đặt rõ.
+
+Checklist cho mỗi môi trường:
+
+- [ ] Staging dùng app Shopee **test/sandbox** riêng; prod dùng app **live** riêng.
+      Không dùng chung partner key hoặc push key giữa staging và prod.
+- [ ] Mỗi store Shopee trên mỗi môi trường có `Shopee Push Partner Key` được nhập rõ,
+      không để trống dựa vào Partner Key.
+- [ ] Push URL đăng ký trên Shopee của mỗi app trỏ đúng tên miền môi trường đó.
+- [ ] Khoá lưu trong trình quản lý secret của đội (không trong repo, ticket, chat);
+      ghi người giữ và ngày xoay khoá gần nhất.
+- [ ] Khi khôi phục DB prod sang staging: xoá/thay toàn bộ partner key, push key,
+      access/refresh token trên staging ngay sau restore, trước khi bật cron.
+- [ ] Khi nghi lộ khoá: tạo push key mới trên Shopee, cập nhật Odoo, thử push,
+      rồi thu hồi khoá cũ.
+
+## 4. Tiêu chí đóng #27 trên từng môi trường
+
+| Hạng mục | Staging | Prod |
+|---|---|---|
+| `limit_req` trên `/omni/shopee/webhook*`, thử ra `429` | ☐ | ☐ |
+| `client_max_body_size 1m`, thử ra `413` tại nginx | ☐ | ☐ |
+| `proxy_mode = True`, Odoo không mở cổng ra ngoài, `web.base.url` đúng | ☐ | ☐ |
+| Push thử từ Shopee qua proxy được chấp nhận (2xx) | ☐ | ☐ |
+| Push key riêng cho môi trường, đã nhập trên mọi store | ☐ | ☐ |
+
+## Đã bỏ qua, chưa kiểm tra, rủi ro
+
+- Chưa chạy trên server staging/prod thật (chưa có server). Các ngưỡng `limit_req`
+  là mặc định, chưa đo theo lưu lượng Shopee thật.
+- Không thêm rate limit trong ứng dụng; route app vẫn có chi phí O(số store) với
+  request vượt qua nginx.
+- Nếu có CDN/load balancer đứng trước nginx, `$remote_addr` là IP của lớp đó: cần
+  `real_ip_header`/`set_real_ip_from` cho đúng dải IP, nếu không rate limit gộp mọi client.

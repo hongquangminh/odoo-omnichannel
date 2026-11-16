@@ -74,7 +74,7 @@ Số test thực tế, bằng chứng lint và ma trận trước/sau nằm tron
 - Sau giới hạn body, app vẫn có chi phí O(số store); phần băm phụ thuộc số khoá/URL phân biệt.
   Chưa có rate limit app. DevOps cần đặt nginx `limit_req` và `client_max_body_size 1m`; thay đổi hạ tầng ngoài PR này.
 - Mỗi môi trường dùng push key riêng. Sau reverse proxy tin cậy, bật `proxy_mode` và cấu hình URL public đúng.
-  Đây là hướng dẫn triển khai, PR không tự thay cấu hình môi trường.
+  Đây là hướng dẫn triển khai, PR không tự thay cấu hình môi trường. Cấu hình mẫu và checklist: [DEPLOY_WEBHOOK_OPS.md](DEPLOY_WEBHOOK_OPS.md) (#27).
 - F3: HMAC hiện vẫn ký text được decode UTF-8 theo hành vi cũ. Chuyển sang ký bytes cần PR tiếp theo
   với test tương thích riêng; không thay giao thức ký trong lần sửa này.
 
