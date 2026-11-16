@@ -123,7 +123,7 @@ class OmniShopeeImportHold(models.Model):
         error = self._shopee_auto_recovery()
         if error:
             store._shopee_notify(
-                const.HOLD_ACTIVITY_SUMMARY,
+                const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY,
                 _(
                     'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
                     'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
@@ -136,7 +136,7 @@ class OmniShopeeImportHold(models.Model):
             )
         else:
             store._shopee_notify(
-                const.HOLD_ACTIVITY_SUMMARY,
+                const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY,
                 _(
                     'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
                     'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
@@ -694,7 +694,7 @@ class OmniShopeeImportHoldLine(models.Model):
                 'order_count': len(members),
             })
             line.store_id._shopee_notify(
-                const.HOLD_TECH_ACTIVITY_SUMMARY,
+                const.HOLD_TECH_ACTIVITY_TYPE, const.HOLD_TECH_ACTIVITY_SUMMARY,
                 _(
                     'Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: %(reasons)s',
                     lo=line.lo,

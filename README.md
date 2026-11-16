@@ -67,6 +67,22 @@ Cài chung với `sale_shopee` không gây lỗi model/field vì các trường 
 
 **Giới hạn:** Chốt chặn chỉ kiểm tra khi cấu hình phía `omni_shopee` thay đổi. Bật lại/tạo shop từ phía `sale_shopee` sau đó, cấu hình xung đột đã tồn tại trước khi nâng cấp, hoặc hai giao dịch kích hoạt đồng thời ở hai connector chưa được ngăn chặn. Kế thừa model chuẩn để chặn chiều ngược lại bằng cơ chế Odoo cần module cầu nối phụ thuộc cả hai connector; không dùng vá động registry trong module này. Quản trị viên phải giữ một connector duy nhất hoạt động cho mỗi shop, kể cả khi có nhiều database Odoo.
 
+## Nâng cấp marker cảnh báo (#28)
+
+Khi nâng `omni_shopee`, `omni_shopee_return` và `omni_shopee_payment` lên
+`20.0.1.0.1`, cập nhật cả ba module trước khi chạy lại worker/cron. Script nâng cấp
+chuyển activity To-Do cũ sang loại riêng cho import giữ mốc, import cần kỹ thuật và
+lỗi hạch toán escrow. Cảnh báo lệch tiền hoàn giữ nguyên loại thông điệp cũ, được gắn
+`mail.message.omni_shopee_refund_key` theo ID tiền tệ và số tiền; nội dung dịch chỉ
+để hiển thị. Các marker này không phụ thuộc ngôn ngữ đang bật hoặc bản dịch hiện tại.
+
+Script nhận diện tiêu đề tiếng Anh/Việt đã phát hành, kể cả khi `vi_VN` đã tắt;
+không sửa người nhận, nội dung hoặc xoá cảnh báo trùng đã có. Với chatter, chỉ gắn
+marker cho notification trên đơn thuộc store Shopee (đơn hoàn tính theo store của đơn gốc) có tiêu đề và số tiền/tiền tệ
+cũ nhận diện được. Cảnh báo đã sửa tay, bản dịch tuỳ chỉnh trước nâng cấp hoặc đơn
+đã đổi tiền tệ cần rà soát riêng. Đây là bước chuyển dữ liệu một lần; lúc chạy
+không còn so tiêu đề hay nội dung thông điệp để quyết định tạo cảnh báo mới.
+
 ## Bảo đảm nghiệp vụ & Kỹ thuật
 
 Danh sách bảo đảm nghiệp vụ (Spec 5.3) và test chứng minh từng bảo đảm nằm ở [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
