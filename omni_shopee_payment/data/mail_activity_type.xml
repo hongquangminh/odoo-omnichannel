@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="activity_type_escrow_posting_error" model="mail.activity.type">
+        <field name="name">Shopee Escrow Posting Error</field>
+        <field name="res_model">omni.shopee.escrow</field>
+    </record>
+</odoo>

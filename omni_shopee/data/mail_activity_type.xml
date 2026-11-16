@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="activity_type_import_held" model="mail.activity.type">
+        <field name="name">Shopee: order import checkpoint held (dense window)</field>
+        <field name="res_model">omni.store</field>
+    </record>
+    <record id="activity_type_import_technical" model="mail.activity.type">
+        <field name="name">Shopee: dense window needs technical attention</field>
+        <field name="res_model">omni.store</field>
+    </record>
+</odoo>

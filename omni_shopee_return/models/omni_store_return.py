@@ -13,7 +13,6 @@ import psycopg2.errors
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.fields import Domain
 from odoo.tools.float_utils import float_compare
 
 from odoo.addons.omni_shopee import const
@@ -93,14 +92,12 @@ class OmniStore(models.Model):
         so_total = abs(return_so.amount_total)
 
         if float_compare(so_total, refund_amount, precision_rounding=currency.rounding) != 0:
-            token = f'({refund_amount} {currency.name})'
-            titles = {self.with_context(lang=code).env._('REFUND AMOUNT MISMATCH WARNING')
-                      for code in self.env['res.lang'].search([]).mapped('code')}
-            existing_msg = self.env['mail.message'].search(
-                Domain('model', '=', return_so._name)
-                & Domain('res_id', '=', return_so.id)
-                & Domain.OR(Domain('body', 'ilike', title) for title in titles)
-                & Domain('body', 'ilike', f'%{token}%'), limit=1)
+            refund_key = f'{currency.id}:{float(refund_amount)}'
+            existing_msg = self.env['mail.message'].search([
+                ('model', '=', return_so._name),
+                ('res_id', '=', return_so.id),
+                ('omni_shopee_refund_key', '=', refund_key),
+            ], limit=1)
 
             if not existing_msg:
                 body = Markup(self.env._(
@@ -111,6 +108,7 @@ class OmniStore(models.Model):
                     body=body,
                     message_type='notification',
                     subtype_xmlid='mail.mt_comment',
+                    omni_shopee_refund_key=refund_key,
                 )
 
     @staticmethod

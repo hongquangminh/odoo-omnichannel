@@ -52,20 +52,19 @@ class OmniStore(models.Model):
             rec.shopee_import_is_held = bool(rec.id) and rec.channel == 'shopee' and rec._shopee_import_held()
 
     # -- notifications ------------------------------------------------------------------------------------
-    def _shopee_notify(self, summary, note):
-        """One open to-do per summary on the store (a closed one is re-created next time). A text the open to-do
+    def _shopee_notify(self, activity_type_xmlid, summary, note):
+        """One open activity per stable type on the store (a closed one is re-created next time). A text the open to-do
         does not have yet is added to it, so the reasons of several lines are all there. The text is escaped:
         it may hold the message of an exception.
         """
         self.ensure_one()
-        summaries = [self.with_context(lang=code).env._(summary)
-                     for code in self.env['res.lang'].search([]).mapped('code')]
+        activity_type = self.env.ref(activity_type_xmlid)
         summary = self.env._(summary)
         activity_model = self.env['mail.activity'].sudo()
         activity = activity_model.search([
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
-            ('summary', 'in', summaries),
+            ('activity_type_id', '=', activity_type.id),
         ], limit=1)
         html = Markup('<p>%s</p>') % note
         if activity:
@@ -75,7 +74,7 @@ class OmniStore(models.Model):
         admin = self.env.ref('base.user_admin', raise_if_not_found=False)
         user = self.alert_user_ids[:1] or self.create_uid or admin or self.env.user
         return activity_model.create({
-            'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
+            'activity_type_id': activity_type.id,
             'res_model_id': self.env['ir.model']._get_id(self._name),
             'res_id': self.id,
             'user_id': user.id,
@@ -83,15 +82,14 @@ class OmniStore(models.Model):
             'note': html,
         })
 
-    def _shopee_close_notice(self, summary):
-        """Mark done the open to-do of this summary on the store: its cause is gone."""
+    def _shopee_close_notice(self, activity_type_xmlid):
+        """Mark done open activities of this stable type on the store: its cause is gone."""
         self.ensure_one()
-        summaries = [self.with_context(lang=code).env._(summary)
-                     for code in self.env['res.lang'].search([]).mapped('code')]
+        activity_type = self.env.ref(activity_type_xmlid)
         self.env['mail.activity'].sudo().search([
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
-            ('summary', 'in', summaries),
+            ('activity_type_id', '=', activity_type.id),
         ]).action_feedback(feedback=_('Resolved automatically.'))
 
     def action_shopee_open_holds(self):
@@ -315,7 +313,7 @@ class OmniStore(models.Model):
         if not self.env['omni.shopee.import.hold'].sudo().search_count([
             ('store_id', '=', self.id), ('state', '=', 'held')
         ]):
-            self._shopee_close_notice(const.HOLD_ACTIVITY_SUMMARY)
+            self._shopee_close_notice(const.HOLD_ACTIVITY_TYPE)
         self._shopee_import_log(
             'run.released',
             f'run {hold.run_id}: dense windows recovered, resume date {self.last_receive_orders_datetime}',

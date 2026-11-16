@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0+e-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 04:31+0000\n"
-"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"POT-Creation-Date: 2026-11-16 08:49+0000\n"
+"PO-Revision-Date: 2026-11-16 08:49+0000\n"
 "Last-Translator: Minh Hong\n"
 "Language-Team: Vietnamese\n"
 "Language: vi_VN\n"
@@ -144,6 +144,7 @@ msgstr "Vị trí nhận hàng hoàn từ Shopee"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__display_name
@@ -184,6 +185,7 @@ msgstr "Ngày thấy lần đầu"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__id
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__id
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__id
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__id
@@ -297,12 +299,6 @@ msgstr "Các đơn gốc không được tạo thành vòng lặp."
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Process Shopee Return: %s"
 msgstr "Xử Lý Đơn Trả Hàng Shopee: %s"
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid "REFUND AMOUNT MISMATCH WARNING"
-msgstr "CẢNH BÁO LỆCH TIỀN HOÀN"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
@@ -1007,3 +1003,14 @@ msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng (Mã: "
 "<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
 " khẩn cấp và xử lý kiện hàng!"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_mail_message
+msgid "Message"
+msgstr "Thông điệp"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_mail__omni_shopee_refund_key
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__omni_shopee_refund_key
+msgid "Shopee Refund Warning Key"
+msgstr "Khoá cảnh báo tiền hoàn Shopee"
