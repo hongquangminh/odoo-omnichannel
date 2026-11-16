@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Shopee Returns",
     "summary": "Return order foundation for Shopee",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.0.1",
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",

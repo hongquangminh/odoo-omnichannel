@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0+e-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 05:59+0000\n"
-"PO-Revision-Date: 2026-11-16 05:59+0000\n"
+"POT-Creation-Date: 2026-11-16 08:49+0000\n"
+"PO-Revision-Date: 2026-11-16 08:49+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -1194,8 +1194,14 @@ msgid "Shopee Escrow Fee Line"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:mail.activity.type,name:omni_shopee_payment.activity_type_escrow_posting_error
+msgid "Shopee Escrow Posting Error"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/tests/test_i18n.py:0
 msgid "Shopee Escrow Posting Error: %s"
 msgstr ""
 

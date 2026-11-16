@@ -1,8 +1,13 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,missing-function-docstring
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
+import runpy
+from unittest.mock import patch
+
 from odoo.exceptions import ValidationError
 from odoo.tests import TransactionCase, tagged
+from odoo.tools import file_path
+from odoo.tools.translate import code_translations
 
 
 @tagged("post_install", "-at_install", "omni_i18n")
@@ -26,6 +31,8 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(label, "Mã yêu cầu hoàn")
         self.assertEqual(self.env.ref("omni_shopee_return.menu_shopee_order_skipped_return_accounting").name,
                          "Yêu cầu hoàn chờ đơn gốc")
+        label = self.env["mail.message"].fields_get(["omni_shopee_refund_key"])["omni_shopee_refund_key"]["string"]
+        self.assertEqual(label, "Khoá cảnh báo tiền hoàn Shopee")
 
     def test_refund_warning_is_not_duplicated_across_languages(self):
         store = self.env["omni.store"].create({"name": "I18N Return Store", "channel": "shopee"})
@@ -35,3 +42,55 @@ class TestVietnamese(TransactionCase):
         warnings = order.message_ids.filtered(lambda message: "123" in str(message.body))
         self.assertEqual(len(warnings), 1)
         self.assertIn("CẢNH BÁO LỆCH TIỀN HOÀN", str(warnings.body))
+
+    def _check_refund_notice_survives_language_change(self, deactivate):
+        store = self.env["omni.store"].create({"name": "Stable Refund", "channel": "shopee"})
+        order = self.env["sale.order"].create({"partner_id": self.env.user.partner_id.id})
+        store._shopee_check_refund_amount_mismatch(order, 123)
+        warnings = order.message_ids.filtered(lambda message: "123" in str(message.body))
+        self.assertEqual(len(warnings), 1)
+        if deactivate:
+            self.env["res.lang"].with_context(lang="en_US").search([("code", "=", "vi_VN")]).active = False
+            store = store.with_context(lang="en_US")
+        translations = dict(code_translations.get_python_translations("omni_shopee_return", "vi_VN"))
+        for source in list(translations):
+            if "REFUND AMOUNT MISMATCH WARNING" in source:
+                translations[source] = ("Changed warning: refund %(refund)s, currency %(currency)s, "
+                                        "total %(total)s.")
+        with patch.dict(code_translations.python_translations, {("omni_shopee_return", "vi_VN"): translations}):
+            store._shopee_check_refund_amount_mismatch(order, 123)
+        self.assertEqual(order.message_ids.filtered(lambda message: "123" in str(message.body)), warnings)
+        store._shopee_check_refund_amount_mismatch(order, 456)
+        self.assertEqual(len(order.message_ids.filtered(lambda message: "456" in str(message.body))), 1)
+
+    def test_refund_notice_survives_deactivated_language(self):
+        self._check_refund_notice_survives_language_change(deactivate=True)
+
+    def test_refund_notice_survives_changed_translation(self):
+        self._check_refund_notice_survives_language_change(deactivate=False)
+
+    def test_upgrade_tags_only_legacy_refund_notifications(self):
+        store = self.env["omni.store"].create({"name": "Legacy Refund", "channel": "shopee"})
+        origin = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": store.id})
+        # Real Shopee return orders carry no store; they reach it through the origin order.
+        order = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": False, "omni_is_return": True,
+            "omni_return_origin_id": origin.id, "omni_shopee_return_sn": "LEGACY-RET-1"})
+        for lang, amount in (("en_US", 123), ("vi_VN", 456)):
+            store.with_context(lang=lang)._shopee_check_refund_amount_mismatch(order, amount)
+        warnings = order.message_ids.filtered("omni_shopee_refund_key")
+        self.assertEqual(len(warnings), 2)
+        warnings.write({"omni_shopee_refund_key": False})
+        unrelated = order.message_post(body=warnings[0].body, message_type="comment", subtype_xmlid="mail.mt_comment")
+        self.env["res.lang"].with_context(lang="en_US").search([("code", "=", "vi_VN")]).active = False
+        store = store.with_context(lang="en_US")
+        migrate = runpy.run_path(file_path(
+            "omni_shopee_return/migrations/20.0.1.0.1/post-stable-notice-markers.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.0")
+        migrate(self.env.cr, "20.0.1.0.0")
+        for amount in (123.0, 456.0):
+            store._shopee_check_refund_amount_mismatch(order, amount)
+        self.assertEqual(order.message_ids.filtered("omni_shopee_refund_key"), warnings)
+        self.assertFalse(unrelated.omni_shopee_refund_key)
