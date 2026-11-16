@@ -78,7 +78,7 @@ lỗi hạch toán escrow. Cảnh báo lệch tiền hoàn giữ nguyên loại 
 
 Script nhận diện tiêu đề tiếng Anh/Việt đã phát hành, kể cả khi `vi_VN` đã tắt;
 không sửa người nhận, nội dung hoặc xoá cảnh báo trùng đã có. Với chatter, chỉ gắn
-marker cho notification trên đơn thuộc store Shopee có tiêu đề và số tiền/tiền tệ
+marker cho notification trên đơn thuộc store Shopee (đơn hoàn tính theo store của đơn gốc) có tiêu đề và số tiền/tiền tệ
 cũ nhận diện được. Cảnh báo đã sửa tay, bản dịch tuỳ chỉnh trước nâng cấp hoặc đơn
 đã đổi tiền tệ cần rà soát riêng. Đây là bước chuyển dữ liệu một lần; lúc chạy
 không còn so tiêu đề hay nội dung thông điệp để quyết định tạo cảnh báo mới.
