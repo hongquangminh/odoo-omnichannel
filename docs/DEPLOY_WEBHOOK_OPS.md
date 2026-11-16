@@ -96,3 +96,5 @@ Checklist cho mỗi môi trường:
   request vượt qua nginx.
 - Nếu có CDN/load balancer đứng trước nginx, `$remote_addr` là IP của lớp đó: cần
   `real_ip_header`/`set_real_ip_from` cho đúng dải IP, nếu không rate limit gộp mọi client.
+
+<!-- ci docs-only gate self-test -->
