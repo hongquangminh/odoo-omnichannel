@@ -24,13 +24,13 @@ class ShopeeWebhook(WebhookBaseController):
         return [] if has_auth else ['Authorization']
 
     def _omni_check_signature(self, store, signature: str) -> bool:
-        """Reuse decoded body within one app request while preserving the channel verification hook."""
+        """Reuse raw bytes within one app request while preserving the channel verification hook."""
         cache = _SIGNATURE_CACHE.get()
         if cache is None:
             return super()._omni_check_signature(store, signature)
         return self._verify_channel_signature(store, cache['raw_body'], signature)
 
-    def _verify_channel_signature(self, store, raw_body: str, signature: str) -> bool:
+    def _verify_channel_signature(self, store, raw_body: bytes, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
         if not signature or not isinstance(signature, str) or not signature.isascii():
             return False
@@ -47,7 +47,6 @@ class ShopeeWebhook(WebhookBaseController):
             if canonical_url not in candidate_urls:
                 candidate_urls.append(canonical_url)
 
-        raw_body_str = raw_body if isinstance(raw_body, str) else (raw_body or b'').decode('utf-8', errors='replace')
         cache = _SIGNATURE_CACHE.get()
         if cache is None:
             cache = {'messages': {}, 'matches': {}}
@@ -57,7 +56,7 @@ class ShopeeWebhook(WebhookBaseController):
             pair = (signing_key, url)
             if pair not in cache['matches']:
                 if url not in cache['messages']:
-                    cache['messages'][url] = f"{url}|{raw_body_str}".encode('utf-8')
+                    cache['messages'][url] = url.encode('utf-8') + b'|' + raw_body
                 expected_sign = hmac.new(signing_key, cache['messages'][url], hashlib.sha256).hexdigest()
                 try:
                     cache['matches'][pair] = hmac.compare_digest(expected_sign.lower(), signature.strip().lower())
@@ -65,7 +64,17 @@ class ShopeeWebhook(WebhookBaseController):
                     return False
             matched |= cache['matches'][pair]
 
-        return bool(secret_key) and matched
+        if not secret_key or not matched:
+            return False
+        # Reject invalid encoding uniformly, after all HMAC comparisons and before JSON/logging.
+        if 'valid_utf8' not in cache:
+            try:
+                raw_body.decode('utf-8')
+            except UnicodeDecodeError:
+                cache['valid_utf8'] = False
+            else:
+                cache['valid_utf8'] = True
+        return cache['valid_utf8']
 
     def _authentication_failure(self):
         """Do not disclose which identity, header, key or signature check failed."""
@@ -153,7 +162,7 @@ class ShopeeWebhook(WebhookBaseController):
 
         stores = request.env['omni.store'].sudo().search([('channel', '=', 'shopee')])
         token = _SIGNATURE_CACHE.set({
-            'raw_body': request.httprequest.get_data(as_text=True), 'messages': {}, 'matches': {},
+            'raw_body': self._get_raw_body(), 'messages': {}, 'matches': {},
         })
         try:
             # Inspect every store, but hash/compare each shared key/URL only once.
