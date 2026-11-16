@@ -2546,3 +2546,9 @@ msgid ""
 msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %s, nhưng Phiếu xuất "
 "kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Cannot activate Shopee synchronization: shop %(shop_id)s is already synchronized by sale_shopee. Archive the shop in sale_shopee before activating omni_shopee."
+msgstr "Không thể kích hoạt đồng bộ Shopee: shop %(shop_id)s đang được sale_shopee đồng bộ. Hãy lưu trữ shop trong sale_shopee trước khi kích hoạt omni_shopee."
