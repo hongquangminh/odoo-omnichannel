@@ -37,36 +37,36 @@ class OmniStorePayment(models.Model):
     """Accounting settings separated from marketplace credentials and operations."""
 
     _inherit = 'omni.store'
-    shopee_escrow_sync_enabled = fields.Boolean(string='Đồng bộ escrow')
-    shopee_escrow_start_date = fields.Date(string='Bắt đầu đồng bộ escrow từ')
+    shopee_escrow_sync_enabled = fields.Boolean(string='Sync Escrow')
+    shopee_escrow_start_date = fields.Date(string='Sync Escrow From')
     shopee_escrow_sync_state_ids = fields.One2many('omni.shopee.escrow.sync.state', 'store_id')
-    shopee_wallet_journal_id = fields.Many2one('account.journal', string='Journal ví Shopee',
+    shopee_wallet_journal_id = fields.Many2one('account.journal',
                                                domain=[('type', '=', 'bank')])
 
-    shopee_vendor_partner_id = fields.Many2one('res.partner', string='Đối tác Shopee (nhà cung cấp)')
-    shopee_fee_clearing_account_id = fields.Many2one('account.account', string='TK phải trả Shopee tạm tính')
-    shopee_fee_account_commission_id = fields.Many2one('account.account', string='TK phí cố định')
-    shopee_fee_account_service_id = fields.Many2one('account.account', string='TK phí dịch vụ')
-    shopee_fee_account_transaction_id = fields.Many2one('account.account', string='TK phí thanh toán')
-    shopee_fee_account_ams_id = fields.Many2one('account.account', string='TK phí AMS')
-    shopee_fee_account_shipping_id = fields.Many2one('account.account', string='TK phí vận chuyển')
-    shopee_fee_account_return_shipping_id = fields.Many2one('account.account', string='TK phí ship hoàn')
-    shopee_fee_account_other_id = fields.Many2one('account.account', string='TK phí khác')
-    shopee_adjustment_account_id = fields.Many2one('account.account', string='TK điều chỉnh Shopee')
-    shopee_payment_tolerance = fields.Float(string='Ngưỡng lệch cho phép', default=1.0)
-    shopee_escrow_wait_days = fields.Integer(string='Số ngày chờ hoá đơn / credit note', default=7)
-    shopee_auto_credit_note = fields.Boolean(string='Tự tạo credit note đơn hoàn', default=True)
+    shopee_vendor_partner_id = fields.Many2one('res.partner', string='Shopee Partner (Vendor)')
+    shopee_fee_clearing_account_id = fields.Many2one('account.account', string='Shopee Provisional Payable Account')
+    shopee_fee_account_commission_id = fields.Many2one('account.account', string='Fixed Fee Account')
+    shopee_fee_account_service_id = fields.Many2one('account.account', string='Service Fee Account')
+    shopee_fee_account_transaction_id = fields.Many2one('account.account', string='Transaction Fee Account')
+    shopee_fee_account_ams_id = fields.Many2one('account.account', string='AMS Fee Account')
+    shopee_fee_account_shipping_id = fields.Many2one('account.account', string='Shipping Fee Account')
+    shopee_fee_account_return_shipping_id = fields.Many2one('account.account', string='Return Shipping Fee Account')
+    shopee_fee_account_other_id = fields.Many2one('account.account', string='Other Fees Account')
+    shopee_adjustment_account_id = fields.Many2one('account.account')
+    shopee_payment_tolerance = fields.Float(string='Allowed Difference', default=1.0)
+    shopee_escrow_wait_days = fields.Integer(string='Days to Wait for Invoice / Credit Note', default=7)
+    shopee_auto_credit_note = fields.Boolean(string='Automatically Create Return Credit Notes', default=True)
     shopee_return_allowance_account_id = fields.Many2one(
-        'account.account', string='TK giảm giá hàng bán (khách giữ hàng)',
+        'account.account', string='Sales Allowance Account (Customer Keeps Goods)',
         domain=[('account_type', 'in', ('income', 'income_other'))],
-        help='Dòng doanh thu của credit note đơn hoàn không có hàng về (chỉ hoàn tiền, hoặc Shopee huỷ / chưa lấy '
-             'hàng hoàn), ví dụ 5213. Để trống: giữ TK doanh thu của sản phẩm.')
+        help=('Income line on a return credit note with no goods returned (refund only, or Shopee cancelled / has '
+              "not collected the return), e.g. 5213. Leave empty to keep the product's income account."))
 
     shopee_return_goods_account_id = fields.Many2one(
-        'account.account', string='TK hàng bán bị trả lại',
+        'account.account', string='Sales Returns Account',
         domain=[('account_type', 'in', ('income', 'income_other'))],
-        help='Dòng doanh thu của credit note đơn hoàn có hàng về kho, ví dụ 5212. Khác TK giảm giá hàng bán. '
-             'Để trống: giữ TK doanh thu của sản phẩm.')
+        help=('Income line on a return credit note with goods received back into stock, e.g. 5212. Different from '
+              "the sales allowance account. Leave empty to keep the product's income account."))
 
     def _shopee_wallet_method_lines(self):
         journal = self.shopee_wallet_journal_id
@@ -82,29 +82,32 @@ class OmniStorePayment(models.Model):
                 lines = integration._shopee_wallet_method_lines()
                 if not lines or lines.filtered(lambda line: not line.payment_account_id):
                     raise ValidationError(self.env._(
-                        'Journal "%s": mọi phương thức thanh toán vào/ra phải có tài khoản outstanding, '
-                        'nếu không payment sẽ không sinh bút toán phí.', journal.display_name))
+                        'Journal "%s": all inbound/outbound payment methods must have an outstanding account, '
+                        'otherwise payments will not generate fee entries.', journal.display_name))
                 if company and journal.company_id != company:
-                    raise ValidationError(self.env._('Journal ví Shopee phải thuộc công ty %s.', company.name))
+                    raise ValidationError(self.env._(
+                        'The Shopee wallet journal must belong to company %s.', company.name))
             for field in FEE_ACCOUNT_FIELDS:
                 account = integration[field]
                 if account and company and company not in account.company_ids:
                     raise ValidationError(self.env._(
-                        'Tài khoản %(acc)s không thuộc công ty %(co)s.', acc=account.display_name, co=company.name))
+                        'Account %(acc)s does not belong to company %(co)s.',
+                        acc=account.display_name, co=company.name))
             partner = integration.shopee_vendor_partner_id
             if partner.company_id and company and partner.company_id != company:
-                raise ValidationError(self.env._('Đối tác Shopee phải dùng chung hoặc thuộc công ty %s.', company.name))
+                raise ValidationError(self.env._(
+                    'The Shopee partner must be shared or belong to company %s.', company.name))
             for field in ('shopee_return_allowance_account_id', 'shopee_return_goods_account_id'):
                 account = integration[field]
                 if account and (account.account_type not in ('income', 'income_other')
                                 or (company and company not in account.company_ids)):
                     raise ValidationError(self.env._(
-                        '%(label)s %(acc)s phải là tài khoản doanh thu của công ty %(co)s.',
+                        '%(label)s %(acc)s must be an income account of company %(co)s.',
                         label=integration._fields[field].string, acc=account.display_name, co=company.name))
             allowance = integration.shopee_return_allowance_account_id
             if allowance and allowance == integration.shopee_return_goods_account_id:
                 raise ValidationError(self.env._(
-                    'TK giảm giá hàng bán và TK hàng bán bị trả lại phải khác nhau (%s).', allowance.display_name))
+                    'The sales allowance and sales returns accounts must be different (%s).', allowance.display_name))
 
     def _shopee_escrow_sync_state(self):
         self.ensure_one()
@@ -118,7 +121,7 @@ class OmniStorePayment(models.Model):
                     state = state_model.create({'store_id': self.id})
             except psycopg2.errors.UniqueViolation:
                 raise_transient_error(
-                    self.env, self.env._('Trạng thái escrow đang được tạo ở giao dịch khác.'), seconds=30)
+                    self.env, self.env._('The escrow sync state is being created in another transaction.'), seconds=30)
         return state
 
     @api.private
@@ -128,7 +131,7 @@ class OmniStorePayment(models.Model):
         # Accountants cannot read stores: only company_id may be read before the company check.
         company = self.sudo().with_context(prefetch_fields=False).company_id
         if company not in self.env.companies:
-            raise AccessError(self.env._('Cửa hàng không thuộc công ty được phép.'))
+            raise AccessError(self.env._('The store does not belong to an allowed company.'))
         # Read only accounting configuration after the company check; never return an elevated recordset.
         store = self.sudo().with_context(prefetch_fields=False)
         return {
@@ -172,11 +175,11 @@ class OmniStorePayment(models.Model):
         """List missing mandatory accounting settings without reading the store directly."""
         settings = self._shopee_payment_settings()
         required = {
-            'escrow_start_date': self.env._('Ngày bắt đầu'),
-            'wallet_journal': self.env._('Journal ví Shopee'),
-            'vendor_partner': self.env._('Đối tác Shopee'),
-            'fee_clearing_account': self.env._('TK phải trả Shopee tạm tính'),
-            'adjustment_account': self.env._('TK điều chỉnh Shopee'),
+            'escrow_start_date': self.env._('Start Date'),
+            'wallet_journal': self.env._('Shopee Wallet Journal'),
+            'vendor_partner': self.env._('Shopee Partner'),
+            'fee_clearing_account': self.env._('Shopee Provisional Payable Account'),
+            'adjustment_account': self.env._('Shopee Adjustment Account'),
         }
         return [label for key, label in required.items() if not settings[key]]
 
@@ -214,7 +217,7 @@ class OmniStorePayment(models.Model):
                         'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
             except psycopg2.errors.UniqueViolation:
                 raise_transient_error(
-                    self.env, self.env._('Escrow %s đang được tạo ở giao dịch khác.', order_sn), seconds=30)
+                    self.env, self.env._('Escrow %s is being created in another transaction.', order_sn), seconds=30)
         elif order and not escrow.order_id:
             escrow.order_id = order
         if not escrow.currency_id:
@@ -274,7 +277,7 @@ class OmniStorePayment(models.Model):
             return items
         if time_to - time_from <= DISCOVERY_MIN_SLICE_SECONDS:
             raise EscrowListingIncomplete(self.env._(
-                'Quá nhiều escrow trong %s giây, không quét hết được.', time_to - time_from))
+                'Too many escrows in %s seconds; cannot scan them all.', time_to - time_from))
         middle = (time_from + time_to) // 2
         return self._shopee_escrow_list_window(time_from, middle) + self._shopee_escrow_list_window(middle, time_to)
 

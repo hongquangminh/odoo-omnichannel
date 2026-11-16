@@ -70,7 +70,7 @@ class ShopeeEscrow(models.Model):
     post_release_return = fields.Boolean(tracking=True)
     _integration_order_sn_unique = models.Constraint(
         'unique(store_id, order_sn)',
-        'Mỗi đơn Shopee chỉ có một bản ghi escrow.',
+        'Each Shopee order can have only one escrow record.',
     )
 
     @api.depends('line_ids.amount')
@@ -124,14 +124,14 @@ class ShopeeEscrow(models.Model):
             frozen = self.filtered(lambda escrow: escrow._is_frozen())
             if frozen:
                 raise UserError(self.env._(
-                    'Escrow %(sn)s đã đối soát: không sửa được %(fields)s.',
+                    'Escrow %(sn)s is settled: cannot edit %(fields)s.',
                     sn=', '.join(frozen.mapped('order_sn')), fields=', '.join(sorted(touched))))
         return super().write(vals)
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_settled(self):
         if self.filtered('settlement_log_ids') or self.filtered(lambda escrow: escrow._is_frozen()):
-            raise UserError(self.env._('Không xoá được escrow đã có lịch sử đối soát.'))
+            raise UserError(self.env._('Cannot delete escrow with settlement history.'))
 
     def _sync_state_after_apply(self):
         """The only state transitions done by sync (spec §4.4 step 4, S1)."""
@@ -153,7 +153,7 @@ class ShopeeEscrow(models.Model):
                 self.env.cr.execute(f'SELECT id FROM omni_shopee_escrow WHERE id = %s {clause}', [self.id])
         except psycopg2.errors.LockNotAvailable:
             raise_transient_error(
-                self.env, self.env._('Escrow %s đang được xử lý, thử lại sau.', self.order_sn), seconds=30)
+                self.env, self.env._('Escrow %s is being processed; try again later.', self.order_sn), seconds=30)
         self.invalidate_recordset()
         return True
 
@@ -165,7 +165,7 @@ class ShopeeEscrow(models.Model):
         """Stay ready; after the configured wait, move to review (spec §4.5)."""
         days = self.store_id._shopee_payment_settings()['escrow_wait_days']
         if self.ready_since and fields.Datetime.now() - self.ready_since > timedelta(days=days):
-            self._to_review(self.env._('Quá %(days)s ngày: %(reason)s', days=days, reason=reason))
+            self._to_review(self.env._('After %(days)s days: %(reason)s', days=days, reason=reason))
 
     def _settlement_amount(self):
         """What Shopee paid at the release: the escrow after adjustments, without the return claw-backs
@@ -294,11 +294,12 @@ class ShopeeEscrow(models.Model):
             self.env['omni.store']._omni_reraise_if_transient(ex)
             _logger.warning('Shopee escrow %s: backlog post failed [%s]', self.id, type(ex).__name__)
             if isinstance(ex, (UserError, ValidationError, AccessError)):
-                summary = self.env._('Lỗi hạch toán escrow Shopee: %s', self.order_sn)
+                summary = self.env._('Shopee Escrow Posting Error: %s', self.order_sn)
                 if not self.activity_ids.filtered(lambda activity: activity.summary == summary):
                     self.activity_schedule(
                         'mail.mail_activity_data_todo', summary=summary, user_id=self._accounting_alert_user().id,
-                        note=self.env._('Kiểm tra cấu hình kế toán và chứng từ, rồi thử lại đối soát. Lỗi: %s',
+                        note=self.env._('Check the accounting settings and documents, then retry settlement. '
+                                        'Error: %s',
                                         type(ex).__name__))
 
     def _accounting_alert_user(self):
@@ -315,36 +316,38 @@ class ShopeeEscrow(models.Model):
         # Re-evaluation reads this escrow's sale under accounting-only users.
         order = self.sudo().order_id
         if not currency:
-            self._to_review(self.env._('Chưa xác định được tiền tệ Shopee của đơn: không đối soát.'))
+            self._to_review(self.env._("Cannot determine the order's Shopee currency: settlement blocked."))
             return
         if not order:
             self.write({'state': 'skipped', 'skip_reason': 'no_order',
-                        'review_reason': self.env._('Đơn %s chưa có trong Odoo.', self.order_sn)})
+                        'review_reason': self.env._('Order %s is not yet in Odoo.', self.order_sn)})
             return
         invoices = self._order_moves().filtered(lambda m: m.move_type == 'out_invoice')
         if order.state == 'cancel':
             if invoices:
-                self._to_review(self.env._('Đơn đã huỷ nhưng có hoá đơn đã post: cần xử lý tay.'))
+                self._to_review(self.env._('The order is cancelled but has a posted invoice: manual handling is '
+                                           'required.'))
             elif currency.is_zero(self._settlement_amount()):
                 self.write({'state': 'skipped', 'skip_reason': 'cancelled_empty'})
             else:
-                self._to_review(self.env._('Đơn đã huỷ nhưng escrow khác 0.'))
+                self._to_review(self.env._('The order is cancelled but escrow is not zero.'))
             return
         if invoices.filtered(lambda m: m.currency_id != currency):
-            self._to_review(self.env._('Tiền tệ hoá đơn khác tiền tệ escrow (%s).', currency.name))
+            self._to_review(self.env._('Invoice currency differs from escrow currency (%s).', currency.name))
             return
         if not invoices:
-            self._wait_or_timeout(self.env._('chưa có hoá đơn đã post'))
+            self._wait_or_timeout(self.env._('no posted invoice yet'))
             return
         pending = self._pending_return_reason()
         if pending and pending.startswith('missing:'):
-            self._to_review(self.env._('Không tìm thấy đơn hoàn %s trong Odoo.', pending[8:]))
+            self._to_review(self.env._('Return order %s was not found in Odoo.', pending[8:]))
             return
         if pending and pending.startswith('unproven:'):
-            self._wait_or_timeout(self.env._('chờ Shopee xác nhận hoàn tiền đơn hoàn %s', pending[9:]))
+            self._wait_or_timeout(self.env._(
+                'waiting for Shopee to confirm the refund for return order %s', pending[9:]))
             return
         if pending:
-            self._wait_or_timeout(self.env._('chờ credit note đơn hoàn %s', pending[5:]))
+            self._wait_or_timeout(self.env._('waiting for a credit note for return order %s', pending[5:]))
             return
         lines = self._open_receivable_lines()
         receivable = sum(lines.mapped('amount_residual_currency'))
@@ -352,13 +355,13 @@ class ShopeeEscrow(models.Model):
         self.write({'receivable_at_check': receivable, 'difference': difference})
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
         if currency.compare_amounts(abs(difference), tolerance) > 0:
-            reason = self.env._('Lệch %(diff)s: phải thu %(rec)s, escrow %(esc)s, phí %(fee)s.',
+            reason = self.env._('Difference %(diff)s: receivable %(rec)s, escrow %(esc)s, fees %(fee)s.',
                                 diff=difference, rec=receivable, esc=self._settlement_amount(),
                                 fee=self.fee_total)
             self._to_review(reason)
             return
         if currency.is_zero(self._settlement_amount()) and self.line_ids:
-            self._to_review(self.env._('Escrow bằng 0 nhưng có phí — xử lý tay.'))
+            self._to_review(self.env._('Escrow is zero but has fees; handle manually.'))
             return
         self._post_settlement(lines)
 
@@ -388,7 +391,7 @@ class ShopeeEscrow(models.Model):
         date = self._release_date()
         entries = [(line.account_id, line.label, line.amount) for line in self.line_ids]
         if not self.currency_id.is_zero(self.difference):
-            entries.append((settings['adjustment_account'], self.env._('Chênh lệch làm tròn'),
+            entries.append((settings['adjustment_account'], self.env._('Rounding Difference'),
                             self.difference))
         return [{
             'name': f'{self.order_sn} {label}',
@@ -408,27 +411,28 @@ class ShopeeEscrow(models.Model):
         """Re-check, right before posting, what the config constraint cannot guarantee (U5)."""
         missing = self.store_id._shopee_payment_config_missing()
         if missing:
-            return self.env._('Thiếu cấu hình: %s', ', '.join(missing))
+            return self.env._('Missing settings: %s', ', '.join(missing))
         method_line = self._wallet_method_line(inbound)
         if not method_line:
-            return self.env._('Journal ví Shopee không có phương thức thanh toán %s.',
-                              self.env._('vào') if inbound else self.env._('ra'))
+            return self.env._('The Shopee wallet journal has no %s payment method.',
+                              self.env._('inbound') if inbound else self.env._('outbound'))
         if not method_line.payment_account_id:
-            return self.env._('Phương thức "%s" của journal ví Shopee thiếu tài khoản outstanding.', method_line.name)
+            return self.env._('Payment method "%s" on the Shopee wallet journal is missing an outstanding '
+                              'account.', method_line.name)
         bad = self.line_ids.filtered(lambda line: not line.account_id)
         if bad:
-            return self.env._('Dòng phí chưa có tài khoản: %s', ', '.join(bad.mapped('label')))
+            return self.env._('Fee lines without an account: %s', ', '.join(bad.mapped('label')))
         return False
 
     def _assert_payment_move(self, payment, write_offs, method_line):
         """Prove the journal entry really carries the liquidity line and every fee line (U5)."""
         move = payment.move_id
         if not move or move.state != 'posted':
-            raise UserError(self.env._('Payment %s không sinh bút toán đã post.', payment.display_name))
+            raise UserError(self.env._('Payment %s did not generate a posted entry.', payment.display_name))
         liquidity = move.line_ids.filtered(lambda line: line.account_id == method_line.payment_account_id)
         expected_liquidity = payment.amount if payment.payment_type == 'inbound' else -payment.amount
         if len(liquidity) != 1 or self.currency_id.compare_amounts(liquidity.amount_currency, expected_liquidity):
-            raise UserError(self.env._('Bút toán payment sai dòng tiền ví.'))
+            raise UserError(self.env._('The payment entry has an incorrect wallet cash flow line.'))
         remaining = move.line_ids - liquidity
         pairs = []
         for vals in write_offs:
@@ -437,7 +441,7 @@ class ShopeeEscrow(models.Model):
                 and line.name == v['name']
                 and not self.currency_id.compare_amounts(line.amount_currency, v['amount_currency']))[:1]
             if not match:
-                raise UserError(self.env._('Bút toán payment thiếu dòng phí "%s".', vals['name']))
+                raise UserError(self.env._('The payment entry is missing fee line "%s".', vals['name']))
             remaining -= match
             pairs.append((vals, match))
         return pairs
@@ -461,7 +465,7 @@ class ShopeeEscrow(models.Model):
         """
         lines.invalidate_recordset(['amount_residual', 'amount_residual_currency', 'reconciled'])
         if not created:
-            raise UserError(self.env._('Không tạo được đối trừ công nợ.'))
+            raise UserError(self.env._('Could not create receivable reconciliation.'))
         open_lines = lines.filtered(lambda line: not line.reconciled)
         if allow_difference and not self.currency_id.is_zero(self.difference):
             if len(open_lines) == 1 and not self.currency_id.compare_amounts(
@@ -469,7 +473,7 @@ class ShopeeEscrow(models.Model):
                 return
         elif not open_lines:
             return
-        raise UserError(self.env._('Công nợ còn mở sau khi đối trừ: %s', ', '.join(
+        raise UserError(self.env._('Receivable remains open after reconciliation: %s', ', '.join(
             f'{line.move_id.name} {line.amount_residual_currency}' for line in open_lines)))
 
     def _post_settlement(self, receivable_lines):
@@ -495,7 +499,8 @@ class ShopeeEscrow(models.Model):
                     vals = {'settlement_type': 'reconcile', 'reconciled_line_ids': [(6, 0, receivable_lines.ids)]}
                     if not self.currency_id.is_zero(self.difference):
                         self.message_post(body=self.env._(
-                            'Còn lệch %s trong ngưỡng, để mở trên công nợ.', self.difference))
+                            'A difference of %s remains within tolerance; left open on the receivable.',
+                            self.difference))
                 else:
                     method_line = self._wallet_method_line(inbound)
                     write_offs = self._payment_write_off_vals()
@@ -529,17 +534,18 @@ class ShopeeEscrow(models.Model):
         except (UserError, ValidationError) as ex:
             # Accounting failures need the shared retry classifier, without reading store credentials.
             self.env['omni.store']._omni_reraise_if_transient(ex)
-            self._to_review(self.env._('Không đối soát được: %s', ex.args[0]))
+            self._to_review(self.env._('Cannot settle: %s', ex.args[0]))
             return
         label = dict(self._fields['settlement_type'].selection)[self.settlement_type]
-        self.message_post(body=self.env._('Đã đối soát escrow (%s).', label))
+        self.message_post(body=self.env._('Escrow settled (%s).', label))
         if not self.currency_id.is_zero(self.post_release_adjustment):
             self.message_post(body=self.env._(
-                'Shopee thu lại %(amount)s sau ngày trả tiền (hoàn sau khi đơn hoàn tất): khoản này không thuộc lần '
-                'trả tiền đã đối soát; credit note đơn hoàn được xử lý như hoàn sau đối soát (ví Shopee).',
+                'Shopee reclaimed %(amount)s after the release date (return after order completion): this amount '
+                'is outside the settled release; the return credit note is handled as a return after settlement '
+                '(Shopee wallet).',
                 amount=self.post_release_adjustment))
         # Re-evaluation writes chatter only on this escrow's origin.
-        self.sudo().order_id.message_post(body=self.env._('Escrow Shopee %s đã đối soát.', self.order_sn))
+        self.sudo().order_id.message_post(body=self.env._('Shopee escrow %s is settled.', self.order_sn))
 
     def _reevaluate_for_origin(self, order):
         escrows = self.search([('order_id', 'in', order.ids)])
@@ -570,26 +576,28 @@ class ShopeeEscrow(models.Model):
             if escrow.state != 'posted':
                 continue
             late = escrow._late_open_refunds()
-            summary = self.env._('Hoàn trả sau khi escrow %s đã đối soát', escrow.order_sn)
+            summary = self.env._('Return after escrow %s was settled', escrow.order_sn)
             activities = escrow.activity_ids.filtered(lambda a, s=summary: a.summary == s)
             if late and not escrow.post_release_return:
                 escrow.write({'post_release_return': True})
             elif not late and escrow.post_release_return:
                 escrow.write({'post_release_return': False})
-                activities.action_feedback(feedback=self.env._('Credit note hoàn sau đối soát đã đóng.'))
+                activities.action_feedback(feedback=self.env._('The credit note for the return after settlement '
+                                                               'is closed.'))
                 continue
             if late and not activities:
                 escrow.activity_schedule(
                     'mail.mail_activity_data_todo',
                     summary=summary,
-                    note=self.env._('Credit note %s còn mở; khoản Shopee trừ sẽ xử lý ở đối soát ví.',
+                    note=self.env._("Credit note %s is still open; Shopee's deduction will be handled in wallet "
+                                    'reconciliation.',
                                     ', '.join(late.mapped('name'))),
                 )
 
     def _check_manager(self):
         """Restrict cancellation and reopening to accounting managers."""
         if not self.env.user.has_group('account.group_account_manager'):
-            raise AccessError(self.env._('Chỉ quản lý kế toán được thực hiện thao tác này.'))
+            raise AccessError(self.env._('Only accounting managers may perform this action.'))
 
     def action_cancel_settlement(self, reason):
         """Validate ownership of all partials before undoing only this settlement."""
@@ -597,19 +605,21 @@ class ShopeeEscrow(models.Model):
         self._check_manager()
         self.check_access('write')
         if not (reason or '').strip():
-            raise UserError(self.env._('Cần nhập lý do huỷ.'))
+            raise UserError(self.env._('Enter a cancellation reason.'))
         self._lock_row()
         settlement = self.settlement_id
         if self.state != 'posted' or not settlement or settlement.cancelled_at:
-            raise UserError(self.env._('Escrow %s không ở trạng thái đã đối soát.', self.order_sn))
+            raise UserError(self.env._('Escrow %s is not settled.', self.order_sn))
         own = settlement.partial_ids.exists()
         if len(own) != len(settlement.partial_snapshot or []):
-            raise UserError(self.env._('Một phần đối trừ của escrow đã bị gỡ tay: cần xử lý tay.'))
+            raise UserError(self.env._('Part of the escrow reconciliation was removed manually: manual handling '
+                                       'is required.'))
         if settlement.settlement_type == 'payment':
             own_lines = settlement.payment_id.move_id.line_ids
             foreign = (own_lines.matched_debit_ids | own_lines.matched_credit_ids) - own
             if foreign:
-                raise UserError(self.env._('Payment đã được đối trừ với chứng từ khác (%s): cần xử lý tay.',
+                raise UserError(self.env._('The payment was reconciled with another document (%s): manual '
+                                           'handling is required.',
                                            ', '.join(str(pid) for pid in foreign.ids)))
         self._cancel_settlement_unfrozen(reason)
 
@@ -628,7 +638,7 @@ class ShopeeEscrow(models.Model):
             'state': 'to_review', 'settlement_type': False, 'settlement_id': False, 'payment_id': False,
             'reconciled_line_ids': [(5, 0, 0)], 'difference': 0.0, 'receivable_at_check': 0.0,
             'review_reason': self.env._(
-                'Đối soát bị huỷ bởi %(user)s: %(reason)s', user=self.env.user.name, reason=reason),
+                'Settlement cancelled by %(user)s: %(reason)s', user=self.env.user.name, reason=reason),
         })
         escrow.message_post(body=escrow.review_reason)
 
@@ -644,12 +654,12 @@ class ShopeeEscrow(models.Model):
         """Keep manually handled escrows out of automatic settlement."""
         self.check_access('write')
         if not (reason or '').strip():
-            raise UserError(self.env._('Cần nhập lý do.'))
+            raise UserError(self.env._('Enter a reason.'))
         for escrow in self:
             if escrow.state == 'posted':
-                raise UserError(self.env._('Escrow đã đối soát: huỷ đối soát trước.'))
+                raise UserError(self.env._('Escrow is settled: cancel the settlement first.'))
             escrow.write({'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason})
-            escrow.message_post(body=self.env._('Đánh dấu đã xử lý tay: %s', reason))
+            escrow.message_post(body=self.env._('Marked as handled manually: %s', reason))
 
     def action_reopen(self):
         """Let accounting managers reopen manually skipped records."""
@@ -658,7 +668,7 @@ class ShopeeEscrow(models.Model):
         for escrow in self.filtered(lambda e: e.state == 'skipped' and e.skip_reason == 'manual'):
             escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
                           'ready_since': fields.Datetime.now() if escrow.release_time else False})
-            escrow.message_post(body=self.env._('Mở lại bởi %s', self.env.user.name))
+            escrow.message_post(body=self.env._('Reopened by %s', self.env.user.name))
 
     def action_open_reason_wizard(self):
         """Collect the reason without elevating the caller permissions."""

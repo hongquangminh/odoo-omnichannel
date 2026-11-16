@@ -3,7 +3,7 @@
     <menuitem id="menu_shopee_escrow" name="Shopee Escrow"
               parent="omni_core.menu_omni_operations" action="action_shopee_escrow"
               sequence="40" groups="account.group_account_user"/>
-    <menuitem id="menu_shopee_escrow_accounting" name="Đối soát escrow"
+    <menuitem id="menu_shopee_escrow_accounting" name="Settle Escrow"
               parent="omni_shopee_return.menu_shopee_accounting" action="action_shopee_escrow"
               sequence="5" groups="account.group_account_user"/>
 </odoo>

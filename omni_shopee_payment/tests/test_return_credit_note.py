@@ -93,7 +93,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
     def test_manual_button_names_blocker(self):
         origin, _invoice = self._origin()
         return_so = self.make_return(origin, 'R6', status='PROCESSING')
-        with self.assertRaisesRegex(UserError, 'trạng thái'):
+        with self.assertRaisesRegex(UserError, 'status'):
             return_so.action_shopee_create_credit_note()
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
@@ -116,11 +116,13 @@ class TestReturnCreditNote(ShopeePaymentCase):
         with patch.object(Order, '_shopee_create_return_credit_note', side_effect=UserError('cấu hình thuế')):
             for _attempt in range(3):
                 self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
-        failures = return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or ''))
+        failures = return_so.activity_ids.filtered(
+            lambda a: 'Shopee Return Credit Note Creation Error' in (a.summary or ''))
         self.assertEqual(len(failures), 1)
 
     def _failures(self, return_so):
-        return return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or ''))
+        return return_so.activity_ids.filtered(
+            lambda a: 'Shopee Return Credit Note Creation Error' in (a.summary or ''))
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_a_new_failure_reason_replaces_the_stale_one(self):
@@ -311,7 +313,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'posted')  # no refunded return listed by Shopee: not blocking
         draft_refund.action_post()  # only the posting: trigger (e) must do the rest
         self.assertTrue(escrow.post_release_return)
-        self.assertTrue(escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in a.summary))
+        self.assertTrue(escrow.activity_ids.filtered(lambda a: 'Return after escrow' in a.summary))
 
     def test_manual_credit_note_on_origin_is_flagged(self):
         order_sn = '26092879W52MN8'
@@ -347,7 +349,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(escrow.settlement_type, 'payment')
         self.shopee_store._shopee_after_return_sync(return_so)
         self.assertFalse(escrow.post_release_return)
-        self.assertFalse(escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in (a.summary or '')))
+        self.assertFalse(escrow.activity_ids.filtered(lambda a: 'Return after escrow' in (a.summary or '')))
 
     def test_refund_post_by_user_without_escrow_access(self):
         order_sn = '26092879W52MN8'
@@ -370,7 +372,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
         invoice.with_user(billing).action_post()
         self.assertEqual(invoice.state, 'posted')
         self.assertEqual(len(self._refunds(return_so)), 1)
-        self.assertFalse(return_so.activity_ids.filtered(lambda a: 'Lỗi tạo credit note' in (a.summary or '')))
+        self.assertFalse(return_so.activity_ids.filtered(
+            lambda a: 'Shopee Return Credit Note Creation Error' in (a.summary or '')))
 
     def test_lock_busy_skips_silently(self):
         origin, _invoice = self._origin()
@@ -414,7 +417,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
 
     @staticmethod
     def _flag_activities(escrow):
-        return escrow.activity_ids.filtered(lambda a: 'Hoàn trả sau khi escrow' in (a.summary or ''))
+        return escrow.activity_ids.filtered(lambda a: 'Return after escrow' in (a.summary or ''))
 
     def test_flag_cleared_when_late_refund_paid_and_resync_keeps_it(self):
         _order, escrow, refund = self._late_refund_flagged()

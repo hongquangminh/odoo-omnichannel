@@ -1,130 +1,137 @@
 Shopee Escrow & Credit Notes — Odoo 20
 ======================================
 
-Đối soát tiền Shopee đã release với hoá đơn gốc, credit note và phí;
-mỗi đơn có một ``omni.shopee.escrow``. Phụ thuộc ``omni_shopee_return`` và
-``account``. Không gọi API thật khi chạy test.
+Reconcile released Shopee funds against original invoices, credit notes and fees;
+each order has one ``omni.shopee.escrow``. Depends on ``omni_shopee_return`` and
+``account``. Tests never call the real API.
 
-Checklist triển khai bắt buộc
+Required deployment checklist
 -----------------------------
 
 .. note::
-   Các bước 1–3 port có điều chỉnh từ
-   ``integration_shopee_payment/README.rst`` (P/), phần
-   **Operator Deployment & Setup Checklist** tại commit ``7c945c2`` của XEDAP.
-   Không port bước Legacy Orders Review vì lát 2 không migration/backfill.
-   Các bước 4–6 là hướng dẫn mới cho quyền cron và triển khai lát 2.
+   Steps 1–3 are adapted from ``integration_shopee_payment/README.rst`` (P/),
+   **Operator Deployment & Setup Checklist**, at XEDAP commit ``7c945c2``.
+   Legacy Orders Review is not ported because slice 2 has no migration/backfill.
+   Steps 4–6 are new guidance for cron permissions and slice 2 deployment.
 
-1. Tạo journal ngân hàng **Ví Shopee**. Mọi phương thức thanh toán vào/ra
-   phải có ``payment_account_id`` (outstanding). Cấu hình đối tác nhà cung cấp
-   Shopee, tài khoản **Phải trả Shopee tạm tính** loại ``liability_payable``
-   có đối trừ, và tài khoản chi phí điều chỉnh. Có thể cấu hình riêng TK phí
-   cố định, dịch vụ, thanh toán, AMS, vận chuyển, ship hoàn và phí khác;
-   thiếu TK phí riêng thì dùng TK phải trả tạm tính. Không ghi cứng mã TK.
+1. Create a **Shopee Wallet** bank journal. Every inbound/outbound payment
+   method needs ``payment_account_id`` (outstanding). Configure the Shopee vendor,
+   a **Shopee Provisional Payable** account of type ``liability_payable`` with
+   reconciliation enabled, and an adjustment expense account. Separate fixed,
+   service, transaction, AMS, shipping, return shipping and other fee accounts
+   are optional; missing fee accounts fall back to the provisional payable.
+   Account codes are not hard-coded.
 
-2. Trong trạng thái đơn của cửa hàng, bật ``create_invoice`` /
-   ``validate_invoice`` phù hợp tại ``SHIPPED`` (hoặc ``TO_CONFIRM_RECEIVE``),
-   cấu hình journal hoá đơn. **Không thêm cờ ghi payment vào trạng thái đơn.**
-   Lát 2 không chuyển ràng buộc ``register_payment`` / ``apply_advance_payment``
-   của XEDAP vì không có các cờ đó; payment tự động chỉ tạo qua escrow.
+2. In the store's order states, enable ``create_invoice`` / ``validate_invoice``
+   as appropriate at ``SHIPPED`` (or ``TO_CONFIRM_RECEIVE``), and configure the
+   invoice journal. **Do not add payment-registration flags to order states.**
+   Slice 2 does not port XEDAP's ``register_payment`` / ``apply_advance_payment``
+   constraints because those flags do not exist; automatic payments only go
+   through escrow.
 
-3. Trong cửa hàng → Shopee → **Shopee Payment Settings**, chọn journal,
-   đối tác, TK phí/tạm tính, TK điều chỉnh và ``shopee_escrow_start_date``.
-   ``shop_tz`` phải đúng: mốc bắt đầu là 00:00 ngày shop, ngày payment và
-   credit note cũng tính theo múi giờ shop, không theo user cron.
-   Kiểm ngưỡng lệch ``shopee_payment_tolerance`` (mặc định 1.0), thời gian
-   chờ ``shopee_escrow_wait_days`` (7 ngày) và ``shopee_auto_credit_note``.
-   Hai TK doanh thu tuỳ chọn cho khách giữ hàng
-   (``shopee_return_allowance_account_id``) và hàng thực nhập trả
-   (``shopee_return_goods_account_id``) phải khác nhau, cùng công ty;
-   để trống thì giữ TK doanh thu sản phẩm. Chưa bật
-   ``shopee_escrow_sync_enabled`` cho đến khi hoàn thành các bước dưới.
+3. Under Store → Shopee → **Shopee Payment Settings**, select the journal,
+   partner, fee/provisional accounts, adjustment account and
+   ``shopee_escrow_start_date``. ``shop_tz`` must be correct: the start checkpoint
+   is midnight on the shop date; payment and credit note dates also use the shop
+   timezone, not the cron user's timezone. Check ``shopee_payment_tolerance``
+   (default 1.0), ``shopee_escrow_wait_days`` (7 days) and
+   ``shopee_auto_credit_note``. The two optional income accounts for goods kept
+   by the customer (``shopee_return_allowance_account_id``) and goods actually
+   received back (``shopee_return_goods_account_id``) must be different and
+   belong to the same company; leave empty to retain the product income account.
+   Do not enable ``shopee_escrow_sync_enabled`` until the steps below are complete.
 
-4. **Trước khi bật đồng bộ escrow hoặc returns, gán user cron chuyên dụng
-   khác OdooBot / uid=1.** Gán đủ ba nhóm ``omni_core.group_omni_user``,
-   ``sales_team.group_sale_salesman``, ``account.group_account_user``.
-   Allowed companies phải chứa mọi công ty có cửa hàng cần xử lý.
-   Rule sở hữu/đội bán hàng phải cho phép user đọc và xử lý toàn bộ đơn gốc
-   và đơn hoàn liên quan, không chỉ đơn của chính mình.
-   Trong Scheduled Actions, gán ``user_id`` của cả ba tác vụ cho user này:
+4. **Before enabling escrow or return synchronization, assign a dedicated
+   regular cron user other than OdooBot / uid=1.** Assign all three groups:
+   ``omni_core.group_omni_user``, ``sales_team.group_sale_salesman`` and
+   ``account.group_account_user``. Allowed companies must contain every company
+   whose stores need processing. Ownership and sales team rules must let the
+   user read and process all relevant original and return orders, not only their
+   own. In Scheduled Actions, assign all three ``user_id`` fields to this user:
 
-   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — mỗi giờ.
-   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — mỗi giờ, quét 3 giờ.
-   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — mỗi ngày, quét 7 ngày.
+   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — hourly.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — hourly, scanning 3 hours.
+   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — daily, scanning 7 days.
 
-   Hai entrypoint cron dừng ngay và ghi đúng một ERROR mỗi lượt nếu
-   ``env.su=True``, bao gồm uid=1 và user thường đang được nâng quyền;
-   không tìm cửa hàng, gọi API, ghi dữ liệu hoặc enqueue job. Hạ
-   ``sudo(False)`` không tắt được quyền superuser của uid=1.
-   XML ``noupdate="1"`` không tự sửa ``user_id`` khi nâng cấp; phải kiểm và
-   gán lại trên database thực tế. Không có user hay quyền nào được tự tạo bởi XML.
+   Both cron entry points stop immediately and log exactly one ERROR per run
+   when ``env.su=True``, including uid=1 and elevated regular users. They do not
+   search stores, call APIs, write data or enqueue jobs. ``sudo(False)`` cannot
+   disable uid=1's superuser privileges. XML ``noupdate="1"`` does not change
+   ``user_id`` during an upgrade; check and reassign it on the actual database.
+   XML does not automatically create any users or permissions.
 
-5. **Trước nâng cấp**, dừng cron/worker liên quan và rà mọi ``queue.job``
-   Shopee cũ còn chờ có recordset lưu ``su=True``, tối thiểu các method
-   ``_shopee_sync_escrow``, ``_shopee_post_from_backlog``,
-   ``_shopee_credit_note_safely``, ``_shopee_process_return`` và mọi job
-   phát sinh từ chúng. Không giới hạn theo commit hoặc chỉ lọc identity
-   ``shopee_escrow:*`` vì sẽ bỏ sót các luồng backlog, credit note và returns.
-   Đổi ``ir.cron.user_id`` không sửa quyền đã lưu trong job.
-   Lưu bằng chứng, huỷ/dọn các job này theo quy trình vận hành; cho user
-   thường đủ quyền xếp lại hoặc đối soát tay. Không phát lại trực tiếp job
-   mang ``su=True``. Sau khi kiểm user, công ty, quyền job mới và cấu hình
-   queue ở bước 6, mới bật ``shopee_escrow_sync_enabled`` và đồng bộ returns.
+5. **Before upgrading**, stop the relevant cron/workers and review all old
+   pending Shopee ``queue.job`` records with stored ``su=True`` recordsets,
+   including at least ``_shopee_sync_escrow``, ``_shopee_post_from_backlog``,
+   ``_shopee_credit_note_safely``, ``_shopee_process_return`` and every job they
+   create. Do not limit the review to a commit or only ``shopee_escrow:*``
+   identities; that would miss backlog, credit note and return flows. Changing
+   ``ir.cron.user_id`` does not fix stored job permissions. Keep evidence,
+   cancel/clean those jobs through the operating procedure, and let an authorized
+   regular user enqueue them again or reconcile manually. Never replay jobs
+   carrying ``su=True`` directly. Only enable ``shopee_escrow_sync_enabled`` and
+   return synchronization after checking the user, companies, new job permissions
+   and queue configuration in step 6.
 
-6. Cấu hình queue và đủ worker trong ``odoo.conf``::
+6. Configure the queue and sufficient workers in ``odoo.conf``::
 
       [queue_job]
       channels = root:4,root.shopee:2
 
-   Cron escrow chạy mỗi giờ: A khám phá release; B thử lại escrow ``ready``;
-   C bù credit note; D kiểm hoàn sau đối soát. Stage C chỉ quét đơn hoàn có
-   ``create_date`` trong **90 ngày gần nhất**; quá hạn cần tạo credit note tay.
-   Stage C cũng là đường bù khi user kho hoàn tất nhận hàng mà không có nhóm
-   Invoicing, hoặc trigger gặp khoá bận.
+   The escrow cron runs hourly: A discovers releases; B retries ``ready`` escrow;
+   C catches up on credit notes; D checks returns after settlement. Stage C scans
+   return orders with ``create_date`` in the **last 90 days** only; older returns
+   need a manual credit note. Stage C also catches up when a warehouse user
+   completes a receipt without Invoicing permissions, or a trigger encounters
+   a busy lock.
 
-Khám phá release dùng cửa sổ tối đa 14 ngày, chồng 24 giờ với lần trước.
-Nếu vượt 10.000 đơn/giờ và không thể chia nhỏ thêm thì phát sinh
-``EscrowListingIncomplete``; mốc không tiến qua lát quét thiếu.
-Các lát hoàn chỉnh trước đó vẫn được giữ. Theo dõi cảnh báo, xử lý phạm vi
-bị nghẽn trước khi tiếp tục; không tự đẩy con trỏ qua khoảng chưa quét đủ.
+Release discovery uses windows up to 14 days with a 24-hour overlap. If over
+10,000 orders/hour cannot be split further, ``EscrowListingIncomplete`` is raised;
+the checkpoint does not advance over the incomplete slice. Earlier complete
+slices remain saved. Monitor warnings and resolve the blocked range before
+continuing; never advance the cursor over a range that has not been fully scanned.
 
-Trạng thái và xử lý tay
------------------------
+States and manual handling
+--------------------------
 
 .. note::
-   Port rút gọn từ P/README.rst, phần **Escrow Lifecycle & States** và
-   **Manual Actions & Safety Guards** tại ``7c945c2``; đổi tên model sang ``omni.*``.
+   Condensed from P/README.rst, **Escrow Lifecycle & States** and
+   **Manual Actions & Safety Guards**, at ``7c945c2``; model names use ``omni.*``.
 
-* ``pending``: chưa có release; ``ready``: đã release, chờ chứng từ/bằng chứng
-  hoàn tiền. Hết số ngày chờ hoặc lệch ngoài ngưỡng thì ``to_review``.
-* ``posted``: đã tạo payment kèm phí hoặc chỉ đối trừ khi tổng bằng 0.
-  Số liệu và lịch sử chốt được đóng băng; evidence hoàn tiền cập nhật riêng,
-  không sửa bút toán cũ. Dòng phí gắn ``move_line_id`` cho lát 3.
-* ``skipped``: thiếu đơn gốc hoặc đã xử lý tay. **Thử lại** đưa ``to_review``
-  về luồng tự động; **Đánh dấu đã xử lý tay** cần lý do.
-* Chỉ quản lý kế toán được **Huỷ đối soát** hoặc **Mở lại**. Huỷ chỉ gỡ các
-  đối trừ thuộc lần chốt; từ chối nếu payment đã đối trừ với chứng từ khác
-  hoặc đối trừ gốc bị gỡ tay. Luôn ghi lý do và lịch sử.
-* Cờ **Hoàn sau đối soát** theo credit note muộn còn mở; đóng credit note
-  thì cờ/activity đóng, gỡ đối trừ thì cờ có thể bật lại. Nhiều khoản thu lại
-  sau release cần kế toán đối chiếu cùng luồng ví ở lát 3.
+* ``pending``: not released; ``ready``: released, awaiting documents/refund evidence.
+  After the configured wait or a difference beyond tolerance, it becomes ``to_review``.
+* ``posted``: a payment with fees was created, or reconciliation only when the total
+  is zero. Final figures and history are frozen; refund evidence updates separately
+  without changing old entries. Fee lines link to ``move_line_id`` for slice 3.
+* ``skipped``: original order missing or handled manually. **Retry** returns
+  ``to_review`` to automatic processing; **Mark as Handled Manually** needs a reason.
+* Only accounting managers may **Cancel Settlement** or **Reopen**. Cancellation
+  removes only reconciliations belonging to that settlement; it refuses if the
+  payment was reconciled with other documents or original reconciliations were
+  removed manually. A reason and history are always recorded.
+* **Return After Settlement** follows late credit notes still open; closing the
+  credit note clears the flag/activity, and removing reconciliation may set it
+  again. Accountants must review multiple post-release claw-backs together with
+  the slice 3 wallet flow.
 
-Quyền và khác biệt so với XEDAP
--------------------------------
+Permissions and differences from XEDAP
+--------------------------------------
 
-Menu **Omnichannel → Operations → Shopee Escrow** và
-**Kế toán → Shopee Escrow → Đối soát escrow** dành cho kế toán.
-Kế toán không cần quyền Omnichannel để xử lý escrow; helper nội bộ chỉ đọc
-cấu hình kế toán sau khi kiểm công ty, không cấp quyền đọc cửa hàng/bí mật.
-Nút **Lấy escrow** trên đơn bán yêu cầu đồng thời Omnichannel và Accounting,
-cùng quyền đọc cửa hàng (thay đổi hành vi đã duyệt). Salesman đọc escrow
-theo công ty nhưng không đọc được ``raw_data`` qua ORM; trên form số liệu thô
-chỉ hiện cho quản lý kế toán. Đơn liên kết escrow bắt buộc cùng công ty.
+**Omnichannel → Operations → Shopee Escrow** and
+**Accounting → Shopee Escrow → Settle Escrow** are for accountants. Accountants
+do not need Omnichannel permissions to process escrow; the internal helper only
+reads accounting settings after checking the company, without granting access to
+the store or its secrets. **Fetch Escrow** on sale orders requires both Omnichannel
+and Accounting, plus read access to the store (approved behavior change). Salesmen
+read escrow within their company but cannot read ``raw_data`` through the ORM;
+raw figures on the form are restricted to accounting managers. Linked orders must
+belong to the escrow company.
 
-Phạm vi và nguồn
-----------------
+Scope and provenance
+--------------------
 
-OPL-1; tác giả module Odoo 20: Minh Hong. Nội dung mới: user cron, dọn job cũ,
-giới hạn discovery, quyền và đổi đường dẫn menu. Không port hướng dẫn cấp
-Integration Manager cho kế toán của nguồn. Đối soát ví, hoá đơn phí tháng,
-migration/backfill và wizard hoàn tay ngoài Shopee không thuộc lát 2.
+OPL-1; Odoo 20 module author: Minh Hong. New content: cron user, old job cleanup,
+discovery limits, permissions and menu paths. The source instruction to grant
+Integration Manager to accountants is not ported. Wallet reconciliation, monthly
+fee invoices, migration/backfill and a manual non-Shopee return wizard are outside
+slice 2.

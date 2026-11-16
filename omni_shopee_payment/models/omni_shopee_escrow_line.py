@@ -22,17 +22,17 @@ class ShopeeEscrowLine(models.Model):
     currency_id = fields.Many2one(related='escrow_id.currency_id')
     account_id = fields.Many2one('account.account')
     move_line_id = fields.Many2one(
-        'account.move.line', string='Dòng bút toán', index=True, copy=False, ondelete='set null',
+        'account.move.line', string='Journal Item', index=True, copy=False, ondelete='set null',
         help='Journal item of the escrow payment that booked this fee (written at posting, cleared when the '
              'settlement is cancelled). Phase 9 settles the fee invoice against these items.')
 
     _move_line_unique = models.Constraint(
-        'unique(move_line_id)', 'Một dòng bút toán chỉ gắn với một dòng phí escrow.')
+        'unique(move_line_id)', 'A journal item can be linked to only one escrow fee line.')
 
     def _check_parent_not_frozen(self, escrows):
         frozen = escrows.filtered(lambda escrow: escrow._is_frozen())
         if frozen and not escrows._unfreeze_allowed():
-            raise UserError(self.env._('Escrow %s đã đối soát: không sửa được dòng phí.',
+            raise UserError(self.env._('Escrow %s is settled: cannot edit fee lines.',
                                        ', '.join(frozen.mapped('order_sn'))))
 
     @api.model_create_multi

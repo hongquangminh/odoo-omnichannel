@@ -2,14 +2,14 @@
 """Escrow fee types, states and freeze fields from XEDAP P/ at 7c945c2."""
 # Fee types of shopee.escrow.line (spec §4.2)
 FEE_TYPES = [
-    ('commission', 'Phí cố định / hoa hồng'),
-    ('service', 'Phí dịch vụ'),
-    ('transaction', 'Phí thanh toán'),
-    ('ams', 'Phí tiếp thị liên kết (AMS)'),
-    ('shipping', 'Phí vận chuyển người bán chịu'),
-    ('return_shipping', 'Phí vận chuyển hoàn hàng'),
-    ('other', 'Phí khác'),
-    ('adjustment', 'Điều chỉnh Shopee'),
+    ('commission', 'Fixed Fee / Commission'),
+    ('service', 'Service Fee'),
+    ('transaction', 'Transaction Fee'),
+    ('ams', 'Affiliate Marketing Fee (AMS)'),
+    ('shipping', 'Seller Shipping Fee'),
+    ('return_shipping', 'Return Shipping Fee'),
+    ('other', 'Other Fees'),
+    ('adjustment', 'Shopee Adjustment'),
 ]
 SIMPLE_FEE_FIELDS = (
     ('commission', 'commission_fee'),
@@ -28,18 +28,18 @@ AMOUNT_FIELDS = (
 )
 
 ESCROW_STATES = [
-    ('pending', 'Chưa release'),
-    ('ready', 'Sẵn sàng'),
-    ('posted', 'Đã đối soát'),
-    ('to_review', 'Cần xem xét'),
-    ('skipped', 'Bỏ qua'),
+    ('pending', 'Not Released'),
+    ('ready', 'Ready'),
+    ('posted', 'Settled'),
+    ('to_review', 'Needs Review'),
+    ('skipped', 'Skipped'),
 ]
 SKIP_REASONS = [
-    ('no_order', 'Đơn chưa có trong Odoo'),
-    ('cancelled_empty', 'Đơn huỷ, escrow bằng 0'),
-    ('manual', 'Đã xử lý tay'),
+    ('no_order', 'Order Not in Odoo'),
+    ('cancelled_empty', 'Cancelled Order, Zero Escrow'),
+    ('manual', 'Handled Manually'),
 ]
-SETTLEMENT_TYPES = [('payment', 'Payment'), ('reconcile', 'Chỉ đối trừ')]
+SETTLEMENT_TYPES = [('payment', 'Payment'), ('reconcile', 'Reconciliation Only')]
 
 # Freeze (spec §4.1)
 UNFREEZE_KEY = 'shopee_escrow_unfreeze'

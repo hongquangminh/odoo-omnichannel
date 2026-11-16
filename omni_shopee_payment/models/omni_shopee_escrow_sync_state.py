@@ -14,6 +14,6 @@ class ShopeeEscrowSyncState(models.Model):
 
     store_id = fields.Many2one('omni.store', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='store_id.company_id', store=True)
-    last_release_time = fields.Datetime(string='Mốc release đã quét', readonly=True)
+    last_release_time = fields.Datetime(string='Scanned Release Checkpoint', readonly=True)
 
-    _integration_unique = models.Constraint('unique(store_id)', 'Mỗi cửa hàng chỉ có một trạng thái escrow.')
+    _integration_unique = models.Constraint('unique(store_id)', 'Each store can have only one escrow sync state.')
