@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 05:59+0000\n"
-"PO-Revision-Date: 2026-11-16 05:59+0000\n"
+"POT-Creation-Date: 2026-11-16 07:07+0000\n"
+"PO-Revision-Date: 2026-11-16 07:07+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -171,6 +171,15 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__count_not_member
 msgid "Candidates Outside Window"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"Cannot activate Shopee synchronization: shop %(shop_id)s is already "
+"synchronized by sale_shopee. Archive the shop in sale_shopee before "
+"activating omni_shopee."
 msgstr ""
 
 #. module: omni_shopee
