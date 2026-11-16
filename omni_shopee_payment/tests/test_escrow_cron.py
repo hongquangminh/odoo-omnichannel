@@ -341,7 +341,7 @@ class TestEscrowCronConcurrency(TransactionCase):
                     escrow = env['omni.shopee.escrow'].browse(escrow_id)
                     self.assertTrue(escrow.post_release_return)
                     self.assertEqual(len(escrow.activity_ids.filtered(
-                        lambda activity: 'Hoàn trả sau khi escrow' in (activity.summary or ''))), 1)
+                        lambda activity: 'Return after escrow' in (activity.summary or ''))), 1)
             finally:
                 if refund_id:
                     with self.cursor_env() as env:

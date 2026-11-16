@@ -343,7 +343,7 @@ class TestReceiveOrdersPagination(OmniCase):
                 chunk, "stuck_cursor", current_token="stuck_cursor"
             )
 
-        self.assertTrue(any("con trỏ không tiến triển" in line for line in logs.output))
+        self.assertTrue(any('the cursor did not advance' in line for line in logs.output))
         inspector.assert_no_jobs_enqueued()
         self.assertEqual(self.store.last_receive_orders_datetime, start_time)
 
@@ -357,7 +357,7 @@ class TestReceiveOrdersPagination(OmniCase):
         with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
             self.store.action_omni_import_orders_now()
             self._drain_receive_jobs()
-        self.assertTrue(any("con trỏ không tiến triển" in line for line in logs.output))
+        self.assertTrue(any('the cursor did not advance' in line for line in logs.output))
         self.assertEqual(self.store.last_receive_orders_datetime, start_time)
 
     def test_manual_empty_run_stalled_or_handed_off_keeps_the_resume_date(self):
@@ -464,7 +464,7 @@ class TestReceiveOrdersPagination(OmniCase):
         with patch.object(type(self.store), "_omni_receive_orders_run_in_progress", return_value=True):
             with self.assertRaises(UserError) as cm:
                 self.store.action_omni_import_orders_now()
-            self.assertIn("đang có một lần nhập đơn chạy nền", str(cm.exception))
+            self.assertIn('an order import is already running in the background', str(cm.exception))
         jobs_after = self.env["queue.job"].search([
             ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
         ])
@@ -506,7 +506,7 @@ class TestReceiveOrdersPagination(OmniCase):
         with patch.object(FakeOmniAdapter, "receive_orders") as mock_fetch:
             with self.assertRaises(UserError) as caught:
                 run._omni_import_run_page(1)
-            self.assertIn("bỏ qua trang 1", str(caught.exception))
+            self.assertIn('skipping page 1', str(caught.exception))
             mock_fetch.assert_not_called()
 
     def test_run_claim_finished_run_refused_no_adapter_call(self):
@@ -515,7 +515,7 @@ class TestReceiveOrdersPagination(OmniCase):
         with patch.object(FakeOmniAdapter, "receive_orders") as mock_fetch:
             with self.assertRaises(UserError) as caught:
                 run._omni_import_run_page(1)
-            self.assertIn("bỏ qua trang 1", str(caught.exception))
+            self.assertIn('skipping page 1', str(caught.exception))
             mock_fetch.assert_not_called()
 
     def test_start_supersedes_running_run(self):
@@ -545,7 +545,7 @@ class TestReceiveOrdersPagination(OmniCase):
         FakeOmniAdapter.set_pages([([self._create_order_stub("TOO_LONG", "2027-11-14T08:30:00Z")], "next_tok")])
         with self.assertLogs(RECEIVE_LOGGER, logging.ERROR) as logs:
             run._omni_import_run_page(1)
-        self.assertTrue(any("thời gian chạy vượt quá giới hạn" in line for line in logs.output))
+        self.assertTrue(any('runtime exceeded' in line for line in logs.output))
         self.assertEqual(run.state, "stopped")
         self.assertEqual(run.stop_reason, "too_long")
 
@@ -1057,7 +1057,7 @@ class TestReceiveOrdersConcurrency(OmniCase):
         with patch.object(FakeOmniAdapter, "receive_orders") as mock_fetch:
             with self.assertRaises(UserError) as caught:
                 run_b._omni_import_run_page(1)
-            self.assertIn("đang được xử lý ở tiến trình khác", str(caught.exception))
+            self.assertIn('is being processed by another worker', str(caught.exception))
             mock_fetch.assert_not_called()
 
         cr_a.rollback()

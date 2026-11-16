@@ -10,12 +10,12 @@ from odoo.exceptions import AccessError
 
 class OmniShopeeOrderSkippedConfirm(models.TransientModel):
     _name = 'omni.shopee.order.skipped.confirm'
-    _description = 'Xác nhận đơn Shopee thuộc hệ thống cũ'
+    _description = 'Confirm Shopee Order Belongs to Legacy System'
     _check_company_auto = True
 
     skipped_ids = fields.Many2many(
         'omni.shopee.order.skipped',
-        string='Đơn',
+        string='Order',
         required=True,
         check_company=True,
     )
@@ -26,12 +26,12 @@ class OmniShopeeOrderSkippedConfirm(models.TransientModel):
         readonly=True,
     )
     mode = fields.Selection(
-        [('confirm', 'Xác nhận thuộc hệ thống cũ'), ('unconfirm', 'Huỷ xác nhận')],
-        string='Thao tác',
+        [('confirm', 'Confirm Legacy System'), ('unconfirm', 'Undo Confirmation')],
+        string='Action',
         required=True,
         default='confirm',
     )
-    note = fields.Text(string='Căn cứ đối chiếu / lý do', required=True)
+    note = fields.Text(string='Review Evidence / Reason', required=True)
 
     @api.depends('skipped_ids.company_id')
     def _compute_company_id(self):
@@ -42,7 +42,7 @@ class OmniShopeeOrderSkippedConfirm(models.TransientModel):
         self.ensure_one()
         if not (self.env.user.has_group('account.group_account_user')
                 or self.env.user.has_group('omni_core.group_omni_manager')):
-            raise AccessError(self.env._('Chỉ kế toán hoặc quản trị viên được thực hiện thao tác này.'))
+            raise AccessError(self.env._('Only accountants or administrators may perform this action.'))
         self.skipped_ids.sudo(False).check_access('read')
         if self.mode == 'confirm':
             self.skipped_ids._shopee_confirm_legacy(self.note)

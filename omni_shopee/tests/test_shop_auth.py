@@ -33,7 +33,7 @@ class TestShopAuth(TransactionCase):
         return self.env['mail.activity'].search([
             ('res_model', '=', 'omni.store'),
             ('res_id', '=', self.integration.id),
-            ('summary', '=', const.SHOP_AUTH_ACTIVITY_SUMMARY),
+            ('summary', '=', self.env._(const.SHOP_AUTH_ACTIVITY_SUMMARY)),
         ])
 
     def check(self, expire=None, error=None):
@@ -67,7 +67,7 @@ class TestShopAuth(TransactionCase):
     def test_auth_error_means_expired(self):
         self.check(error=ShopeeAPIError('get_shop_info', 'error_auth', 'expired'))
         self.assertEqual(len(self.activities()), 1)
-        self.assertIn('hết hạn', self.activities().note)
+        self.assertIn('expired', self.activities().note)
         self.integration.invalidate_recordset()
         self.env['mail.activity'].search([]).unlink()
         self.check(error=ShopeeAuthError('error_auth', 'refresh refused'))

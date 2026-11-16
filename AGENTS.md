@@ -32,3 +32,16 @@ Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, 
 - Mỗi phát hiện ghi: code đang làm gì, vấn đề là gì, cách sửa, bỏ qua thì hậu quả gì.
 
 SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ entry point / luồng dữ liệu trước, xếp hạng vấn đề theo mức ưu tiên thay vì liệt kê rời rạc.
+
+## Ngôn ngữ nguồn và bản dịch
+
+- Chuỗi người dùng thấy trong Python, XML và mô tả module dùng tiếng Anh làm nguồn.
+  Thông báo Python dùng `self.env._()`; hằng số hoặc mã thuần Python dùng
+  `LazyTranslate(__name__)` và được dịch bằng môi trường của bên gọi khi hiển thị.
+- Dùng tham số có tên khi thông báo có nhiều tham số; không nội suy trước khi dịch.
+  Log kỹ thuật dùng tiếng Anh, không cần đưa vào bản dịch.
+- Khi thêm hoặc sửa chuỗi, xuất lại `i18n/<module>.pot` bằng `odoo i18n export`
+  trên DB đã cài/cập nhật module, cập nhật đầy đủ `i18n/vi.po`, giữ nguyên placeholder.
+  Không dùng chuỗi dịch làm khoá nghiệp vụ; khi tìm cảnh báo cũ phải xét các ngôn ngữ đang bật.
+- Chạy `.github/scripts/check_i18n.py`, test nghiệm thu `omni_i18n` với `lang=vi_VN`,
+  và bộ test module trên DB sạch. Nâng cổng số test theo thống kê thực tế.

@@ -1,0 +1,1009 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_return
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0+e-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-16 04:31+0000\n"
+"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.sale_order_form_return
+msgid "<span class=\"o_stat_text\">Original Order</span>"
+msgstr "<span class=\"o_stat_text\">Đơn gốc</span>"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "A return order requires an original order."
+msgstr "Đơn hoàn phải có đơn gốc."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__active
+msgid "Active"
+msgstr "Đang hoạt động"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_auto_confirm_returns
+msgid "Auto-Confirm Returns"
+msgstr "Tự động xác nhận đơn trả hàng"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Automatic confirmation failed: %s. Please check and confirm manually."
+msgstr ""
+"Xác nhận tự động thất bại: %s. Vui lòng kiểm tra và xác nhận thủ công."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Automatic return order confirmation is disabled in the integration settings."
+msgstr "Tự động xác nhận đơn trả hàng đang tắt trên cấu hình tích hợp."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_omni_store__shopee_auto_confirm_returns
+msgid "Automatically confirm return sale orders if valid."
+msgstr "Tự động xác nhận đơn trả hàng nếu hợp lệ."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Cannot create the return order: no request items match original order %s; "
+"see activities on the original order."
+msgstr ""
+"Chưa tạo được đơn hoàn: không sản phẩm nào của yêu cầu khớp với đơn gốc %s; "
+"xem hoạt động trên đơn gốc."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Check Shopee return request with unmatched items: %s"
+msgstr "Kiểm tra yêu cầu trả hàng Shopee chưa khớp sản phẩm: %s"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__closed
+msgid "Closed, No Return Order Needed"
+msgstr "Kết thúc, không cần đơn hoàn"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__code
+msgid "Code"
+msgstr "Mã"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_res_company
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__company_id
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__processed_at
+msgid "Completed at"
+msgstr "Hoàn tất lúc"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Concurrent return reason creation; retry in 10 seconds."
+msgstr "Song song tạo lý do hoàn, thử lại sau 10 giây."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "Configure the return order sequence for this company."
+msgstr "Cấu hình số thứ tự đơn hoàn cho công ty này."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__create_uid
+msgid "Created by"
+msgstr "Được tạo bởi"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__create_date
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__create_date
+msgid "Created on"
+msgstr "Được tạo vào"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Created return order <a href=# data-oe-model=sale.order data-oe-"
+"id=%(id)d>%(name)s</a> for the Shopee return request (Code: "
+"<code>%(sn)s</code>)."
+msgstr ""
+"Đã tạo Đơn trả hàng <a href=# data-oe-model=sale.order data-oe-"
+"id=%(id)d>%(name)s</a> cho yêu cầu hoàn từ Shopee (Mã: <code>%(sn)s</code>)."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid ""
+"Delivered: %(delivered)s; already returned: %(returned)s; returnable: "
+"%(available)s."
+msgstr ""
+"Đã giao: %(delivered)s; đã trả: %(returned)s; có thể trả: %(available)s."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_dest_location_id
+msgid "Destination location for returned goods from Shopee"
+msgstr "Vị trí nhận hàng hoàn từ Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_res_company__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return.field_stock_rule__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Draft return order needs manual handling: %s"
+msgstr "Đơn trả hàng nháp cần xử lý thủ công: %s"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Draft return order needs review (some items are unmatched): %s"
+msgstr "Đơn trả hàng nháp cần kiểm tra (có sản phẩm chưa khớp): %s"
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_omni_shopee_order_skipped_return_store_return_uniq
+msgid "Each Shopee return request can be recorded only once."
+msgstr "Mỗi yêu cầu hoàn Shopee chỉ được ghi một lần."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__first_seen
+msgid "First Seen"
+msgstr "Thấy lần đầu"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "First Seen Date"
+msgstr "Ngày thấy lần đầu"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_res_company__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_stock_rule__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_account_move
+msgid "Journal Entry"
+msgstr "Bút toán"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__write_uid
+msgid "Last Updated by"
+msgstr "Cập nhật lần cuối bởi"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__write_date
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__write_date
+msgid "Last Updated on"
+msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__name
+msgid "Name"
+msgstr "Tên"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "None"
+msgstr "Không có"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_order_count
+msgid "Omni Return Order Count"
+msgstr "Số đơn hoàn Omni"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_return_reason
+msgid "Omnichannel Return Reason"
+msgstr "Lý do hoàn Omnichannel"
+
+#. module: omni_shopee_return
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_return
+msgid "Omnichannel Shopee Returns"
+msgstr "Trả hàng Shopee Omnichannel"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_store
+msgid "Omnichannel Store"
+msgstr "Cửa hàng Omnichannel"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
+msgid "Only Shopee accountants may perform this action."
+msgstr "Chỉ kế toán Shopee được thực hiện thao tác này."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_origin_id
+msgid "Original Order"
+msgstr "Đơn gốc"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_origin_line_id
+msgid "Original Order Line"
+msgstr "Dòng đơn gốc"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__order_sn
+msgid "Original Order Number"
+msgstr "Mã đơn gốc"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_bank_statement_line__omni_return_origin_invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_account_move__omni_return_origin_invoice_id
+msgid "Original Return Invoice"
+msgstr "Hoá đơn gốc của đơn hoàn"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Original order %s is cancelled in Odoo; an accountant must review the return"
+" request."
+msgstr "Đơn gốc %s đã huỷ trong Odoo; cần KT kiểm tra yêu cầu hoàn."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Original order %s is not yet in Odoo."
+msgstr "Chưa có đơn gốc %s trong Odoo."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "Original orders cannot form a cycle."
+msgstr "Các đơn gốc không được tạo thành vòng lặp."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Process Shopee Return: %s"
+msgstr "Xử Lý Đơn Trả Hàng Shopee: %s"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "REFUND AMOUNT MISMATCH WARNING"
+msgstr "CẢNH BÁO LỆCH TIỀN HOÀN"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
+msgid ""
+"RRBOC: refunded before the order completed (deducted from the escrow); "
+"RRAOC: refunded after it (taken back from the wallet)."
+msgstr ""
+"RRBOC: hoàn tiền trước khi đơn hoàn tất (trừ vào escrow); RRAOC: hoàn tiền "
+"sau đó (thu lại từ ví)."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__replay_reason
+msgid "Reason"
+msgstr "Lý do"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__sale_order__omni_shopee_return_solution__refund_only
+msgid "Refund Only"
+msgstr "Chỉ hoàn tiền"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
+msgid "Reprocess"
+msgstr "Xử lý lại"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__done
+msgid "Resolved"
+msgstr "Đã xử lý"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__replay_result
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "Result"
+msgstr "Kết quả"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__sale_order__omni_shopee_return_solution__return_and_refund
+msgid "Return & Refund"
+msgstr "Trả hàng & Hoàn tiền"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_return_dest_location_id
+msgid "Return Destination Location"
+msgstr "Vị trí nhận hàng hoàn"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_return_line_ids
+msgid "Return Lines"
+msgstr "Dòng trả hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__return_order_id
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_is_return
+msgid "Return Order"
+msgstr "Đơn hoàn"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_order_ids
+msgid "Return Orders"
+msgstr "Đơn trả hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_return_reason_id
+msgid "Return Reason"
+msgstr "Lý do trả hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped__return_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_form_returns
+msgid "Return Request"
+msgstr "Yêu cầu hoàn"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__return_sn
+msgid "Return Request Number"
+msgstr "Mã yêu cầu hoàn"
+
+#. module: omni_shopee_return
+#: model:ir.actions.act_window,name:omni_shopee_return.action_shopee_order_skipped_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return_accounting
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
+msgid "Return Requests Awaiting Original Order"
+msgstr "Yêu cầu hoàn chờ đơn gốc"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_form_shopee_return
+msgid "Return Settings"
+msgstr "Cấu hình trả hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_webhook_return
+msgid "Return Webhook"
+msgstr "Webhook trả hàng"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "Return lines require a negative quantity."
+msgstr "Dòng trả hàng phải có số lượng âm."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return order %(order)s is still in draft; action needed: %(todo)s"
+msgstr "Đơn hoàn %(order)s còn ở trạng thái nháp; cần xử lý: %(todo)s"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return order %s is confirmed."
+msgstr "Đơn hoàn %s đã xác nhận."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• "
+"Reason: %(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected"
+" refund: %(amount)s %(currency)s"
+msgstr ""
+"Đơn trả hàng được tạo từ Shopee (Mã yêu cầu: <code>%(sn)s</code>).<br/>• Lý "
+"do: %(reason)s<br/>• Mã vận đơn trả: %(tracking)s<br/>• Số tiền hoàn dự "
+"kiến: %(amount)s %(currency)s"
+
+#. module: omni_shopee_return
+#: model:ir.module.module,summary:base.module_omni_shopee_return
+msgid "Return order foundation for Shopee"
+msgstr "Nền tảng đơn hoàn cho Shopee"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "Return product lines require an original order line."
+msgstr "Dòng sản phẩm trả hàng phải có dòng đơn gốc."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Return quantity validation failed: %s"
+msgstr "Kiểm tra số lượng trả thất bại: %s"
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_omni_return_reason_code_unique
+msgid "Return reason codes must be unique."
+msgstr "Mã lý do hoàn phải duy nhất."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Return request status \"%s\" is not supported yet; click \"Reprocess\" after"
+" Shopee updates it."
+msgstr ""
+"Trạng thái yêu cầu hoàn \"%s\" chưa được hỗ trợ; bấm \"Xử lý lại\" khi "
+"Shopee cập nhật."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_qty_returnable
+msgid "Returnable Quantity"
+msgstr "Số lượng có thể trả"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order_line__omni_qty_returned
+msgid "Returned Quantity"
+msgstr "Số lượng đã trả"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.sale_order_form_return
+msgid "Returns"
+msgstr "Trả hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_sale_order
+msgid "Sales Order"
+msgstr "Đơn bán hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_refund_paid
+msgid ""
+"Set once Shopee has reported REFUND_PAID for this return; never cleared, so "
+"a later CLOSED keeps it."
+msgstr ""
+"Bật khi Shopee đã báo REFUND_PAID cho yêu cầu này; không tự tắt, nên CLOSED "
+"về sau vẫn giữ cờ."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Cancellation/Return Mismatch: %s"
+msgstr "Shopee Hủy/Trả Chưa Khớp: %s"
+
+#. module: omni_shopee_return
+#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_accounting
+msgid "Shopee Escrow"
+msgstr "Shopee Escrow"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_shopee_order_skipped
+msgid "Shopee Orders Skipped at Migration"
+msgstr "Đơn Shopee bỏ qua khi chuyển hệ thống"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_amount
+msgid "Shopee Refund Amount"
+msgstr "Số tiền hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_paid
+msgid "Shopee Refund Reported"
+msgstr "Shopee đã báo hoàn tiền"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
+msgid "Shopee Refund Type"
+msgstr "Loại hoàn tiền Shopee"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Return Cancellation: %s"
+msgstr "Shopee Hủy Trả Hàng: %s"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee Return Confirmation Error: %s"
+msgstr "Lỗi Xác Nhận Đơn Trả Hàng Shopee: %s"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_dest_location_id
+msgid "Shopee Return Destination Location"
+msgstr "Vị trí nhận hàng hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_omni_shopee_order_skipped_return
+msgid "Shopee Return Request Awaiting Original Order"
+msgstr "Yêu cầu hoàn Shopee chờ đơn gốc"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_sn
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_sales_order_filter_inherit_shopee_return
+msgid "Shopee Return SN"
+msgstr "Mã yêu cầu hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.constraint,message:omni_shopee_return.constraint_sale_order_shopee_return_sn_unique
+msgid "Shopee Return SN must be unique per company!"
+msgstr "Mã yêu cầu hoàn Shopee phải duy nhất trên mỗi công ty!"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_return_sn
+msgid "Shopee Return Serial Number"
+msgstr "Mã yêu cầu hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_reverse_logistics_status
+msgid "Shopee Return Shipping Status"
+msgstr "Trạng thái vận chuyển hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_solution
+msgid "Shopee Return Solution"
+msgstr "Giải pháp hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_status
+msgid "Shopee Return Status"
+msgstr "Trạng thái hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.module.module,description:base.module_omni_shopee_return
+msgid ""
+"Shopee Returns & Refunds — Odoo 20\n"
+"==================================\n"
+"\n"
+"A return is a ``sale.order`` with ``omni_is_return=True``, negative quantities,\n"
+"and links to the original order and lines. The module depends on ``omni_shopee``\n"
+"and ``sale_stock``; the return foundation is new and does not depend on ``a1_sale_return``.\n"
+"\n"
+"Configuration\n"
+"-------------\n"
+"\n"
+".. note::\n"
+"   Adapted from ``integration_shopee_return/README.rst`` (R/), section\n"
+"   **Configuration**, at XEDAP commit ``7c945c2``. Field names, screens and\n"
+"   webhook paths are adapted to Odoo 20 slice 2.\n"
+"\n"
+"1. **Before enabling return synchronization**, create a regular cron user other\n"
+"   than OdooBot / uid=1, with all three groups: ``omni_core.group_omni_user``,\n"
+"   ``sales_team.group_sale_salesman`` and ``account.group_account_user``.\n"
+"   Allowed companies must include the companies of the stores. Ownership and\n"
+"   sales team rules must allow processing all relevant original and return orders.\n"
+"   Assign this user to ``user_id`` in Scheduled Actions:\n"
+"\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — hourly, scanning 3 hours.\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — daily, scanning 7 days.\n"
+"   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — hourly, if payment is installed.\n"
+"\n"
+"   Both cron entry points stop immediately and log one ERROR per run when\n"
+"   ``env.su=True`` (uid=1 or an elevated regular user), before searching stores,\n"
+"   calling the API, writing data or enqueueing jobs. XML ``noupdate=\"1\"`` does\n"
+"   not change ``user_id`` on upgrade; check and assign it on the actual database.\n"
+"   Before restarting workers or synchronization, complete deployment checklist\n"
+"   step 5 in the `payment README <../omni_shopee_payment/README.rst>`_: review\n"
+"   all old pending Shopee ``queue.job`` records whose stored recordsets have\n"
+"   ``su=True``, including returns and jobs they create. Do not filter only by\n"
+"   ``shopee_escrow:*`` identity. Changing ``ir.cron.user_id`` does not fix stored\n"
+"   jobs; keep evidence, cancel/clean them through the operating procedure, then\n"
+"   let an authorized regular user enqueue them again or reconcile manually.\n"
+"   When payment is installed, also complete its queue configuration checklist.\n"
+"\n"
+"2. In the Omnichannel Shopee store, configure:\n"
+"\n"
+"   * ``shopee_auto_confirm_returns``: automatically confirm valid return orders.\n"
+"   * ``shopee_return_dest_location_id``: internal return destination belonging to\n"
+"     the store company and location tree of a warehouse with one-step delivery.\n"
+"     Multi-step warehouses use the standard receipt route.\n"
+"   * ``shopee_webhook_return``: receive return request updates.\n"
+"   * ``shop_tz``: the shop's actual timezone, e.g. ``Asia/Ho_Chi_Minh``.\n"
+"\n"
+"3. Enable Push Code 29 in Shopee Open Platform, using either URL:\n"
+"\n"
+"   * ``https://<domain>/omni/shopee/webhook``\n"
+"   * ``https://<domain>/omni/shopee/webhook/<store_id>``\n"
+"\n"
+"   Each domain must select exactly one database through ``dbfilter``.\n"
+"   The signature and Push secret must match the store configuration.\n"
+"\n"
+"Operations\n"
+"----------\n"
+"\n"
+".. note::\n"
+"   Adapted from R/README.rst, **Operational Guidelines**, at ``7c945c2``:\n"
+"   queue, return requests waiting for their original order, and review activities.\n"
+"\n"
+"Jobs run on ``root.shopee``. Configure ``odoo.conf``::\n"
+"\n"
+"   [queue_job]\n"
+"   channels = root:4,root.shopee:2\n"
+"\n"
+"The hourly cron scans 3 hours; the daily cron rescans 7 days. Order status\n"
+"``TO_RETURN`` starts a 2-hour reconciliation. Requests missing their original\n"
+"order are remembered in ``omni.shopee.order.skipped.return`` and replayed when\n"
+"the original arrives, even outside the 7-day window; monitor the explicit\n"
+"``pending`` / ``done`` / ``closed`` outcome.\n"
+"\n"
+"When review is needed, check products, delivered quantities and quantities already\n"
+"returned before manual confirmation. ``REFUND_ONLY`` orders and requests already\n"
+"in a terminal status when first imported stay in draft to avoid fictitious stock.\n"
+"``CLOSED`` alone does not prove a refund; ``omni_shopee_refund_paid`` is set only\n"
+"after ``REFUND_PAID`` and never cleared. Cancellation after a completed return\n"
+"receipt does not cancel received stock; it creates an operator warning.\n"
+"\n"
+"With ``omni_shopee_payment``, warehouse users without Invoicing permissions only\n"
+"complete the receipt; cron Stage C creates the credit note later without a\n"
+"permission-error activity. Stage C scans return orders created in the last\n"
+"90 days only; older returns need a manually created credit note. Before go-live,\n"
+"complete the cron user, company and old queue.job checklist in\n"
+"``omni_shopee_payment/README.rst``.\n"
+"\n"
+"Approved differences from XEDAP\n"
+"-------------------------------\n"
+"\n"
+"Payment-registration flags by order status are not ported: slice 2 has no such\n"
+"flags, and automatic payments go through escrow. **Fetch Escrow** requires both\n"
+"Omnichannel and Accounting permissions and read access to the store. Accountants\n"
+"use **Accounting → Shopee Escrow** without Omnichannel permissions.\n"
+"\n"
+"License and scope\n"
+"-----------------\n"
+"\n"
+"OPL-1; Odoo 20 module author: Minh Hong. Ported content cites its source in each\n"
+"section; source Dependencies/Authors/Changelog sections are not ported. Migration,\n"
+"backfill, a manual return wizard for non-Shopee orders, wallet reconciliation and\n"
+"monthly fee invoices are outside this module's scope.\n"
+msgstr ""
+"Shopee Returns & Refunds — Odoo 20\n"
+"==================================\n"
+"\n"
+"Đơn hoàn là ``sale.order`` có ``omni_is_return=True``, số lượng âm,\n"
+"liên kết đơn và dòng gốc. Module phụ thuộc ``omni_shopee`` và ``sale_stock``;\n"
+"phần nền đơn hoàn được viết mới, không phụ thuộc ``a1_sale_return``.\n"
+"\n"
+"Cấu hình\n"
+"--------\n"
+"\n"
+".. note::\n"
+"   Mục này port từ ``integration_shopee_return/README.rst`` (R/), phần\n"
+"   **Configuration** tại commit ``7c945c2`` của XEDAP; đổi tên trường,\n"
+"   màn hình và đường dẫn webhook sang lát 2 Odoo 20.\n"
+"\n"
+"1. **Trước khi bật đồng bộ returns**, tạo user cron thường khác OdooBot /\n"
+"   uid=1, đủ ba nhóm ``omni_core.group_omni_user``,\n"
+"   ``sales_team.group_sale_salesman``, ``account.group_account_user``.\n"
+"   Allowed companies phải chứa các công ty có cửa hàng, rule sở hữu/đội bán\n"
+"   hàng phải cho phép xử lý toàn bộ đơn gốc và đơn hoàn liên quan.\n"
+"   Gán ``user_id`` trong Scheduled Actions:\n"
+"\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns`` — mỗi giờ, quét 3 giờ.\n"
+"   * ``omni_shopee_return.ir_cron_shopee_sync_returns_daily`` — mỗi ngày, quét 7 ngày.\n"
+"   * ``omni_shopee_payment.ir_cron_shopee_escrow`` — mỗi giờ, nếu cài payment.\n"
+"\n"
+"   Hai entrypoint cron dừng ngay, ghi một ERROR mỗi lượt khi ``env.su=True``\n"
+"   (uid=1 hoặc user thường được nâng quyền), trước khi tìm cửa hàng, gọi API,\n"
+"   ghi dữ liệu hay enqueue job. XML ``noupdate=\"1\"`` không tự sửa ``user_id``\n"
+"   khi nâng cấp; phải kiểm và gán user trên database thực tế.\n"
+"   Trước khi bật lại worker/đồng bộ, hoàn thành bước 5 checklist nâng cấp\n"
+"   trong `README payment <../omni_shopee_payment/README.rst>`_: rà mọi\n"
+"   ``queue.job`` Shopee cũ còn chờ có recordset lưu ``su=True``, gồm returns\n"
+"   và job phát sinh; không chỉ lọc identity ``shopee_escrow:*``. Đổi\n"
+"   ``ir.cron.user_id`` không sửa job đã lưu; lưu bằng chứng, huỷ/dọn theo\n"
+"   quy trình rồi cho user thường đủ quyền xếp lại hoặc đối soát tay.\n"
+"   Khi có payment, hoàn thành thêm cấu hình queue trong checklist đó.\n"
+"\n"
+"2. Trong cửa hàng Shopee tại Omnichannel, cấu hình:\n"
+"\n"
+"   * ``shopee_auto_confirm_returns``: tự xác nhận đơn hoàn hợp lệ.\n"
+"   * ``shopee_return_dest_location_id``: vị trí nhận hàng hoàn nội bộ,\n"
+"     thuộc công ty cửa hàng và cây vị trí của kho giao một bước.\n"
+"     Kho nhiều bước dùng tuyến nhập chuẩn.\n"
+"   * ``shopee_webhook_return``: bật nhận cập nhật yêu cầu hoàn.\n"
+"   * ``shop_tz``: múi giờ thực tế của shop, ví dụ ``Asia/Ho_Chi_Minh``.\n"
+"\n"
+"3. Bật Push Code 29 trên Shopee Open Platform, trỏ về một trong hai URL:\n"
+"\n"
+"   * ``https://<domain>/omni/shopee/webhook``\n"
+"   * ``https://<domain>/omni/shopee/webhook/<store_id>``\n"
+"\n"
+"   Mỗi tên miền phải chọn đúng một database bằng ``dbfilter``.\n"
+"   Chữ ký và bí mật Push phải khớp cấu hình cửa hàng.\n"
+"\n"
+"Vận hành\n"
+"--------\n"
+"\n"
+".. note::\n"
+"   Port có điều chỉnh từ R/README.rst, phần **Operational Guidelines**\n"
+"   tại ``7c945c2``: queue, yêu cầu hoàn chờ đơn gốc và việc cần xem xét.\n"
+"\n"
+"Các job chạy trên ``root.shopee``. Cấu hình ``odoo.conf``::\n"
+"\n"
+"   [queue_job]\n"
+"   channels = root:4,root.shopee:2\n"
+"\n"
+"Cron mỗi giờ quét 3 giờ; cron hằng ngày quét lại 7 ngày. Trạng thái đơn\n"
+"``TO_RETURN`` kích hoạt đối chiếu 2 giờ. Yêu cầu chưa có đơn gốc được nhớ ở\n"
+"``omni.shopee.order.skipped.return`` và phát lại khi đơn gốc đến, kể cả ngoài\n"
+"cửa sổ 7 ngày; theo dõi kết quả ``pending`` / ``done`` / ``closed``.\n"
+"\n"
+"Khi có việc cần xem xét, kiểm sản phẩm, số lượng đã giao và số lượng đã trả\n"
+"trước khi xác nhận tay. Đơn ``REFUND_ONLY`` và yêu cầu đã ở trạng thái cuối\n"
+"khi nhập lần đầu giữ ở nháp để tránh sinh tồn kho ảo. ``CLOSED`` không tự\n"
+"chứng minh đã hoàn tiền; cờ ``omni_shopee_refund_paid`` chỉ bật khi đã thấy\n"
+"``REFUND_PAID`` và không tự tắt. Huỷ yêu cầu sau khi nhập trả đã hoàn thành\n"
+"không huỷ hàng đã nhận, mà tạo cảnh báo cho người xử lý.\n"
+"\n"
+"Khi cài ``omni_shopee_payment``, user kho không có quyền Invoicing chỉ hoàn\n"
+"tất nhập kho; cron Stage C tạo credit note sau, không tạo activity lỗi quyền.\n"
+"Stage C chỉ quét đơn hoàn được tạo trong 90 ngày gần nhất; đơn quá hạn\n"
+"cần kế toán tạo credit note tay. Trước go-live, hoàn thành checklist user cron,\n"
+"công ty và queue.job cũ trong ``omni_shopee_payment/README.rst``.\n"
+"\n"
+"Khác biệt đã duyệt so với XEDAP\n"
+"-------------------------------\n"
+"\n"
+"Không chuyển ràng buộc cờ ghi payment theo trạng thái: lát 2 không có các cờ\n"
+"đó; payment tự động đi qua escrow. Nút **Lấy escrow** yêu cầu đồng thời\n"
+"Omnichannel và Accounting, cùng quyền đọc cửa hàng. Kế toán dùng menu\n"
+"**Kế toán → Shopee Escrow** mà không cần được cấp quyền Omnichannel.\n"
+"\n"
+"Giấy phép và phạm vi\n"
+"--------------------\n"
+"\n"
+"OPL-1; tác giả module Odoo 20: Minh Hong. Nội dung port nêu nguồn tại từng mục;\n"
+"không port phần Dependencies/Authors/Changelog của nguồn. Không có migration,\n"
+"backfill, wizard tạo hoàn tay cho đơn ngoài Shopee, đối soát ví hoặc hoá đơn\n"
+"phí tháng trong module này.\n"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled return request %s but the warehouse has already received "
+"the goods. Check urgently!"
+msgstr ""
+"Shopee hủy yêu cầu trả hàng %s nhưng kho đã nhận hàng hoàn. Kiểm tra khẩn "
+"cấp!"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled the return request but return order %s could not be "
+"cancelled; see activities on the order."
+msgstr ""
+"Shopee đã huỷ yêu cầu hoàn nhưng đơn hoàn %s chưa huỷ được; xem hoạt động "
+"trên đơn."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee cancelled the return request; no return order exists, so no action is"
+" needed."
+msgstr "Shopee đã huỷ yêu cầu hoàn; chưa có đơn hoàn nên không cần xử lý."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee cancelled the return request; return order %s is cancelled."
+msgstr "Shopee đã huỷ yêu cầu hoàn; đơn hoàn %s đã huỷ."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee closed return request %s without reporting a refund."
+msgstr "Shopee đã đóng yêu cầu hoàn %s, chưa báo hoàn tiền."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee confirmed the refund: %(amount)s %(currency)s"
+msgstr "Shopee đã xác nhận hoàn tiền: %(amount)s %(currency)s"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee has not returned details for return request %s; try again later."
+msgstr "Shopee chưa trả chi tiết yêu cầu hoàn %s; thử lại sau."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"Shopee return request %s: concurrent order creation detected; will retry in "
+"a new transaction."
+msgstr ""
+"Yêu cầu trả hàng Shopee %s: phát hiện xung đột tạo đơn đồng thời, sẽ thử lại"
+" trong phiên mới."
+
+#. module: omni_shopee_return
+#: model:ir.actions.server,name:omni_shopee_return.ir_cron_shopee_sync_returns_ir_actions_server
+msgid "Shopee: Synchronize Returns & Refunds"
+msgstr "Shopee: Đồng bộ trả hàng & Hoàn tiền"
+
+#. module: omni_shopee_return
+#: model:ir.actions.server,name:omni_shopee_return.ir_cron_shopee_sync_returns_daily_ir_actions_server
+msgid "Shopee: sync returns for 7 days"
+msgstr "Shopee: Đồng bộ trả hàng 7 ngày"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Some return request items are unmatched."
+msgstr "Có sản phẩm chưa khớp trong yêu cầu trả hàng."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Status %s is a terminal Shopee status; keeping the order in draft."
+msgstr ""
+"Trạng thái %s là trạng thái cuối của Shopee, giữ đơn ở trạng thái nháp."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Status %s is not eligible for automatic confirmation."
+msgstr "Trạng thái %s không đủ điều kiện tự động xác nhận."
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_stock_rule
+msgid "Stock Rule"
+msgstr "Quy tắc tồn kho"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__store_id
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"The REFUND_ONLY solution does not create stock transfers and requires manual"
+" handling."
+msgstr ""
+"Giải pháp REFUND_ONLY không tạo điều chuyển kho và cần xử lý thủ công."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "The original line must belong to the original order."
+msgstr "Dòng gốc phải thuộc đơn gốc."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_line_return.py:0
+msgid "The return product and unit must match the original line."
+msgstr "Sản phẩm và đơn vị tính trả hàng phải khớp dòng gốc."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "The return request does not belong to this store."
+msgstr "Yêu cầu hoàn không thuộc cửa hàng này."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "The type of a confirmed order cannot be changed."
+msgstr "Không được đổi loại của đơn đã xác nhận."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields.selection,name:omni_shopee_return.selection__omni_shopee_order_skipped_return__replay_result__pending
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_search
+msgid "Unresolved"
+msgstr "Chưa xử lý xong"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_omni_store__shopee_return_dest_location_id
+msgid ""
+"Where returned goods are received, for warehouses with one-step delivery "
+"(ship_only)."
+msgstr "Nơi nhận hàng hoàn cho kho giao một bước (ship_only)."
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,help:omni_shopee_return.field_sale_order__omni_shopee_reverse_logistics_status
+msgid ""
+"Whether the goods really come back (LOGISTICS_DELIVERY_DONE) or not "
+"(LOGISTICS_REQUEST_CANCELED)."
+msgstr ""
+"Hàng có thực sự quay về (LOGISTICS_DELIVERY_DONE) hay không "
+"(LOGISTICS_REQUEST_CANCELED)."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "confirm the return order"
+msgstr "xác nhận đơn hoàn"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "empty"
+msgstr "trống"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
+msgid "id"
+msgstr "id"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"ℹ️ The return order and receipt have been automatically CANCELLED following "
+"Shopee's cancellation notice (Code: <code>%s</code>)."
+msgstr ""
+"ℹ️ Đơn trả hàng và Phiếu nhập kho đã được tự động HỦY theo thông báo hủy từ "
+"Shopee (Mã: <code>%s</code>)."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>REFUND AMOUNT MISMATCH WARNING:</b> Shopee's refund (%(refund)s "
+"%(currency)s) differs from the return order total (%(total)s %(currency)s). "
+"Please check the reconciliation!"
+msgstr ""
+"⚠️ <b>CẢNH BÁO LỆCH TIỀN HOÀN:</b> Số tiền hoàn từ Shopee (%(refund)s "
+"%(currency)s) lệch với tổng giá trị đơn trả hàng (%(total)s %(currency)s). "
+"Vui lòng kiểm tra đối soát!"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Received a return request (Code: "
+"<code>%s</code>), but none of its items match the order details."
+msgstr ""
+"⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Nhận yêu cầu trả hàng (Mã: <code>%s</code>), "
+"nhưng không có sản phẩm nào khớp với chi tiết đơn hàng."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
+"<code>%s</code>), but the return receipt is already DONE. Urgently check and"
+" handle the package!"
+msgstr ""
+"⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng (Mã: "
+"<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
+" khẩn cấp và xử lý kiện hàng!"

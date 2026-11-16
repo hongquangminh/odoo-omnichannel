@@ -13,25 +13,25 @@
                 <page name="shopee_settings" string="Shopee" invisible="channel != 'shopee'">
                     <field name="shopee_import_is_held" invisible="1"/>
                     <div class="alert alert-danger" role="alert" invisible="not shopee_import_is_held">
-                        Nhập đơn định kỳ đang bị giữ mốc vì cửa sổ dày.
+                        Scheduled order imports are held at a dense window.
                         <button name="action_shopee_open_holds" type="object"
                                 groups="omni_core.group_omni_manager"
-                                string="Xem lần nhập giữ mốc" class="btn-link"/>
+                                string="View Held Import" class="btn-link"/>
                     </div>
                     <div class="alert alert-warning" role="alert" invisible="shopee_auth_state not in ('expiring', 'expired')">
-                        Uỷ quyền shop <field name="shopee_auth_state" readonly="1" class="d-inline"/>:
+                        Shop Authorization <field name="shopee_auth_state" readonly="1" class="d-inline"/>:
                         <field name="shopee_auth_expire_datetime" readonly="1" class="d-inline"/>.
-                        Gia hạn bằng "Kết nối Shopee" với tài khoản chủ shop.
+                        Renew using "Connect Shopee" as the shop owner.
                     </div>
-                    <group name="shopee_products" string="Sản phẩm Shopee" groups="omni_core.group_omni_manager">
+                    <group name="shopee_products" string="Shopee Products" groups="omni_core.group_omni_manager">
                         <field name="shopee_default_categ_id"/>
                     </group>
-                    <group name="shopee_shop_auth" string="Uỷ quyền shop">
+                    <group name="shopee_shop_auth" string="Shop Authorization">
                         <field name="shopee_auth_expire_datetime"/>
                         <field name="shopee_auth_checked_datetime"/>
                         <field name="shopee_auth_state"/>
                     </group>
-                    <group name="shopee_import_reliability" string="Nhập đơn" groups="omni_core.group_omni_manager">
+                    <group name="shopee_import_reliability" string="Import Orders" groups="omni_core.group_omni_manager">
                         <field name="shopee_orders_since"/>
                         <field name="shopee_order_history_floor"/>
                         <field name="shopee_ship_cutoff_datetime"/>
@@ -40,7 +40,7 @@
                         <field name="shopee_webhook_order_status"/>
                         <field name="shopee_webhook_tracking"/>
                     </group>
-                    <group name="shopee_logistics" string="Giao vận &amp; Thuế" groups="omni_core.group_omni_manager">
+                    <group name="shopee_logistics" string="Shipping &amp; Taxes" groups="omni_core.group_omni_manager">
                         <field name="shopee_handover_mode"/>
                         <field name="shopee_sale_tax_id" options="{'no_create': True}"/>
                     </group>

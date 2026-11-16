@@ -136,7 +136,7 @@ class TestOmniOrderBuilder(OmniCase):
             },
             "discounts": [
                 {
-                    "name": "Voucher người bán Shopee",
+                    "name": 'Shopee Seller Voucher',
                     "amount": 10.0,
                 }
             ],

@@ -10,3 +10,4 @@ from . import test_partner  # noqa: F401
 from . import test_order_state  # noqa: F401
 from . import test_invoice_date  # noqa: F401
 from . import test_inventory  # noqa: F401
+from . import test_i18n  # noqa: F401

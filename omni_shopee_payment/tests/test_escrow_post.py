@@ -124,7 +124,7 @@ class TestEscrowPost(ShopeePaymentCase):
                           side_effect=lambda escrow, lines: original(escrow, unrelated)):
             escrow = self.sync(order_sn)
         self.assertEqual(escrow.state, 'to_review')
-        self.assertIn('Công nợ còn mở', escrow.review_reason)
+        self.assertIn('Receivable remains open', escrow.review_reason)
         self.assertFalse(self.env['account.payment'].search(
             [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
         self.assertFalse(escrow.settlement_log_ids)

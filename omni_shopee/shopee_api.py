@@ -16,6 +16,7 @@ import requests
 
 from odoo import fields
 from odoo.exceptions import UserError
+from odoo.tools import LazyTranslate
 from odoo.addons.omni_core.adapter import OmniAdapter
 
 from . import const
@@ -28,6 +29,7 @@ from .order_parser import ShopeeOrderParser
 from .product_code import build_attribute_value_code, build_product_code, normalize_tiers, split_product_code
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__, default_lang='en_US')
 
 
 class ProductType:
@@ -90,6 +92,11 @@ class ShopeeAPIClient(OmniAdapter):
             return self.env
         return None
 
+    def _translate(self, term):
+        """Resolve a module-owned term for bound UI calls or settings-only clients."""
+        env = self._bound_env()
+        return env._(term) if env is not None else str(term)
+
     def _get_base_url(self):
         endpoint = self.get_settings_value('api_endpoint') or 'production_singapore'
         return const.API_PATHS.get(endpoint, const.API_PATHS['production_singapore'])
@@ -145,33 +152,51 @@ class ShopeeAPIClient(OmniAdapter):
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             raise_transient_error(
                 self._bound_env(),
-                f'Shopee token refresh connection error: {type(ex).__name__}',
+                self._translate(_lt(
+                    'Shopee token refresh connection error: %(__name__)s',
+                    __name__=type(ex).__name__,
+                )),
             )
         except requests.exceptions.HTTPError as ex:
             response = getattr(ex, 'response', None)
             if response is not None and response.status_code in (429, 500, 502, 503, 504):
                 raise_transient_error(
                     self._bound_env(),
-                    f'Shopee token refresh server error {response.status_code}. Retrying...',
+                    self._translate(_lt(
+                        'Shopee token refresh server error %(status_code)s. Retrying...',
+                        status_code=response.status_code,
+                    )),
                     seconds=120,
                 )
-            raise UserError(f'Shopee token refresh error: HTTP {getattr(response, "status_code", 0)}') from None
+            raise UserError(self._translate(_lt(
+                'Shopee token refresh error: HTTP %(value)s',
+                value=getattr(response, 'status_code', 0),
+            ))) from None
         except ValueError as ex:
-            raise UserError(f'Shopee token refresh error: {ex}') from ex
+            raise UserError(self._translate(_lt(
+                'Shopee token refresh error: %(ex)s',
+                ex=ex,
+            ))) from ex
 
         res_data = data.get('response') or data
         if not res_data.get('access_token'):
             error_code = str(data.get('error') or '').rpartition('.')[2]
             error_msg = data.get('message') or data.get('error') or 'Unknown error'
             if error_code in const.AUTH_ERROR_CODES:
-                raise ShopeeAuthError(error_code, error_msg)
+                raise ShopeeAuthError(error_code, error_msg, env=self._bound_env())
             if is_expired_timestamp(ShopeeAPIError('refresh_token', data.get('error'), error_msg)):
                 raise_transient_error(
                     self._bound_env(),
-                    f'Failed to refresh Shopee access token: {error_code}: Timestamp is expired.',
+                    self._translate(_lt(
+                        'Failed to refresh Shopee access token: %(error_code)s: Timestamp is expired.',
+                        error_code=error_code,
+                    )),
                     seconds=60,
                 )
-            raise UserError(f'Failed to refresh Shopee access token: {error_code}')
+            raise UserError(self._translate(_lt(
+                'Failed to refresh Shopee access token: %(error_code)s',
+                error_code=error_code,
+            )))
 
         expire_in = res_data.get('expire_in', 14400)
         return {
@@ -279,7 +304,11 @@ class ShopeeAPIClient(OmniAdapter):
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             raise_transient_error(
                 self._bound_env(),
-                f'Shopee API connection error ({operation}): {type(ex).__name__}',
+                self._translate(_lt(
+                    'Shopee API connection error (%(operation)s): %(__name__)s',
+                    operation=operation,
+                    __name__=type(ex).__name__,
+                )),
                 seconds=60,
             )
         except requests.exceptions.HTTPError as ex:
@@ -288,10 +317,18 @@ class ShopeeAPIClient(OmniAdapter):
             if status_code in (429, 500, 502, 503, 504):
                 raise_transient_error(
                     self._bound_env(),
-                    f'Shopee API server error {status_code} ({operation}). Retrying...',
+                    self._translate(_lt(
+                        'Shopee API server error %(status_code)s (%(operation)s). Retrying...',
+                        status_code=status_code,
+                        operation=operation,
+                    )),
                     seconds=120,
                 )
-            raise UserError(f'Shopee API HTTP {status_code} ({operation})') from None
+            raise UserError(self._translate(_lt(
+                'Shopee API HTTP %(status_code)s (%(operation)s)',
+                status_code=status_code,
+                operation=operation,
+            ))) from None
 
         headers = getattr(resp, 'headers', None)
         content_type = ''
@@ -355,7 +392,7 @@ class ShopeeAPIClient(OmniAdapter):
         if more:
             narrowed = order_sweep.after_overflow(state, lo)
             if narrowed is None:
-                raise DenseWindowError(lo, hi, order_status)
+                raise DenseWindowError(lo, hi, order_status, env=self._bound_env())
             return None, narrowed
         return sns, order_sweep.after_complete(state, lo, len(sns))
 
@@ -478,8 +515,12 @@ class ShopeeAPIClient(OmniAdapter):
             sample_str = ', '.join(missing[:5])
             raise_transient_error(
                 self._bound_env(),
-                f'Shopee did not return the detail of {len(missing)} orders ({sample_str}); '
-                'the import run stops and keeps its resume date.',
+                self._translate(_lt(
+                    'Shopee did not return the detail of %(value)s orders (%(sample_str)s); the import run '
+                    'stops and keeps its resume date.',
+                    value=len(missing),
+                    sample_str=sample_str,
+                )),
                 seconds=300,
             )
         return by_sn
@@ -519,7 +560,10 @@ class ShopeeAPIClient(OmniAdapter):
             env = self._bound_env()
             if not env or 'omni.shopee.import.hold' not in env:
                 raise UserError(
-                    "Import state is terminal with holds, but omni.shopee.import.hold model is not available."
+                    self._translate(_lt(
+                        'Import state is terminal with holds, but omni.shopee.import.hold model is not '
+                        'available.'
+                    ))
                 )
             hold = env['omni.shopee.import.hold']._shopee_for_run(store, state)
             hold._shopee_mark_held()
@@ -542,8 +586,13 @@ class ShopeeAPIClient(OmniAdapter):
                 env = self._bound_env()
                 if not env or 'omni.shopee.import.hold' not in env:
                     raise UserError(
-                        f"Dense window [{lo}, {hi}] has overflowing statuses {dense}, "
-                        "but omni.shopee.import.hold model is not available."
+                        self._translate(_lt(
+                            'Dense window [%(lo)s, %(hi)s] has overflowing statuses %(dense)s, but '
+                            'omni.shopee.import.hold model is not available.',
+                            lo=lo,
+                            hi=hi,
+                            dense=dense,
+                        ))
                     )
                 hold = env['omni.shopee.import.hold']._shopee_for_run(store, state)
                 for status in dense:
@@ -588,7 +637,7 @@ class ShopeeAPIClient(OmniAdapter):
             data = raw.raw_data
         elif isinstance(raw, dict) and 'data' in raw and isinstance(raw['data'], dict):
             data = raw['data']
-        parser = ShopeeOrderParser(data, settings=self._settings)
+        parser = ShopeeOrderParser(data, settings=self._settings, env=self._bound_env())
         return parser.parse()
 
     def get_order_detail(self, order_sn):
@@ -983,7 +1032,9 @@ class ShopeeAPIClient(OmniAdapter):
 
     def get_return_detail(self, return_sn):
         if not return_sn:
-            raise UserError('Shopee return_sn is required.')
+            raise UserError(self._translate(_lt(
+                'Shopee return_sn is required.'
+            )))
         return self._shopee_request('get_return_detail', method='GET', params={'return_sn': str(return_sn)})
 
     def export_tracking(self, sale_order_id, tracking_data_list, **kw):
@@ -1011,11 +1062,17 @@ class ShopeeAPIClient(OmniAdapter):
 
             if mode == 'dropoff':
                 if 'dropoff' not in info_needed:
-                    raise UserError(f'Shopee: Carrier does not support Dropoff for order {order_sn}.')
+                    raise UserError(self._translate(_lt(
+                        'Shopee: Carrier does not support Dropoff for order %(order_sn)s.',
+                        order_sn=order_sn,
+                    )))
                 dropoff_payload = {}
             elif mode == 'pickup':
                 if 'pickup' not in info_needed:
-                    raise UserError(f'Shopee: Carrier does not support Pickup for order {order_sn}.')
+                    raise UserError(self._translate(_lt(
+                        'Shopee: Carrier does not support Pickup for order %(order_sn)s.',
+                        order_sn=order_sn,
+                    )))
                 pickup_payload = self._build_pickup_payload(order_sn, params.get('pickup') or {})
             else:
                 if 'dropoff' in info_needed:
@@ -1023,7 +1080,10 @@ class ShopeeAPIClient(OmniAdapter):
                 elif 'pickup' in info_needed:
                     pickup_payload = self._build_pickup_payload(order_sn, params.get('pickup') or {})
                 else:
-                    raise UserError(f'Shopee: Carrier supports neither dropoff nor pickup for order {order_sn}.')
+                    raise UserError(self._translate(_lt(
+                        'Shopee: Carrier supports neither dropoff nor pickup for order %(order_sn)s.',
+                        order_sn=order_sn,
+                    )))
 
             try:
                 self.ship_order(order_sn, dropoff=dropoff_payload, pickup=pickup_payload)
@@ -1040,18 +1100,31 @@ class ShopeeAPIClient(OmniAdapter):
                     if shopee_status == 'PROCESSED':
                         raise_transient_error(
                             self._bound_env(),
-                            f'Order {order_sn} is PROCESSED on Shopee but tracking number is not available yet. '
-                            'Retrying...',
+                            self._translate(_lt(
+                                'Order %(order_sn)s is PROCESSED on Shopee but tracking number is not available'
+                                ' yet. Retrying...',
+                                order_sn=order_sn,
+                            )),
                             seconds=60,
                         )
                     req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
                     raise UserError(
-                        f'Cannot arrange shipment for Shopee order {order_sn}. '
-                        f'Current Shopee status is "{shopee_status}" ({ex.error_code}){req_info}'
+                        self._translate(_lt(
+                            'Cannot arrange shipment for Shopee order %(order_sn)s. Current Shopee status is '
+                            '"%(shopee_status)s" (%(error_code)s)%(req_info)s',
+                            order_sn=order_sn,
+                            shopee_status=shopee_status,
+                            error_code=ex.error_code,
+                            req_info=req_info,
+                        ))
                     ) from ex
                 else:
                     req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
-                    raise UserError(f'Shopee ship_order failed ({ex.error_code}){req_info}') from ex
+                    raise UserError(self._translate(_lt(
+                        'Shopee ship_order failed (%(error_code)s)%(req_info)s',
+                        error_code=ex.error_code,
+                        req_info=req_info,
+                    ))) from ex
 
         for _attempt in range(3):
             track_res = self.get_tracking_number(order_sn)
@@ -1062,14 +1135,20 @@ class ShopeeAPIClient(OmniAdapter):
 
         raise_transient_error(
             self._bound_env(),
-            f'Tracking number for order {order_sn} has not yet been allocated by carrier. Retrying...',
+            self._translate(_lt(
+                'Tracking number for order %(order_sn)s has not yet been allocated by carrier. Retrying...',
+                order_sn=order_sn,
+            )),
             seconds=60,
         )
 
     def _build_pickup_payload(self, order_sn, pickup_data):
         address_list = pickup_data.get('address_list') or []
         if not address_list:
-            raise UserError(f'Shopee: No pickup address configured for order {order_sn}.')
+            raise UserError(self._translate(_lt(
+                'Shopee: No pickup address configured for order %(order_sn)s.',
+                order_sn=order_sn,
+            )))
         selected_addr = address_list[0]
         for addr in address_list:
             if 'default_address' in (addr.get('address_flag') or []):
@@ -1088,7 +1167,10 @@ class ShopeeAPIClient(OmniAdapter):
             res = self.get_item_base_info([item_id])
             item = next((x for x in (res.get('item_list') or []) if str(x.get('item_id')) == item_id), None)
             if not item:
-                raise UserError(f'Shopee item {item_id} cannot be imported')
+                raise UserError(self._translate(_lt(
+                    'Shopee item %(item_id)s cannot be imported',
+                    item_id=item_id,
+                )))
             model_res = self.get_model_list(item_id) if item.get('has_model') else None
         except UserError:
             raise
@@ -1130,7 +1212,10 @@ class ShopeeAPIClient(OmniAdapter):
             )
             raise_transient_error(
                 self._bound_env(),
-                f"Shopee image download transient network error: [{ex.__class__.__name__}]",
+                self._translate(_lt(
+                    'Shopee image download transient network error: [%(__name__)s]',
+                    __name__=ex.__class__.__name__,
+                )),
             )
         except requests.exceptions.HTTPError as ex:
             status = getattr(ex.response, 'status_code', 'HTTP error')

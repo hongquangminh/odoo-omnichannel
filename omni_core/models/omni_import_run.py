@@ -92,7 +92,8 @@ class OmniImportRun(models.Model):
         except psycopg2.errors.LockNotAvailable as ex:
             raise UserError(
                 self.env._(
-                    'Lần nhập đơn "%(run)s" (cửa hàng "%(store)s"): trang %(seq)s đang được xử lý ở tiến trình khác.',
+                    'Order import "%(run)s" (store "%(store)s"): page %(seq)s is being processed by another '
+                    'worker.',
                     run=self.id,
                     store=store.name,
                     seq=seq,
@@ -103,9 +104,8 @@ class OmniImportRun(models.Model):
         if self.state != "running" or self.seq != seq:
             raise UserError(
                 self.env._(
-                    'Lần nhập đơn "%(run)s" (cửa hàng "%(store)s"): bỏ qua trang %(seq)s vì '
-                    'trạng thái không hợp lệ hoặc trang không khớp (dự kiến trang %(expected)s, '
-                    'trạng thái %(state)s).',
+                    'Order import "%(run)s" (store "%(store)s"): skipping page %(seq)s because the state is '
+                    'invalid or the page does not match (expected page %(expected)s, state %(state)s).',
                     run=self.id,
                     store=store.name,
                     seq=seq,
@@ -141,7 +141,7 @@ class OmniImportRun(models.Model):
         # 5.1. Adapter run is held
         if adapter.run_is_held():
             _logger.info(
-                'Lần nhập đơn %s (cửa hàng "%s") tạm dừng ở trang %s: adapter đang giữ mốc.',
+                'Order import %s (store "%s") paused at page %s: the adapter is holding the checkpoint.',
                 self.id,
                 store.name,
                 seq,
@@ -157,7 +157,7 @@ class OmniImportRun(models.Model):
         # 5.3. No progress
         if not store._omni_import_cursor_moved(self.cursor, candidate_next_cursor):
             _logger.error(
-                'Lần nhập đơn %s (cửa hàng "%s") dừng ở trang %s: con trỏ không tiến triển (cũ: %s, mới: %s).',
+                'Order import %s (store "%s") stopped at page %s: the cursor did not advance (old: %s, new: %s).',
                 self.id,
                 store.name,
                 seq,
@@ -171,7 +171,7 @@ class OmniImportRun(models.Model):
         now = fields.Datetime.now()
         if self.started_at and (now - self.started_at) > timedelta(hours=IMPORT_RUN_MAX_HOURS):
             _logger.error(
-                'Lần nhập đơn %s (cửa hàng "%s") dừng ở trang %s: thời gian chạy vượt quá giới hạn %s giờ.',
+                'Order import %s (store "%s") stopped at page %s: runtime exceeded the %s-hour limit.',
                 self.id,
                 store.name,
                 seq,

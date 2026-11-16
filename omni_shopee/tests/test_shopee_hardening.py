@@ -1016,7 +1016,7 @@ class TestShopeeTask10Additional(OmniCase):
         self.assertEqual(self.env['mail.activity'].search_count([
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', order.id),
-            ('summary', '=', 'Shopee Yêu Cầu Hủy: SN_INCANCEL'),
+            ('summary', '=', 'Shopee Cancellation Request: SN_INCANCEL'),
         ]), 1)
 
     def test_polling_error_keeps_old_raw_data_and_updates_after_fix(self):
@@ -1323,4 +1323,4 @@ class TestShopeeImportClaimPageMessages(OmniCase):
         store = self.env['omni.store'].create({'name': 'Claim Msg Store', 'channel': 'shopee'})
         with self.assertRaises(UserError) as cm:
             store._shopee_import_claim_page(None)
-        self.assertIn('Bấm "Nhập đơn ngay" trên cửa hàng hoặc chờ tác vụ định kỳ.', str(cm.exception))
+        self.assertIn('Click "Import Orders Now" on the store or wait for the scheduled action.', str(cm.exception))

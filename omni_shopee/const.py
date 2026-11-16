@@ -1,6 +1,10 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Shopee API and synchronization constants."""
 
+from odoo.tools import LazyTranslate
+
+_lt = LazyTranslate(__name__)
+
 # Shopee API Base URLs per region
 API_PATHS = {
     'production_singapore': 'https://partner.shopeemobile.com',
@@ -182,15 +186,15 @@ WALLET_LIST_PAGE_SIZE = 100
 WALLET_LIST_MAX_WINDOW_DAYS = 14
 WALLET_LIST_MAX_PAGES = 100
 WALLET_LIST_MIN_SLICE_SECONDS = 3600
-WALLET_SYNC_STALLED_SUMMARY = 'Đồng bộ ví Shopee bị dừng'
+WALLET_SYNC_STALLED_SUMMARY = _lt('Shopee wallet sync stopped')
 
 SHOPEE_RETURN_CREATABLE_STATUSES = {'ACCEPTED', 'PROCESSING', 'REFUND_PAID', 'CLOSED'}
 
 # Import reliability
-HOLD_ACTIVITY_SUMMARY = 'Shopee: nhập đơn bị giữ mốc (cửa sổ dày)'
-HOLD_TECH_ACTIVITY_SUMMARY = 'Shopee: cửa sổ dày cần kỹ thuật xử lý'
+HOLD_ACTIVITY_SUMMARY = _lt('Shopee: order import checkpoint held (dense window)')
+HOLD_TECH_ACTIVITY_SUMMARY = _lt('Shopee: dense window needs technical attention')
 SHOP_AUTH_WARN_DAYS = 30
-SHOP_AUTH_ACTIVITY_SUMMARY = 'Shopee: uỷ quyền shop sắp hết hạn'
+SHOP_AUTH_ACTIVITY_SUMMARY = _lt('Shopee: shop authorization expiring')
 
 # Recovery of a dense window
 RECOVERY_LIST_CALLS_PER_JOB = 20

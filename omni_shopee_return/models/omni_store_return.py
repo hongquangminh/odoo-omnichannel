@@ -13,6 +13,7 @@ import psycopg2.errors
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Domain
 from odoo.tools.float_utils import float_compare
 
 from odoo.addons.omni_shopee import const
@@ -65,7 +66,7 @@ class OmniStore(models.Model):
             except psycopg2.errors.UniqueViolation:
                 raise_transient_error(
                     self.env,
-                    self.env._('Song song tạo lý do hoàn, thử lại sau 10 giây.'),
+                    self.env._('Concurrent return reason creation; retry in 10 seconds.'),
                     seconds=10,
                 )
         # Drop reason-only elevation before returning to the ordinary order/job flow.
@@ -93,17 +94,18 @@ class OmniStore(models.Model):
 
         if float_compare(so_total, refund_amount, precision_rounding=currency.rounding) != 0:
             token = f'({refund_amount} {currency.name})'
-            existing_msg = self.env['mail.message'].search([
-                ('model', '=', return_so._name),
-                ('res_id', '=', return_so.id),
-                ('body', 'ilike', '%CẢNH BÁO LỆCH TIỀN HOÀN%'),
-                ('body', 'ilike', f'%{token}%'),
-            ], limit=1)
+            titles = {self.with_context(lang=code).env._('REFUND AMOUNT MISMATCH WARNING')
+                      for code in self.env['res.lang'].search([]).mapped('code')}
+            existing_msg = self.env['mail.message'].search(
+                Domain('model', '=', return_so._name)
+                & Domain('res_id', '=', return_so.id)
+                & Domain.OR(Domain('body', 'ilike', title) for title in titles)
+                & Domain('body', 'ilike', f'%{token}%'), limit=1)
 
             if not existing_msg:
                 body = Markup(self.env._(
-                    "⚠️ <b>CẢNH BÁO LỆCH TIỀN HOÀN:</b> Số tiền hoàn từ Shopee (%(refund)s %(currency)s) "
-                    "lệch với tổng giá trị đơn trả hàng (%(total)s %(currency)s). Vui lòng kiểm tra đối soát!"
+                    "⚠️ <b>REFUND AMOUNT MISMATCH WARNING:</b> Shopee's refund (%(refund)s %(currency)s) differs "
+                    'from the return order total (%(total)s %(currency)s). Please check the reconciliation!'
                 )) % {'refund': refund_amount, 'currency': currency.name, 'total': so_total}
                 return_so.message_post(
                     body=body,
@@ -198,7 +200,7 @@ class OmniStore(models.Model):
             disp_amount = refund_amount if refund_amount is not None else existing.omni_shopee_refund_amount
             existing.message_post(
                 body=self.env._(
-                    "Shopee đã xác nhận hoàn tiền: %(amount)s %(currency)s",
+                    'Shopee confirmed the refund: %(amount)s %(currency)s',
                     amount=disp_amount, currency=existing.currency_id.name,
                 ),
                 message_type='notification',
@@ -206,7 +208,7 @@ class OmniStore(models.Model):
             )
         elif status == 'CLOSED' and old_status != 'CLOSED' and not was_refund_paid:
             existing.message_post(
-                body=self.env._("Shopee đã đóng yêu cầu hoàn %s, chưa báo hoàn tiền.", return_sn),
+                body=self.env._('Shopee closed return request %s without reporting a refund.', return_sn),
                 message_type='notification',
                 subtype_xmlid='mail.mt_comment',
             )
@@ -223,17 +225,17 @@ class OmniStore(models.Model):
         if order.omni_is_return:
             return {
                 'blocked_body': Markup(self.env._(
-                    "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng "
-                    "(Mã: <code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. "
-                    "Vui lòng kiểm tra khẩn cấp và xử lý kiện hàng!"
+                    '⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: <code>%s</code>), '
+                    'but the return receipt is already DONE. Urgently check and handle the package!'
                 )) % reference,
                 'blocked_note': self.env._(
-                    "Shopee hủy yêu cầu trả hàng %s nhưng kho đã nhận hàng hoàn. Kiểm tra khẩn cấp!", reference,
+                    'Shopee cancelled return request %s but the warehouse has already received the goods. Check '
+                    'urgently!', reference,
                 ),
-                'blocked_summary': self.env._("Shopee Hủy Trả Hàng: %s", reference),
+                'blocked_summary': self.env._('Shopee Return Cancellation: %s', reference),
                 'cancelled_body': Markup(self.env._(
-                    "ℹ️ Đơn trả hàng và Phiếu nhập kho đã được tự động HỦY theo thông báo "
-                    "hủy từ Shopee (Mã: <code>%s</code>)."
+                    "ℹ️ The return order and receipt have been automatically CANCELLED following Shopee's "
+                    'cancellation notice (Code: <code>%s</code>).'
                 )) % reference,
             }
         return super()._shopee_cancel_messages(order, reference)
@@ -357,7 +359,7 @@ class OmniStore(models.Model):
                     unmatched.append(item)
 
             if not matched_lines:
-                summary = self.env._("Shopee Hủy/Trả Chưa Khớp: %s", return_sn)
+                summary = self.env._('Shopee Cancellation/Return Mismatch: %s', return_sn)
                 existing_activity = self.env['mail.activity'].with_context(active_test=False).search_count([
                     ('res_model', '=', origin._name),
                     ('res_id', '=', origin.id),
@@ -366,8 +368,8 @@ class OmniStore(models.Model):
                 if not existing_activity:
                     origin.message_post(
                         body=Markup(self.env._(
-                            "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Nhận yêu cầu trả hàng (Mã: <code>%s</code>), "
-                            "nhưng không có sản phẩm nào khớp với chi tiết đơn hàng."
+                            '⚠️ <b>WARNING FROM SHOPEE:</b> Received a return request (Code: <code>%s</code>), '
+                            'but none of its items match the order details.'
                         )) % return_sn,
                         message_type='notification',
                         subtype_xmlid='mail.mt_comment',
@@ -375,7 +377,7 @@ class OmniStore(models.Model):
                     origin.activity_schedule(
                         'mail.mail_activity_data_todo',
                         summary=summary,
-                        note=self.env._("Kiểm tra yêu cầu trả hàng Shopee chưa khớp sản phẩm: %s", return_sn),
+                        note=self.env._('Check Shopee return request with unmatched items: %s', return_sn),
                         user_id=origin.user_id.id or self.env.user.id
                     )
                 return None
@@ -430,8 +432,8 @@ class OmniStore(models.Model):
                     raise_transient_error(
                         self.env,
                         self.env._(
-                            "Yêu cầu trả hàng Shopee %s: phát hiện xung đột tạo đơn đồng thời, "
-                            "sẽ thử lại trong phiên mới.", return_sn,
+                            'Shopee return request %s: concurrent order creation detected; will retry in a new '
+                            'transaction.', return_sn,
                         ),
                         seconds=10,
                     )
@@ -444,22 +446,21 @@ class OmniStore(models.Model):
                 or ''
             )
             chatter_body = Markup(self.env._(
-                "Đơn trả hàng được tạo từ Shopee (Mã yêu cầu: <code>%(sn)s</code>).<br/>"
-                "• Lý do: %(reason)s<br/>"
-                "• Mã vận đơn trả: %(tracking)s<br/>"
-                "• Số tiền hoàn dự kiến: %(amount)s %(currency)s"
+                'Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• Reason: '
+                '%(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected refund: %(amount)s '
+                '%(currency)s'
             )) % {
                 'sn': return_sn,
-                'reason': text_reason or self.env._("Không có"),
-                'tracking': tracking_number or self.env._("Không có"),
+                'reason': text_reason or self.env._('None'),
+                'tracking': tracking_number or self.env._('None'),
                 'amount': refund_amount if refund_amount is not None else 0.0,
                 'currency': return_so.currency_id.name,
             }
             return_so.message_post(body=chatter_body)
             origin.message_post(
                 body=Markup(self.env._(
-                    "Đã tạo Đơn trả hàng <a href=# data-oe-model=sale.order data-oe-id=%(id)d>%(name)s</a> "
-                    "cho yêu cầu hoàn từ Shopee (Mã: <code>%(sn)s</code>)."
+                    'Created return order <a href=# data-oe-model=sale.order data-oe-id=%(id)d>%(name)s</a> for '
+                    'the Shopee return request (Code: <code>%(sn)s</code>).'
                 )) % {'id': return_so.id, 'name': return_so.name, 'sn': return_sn}
             )
             if status in SHOPEE_RETURN_FINAL_STATUSES:
@@ -470,15 +471,16 @@ class OmniStore(models.Model):
 
             if self.shopee_auto_confirm_returns:
                 if solution != 'RETURN_AND_REFUND':
-                    skip_reason = self.env._("Giải pháp REFUND_ONLY không tạo điều chuyển kho và cần xử lý thủ công.")
+                    skip_reason = self.env._('The REFUND_ONLY solution does not create stock transfers and '
+                                             'requires manual handling.')
                 elif status in SHOPEE_RETURN_FINAL_STATUSES:
                     skip_reason = self.env._(
-                        "Trạng thái %s là trạng thái cuối của Shopee, giữ đơn ở trạng thái nháp.", status,
+                        'Status %s is a terminal Shopee status; keeping the order in draft.', status,
                     )
                 elif status not in ('ACCEPTED', 'PROCESSING'):
-                    skip_reason = self.env._("Trạng thái %s không đủ điều kiện tự động xác nhận.", status)
+                    skip_reason = self.env._('Status %s is not eligible for automatic confirmation.', status)
                 elif unmatched:
-                    skip_reason = self.env._("Có sản phẩm chưa khớp trong yêu cầu trả hàng.")
+                    skip_reason = self.env._('Some return request items are unmatched.')
                 else:
                     return_lines = return_so.order_line.filtered(
                         lambda line: not line.display_type and line.product_id.type != 'service'
@@ -487,9 +489,10 @@ class OmniStore(models.Model):
                         return_lines._omni_validate_return_quantity_limit()
                         auto_confirm = True
                     except ValidationError as e:
-                        skip_reason = self.env._("Kiểm tra số lượng trả thất bại: %s", str(e))
+                        skip_reason = self.env._('Return quantity validation failed: %s', str(e))
             else:
-                skip_reason = self.env._("Tự động xác nhận đơn trả hàng đang tắt trên cấu hình tích hợp.")
+                skip_reason = self.env._('Automatic return order confirmation is disabled in the integration '
+                                         'settings.')
 
             if auto_confirm:
                 try:
@@ -501,21 +504,21 @@ class OmniStore(models.Model):
                     error = str(ex) if isinstance(ex, UserError) else type(ex).__name__
                     return_so.activity_schedule(
                         'mail.mail_activity_data_todo',
-                        summary=self.env._("Lỗi Xác Nhận Đơn Trả Hàng Shopee: %s", return_sn),
+                        summary=self.env._('Shopee Return Confirmation Error: %s', return_sn),
                         note=self.env._(
-                            "Xác nhận tự động thất bại: %s. Vui lòng kiểm tra và xác nhận thủ công.", error,
+                            'Automatic confirmation failed: %s. Please check and confirm manually.', error,
                         ),
                         user_id=return_so.user_id.id or self.env.user.id
                     )
             else:
                 if unmatched:
-                    note = self.env._("Đơn trả hàng nháp cần kiểm tra (có sản phẩm chưa khớp): %s", skip_reason)
+                    note = self.env._('Draft return order needs review (some items are unmatched): %s', skip_reason)
                 else:
-                    note = self.env._("Đơn trả hàng nháp cần xử lý thủ công: %s", skip_reason)
+                    note = self.env._('Draft return order needs manual handling: %s', skip_reason)
 
                 return_so.activity_schedule(
                     'mail.mail_activity_data_todo',
-                    summary=self.env._("Xử Lý Đơn Trả Hàng Shopee: %s", return_sn),
+                    summary=self.env._('Process Shopee Return: %s', return_sn),
                     note=note,
                     user_id=return_so.user_id.id or self.env.user.id
                 )
@@ -606,11 +609,12 @@ class OmniStore(models.Model):
         if not pending or pending.processed_at:
             return False
         if pending.store_id.id != self.id:
-            raise AccessError(self.env._('Yêu cầu hoàn không thuộc cửa hàng này.'))
+            raise AccessError(self.env._('The return request does not belong to this store.'))
         detail = self.adapter.get_return_detail(pending.return_sn)
         if not detail:
             raise_transient_error(self.env, self.env._(
-                'Shopee chưa trả chi tiết yêu cầu hoàn %s; thử lại sau.', pending.return_sn), seconds=600)
+                'Shopee has not returned details for return request %s; try again later.', pending.return_sn),
+                seconds=600)
         # one fetch: the processing and the outcome below read the same answer
         # A pending-return replay must not elevate the ordinary origin-import pipeline.
         if detail.get('status') == 'CANCELLED' or self.env['sale.order']._omni_from_external(
@@ -635,32 +639,35 @@ class OmniStore(models.Model):
         if status == 'CANCELLED':
             if not return_order:
                 return 'closed', self.env._(
-                    'Shopee đã huỷ yêu cầu hoàn; chưa có đơn hoàn nên không cần xử lý.'), return_order
+                    'Shopee cancelled the return request; no return order exists, so no action is '
+                    'needed.'), return_order
             if return_order.state == 'cancel':
                 return 'closed', self.env._(
-                    'Shopee đã huỷ yêu cầu hoàn; đơn hoàn %s đã huỷ.', return_order.name), return_order
+                    'Shopee cancelled the return request; return order %s is cancelled.',
+                    return_order.name), return_order
             return 'pending', self.env._(
-                'Shopee đã huỷ yêu cầu hoàn nhưng đơn hoàn %s chưa huỷ được; xem hoạt động trên '
-                'đơn.', return_order.name), return_order
+                'Shopee cancelled the return request but return order %s could not be cancelled; see activities '
+                'on the order.', return_order.name), return_order
         if status not in SHOPEE_RETURN_CREATABLE_STATUSES:
             return 'pending', self.env._(
-                'Trạng thái yêu cầu hoàn "%s" chưa được hỗ trợ; bấm "Xử lý lại" khi Shopee cập '
-                'nhật.', status or self.env._('trống')), return_order
+                'Return request status "%s" is not supported yet; click "Reprocess" after Shopee updates it.',
+                status or self.env._('empty')), return_order
         origin = self.env['sale.order']._omni_from_external(self, pending.order_sn, raise_error=False)
         if not origin:
-            return 'pending', self.env._('Chưa có đơn gốc %s trong Odoo.', pending.order_sn), return_order
+            return 'pending', self.env._('Original order %s is not yet in Odoo.', pending.order_sn), return_order
         if origin.state == 'cancel':
             return 'pending', self.env._(
-                'Đơn gốc %s đã huỷ trong Odoo; cần KT kiểm tra yêu cầu hoàn.', origin.name), return_order
+                'Original order %s is cancelled in Odoo; an accountant must review the return request.',
+                origin.name), return_order
         if not return_order:
             return 'pending', self.env._(
-                'Chưa tạo được đơn hoàn: không sản phẩm nào của yêu cầu khớp với đơn gốc %s; xem '
-                'hoạt động trên đơn gốc.', origin.name), return_order
+                'Cannot create the return order: no request items match original order %s; see activities on the '
+                'original order.', origin.name), return_order
         if return_order.state in ('sale', 'done'):
-            return 'done', self.env._('Đơn hoàn %s đã xác nhận.', return_order.name), return_order
-        todo = ', '.join(return_order.activity_ids.mapped('summary')) or self.env._('xác nhận đơn hoàn')
+            return 'done', self.env._('Return order %s is confirmed.', return_order.name), return_order
+        todo = ', '.join(return_order.activity_ids.mapped('summary')) or self.env._('confirm the return order')
         return 'pending', self.env._(
-            'Đơn hoàn %(order)s còn ở trạng thái nháp; cần xử lý: %(todo)s',
+            'Return order %(order)s is still in draft; action needed: %(todo)s',
             order=return_order.name, todo=todo), return_order
 
     @api.model
