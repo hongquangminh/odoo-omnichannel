@@ -81,7 +81,7 @@ class ShopeeOrderSkippedReturn(models.Model):
                 with self.env.cr.savepoint():
                     # The group and company read check above authorize only this pending-return replay.
                     rec.store_id.sudo().with_company(rec.company_id)._shopee_replay_pending_return(rec.id)
-            except Exception as ex:  # noqa: BLE001 - shown on the row, the button can be pressed again
+            except Exception as ex:  # shown on the row, the button can be pressed again
                 rec.store_id._omni_reraise_if_transient(ex)
                 _logger.warning('Shopee return replay failed (%s).', type(ex).__name__)
                 # Record only a safe error category on the accounting-only pending row.

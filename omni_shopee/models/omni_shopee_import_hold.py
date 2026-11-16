@@ -171,7 +171,7 @@ class OmniShopeeImportHold(models.Model):
             RetryableJobError,
         ):
             raise
-        except Exception as ex:  # noqa: BLE001 - the hold stays and the to-do asks for the button
+        except Exception as ex:  # the hold stays and the to-do asks for the button
             store._omni_reraise_if_transient(ex)
             if isinstance(ex, RetryableJobError):
                 raise
@@ -624,7 +624,7 @@ class OmniShopeeImportHoldLine(models.Model):
             psycopg2.errors.LockNotAvailable,
         ):
             raise  # queue_job must retry the transaction with a fresh snapshot
-        except Exception as ex:  # noqa: BLE001 - one order must not stop the others; transient ones retry
+        except Exception as ex:  # one order must not stop the others; transient ones retry
             store._omni_reraise_if_transient(ex)
             return 'error', str(ex)[:250]
 
