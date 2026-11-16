@@ -191,6 +191,8 @@ WALLET_SYNC_STALLED_SUMMARY = _lt('Shopee wallet sync stopped')
 SHOPEE_RETURN_CREATABLE_STATUSES = {'ACCEPTED', 'PROCESSING', 'REFUND_PAID', 'CLOSED'}
 
 # Import reliability
+HOLD_ACTIVITY_TYPE = 'omni_shopee.activity_type_import_held'
+HOLD_TECH_ACTIVITY_TYPE = 'omni_shopee.activity_type_import_technical'
 HOLD_ACTIVITY_SUMMARY = _lt('Shopee: order import checkpoint held (dense window)')
 HOLD_TECH_ACTIVITY_SUMMARY = _lt('Shopee: dense window needs technical attention')
 SHOP_AUTH_WARN_DAYS = 30

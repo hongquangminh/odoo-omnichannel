@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0+e-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 04:31+0000\n"
-"PO-Revision-Date: 2026-11-16 04:31+0000\n"
+"POT-Creation-Date: 2026-11-16 08:49+0000\n"
+"PO-Revision-Date: 2026-11-16 08:49+0000\n"
 "Last-Translator: Minh Hong\n"
 "Language-Team: Vietnamese\n"
 "Language: vi_VN\n"
@@ -2040,6 +2040,7 @@ msgstr "Shopee: kiểm hạn uỷ quyền shop"
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/const.py:0
+#: model:mail.activity.type,name:omni_shopee.activity_type_import_technical
 msgid "Shopee: dense window needs technical attention"
 msgstr "Shopee: cửa sổ dày cần kỹ thuật xử lý"
 
@@ -2056,6 +2057,7 @@ msgstr "Shopee: lần nhập đơn giữ mốc"
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/const.py:0
+#: model:mail.activity.type,name:omni_shopee.activity_type_import_held
 msgid "Shopee: order import checkpoint held (dense window)"
 msgstr "Shopee: nhập đơn bị giữ mốc (cửa sổ dày)"
 
@@ -2550,5 +2552,10 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store.py:0
-msgid "Cannot activate Shopee synchronization: shop %(shop_id)s is already synchronized by sale_shopee. Archive the shop in sale_shopee before activating omni_shopee."
-msgstr "Không thể kích hoạt đồng bộ Shopee: shop %(shop_id)s đang được sale_shopee đồng bộ. Hãy lưu trữ shop trong sale_shopee trước khi kích hoạt omni_shopee."
+msgid ""
+"Cannot activate Shopee synchronization: shop %(shop_id)s is already "
+"synchronized by sale_shopee. Archive the shop in sale_shopee before "
+"activating omni_shopee."
+msgstr ""
+"Không thể kích hoạt đồng bộ Shopee: shop %(shop_id)s đang được sale_shopee "
+"đồng bộ. Hãy lưu trữ shop trong sale_shopee trước khi kích hoạt omni_shopee."

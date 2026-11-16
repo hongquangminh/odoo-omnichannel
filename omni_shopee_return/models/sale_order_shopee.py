@@ -57,6 +57,10 @@ class SaleOrder(models.Model):
         help='Destination location for returned goods from Shopee',
     )
 
+    def _get_message_create_valid_field_names(self):
+        """Allow the refund warning marker in the standard message creation API."""
+        return super()._get_message_create_valid_field_names() | {'omni_shopee_refund_key'}
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
