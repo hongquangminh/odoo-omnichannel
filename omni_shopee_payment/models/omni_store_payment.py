@@ -326,6 +326,19 @@ class OmniStorePayment(models.Model):
             self._omni_reraise_if_transient(ex)
             _logger.warning('Shopee store %s: escrow discovery stopped at %s [%s]',
                             self.id, slice_from, type(ex).__name__)
+            if isinstance(ex, EscrowListingIncomplete):
+                self._omni_alert(
+                    summary=self.env._('Shopee escrow discovery needs attention'),
+                    note=self.env._(
+                        'Escrow discovery is blocked at UTC timestamp %(timestamp)s because the smallest '
+                        'window still exceeds the page limit. Contact technical support to recover the '
+                        'missing releases before advancing the cursor.', timestamp=slice_from),
+                    key='shopee_escrow_discovery_stalled',
+                )
+        if completed_until == window_to:
+            self.activity_ids.filtered(
+                lambda activity: activity.omni_alert_key == 'shopee_escrow_discovery_stalled'
+            ).action_feedback()
         if completed_until:
             state.last_release_time = datetime.fromtimestamp(
                 completed_until, tz=timezone.utc).replace(tzinfo=None)
