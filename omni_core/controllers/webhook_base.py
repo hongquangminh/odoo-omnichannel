@@ -50,9 +50,30 @@ class WebhookBaseController(Controller):
         )
 
     def _verify_channel_signature(self, store, raw_body: bytes, signature: str) -> bool:
-        """Hook for channels to verify signature against the store secret."""
+        """Sign raw bytes, never decode or stringify the body before verification.
+
+        Use ``_omni_signing_message`` for URL/body signatures. Core validates
+        strict UTF-8 only after this hook returns True, before JSON or logging.
+        """
         raise NotImplementedError
 
+    @staticmethod
+    def _omni_signing_message(url: str, raw_body: bytes) -> bytes:
+        """Sign raw bytes, never decode; reject ambiguous URL/body delimiters."""
+        assert isinstance(raw_body, bytes)
+        if '|' in url:
+            raise ValueError('Ambiguous signing URL')
+        return url.encode('utf-8') + b'|' + raw_body
+
     def _omni_check_signature(self, store, signature: str) -> bool:
-        """Verify signature for current request using the channel hook."""
-        return self._verify_channel_signature(store, self._get_raw_body(), signature)
+        """Fail closed on contract errors, then enforce UTF-8 before parsing/logging."""
+        raw_body = self._get_raw_body()
+        try:
+            assert isinstance(raw_body, bytes)
+            if not self._verify_channel_signature(store, raw_body, signature):
+                return False
+            raw_body.decode('utf-8')
+        except (AssertionError, AttributeError, TypeError, ValueError):
+            # Legacy connectors may call encode() on bytes. Never log request data.
+            return False
+        return True

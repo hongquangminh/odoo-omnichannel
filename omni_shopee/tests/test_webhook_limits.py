@@ -29,6 +29,25 @@ class TestWebhookSignatureWork(TransactionCase):
             'shopee_shop_id': '123456', 'shopee_partner_key': 'test_primary_partner_key',
         })
 
+    def test_candidate_url_with_pipe_cannot_authenticate(self):
+        """A valid HMAC cannot authenticate an ambiguous URL/body delimiter."""
+        from ..controllers.webhook import ShopeeWebhook
+        controller = ShopeeWebhook()
+        path = f'/omni/shopee/webhook/{self.integration.id}'
+        body = b'{"shop_id":123456,"code":99,"data":{}}'
+        for query, accepted in (('separator=ok', True), ('separator=|', False), ('separator=%7C', False)):
+            fake = Request(EnvironBuilder(path=path, query_string=query, method='POST', data=body).get_environ())
+            signature = hmac.new(b'test_primary_partner_key', fake.url.encode() + b'|' + body,
+                                 hashlib.sha256).hexdigest()
+            fake.environ['HTTP_AUTHORIZATION'] = signature
+            with self.subTest(query=query), self._mock_request(fake), \
+                 patch.object(type(self.integration), 'get_base_url_config', return_value=''), \
+                 self.assertNoLogs('odoo.addons.omni_core', level='DEBUG'), \
+                 self.assertNoLogs('odoo.addons.omni_shopee', level='DEBUG'):
+                response = controller.receive_store_webhook(store_id=self.integration.id)
+                self.assertEqual(response.status_code, 200 if accepted else 401)
+                self.assertEqual(controller._omni_check_signature(self.integration, signature), accepted)
+
     def test_actual_oversized_body_hits_route_limit_before_hmac(self):
         """Exercise Werkzeug's body reader with real oversized bytes and each route's declared limit."""
         from ..controllers.webhook import ShopeeWebhook
@@ -159,7 +178,8 @@ class TestWebhookBodyLimits(HttpCase):
         with patch.object(ShopeeWebhook, '_parse_post_json',
                           side_effect=AssertionError('Invalid UTF-8 reached JSON parser')) as parse, \
                 patch.object(type(self.store), '_shopee_dispatch_webhook_event') as dispatch, \
-                patch('odoo.addons.omni_core.controllers.webhook_base._logger.info') as log:
+                self.assertNoLogs('odoo.addons.omni_core', level='DEBUG'), \
+                self.assertNoLogs('odoo.addons.omni_shopee', level='DEBUG'):
             for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.store.id}']:
                 raw_signature = hmac.new(b'PUSH_KEY_SECURITY_TEST_456',
                                          f'{self.base_url()}{path}'.encode('utf-8') + b'|' + body,
@@ -181,7 +201,6 @@ class TestWebhookBodyLimits(HttpCase):
                         self.assertEqual(actual, baseline)
             parse.assert_not_called()
             dispatch.assert_not_called()
-            log.assert_not_called()
         self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
 
     def test_body_at_one_mib_limit_is_accepted_with_valid_hmac(self):
