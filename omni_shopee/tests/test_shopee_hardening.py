@@ -645,6 +645,16 @@ class TestShopeeOrderStatusJob(TransactionCase):
         self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'cancelled')
         self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'already_cancelled')
 
+    def test_blocked_cancel_ignores_edited_notice_title(self):
+        picking = self.order.picking_ids[:1]
+        picking.move_ids.quantity = 1
+        picking.button_validate()
+        self.integration._shopee_safe_cancel(self.order, 'SN_STATUS')
+        activity = self.order.activity_ids
+        activity.summary = 'Edited cancellation notice'
+        self.integration._shopee_safe_cancel(self.order, 'SN_STATUS')
+        self.assertEqual(self.order.activity_ids, activity)
+
     def test_safe_cancel_blocked_when_done_creates_one_activity(self):
         picking = self.order.picking_ids[:1]
         picking.move_ids.quantity = 1

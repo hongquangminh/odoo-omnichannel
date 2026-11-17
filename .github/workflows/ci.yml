@@ -206,7 +206,7 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 755
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 758
 
   other-modules:
     name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
@@ -260,7 +260,7 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:216 omni_shopee_return:109 omni_shopee_payment:235; do
+          for spec in omni_core:216 omni_shopee_return:111 omni_shopee_payment:238; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
           exit "$status"
