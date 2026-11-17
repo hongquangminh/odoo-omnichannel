@@ -78,28 +78,30 @@ class SaleOrderLine(models.Model):
                     delivered=origin.qty_delivered, returned=returned, available=available,
                 ))
 
-    def _omni_origin_out_move_for_return(self, qty):
-        """Choose the earliest delivered move with enough unreturned stock."""
+    def _omni_origin_out_move_for_return(self, move):
+        """Choose the earliest delivered move of the same product with enough unreturned stock."""
         # shortcut: one return uses one delivery cost; split moves if mixed costs need exact allocation.
         self.ensure_one()
         candidates = self.omni_origin_line_id.move_ids.filtered(
-            lambda move: move.state == "done" and move.is_out and move.location_dest_id.usage == "customer"
-        ).sorted(lambda move: (move.date, move.id))
+            lambda candidate: candidate.state == "done" and candidate.is_out
+            and candidate.location_dest_id.usage == "customer"
+            and candidate.product_id == move.product_id
+        ).sorted(lambda candidate: (candidate.date, candidate.id))
         remaining = []
-        for move in candidates:
+        for candidate in candidates:
             returned = sum(
                 returned_move.uom_id._compute_quantity(
                     returned_move.quantity if returned_move.state == "done" else returned_move.product_uom_qty,
-                    self.product_uom_id,
+                    move.uom_id,
                 )
-                for returned_move in move.returned_move_ids
+                for returned_move in candidate.returned_move_ids
                 if returned_move.state != "cancel"
             )
-            available = move.uom_id._compute_quantity(move.quantity, self.product_uom_id) - returned
-            if self.product_uom_id.compare(available, qty) >= 0:
-                return move
-            if self.product_uom_id.compare(available, 0) > 0:
-                remaining.append(move.id)
+            available = candidate.uom_id._compute_quantity(candidate.quantity, move.uom_id) - returned
+            if move.uom_id.compare(available, move.product_uom_qty) >= 0:
+                return candidate
+            if move.uom_id.compare(available, 0) > 0:
+                remaining.append(candidate.id)
         return self.env["stock.move"].browse(remaining[:1])
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
@@ -110,8 +112,7 @@ class SaleOrderLine(models.Model):
                 and move.location_id.usage == "customer"
             )
             for move in moves.sorted("id"):
-                qty = move.uom_id._compute_quantity(move.product_uom_qty, line.product_uom_id)
-                origin = line._omni_origin_out_move_for_return(qty)
+                origin = line._omni_origin_out_move_for_return(move)
                 if origin:
                     # The return belongs to its own sale line, which needs a negative delivered quantity.
                     move.write({"origin_returned_move_id": origin.id, "to_refund": True})

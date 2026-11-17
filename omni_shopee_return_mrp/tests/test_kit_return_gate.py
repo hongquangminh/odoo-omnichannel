@@ -1,0 +1,102 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,too-many-public-methods
+"""Gate: a phantom kit must keep its delivered cost through the return chain."""
+import logging
+
+from odoo import fields
+from odoo.tests.common import tagged
+
+from .common import KitReturnCase
+
+_logger = logging.getLogger(__name__)
+
+
+@tagged("post_install", "-at_install")
+class TestKitReturnGate(KitReturnCase):
+    """Stop the slice if the Odoo 20 kit return chain or its fixed costs differ."""
+
+    def _on_hand(self, product):
+        return self.env["stock.quant"]._get_available_quantity(product, self.warehouse.lot_stock_id)
+
+    def _assert_credit_note(self, return_so, combo, expect_cogs):
+        credit_note = return_so._create_invoices(final=True)
+        self.assertEqual(len(credit_note), 1)
+        self.assertEqual(credit_note.move_type, "out_refund")
+        product_lines = credit_note.invoice_line_ids.filtered(lambda line: line.display_type == "product")
+        self.assertEqual(len(product_lines), 1)
+        self.assertEqual(product_lines.product_id, combo)
+        credit_note.write({"journal_id": self.sale_journal.id, "invoice_date": fields.Date.today()})
+        credit_note.action_post()
+        cogs = credit_note.line_ids.filtered(lambda line: line.display_type == "cogs")
+        if expect_cogs:
+            self.assertEqual(len(cogs), 2)
+            self.assertEqual(
+                cogs.filtered(lambda line: line.account_id == self.stock_account).balance, 90000,
+            )
+            self.assertEqual(
+                cogs.filtered(lambda line: line.account_id == self.expense_account).balance, -90000,
+            )
+        else:
+            self.assertFalse(cogs)
+        return credit_note
+
+    def _assert_receipt(self, return_so, expected_b=2, expected_c=4):
+        picking = self.receive(return_so, {self.comp_b: 1, self.comp_c: 2})
+        self.assertEqual(self._on_hand(self.comp_b), expected_b)
+        self.assertEqual(self._on_hand(self.comp_c), expected_c)
+        for move in picking.move_ids:
+            self.assertEqual(move.origin_returned_move_id.product_id, move.product_id)
+        value = {move.product_id: move.value for move in picking.move_ids}
+        self.assertEqual(value[self.comp_b], 50000)
+        self.assertEqual(value[self.comp_c], 40000)
+        return picking
+
+    def test_kit_return_chain(self):
+        """Sell, deliver, return and invoice one Combo A without changing delivered cost."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin()
+        return_so = self.make_kit_return(origin, 1)
+        self._assert_receipt(return_so)
+        self._assert_credit_note(return_so, self.combo_a, expect_cogs=True)
+
+    def test_kit_return_chain_cost_changed(self):
+        """A later purchase moves AVCO; the returned unit still restores the sold cost."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin()
+        self.receive_stock(self.comp_b, 1, 80000)
+        self.assertEqual(self.comp_b.standard_price, 65000)
+        return_so = self.make_kit_return(origin, 1)
+        self._assert_receipt(return_so, expected_b=3)
+        self._assert_credit_note(return_so, self.combo_a, expect_cogs=True)
+
+    def test_non_storable_kit_has_no_cogs(self):
+        """Odoo 20 only values storable products, so a non-storable kit has no COGS lines."""
+        combo = self._make_combo("Combo A non-storable", self.comp_b, self.comp_c, is_storable=False)
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin(product=combo)
+        return_so = self.make_kit_return(origin, 1)
+        self._assert_receipt(return_so)
+        self._assert_credit_note(return_so, combo, expect_cogs=False)
+
+    def test_origin_move_same_product_kit(self):
+        """A partial kit return links each component move to its own product's delivery."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin(qty=2, deliver=False, invoice=False)
+        first = origin.picking_ids
+        for move in first.move_ids:
+            quantity = 1 if move.product_id == self.comp_b else 2
+            move.write({"quantity": quantity, "picked": True})
+        first.with_context(cancel_backorder=False)._action_done()
+        self.validate_picking(first.backorder_ids)
+        self.assertEqual(origin.order_line.qty_delivered, 2)
+        first_moves = {move.product_id: move for move in first.move_ids}
+        return_so = self.make_kit_return(origin, 1)
+        picking = return_so.picking_ids
+        self.assertEqual(len(picking), 1)
+        self.assertEqual(len(picking.move_ids), 2)
+        for move in picking.move_ids:
+            self.assertEqual(move.origin_returned_move_id, first_moves[move.product_id])
