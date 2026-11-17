@@ -1716,3 +1716,15 @@ msgstr "chờ credit note đơn hoàn %s"
 #: model:mail.activity.type,name:omni_shopee_payment.activity_type_escrow_posting_error
 msgid "Shopee Escrow Posting Error"
 msgstr "Lỗi hạch toán escrow Shopee"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "Shopee escrow discovery needs attention"
+msgstr "Cần xử lý luồng tìm escrow Shopee"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "Escrow discovery is blocked at UTC timestamp %(timestamp)s because the smallest window still exceeds the page limit. Contact technical support to recover the missing releases before advancing the cursor."
+msgstr "Luồng tìm escrow bị chặn tại mốc UTC %(timestamp)s vì cửa sổ nhỏ nhất vẫn vượt giới hạn số trang. Liên hệ hỗ trợ kỹ thuật để khôi phục các khoản giải ngân còn thiếu trước khi tăng mốc đồng bộ."
