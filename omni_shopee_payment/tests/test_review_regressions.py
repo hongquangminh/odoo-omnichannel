@@ -151,6 +151,28 @@ class TestReviewRegressions(ShopeePaymentCase):
                 self.assertEqual(escrow.activity_ids.user_id, expected)
                 self.assertNotEqual(escrow.activity_ids.user_id, cron_user)
 
+    def test_archived_accounting_owners_and_service_user_fallback(self):
+        """Archived owners fall through to the cron user, who receives the activity."""
+        cron = new_test_user(
+            self.env, login='sp_38_cron', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        archived = new_test_user(
+            self.env, login='sp_38_archived', groups='sales_team.group_sale_salesman',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        order = self.make_order('ARCHIVED-OWNER', 1)
+        order.user_id = archived
+        self.shopee_store.write({'alert_user_ids': archived.ids, 'user_id': archived.id})
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': 'ARCHIVED-OWNER', 'order_id': order.id})
+        archived.active = False
+        self.assertEqual(escrow.with_user(cron)._accounting_alert_user(), cron)
+        self.shopee_store.write({'alert_user_ids': False, 'user_id': False})
+        order.user_id = False
+        with patch.object(type(escrow), '_try_post', side_effect=UserError('failed')), \
+             self.assertLogs('odoo.addons.omni_shopee_payment.models.omni_shopee_escrow', level='WARNING'):
+            self.perform_job(escrow.with_user(cron)._shopee_post_from_backlog)
+        self.assertEqual(escrow.activity_ids.user_id, cron)
+
     def test_retry_pending_has_no_ready_since(self):
         """Retry without a release must not start the invoice waiting timeout."""
         escrow = self.env['omni.shopee.escrow'].create({

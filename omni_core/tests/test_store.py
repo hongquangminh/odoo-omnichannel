@@ -139,6 +139,16 @@ class TestOmniStore(OmniCase):
         self.assertEqual(act3.summary, "Alert Summary 3")
         self.assertNotEqual(act3.id, act1.id)
 
+    def test_alert_skips_archived_owners_and_uses_running_user(self):
+        """Archived alert owners and salespeople cannot receive an open reminder."""
+        self.store.write({"alert_user_ids": self.user_a.ids, "user_id": self.manager_a.id})
+        self.user_a.active = False
+        self.assertEqual(self.store._omni_alert_user("archived"), self.manager_a)
+        self.manager_a.active = False
+        self.assertEqual(self.store._omni_alert_user("archived"), self.env.user)
+        activity = self.store._omni_alert("Owner fallback", "Needs attention", "archived")
+        self.assertEqual(activity.user_id, self.env.user)
+
     def test_05b_omni_alert_user_access(self):
         """Same-company read-only user creates alerts; foreign company user is blocked."""
         # Same company user with read-only store access can create an alert

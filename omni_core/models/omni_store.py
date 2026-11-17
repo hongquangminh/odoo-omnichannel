@@ -170,7 +170,7 @@ class OmniStore(models.Model):
     def _omni_alert_user(self, key: str):
         del key
         self.ensure_one()
-        return self.alert_user_ids[:1] or self.user_id or self.env.user
+        return self.alert_user_ids.filtered("active")[:1] or self.user_id.filtered("active") or self.env.user
 
     @api.private
     def _omni_alert(self, summary: str, note: str, key: str):
