@@ -17,7 +17,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
-from ..exceptions import is_transient_error
+from ..exceptions import ShopeeTokenBusy, is_transient_error
 from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
@@ -279,14 +279,26 @@ class OmniStore(models.Model):
 
     @api.private
     @contextmanager
-    def _shopee_token_session(self):
-        """Hold advisory lock on independent cursor for serializing token refresh across workers."""
+    def _shopee_token_session(self, nowait: bool = False):
+        """Hold advisory lock on independent cursor for serializing token refresh across workers.
+
+        With nowait, take the lock without blocking and raise ShopeeTokenBusy when another
+        transaction holds it, so the inventory dispatcher can rotate to the next shop.
+        """
         self.ensure_one()
         self.check_access('read')
         token_id = self._shopee_ensure_token().id
 
         with self.env.registry.cursor() as lock_cr:
-            lock_cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, self.id))
+            if nowait:
+                lock_cr.execute(
+                    'SELECT pg_try_advisory_xact_lock(%s, %s)',
+                    (const.TOKEN_LOCK_NAMESPACE, self.id),
+                )
+                if not lock_cr.fetchone()[0]:
+                    raise ShopeeTokenBusy()
+            else:
+                lock_cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, self.id))
             with self.env.registry.cursor() as token_cr:
                 token_cr.execute("SET LOCAL lock_timeout = '2s'")
                 token_env = self.env(cr=token_cr)

@@ -5,12 +5,24 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 """Tests for Shopee inventory operations and warehouse integration."""
 
-from unittest.mock import patch
-from odoo.exceptions import UserError
+from contextlib import contextmanager
+from datetime import timedelta
+import time
+from unittest.mock import Mock, patch
+import requests
+
+from odoo import fields
 from odoo.tests.common import TransactionCase
 from .. import const
 from ..exceptions import ShopeeAPIError
 from ..shopee_api import ShopeeAPIClient
+
+
+def _json_response(payload):
+    response = Mock(status_code=200, headers={'Content-Type': 'application/json'})
+    response.json.return_value = payload
+    response.raise_for_status.return_value = None
+    return response
 
 
 class TestShopeeInventory(TransactionCase):
@@ -22,8 +34,28 @@ class TestShopeeInventory(TransactionCase):
             'channel': 'shopee',
             'state': 'active',
             'shopee_shop_id': '123456',
+            'shopee_partner_id': '2000001',
+            'shopee_partner_key': 'test_partner_key',
         })
         self.adapter = self.integration.adapter
+
+    def _write_tokens(self, expires_in_minutes):
+        self.integration._shopee_store_tokens({
+            'key': 'STALE_ACCESS',
+            'refresh_token': 'STALE_REFRESH',
+            'access_token_expiration_date': fields.Datetime.to_string(
+                fields.Datetime.now() + timedelta(minutes=expires_in_minutes)
+            ),
+        })
+
+    def _hold_token_lock(self):
+        lock_cr = self.registry.cursor()
+        self.addCleanup(lock_cr.close)
+        lock_cr.execute(
+            'SELECT pg_advisory_xact_lock(%s, %s)',
+            (const.TOKEN_LOCK_NAMESPACE, self.integration.id),
+        )
+        return lock_cr
 
     def test_01_api_operations_registered(self):
         """Verify warehouse and stock endpoints are properly registered in const.py."""
@@ -60,6 +92,8 @@ class TestShopeeInventory(TransactionCase):
                 'update_stock',
                 method='POST',
                 body={'item_id': 123456, 'stock_list': stock_list},
+                replay_on_auth=True,
+                token_nowait=False,
             )
 
     def test_04_get_locations_multi_warehouse(self):
@@ -92,7 +126,7 @@ class TestShopeeInventory(TransactionCase):
             self.assertEqual(locations, [{'id': 'default', 'name': 'Shopee Default Warehouse'}])
 
     def test_07_export_inventory_simple_product(self):
-        """Verify export_inventory correctly handles simple product and omits default location_id."""
+        """Verify a simple product is delivered and default location_id is omitted."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.return_value = {'success_stock': [{'model_id': 0, 'normal_stock': 20}]}
             inventory = {
@@ -100,33 +134,36 @@ class TestShopeeInventory(TransactionCase):
                     {'qty': 20.0, 'external_reference': 'SKU-SIMPLE', 'external_location_id': 'default'},
                 ]
             }
-            results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 1)
-            ext_code, success_data, err_msg = results[0]
-            self.assertEqual(ext_code, '123456')
-            self.assertTrue(success_data)
-            self.assertEqual(err_msg, '')
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('123456', 'delivered', '')]])
             mock_update.assert_called_once_with(
                 123456,
                 [{'model_id': 0, 'normal_stock': 20}],
+                replay_on_auth=False,
+                token_nowait=True,
             )
 
     def test_08_export_inventory_variants_grouped(self):
-        """Verify export_inventory groups multiple variants of same item into 1 API call."""
+        """Verify variants of the same item are grouped into one request."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.return_value = {'success_stock': []}
             inventory = {
                 '1000-1': [{'qty': 10.0, 'external_reference': 'VAR-1', 'external_location_id': 'default'}],
                 '1000-2': [{'qty': 15.0, 'external_reference': 'VAR-2', 'external_location_id': 'default'}],
             }
-            results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 2)
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[
+                ('1000-1', 'delivered', ''),
+                ('1000-2', 'delivered', ''),
+            ]])
             mock_update.assert_called_once_with(
                 1000,
                 [
                     {'model_id': 1, 'normal_stock': 10},
                     {'model_id': 2, 'normal_stock': 15},
                 ],
+                replay_on_auth=False,
+                token_nowait=True,
             )
 
     def test_09_export_inventory_negative_and_float_stock(self):
@@ -137,9 +174,15 @@ class TestShopeeInventory(TransactionCase):
                 '2000': [{'qty': -5.5, 'external_reference': 'NEG', 'external_location_id': 'default'}],
                 '3000': [{'qty': 8.9, 'external_reference': 'FLT', 'external_location_id': 'default'}],
             }
-            self.adapter.export_inventory(inventory)
-            mock_update.assert_any_call(2000, [{'model_id': 0, 'normal_stock': 0}])
-            mock_update.assert_any_call(3000, [{'model_id': 0, 'normal_stock': 8}])
+            list(self.adapter.iter_export_inventory(inventory))
+            mock_update.assert_any_call(
+                2000, [{'model_id': 0, 'normal_stock': 0}],
+                replay_on_auth=False, token_nowait=True,
+            )
+            mock_update.assert_any_call(
+                3000, [{'model_id': 0, 'normal_stock': 8}],
+                replay_on_auth=False, token_nowait=True,
+            )
 
     def test_10_export_inventory_multi_warehouse_location_id(self):
         """Verify non-default external_location_id is included in the stock_list payload."""
@@ -148,10 +191,12 @@ class TestShopeeInventory(TransactionCase):
             inventory = {
                 '4000': [{'qty': 30.0, 'external_reference': 'SBS', 'external_location_id': 'WH_SBS_VN'}],
             }
-            self.adapter.export_inventory(inventory)
+            list(self.adapter.iter_export_inventory(inventory))
             mock_update.assert_called_once_with(
                 4000,
                 [{'model_id': 0, 'normal_stock': 30, 'location_id': 'WH_SBS_VN'}],
+                replay_on_auth=False,
+                token_nowait=True,
             )
 
     def test_11_export_inventory_chunking_over_50_models(self):
@@ -165,8 +210,8 @@ class TestShopeeInventory(TransactionCase):
                     'external_reference': f'M-{i}',
                     'external_location_id': 'default',
                 }]
-            results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 74)
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual([len(batch) for batch in batches], [50, 24])
             self.assertEqual(mock_update.call_count, 2)
             first_call_stock_list = mock_update.call_args_list[0][0][1]
             second_call_stock_list = mock_update.call_args_list[1][0][1]
@@ -174,55 +219,49 @@ class TestShopeeInventory(TransactionCase):
             self.assertEqual(len(second_call_stock_list), 24)
 
     def test_12_export_inventory_api_exception_return_contract(self):
-        """Verify API exceptions return (external_code, False, error_msg) 3-tuple."""
+        """Verify a business API error makes the code failed with a safe reason."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = ShopeeAPIError('update_stock', 'error_item_not_found', 'Item not found')
             inventory = {
                 '6000-1': [{'qty': 5.0, 'external_reference': 'VAR-E1', 'external_location_id': 'default'}],
             }
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
-                results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 1)
-            ext_code, success_data, err_msg = results[0]
+                batches = list(self.adapter.iter_export_inventory(inventory))
+            ext_code, status, reason = batches[0][0]
             self.assertEqual(ext_code, '6000-1')
-            self.assertFalse(success_data)
-            self.assertTrue('error_item_not_found' in err_msg or 'Item not found' in err_msg)
+            self.assertEqual(status, 'failed')
+            self.assertIn('error_item_not_found', reason)
 
     def test_13_export_inventory_failure_stock_handling(self):
-        """Verify failure_stock entries in API response are mapped to failure 3-tuples."""
+        """Verify failure_stock entries map to failed by model and success_stock to delivered."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.return_value = {
                 'success_stock': [{'model_id': 10, 'normal_stock': 5}],
-                'failure_stock': [{'model_id': 20, 'failed_reason': 'Promotion stock locked'}],
+                'failure_stock': [{'model_id': 20, 'failed_reason': 'Stock update failed'}],
             }
             inventory = {
                 '7000-10': [{'qty': 5.0, 'external_reference': 'VAR-OK', 'external_location_id': 'default'}],
-                '7000-20': [{'qty': 10.0, 'external_reference': 'VAR-LOCK', 'external_location_id': 'default'}],
+                '7000-20': [{'qty': 10.0, 'external_reference': 'VAR-FAIL', 'external_location_id': 'default'}],
             }
-            results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 2)
-            res_dict = {r[0]: (r[1], r[2]) for r in results}
-            self.assertTrue(res_dict['7000-10'][0])
-            self.assertEqual(res_dict['7000-10'][1], '')
-            self.assertFalse(res_dict['7000-20'][0])
-            self.assertEqual(res_dict['7000-20'][1], 'Promotion stock locked')
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[
+                ('7000-10', 'delivered', ''),
+                ('7000-20', 'failed', 'Stock update failed'),
+            ]])
 
     def test_14_export_inventory_malformed_external_code(self):
-        """Verify malformed non-integer external_code does not crash and returns failure tuple."""
-        with patch.object(ShopeeAPIClient, 'update_stock'):
+        """Verify a malformed external code is refused without crashing."""
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             inventory = {
                 'INVALID_CODE': [{'qty': 10.0, 'external_reference': 'BAD', 'external_location_id': 'default'}],
             }
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
-                results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 1)
-            ext_code, success_data, err_msg = results[0]
-            self.assertEqual(ext_code, 'INVALID_CODE')
-            self.assertFalse(success_data)
-            self.assertIn('Invalid external_code format', err_msg)
+                batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('INVALID_CODE', 'refused', 'invalid_external_code')]])
+            mock_update.assert_not_called()
 
     def test_15_export_inventory_deduplicates_multi_location_results(self):
-        """Verify each external_code produces exactly one result entry even with multiple locations."""
+        """Verify each external_code produces exactly one result even with multiple locations."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.return_value = {'success_stock': [{'model_id': 0, 'normal_stock': 10}]}
             inventory = {
@@ -231,39 +270,234 @@ class TestShopeeInventory(TransactionCase):
                     {'qty': 20.0, 'external_reference': 'LOC2', 'external_location_id': 'WH_B'},
                 ],
             }
-            results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 1)
-            ext_code, success_data, err_msg = results[0]
-            self.assertEqual(ext_code, '8000')
-            self.assertTrue(success_data)
-            self.assertEqual(err_msg, '')
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('8000', 'delivered', '')]])
 
-    def test_16_export_inventory_promotion_collision_non_blocking(self):
-        """Verify promotion reserved stock error logs a warning and yields non-blocking result."""
+    def test_promotion_refused(self):
+        """A promotion rejection is refused, whether returned as failure_stock or raised."""
+        inventory = {'6000': [{'qty': 2.0, 'external_reference': 'PROMO', 'external_location_id': 'default'}]}
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = ShopeeAPIError(
                 'update_stock',
                 'error_param',
                 'normal_stock cannot be less than promotion reserved_stock',
             )
-            inventory = {
-                '6000': [{'qty': 2.0, 'external_reference': 'PROMO', 'external_location_id': 'default'}],
-            }
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
-                results = self.adapter.export_inventory(inventory)
-            self.assertEqual(len(results), 1)
-            ext_code, success_data, err_msg = results[0]
-            self.assertEqual(ext_code, '6000')
-            self.assertTrue(success_data)
-            self.assertIn('promotion', str(success_data))
-            self.assertEqual(err_msg, '')
+                batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('6000', 'refused', 'promotion_reserved_stock')]])
+
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.return_value = {
+                'failure_stock': [{'model_id': 0, 'failed_reason': 'Promotion reserved stock'}],
+            }
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('6000', 'refused', 'promotion_reserved_stock')]])
 
     def test_17_export_inventory_transient_error_retry(self):
-        """Verify transient server or network error triggers raise_transient_error."""
+        """Verify a transient server error fails the pending codes instead of raising."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = ShopeeAPIError('update_stock', 'error_server', 'Shopee Gateway Timeout')
             inventory = {
                 '7000': [{'qty': 10.0, 'external_reference': 'TIMEOUT', 'external_location_id': 'default'}],
             }
-            with self.assertRaises(UserError):
-                self.adapter.export_inventory(inventory)
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
+                batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches, [[('7000', 'failed', 'ShopeeAPIError')]])
+
+    def test_iter_yields_after_each_request(self):
+        """Two items mean two requests and therefore two yields."""
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.return_value = {'success_stock': []}
+            inventory = {
+                '1000': [{'qty': 1.0, 'external_location_id': 'default'}],
+                '2000': [{'qty': 2.0, 'external_location_id': 'default'}],
+            }
+            batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(len(batches), 2)
+            self.assertEqual(batches[0], [('1000', 'delivered', '')])
+            self.assertEqual(batches[1], [('2000', 'delivered', '')])
+
+    def test_split_code_failed_fragment_not_delivered(self):
+        """A code split across requests stays pending, then fails when its last part fails."""
+        inventory = {}
+        for variant in range(1, 18):
+            inventory[f'1000-{variant}'] = [
+                {'qty': float(variant), 'external_location_id': f'WH{location}'}
+                for location in range(3)
+            ]
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.side_effect = [
+                {'success_stock': []},
+                {'failure_stock': [{'model_id': 17, 'failed_reason': 'Stock update failed'}]},
+            ]
+            batches = list(self.adapter.iter_export_inventory(inventory))
+        self.assertEqual(mock_update.call_count, 2)
+        self.assertEqual(len(batches[0]), 16)
+        self.assertTrue(all(status == 'delivered' for _, status, _ in batches[0]))
+        self.assertEqual(batches[1], [('1000-17', 'failed', 'Stock update failed')])
+
+    def test_invalid_code_refused(self):
+        """A malformed code is refused in the first yield while the valid code is still pushed."""
+        inventory = {
+            'BAD-CODE': [{'qty': 1.0, 'external_location_id': 'default'}],
+            '12345': [{'qty': 3.0, 'external_location_id': 'default'}],
+        }
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.return_value = {'success_stock': []}
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
+                batches = list(self.adapter.iter_export_inventory(inventory))
+            self.assertEqual(batches[0], [('BAD-CODE', 'refused', 'invalid_external_code')])
+            self.assertEqual(batches[1], [('12345', 'delivered', '')])
+            mock_update.assert_called_once_with(
+                12345, [{'model_id': 0, 'normal_stock': 3}],
+                replay_on_auth=False, token_nowait=True,
+            )
+
+    def test_transient_marks_unresolved_failed(self):
+        """A transient error after a successful request fails only the codes still pending."""
+        inventory = {
+            '1000': [{'qty': 1.0, 'external_location_id': 'default'}],
+            '2000': [{'qty': 2.0, 'external_location_id': 'default'}],
+        }
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.side_effect = [
+                {'success_stock': []},
+                requests.exceptions.Timeout('request timed out'),
+            ]
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
+                batches = list(self.adapter.iter_export_inventory(inventory))
+        self.assertEqual(batches[0], [('1000', 'delivered', '')])
+        self.assertEqual(batches[1], [('2000', 'failed', 'Timeout')])
+
+    def test_token_lock_busy_no_wait(self):
+        """An expired token behind another transaction's lock fails fast instead of waiting."""
+        self._write_tokens(expires_in_minutes=-10)
+        adapter = self.integration.adapter
+        self._hold_token_lock()
+        with patch('odoo.addons.omni_shopee.shopee_api.requests.post') as post_mock, \
+                patch('odoo.addons.omni_shopee.shopee_api.requests.get') as get_mock:
+            started = time.monotonic()
+            batches = list(adapter.iter_export_inventory({'12345': [{'qty': 1.0}]}))
+            elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.0)
+        self.assertEqual(batches, [[('12345', 'failed', 'ShopeeTokenBusy')]])
+        post_mock.assert_not_called()
+        get_mock.assert_not_called()
+
+    def test_auth_rejection_no_inline_replay(self):
+        """An auth rejection refreshes the token outside the request and never resends it."""
+        self._write_tokens(expires_in_minutes=180)
+        adapter = self.integration.adapter
+
+        def fake_post(url, **kwargs):
+            if 'update_stock' in url:
+                return _json_response({
+                    'error': 'error_auth',
+                    'message': 'Invalid access_token.',
+                    'request_id': 'req-auth-1',
+                })
+            return _json_response({'response': {
+                'access_token': 'new_access_token',
+                'refresh_token': 'new_refresh_token',
+                'expire_in': 14400,
+            }})
+
+        @contextmanager
+        def token_session(store, nowait=False):
+            del nowait
+            yield store.env['omni.shopee.token'].sudo().search(
+                [('store_id', '=', store.id)], limit=1,
+            )
+
+        with patch.object(type(self.integration), '_shopee_token_session', token_session), \
+                patch('odoo.addons.omni_shopee.shopee_api.requests.post', side_effect=fake_post) as post_mock:
+            batches = list(adapter.iter_export_inventory({'12345': [{'qty': 2.0}]}))
+
+        update_calls = [call for call in post_mock.call_args_list if 'update_stock' in call.args[0]]
+        refresh_calls = [call for call in post_mock.call_args_list if 'access_token' in call.args[0]]
+        self.assertEqual(len(update_calls), 1)
+        self.assertEqual(len(refresh_calls), 1)
+        self.assertEqual(batches, [[('12345', 'failed', '[update_stock] error_auth (request_id: req-auth-1)')]])
+        self.integration.invalidate_recordset()
+        self.assertEqual(self.integration._shopee_ensure_token().access_token, 'new_access_token')
+
+    def test_failed_reason_has_no_secret(self):
+        """Failure reasons and logs never carry the access token."""
+        secret = 'access_token=SECRET_VALUE_123'
+        inventory = {'12345': [{'qty': 1.0}]}
+        with patch.object(ShopeeAPIClient, 'update_stock', side_effect=ShopeeAPIError(
+                'update_stock', 'error_param', f'invalid {secret}')):
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR') as logs:
+                batches = list(self.adapter.iter_export_inventory(inventory))
+        self.assertNotIn('access_token', '\n'.join(logs.output))
+        self.assertNotIn('access_token', ' '.join(reason for _, _, reason in batches[0]))
+
+        with patch.object(ShopeeAPIClient, 'update_stock', side_effect=RuntimeError(f'boom {secret}')):
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as logs:
+                batches = list(self.adapter.iter_export_inventory(inventory))
+        self.assertNotIn('access_token', '\n'.join(logs.output))
+        self.assertNotIn('access_token', ' '.join(reason for _, _, reason in batches[0]))
+
+    def test_flags_forwarded_through_real_chain(self):
+        """The real request chain forwards both flags and takes the token lock without waiting."""
+        self._write_tokens(expires_in_minutes=180)
+        adapter = self.integration.adapter
+        generator = adapter.iter_export_inventory({'12345': [{'qty': 1.0}]})
+        adapter._load_tokens({
+            'key': 'STALE_ACCESS',
+            'refresh_token': 'STALE_REFRESH',
+            'access_token_expiration_date': fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=10)
+            ),
+        })
+        self._hold_token_lock()
+        with patch.object(adapter, 'update_stock', wraps=adapter.update_stock) as update_spy, \
+                patch.object(adapter, '_shopee_request', wraps=adapter._shopee_request) as request_spy, \
+                patch.object(adapter, '_shopee_request_once', wraps=adapter._shopee_request_once) as once_spy, \
+                patch.object(adapter, 'check_and_refresh_token',
+                             wraps=adapter.check_and_refresh_token) as check_spy, \
+                patch('odoo.addons.omni_shopee.shopee_api.requests.post') as post_mock:
+            started = time.monotonic()
+            batches = list(generator)
+            elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.0)
+        self.assertEqual(batches, [[('12345', 'failed', 'ShopeeTokenBusy')]])
+        self.assertEqual(update_spy.call_args.kwargs, {'replay_on_auth': False, 'token_nowait': True})
+        self.assertFalse(request_spy.call_args.kwargs['replay_on_auth'])
+        self.assertTrue(request_spy.call_args.kwargs['token_nowait'])
+        self.assertEqual(once_spy.call_count, 1)
+        self.assertEqual(once_spy.call_args.kwargs, {'token_nowait': True})
+        self.assertEqual(check_spy.call_args.kwargs, {'nowait': True})
+        post_mock.assert_not_called()
+
+    def test_all_invalid_no_http(self):
+        """A payload of only malformed codes is refused without any HTTP call."""
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
+                batches = list(self.adapter.iter_export_inventory({
+                    'bad': [{'qty': 1.0}],
+                    'x-y': [{'qty': 2.0}],
+                }))
+        self.assertEqual(batches, [[
+            ('bad', 'refused', 'invalid_external_code'),
+            ('x-y', 'refused', 'invalid_external_code'),
+        ]])
+        mock_update.assert_not_called()
+
+
+class TestShopeeInventoryLegacyApi(TransactionCase):
+    """The old list-based export_inventory stays until the dispatcher replaces it in Task 4."""
+
+    def test_export_inventory_keeps_working(self):
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.return_value = {'success_stock': []}
+            client = ShopeeAPIClient({
+                'partner_id': '1',
+                'partner_key': 'k',
+                'shop_id': '1',
+            })
+            results = client.export_inventory({
+                '123456': [{'qty': 20.0, 'external_reference': 'SKU', 'external_location_id': 'default'}],
+            })
+        self.assertEqual(len(results), 1)
+        self.assertTrue(results[0][1])

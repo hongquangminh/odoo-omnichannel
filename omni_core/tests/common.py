@@ -12,7 +12,7 @@ from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-nam
 from ..adapter import OmniAdapter
 
 
-class FakeOmniAdapter(OmniAdapter):
+class FakeOmniAdapter(OmniAdapter):  # pylint: disable=abstract-method
     """Fake adapter for tests with shared in-memory order list and pagination."""
 
     shared_orders = []
