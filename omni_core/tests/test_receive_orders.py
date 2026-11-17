@@ -830,7 +830,6 @@ class TestSingleOrderImportAndEligible(OmniCase):
         self.assertEqual(job_count_after, 1)
 
     def test_import_order_if_eligible_import_disabled(self):
-        self.store._omni_create_input_record({"id": "ELIG_OFF_01", "data": {}})
         self.store.import_enabled = False
         res = self.store._omni_import_order_if_eligible(
             "ELIG_OFF_01", status="CONFIRMED", date_order=datetime(2027, 7, 1, 0, 0, 0)
@@ -872,6 +871,15 @@ class TestSingleOrderImportAndEligible(OmniCase):
             ("identity_key", "=", f"omni-import-order-{self.store.id}-PRESENT_SN_88")
         ])
         self.assertEqual(len(jobs), 0)
+
+    def test_existing_origin_links_when_order_import_is_disabled(self):
+        existing = self.store._omni_create_input_record({"id": "DISABLED_ORIGIN", "data": {}})
+        self.store.import_enabled = False
+        with patch.object(type(self.store), "with_delay") as delay:
+            outcome, record, reason = self.store._omni_import_order_if_eligible(
+                "DISABLED_ORIGIN", "CANCELLED")
+        self.assertEqual((outcome, record, reason), ("existing", existing, ""))
+        delay.assert_not_called()
 
     def test_import_order_if_eligible_success(self):
         res = self.store._omni_import_order_if_eligible(
