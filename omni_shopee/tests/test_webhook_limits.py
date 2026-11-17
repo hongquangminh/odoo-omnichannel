@@ -34,18 +34,19 @@ class TestWebhookSignatureWork(TransactionCase):
         from ..controllers.webhook import ShopeeWebhook
         controller = ShopeeWebhook()
         path = f'/omni/shopee/webhook/{self.integration.id}'
-        for query in ('separator=|', 'separator=%7C'):
-            fake = Request(EnvironBuilder(path=path, query_string=query, method='POST', data=b'{}').get_environ())
-            signature = hmac.new(b'test_primary_partner_key', fake.url.encode() + b'|{}', hashlib.sha256).hexdigest()
+        body = b'{"shop_id":123456,"code":99,"data":{}}'
+        for query, accepted in (('separator=ok', True), ('separator=|', False), ('separator=%7C', False)):
+            fake = Request(EnvironBuilder(path=path, query_string=query, method='POST', data=body).get_environ())
+            signature = hmac.new(b'test_primary_partner_key', fake.url.encode() + b'|' + body,
+                                 hashlib.sha256).hexdigest()
             fake.environ['HTTP_AUTHORIZATION'] = signature
             with self.subTest(query=query), self._mock_request(fake), \
                  patch.object(type(self.integration), 'get_base_url_config', return_value=''), \
                  self.assertNoLogs('odoo.addons.omni_core', level='DEBUG'), \
                  self.assertNoLogs('odoo.addons.omni_shopee', level='DEBUG'):
                 response = controller.receive_store_webhook(store_id=self.integration.id)
-                # Supply the signature through the request, as the actual endpoint does.
-                self.assertEqual(response.status_code, 401)
-                self.assertFalse(controller._omni_check_signature(self.integration, signature))
+                self.assertEqual(response.status_code, 200 if accepted else 401)
+                self.assertEqual(controller._omni_check_signature(self.integration, signature), accepted)
 
     def test_actual_oversized_body_hits_route_limit_before_hmac(self):
         """Exercise Werkzeug's body reader with real oversized bytes and each route's declared limit."""
