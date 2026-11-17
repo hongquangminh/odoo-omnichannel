@@ -358,10 +358,11 @@ class OmniStore(models.Model):
 
             if not matched_lines:
                 summary = self.env._('Shopee Cancellation/Return Mismatch: %s', return_sn)
+                alert_key = f'shopee_return_mismatch:{return_sn}'
                 existing_activity = self.env['mail.activity'].with_context(active_test=False).search_count([
                     ('res_model', '=', origin._name),
                     ('res_id', '=', origin.id),
-                    ('summary', '=', summary),
+                    ('omni_alert_key', '=', alert_key),
                 ])
                 if not existing_activity:
                     origin.message_post(
@@ -376,7 +377,8 @@ class OmniStore(models.Model):
                         'mail.mail_activity_data_todo',
                         summary=summary,
                         note=self.env._('Check Shopee return request with unmatched items: %s', return_sn),
-                        user_id=origin.user_id.id or self.env.user.id
+                        user_id=origin.user_id.id or self.env.user.id,
+                        omni_alert_key=alert_key,
                     )
                 return None
 

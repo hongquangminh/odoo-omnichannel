@@ -390,7 +390,7 @@ class OmniStore(models.Model):
             if not self.env['mail.activity'].search_count([
                 ('res_model', '=', existing.order_id._name),
                 ('res_id', '=', existing.order_id.id),
-                ('summary', '=', self.env._('Shopee Status Update Error: %(name)s', name=existing.name)),
+                ('omni_alert_key', '=', 'shopee_status_update_error'),
             ]):
                 err = existing.order_id.omni_state_error or self.env._(
                     'Could not apply Shopee status %(status)s',
@@ -410,7 +410,7 @@ class OmniStore(models.Model):
         if self.env['mail.activity'].search_count([
             ('res_model', '=', order._name),
             ('res_id', '=', order.id),
-            ('summary', '=', summary),
+            ('omni_alert_key', '=', 'shopee_status_update_error'),
         ]):
             return
         self.env['mail.activity'].create({
@@ -424,6 +424,7 @@ class OmniStore(models.Model):
             'res_model_id': self.env['ir.model']._get_id(order._name),
             'user_id': order.user_id.id or self.env.uid,
             'summary': summary,
+            'omni_alert_key': 'shopee_status_update_error',
         })
 
     def _shopee_cancel_messages(self, order, reference):
@@ -463,7 +464,7 @@ class OmniStore(models.Model):
             if not self.env['mail.activity'].search_count([
                 ('res_model', '=', order._name),
                 ('res_id', '=', order.id),
-                ('summary', '=', summary),
+                ('omni_alert_key', '=', 'shopee_order_cancellation'),
             ]):
                 order.message_post(
                     body=messages['blocked_body'],
@@ -477,6 +478,7 @@ class OmniStore(models.Model):
                     'res_model_id': self.env['ir.model']._get_id(order._name),
                     'user_id': order.user_id.id or self.env.uid,
                     'summary': summary,
+                    'omni_alert_key': 'shopee_order_cancellation',
                 })
             return 'blocked_done'
 
