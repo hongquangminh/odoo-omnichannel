@@ -309,8 +309,9 @@ class ShopeeEscrow(models.Model):
         Store alert users (accounting) first, then the order's and the store's salesperson."""
         self.ensure_one()
         store = self.store_id.sudo()
-        return (store.alert_user_ids[:1] or self.sudo().order_id.user_id or store.user_id
-                or self.env.user)
+        return (store.alert_user_ids.filtered('active')[:1]
+                or self.sudo().order_id.user_id.filtered('active')
+                or store.user_id.filtered('active') or self.env.user)
 
     def _try_post_one(self):
         self.ensure_one()
