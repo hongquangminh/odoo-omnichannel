@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,missing-function-docstring
+# pylint: disable=protected-access,missing-function-docstring,duplicate-code
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
 import runpy
 from unittest.mock import patch
@@ -101,3 +101,43 @@ class TestVietnamese(TransactionCase):
             self.assertFalse(store._shopee_escrow_discovery())
         self.assertEqual(store.activity_ids.summary, "Cần xử lý luồng tìm escrow Shopee")
         self.assertIn("Liên hệ hỗ trợ kỹ thuật", str(store.activity_ids.note))
+
+    def test_upgrade_remaining_notices_preserves_duplicate_notes(self):
+        # pylint: disable=too-many-locals
+        store = self.env["omni.store"].create({"name": "Legacy Remaining", "channel": "shopee"})
+        origin = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": store.id, "omni_external_ref": "LEGACY"})
+        escrow = self.env["omni.shopee.escrow"].create({"store_id": store.id, "order_sn": "LEGACY"})
+        order = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_is_return": True,
+            "omni_return_origin_id": origin.id, "omni_shopee_return_sn": "LEGACY-RETURN"})
+        notices = [
+            (escrow, "shopee_post_release_return", "Return after escrow %s was settled", "LEGACY"),
+            (order, "shopee_credit_note_creation_error",
+             "Shopee Return Credit Note Creation Error: %s", "LEGACY-RETURN"),
+        ]
+        all_activities = self.env["mail.activity"]
+        for record, _key, source, values in notices:
+            for lang in ("en_US", "vi_VN"):
+                template = record.with_context(lang=lang).env._(source)
+                activity = record.activity_schedule("mail.mail_activity_data_todo",
+                                                    summary=template % values, note="Keep this legacy note")
+                all_activities |= activity
+        unrelated = origin.activity_schedule("mail.mail_activity_data_todo", summary="Unrelated manual task")
+        self.env["res.lang"].with_context(lang="en_US").search([("code", "=", "vi_VN")]).active = False
+        migrate = runpy.run_path(file_path(
+            "omni_shopee_payment/migrations/20.0.1.0.2/post-stable-activity-keys.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.1")
+        migrate(self.env.cr, "20.0.1.0.1")
+        self.assertEqual(len(all_activities.filtered("active")), len(notices))
+        for record, key, _source, _values in notices:
+            marked = all_activities.filtered(
+                lambda act, rec=record, marker=key: (
+                    act.res_id == rec.id and act.res_model == rec._name and act.omni_alert_key == marker)
+            )
+            self.assertEqual(len(marked), 2)
+            self.assertEqual(len(marked.filtered("active")), 1)
+            self.assertTrue(all("Keep this legacy note" in act.note for act in marked))
+        self.assertFalse(unrelated.omni_alert_key)
+        self.assertTrue(unrelated.active)
