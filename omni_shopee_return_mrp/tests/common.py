@@ -19,13 +19,16 @@ class KitReturnCase(ReturnCase):
         cls.combo_a = cls._make_combo("Combo A", cls.comp_b, cls.comp_c)
 
     @classmethod
-    def _make_component(cls, name, standard_price):
-        return cls.env["product.product"].create({
+    def _make_component(cls, name, standard_price, uom=None):
+        values = {
             "name": name, "is_storable": True, "categ_id": cls.category.id,
             "standard_price": standard_price, "list_price": standard_price,
             "invoice_policy": "delivery", "company_id": cls.company.id,
             "taxes_id": [Command.clear()], "supplier_taxes_id": [Command.clear()],
-        })
+        }
+        if uom:
+            values["uom_id"] = uom.id
+        return cls.env["product.product"].create(values)
 
     @classmethod
     def _make_combo(cls, name, component_b, component_c, is_storable=True):
@@ -39,8 +42,14 @@ class KitReturnCase(ReturnCase):
             "product_tmpl_id": combo.product_tmpl_id.id, "product_id": combo.id,
             "type": "phantom", "product_qty": 1, "company_id": cls.company.id,
             "bom_line_ids": [
-                Command.create({"product_id": component_b.id, "product_qty": 1}),
-                Command.create({"product_id": component_c.id, "product_qty": 2}),
+                Command.create({
+                    "product_id": component_b.id, "product_qty": 1,
+                    "uom_id": component_b.uom_id.id,
+                }),
+                Command.create({
+                    "product_id": component_c.id, "product_qty": 2,
+                    "uom_id": component_c.uom_id.id,
+                }),
             ],
         })
         return combo
@@ -87,11 +96,12 @@ class KitReturnCase(ReturnCase):
         return self.make_return(origin, {origin.order_line: qty}, confirm=confirm)
 
     def receive(self, return_so, quantities):
-        """Validate the return receipt with exactly these quantities, leaving a backorder."""
-        picking = return_so.picking_ids
+        """Validate the open return receipt with these quantities, leaving the rest on a backorder."""
+        picking = return_so.picking_ids.filtered(lambda item: item.state not in ("done", "cancel"))
         self.assertEqual(len(picking), 1)
         for move in picking.move_ids:
-            move.write({"quantity": quantities.get(move.product_id, 0), "picked": True})
+            quantity = quantities.get(move.product_id, 0)
+            move.write({"quantity": quantity, "picked": quantity > 0})
         picking.with_context(cancel_backorder=False)._action_done()
         self.assertEqual(picking.state, "done")
         return picking

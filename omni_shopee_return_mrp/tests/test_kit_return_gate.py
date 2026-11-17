@@ -1,14 +1,10 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Gate: a phantom kit must keep its delivered cost through the return chain."""
-import logging
-
 from odoo import fields
 from odoo.tests.common import tagged
 
 from .common import KitReturnCase
-
-_logger = logging.getLogger(__name__)
 
 
 @tagged("post_install", "-at_install")
@@ -83,20 +79,70 @@ class TestKitReturnGate(KitReturnCase):
 
     def test_origin_move_same_product_kit(self):
         """A partial kit return links each component move to its own product's delivery."""
-        self.receive_stock(self.comp_b, 2, 50000)
-        self.receive_stock(self.comp_c, 4, 20000)
-        origin, _invoice = self.make_kit_origin(qty=2, deliver=False, invoice=False)
+        self.receive_stock(self.comp_b, 3, 50000)
+        self.receive_stock(self.comp_c, 6, 20000)
+        origin, _invoice = self.make_kit_origin(qty=3, deliver=False, invoice=False)
         first = origin.picking_ids
         for move in first.move_ids:
-            quantity = 1 if move.product_id == self.comp_b else 2
+            quantity = 3 if move.product_id == self.comp_b else 2
             move.write({"quantity": quantity, "picked": True})
         first.with_context(cancel_backorder=False)._action_done()
+        self.assertEqual(first.backorder_ids.move_ids.product_id, self.comp_c)
         self.validate_picking(first.backorder_ids)
-        self.assertEqual(origin.order_line.qty_delivered, 2)
+        self.assertEqual(origin.order_line.qty_delivered, 3)
         first_moves = {move.product_id: move for move in first.move_ids}
+        self.assertEqual(first_moves[self.comp_b].quantity, 3)
+        self.assertEqual(first_moves[self.comp_c].quantity, 2)
         return_so = self.make_kit_return(origin, 1)
         picking = return_so.picking_ids
         self.assertEqual(len(picking), 1)
         self.assertEqual(len(picking.move_ids), 2)
         for move in picking.move_ids:
             self.assertEqual(move.origin_returned_move_id, first_moves[move.product_id])
+
+    def test_origin_move_component_uom_differs(self):
+        """A component in another UoM links to the delivered move that still has enough stock."""
+        pack = self.env.ref("uom.product_uom_pack_6")
+        packed = self._make_component("Kit Component Pack", 60000, uom=pack)
+        combo = self._make_combo("Combo Pack", self.comp_b, packed)
+        self.receive_stock(self.comp_b, 3, 50000)
+        self.receive_stock(packed, 6, 60000)
+        origin, _invoice = self.make_kit_origin(product=combo, qty=3, deliver=False, invoice=False)
+        first = origin.picking_ids
+        for move in first.move_ids:
+            quantity = 3 if move.product_id == self.comp_b else 1
+            move.write({"quantity": quantity, "picked": True})
+        first.with_context(cancel_backorder=False)._action_done()
+        self.validate_picking(first.backorder_ids)
+        self.assertEqual(origin.order_line.qty_delivered, 3)
+        first_moves = {move.product_id: move for move in first.move_ids}
+        later_moves = {move.product_id: move for move in first.backorder_ids.move_ids}
+        self.assertEqual(first_moves[packed].quantity, 1)
+        self.assertEqual(later_moves[packed].quantity, 5)
+        return_so = self.make_kit_return(origin, 1)
+        picking = return_so.picking_ids
+        self.assertEqual(len(picking), 1)
+        self.assertEqual(len(picking.move_ids), 2)
+        for move in picking.move_ids:
+            self.assertEqual(move.uom_id, move.product_id.uom_id)
+            expected = first_moves[self.comp_b] if move.product_id == self.comp_b else later_moves[packed]
+            self.assertEqual(move.origin_returned_move_id, expected)
+
+    def test_receive_helper_handles_zero_quantity_backorder(self):
+        """Receiving zero of a component leaves a backorder that a second call completes."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin()
+        return_so = self.make_kit_return(origin, 1)
+        first = self.receive(return_so, {self.comp_b: 1})
+        self.assertEqual(self._on_hand(self.comp_b), 2)
+        self.assertEqual(self._on_hand(self.comp_c), 2)
+        backorder = return_so.picking_ids.filtered(lambda item: item.state not in ("done", "cancel"))
+        self.assertEqual(len(backorder), 1)
+        self.assertEqual(backorder.move_ids.product_id, self.comp_c)
+        self.assertEqual(backorder.move_ids.product_uom_qty, 2)
+        second = self.receive(return_so, {self.comp_c: 2})
+        self.assertNotEqual(first, second)
+        self.assertEqual(set(return_so.picking_ids.mapped("state")), {"done"})
+        self.assertEqual(self._on_hand(self.comp_b), 2)
+        self.assertEqual(self._on_hand(self.comp_c), 4)
