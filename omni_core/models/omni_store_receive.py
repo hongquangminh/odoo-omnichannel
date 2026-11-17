@@ -340,15 +340,15 @@ class OmniStore(models.Model):
     ):
         """Return (outcome, input record, reason), enqueueing eligible imports."""
         self.ensure_one()
-        if not self.is_order_import_enabled:
-            return "rejected", self.env["omni.input.record"], "import_disabled"
-
         existing = self.env["omni.input.record"].search([
             ("store_id", "=", self.id),
             ("name", "=", str(code)),
         ], limit=1)
         if existing:
             return "existing", existing, ""
+
+        if not self.is_order_import_enabled:
+            return "rejected", self.env["omni.input.record"], "import_disabled"
 
         if not self._omni_is_importable_status(status):
             return "rejected", self.env["omni.input.record"], "status_not_importable"
