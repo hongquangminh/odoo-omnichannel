@@ -157,6 +157,26 @@ class TestEscrowCron(ShopeePaymentCase):
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_dense_escrow_alert_is_stable_and_closes_after_recovery(self):
+        """A dense slice holds its cursor and one owner reminder until a successful scan."""
+        self.shopee_store.alert_user_ids = self.accountant
+        before = self.shopee_store._shopee_escrow_sync_state().last_release_time
+        with patch('odoo.addons.omni_shopee.const.ESCROW_LIST_MAX_PAGES', 1), \
+             patch(LIST, autospec=True, return_value=([{'order_sn': 'A', 'escrow_release_time': 1}], True)):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+            activity = self.shopee_store.activity_ids.filtered(
+                lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled')
+            self.assertEqual(len(activity), 1)
+            self.assertEqual(activity.user_id, self.accountant)
+            activity.summary = 'Operator edited this title'
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+            self.assertEqual(self.shopee_store.activity_ids, activity)
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
+        with patch(LIST, autospec=True, return_value=([], False)):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertFalse(self.shopee_store.activity_ids)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_only_covers_completed_slices(self):
         """An error in a later slice preserves exactly the completed prefix."""
         # window_from = max(start_date, cursor - overlap) = 2026-08-01 00:00 in the shop timezone, so the

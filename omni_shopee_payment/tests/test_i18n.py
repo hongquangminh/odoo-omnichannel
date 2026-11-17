@@ -91,3 +91,13 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(unrelated.activity_type_id, self.env.ref("mail.mail_activity_data_todo"))
         self.assertEqual((activities - unrelated).mapped("activity_type_id"),
                          self.env.ref("omni_shopee_payment.activity_type_escrow_posting_error"))
+
+    @mute_logger("odoo.addons.omni_shopee_payment.models.omni_store_payment")
+    def test_dense_discovery_alert_is_vietnamese(self):
+        from ..models.omni_store_payment import EscrowListingIncomplete  # pylint: disable=import-outside-toplevel
+        store = self.env["omni.store"].create({
+            "name": "Dense escrow", "channel": "shopee", "shopee_escrow_start_date": "2026-09-01"})
+        with patch.object(type(store), "_shopee_escrow_list_window", side_effect=EscrowListingIncomplete()):
+            self.assertFalse(store._shopee_escrow_discovery())
+        self.assertEqual(store.activity_ids.summary, "Cần xử lý luồng tìm escrow Shopee")
+        self.assertIn("Liên hệ hỗ trợ kỹ thuật", str(store.activity_ids.note))
