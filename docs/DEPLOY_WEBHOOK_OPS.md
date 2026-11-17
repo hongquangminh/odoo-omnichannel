@@ -96,3 +96,12 @@ Checklist cho mỗi môi trường:
   request vượt qua nginx.
 - Nếu có CDN/load balancer đứng trước nginx, `$remote_addr` là IP của lớp đó: cần
   `real_ip_header`/`set_real_ip_from` cho đúng dải IP, nếu không rate limit gộp mọi client.
+
+## Connector signature contract
+
+`_verify_channel_signature(store, raw_body: bytes, signature)` must sign raw bytes,
+never decode the body or format its Python representation. For `url|body` HMACs,
+use core's `_omni_signing_message(url, raw_body)`; URLs containing `|` are rejected.
+Core checks the bytes contract before calling the hook and validates strict UTF-8
+only after authentication succeeds. Contract violations fail authentication without
+logging body data; controllers return the same generic 401 response.

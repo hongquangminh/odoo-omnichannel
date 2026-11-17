@@ -23,12 +23,10 @@ class ShopeeWebhook(WebhookBaseController):
         has_auth = headers.get('Authorization') or headers.get('authorization')
         return [] if has_auth else ['Authorization']
 
-    def _omni_check_signature(self, store, signature: str) -> bool:
-        """Reuse raw bytes within one app request while preserving the channel verification hook."""
+    def _get_raw_body(self) -> bytes:
+        """Reuse raw bytes while keeping core's signature contract on every path."""
         cache = _SIGNATURE_CACHE.get()
-        if cache is None:
-            return super()._omni_check_signature(store, signature)
-        return self._verify_channel_signature(store, cache['raw_body'], signature)
+        return cache['raw_body'] if cache is not None else super()._get_raw_body()
 
     def _verify_channel_signature(self, store, raw_body: bytes, signature: str) -> bool:
         """Verify HMAC-SHA256 signature against candidate URLs."""
@@ -53,10 +51,12 @@ class ShopeeWebhook(WebhookBaseController):
 
         matched = False
         for url in candidate_urls:
+            if '|' in url:
+                continue
             pair = (signing_key, url)
             if pair not in cache['matches']:
                 if url not in cache['messages']:
-                    cache['messages'][url] = url.encode('utf-8') + b'|' + raw_body
+                    cache['messages'][url] = self._omni_signing_message(url, raw_body)
                 expected_sign = hmac.new(signing_key, cache['messages'][url], hashlib.sha256).hexdigest()
                 try:
                     cache['matches'][pair] = hmac.compare_digest(expected_sign.lower(), signature.strip().lower())
@@ -64,17 +64,7 @@ class ShopeeWebhook(WebhookBaseController):
                     return False
             matched |= cache['matches'][pair]
 
-        if not secret_key or not matched:
-            return False
-        # Reject invalid encoding uniformly, after all HMAC comparisons and before JSON/logging.
-        if 'valid_utf8' not in cache:
-            try:
-                raw_body.decode('utf-8')
-            except UnicodeDecodeError:
-                cache['valid_utf8'] = False
-            else:
-                cache['valid_utf8'] = True
-        return cache['valid_utf8']
+        return bool(secret_key and matched)
 
     def _authentication_failure(self):
         """Do not disclose which identity, header, key or signature check failed."""
