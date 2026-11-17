@@ -17,3 +17,6 @@ omni_store_location_comp_rule,Omni Store Location multi-company,omni.store.locat
 access_omni_import_run_user,omni.import.run user,omni.import.run,omni_core.group_omni_user,r,
 access_omni_import_run_manager,omni.import.run manager,omni.import.run,omni_core.group_omni_manager,r,
 omni_import_run_comp_rule,Omni Import Run multi-company,omni.import.run,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_inventory_change_system,omni.inventory.change system,omni.inventory.change,base.group_system,r,
+access_omni_inventory_queue_manager,omni.inventory.queue manager,omni.inventory.queue,omni_core.group_omni_manager,r,
+omni_inventory_queue_comp_rule,Omni Inventory Queue multi-company,omni.inventory.queue,,crud,"[('store_id.company_id', 'in', company_ids)]"

@@ -17,6 +17,11 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_inventory_queue_store_product_uniq
+msgid "A product can only be queued once per store."
+msgstr "Mỗi sản phẩm chỉ được xếp hàng một lần trên mỗi cửa hàng."
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction
 msgid "Action Needed"
 msgstr "Tác vụ cần thiết"
@@ -92,6 +97,11 @@ msgid "Attachment Count"
 msgstr "Số lượng tệp đính kèm"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__attempts
+msgid "Attempts"
+msgstr "Số lần thử"
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_product_attribute_value
 msgid "Attribute Value"
 msgstr "Giá trị thuộc tính"
@@ -100,6 +110,12 @@ msgstr "Giá trị thuộc tính"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__auto_create_products
 msgid "Auto Create Products"
 msgstr "Tự tạo sản phẩm"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__bom_changed
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__bom_changed
+msgid "Bom Changed"
+msgstr "BoM đã đổi"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__cancel_order
@@ -122,6 +138,11 @@ msgstr ""
 #: code:addons/omni_core/models/omni_store.py:0
 msgid "Cannot modify non-checkpoint field(s): %s"
 msgstr "Không được sửa các trường ngoài mốc đồng bộ: %s"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_inventory_queue__priority__change
+msgid "Change"
+msgstr "Thay đổi"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__channel
@@ -428,6 +449,11 @@ msgstr ""
 "context."
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__first_seen
+msgid "First Seen"
+msgstr "Ghi nhận lần đầu"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_follower_ids
 msgid "Followers"
 msgstr "Người theo dõi"
@@ -446,6 +472,16 @@ msgstr "Số lượng dự báo"
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__free_qty
 msgid "Free Quantity"
 msgstr "Số lượng khả dụng"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_full_sync_requested_at
+msgid "Full Inventory Sync Requested At"
+msgstr "Yêu cầu đồng bộ toàn bộ tồn lúc"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_inventory_queue__priority__full
+msgid "Full Sync"
+msgstr "Đồng bộ toàn bộ"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message
@@ -690,6 +726,11 @@ msgid "Locations"
 msgstr "Vị trí"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__logged_at
+msgid "Logged At"
+msgstr "Ghi sổ lúc"
+
+#. module: omni_core
 #: model:ir.module.category,description:omni_core.module_category_omnichannel
 msgid "Manage Omnichannel stores and integrations."
 msgstr "Quản lý cửa hàng và tích hợp Omnichannel."
@@ -758,6 +799,11 @@ msgstr "Tóm tắt hoạt động tiếp theo"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_type_id
 msgid "Next Activity Type"
 msgstr "Loại hoạt động tiếp theo"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__next_attempt_at
+msgid "Next Attempt At"
+msgstr "Thử lại lúc"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__seq
@@ -897,6 +943,16 @@ msgstr "Lần nhập đơn Omnichannel"
 #: model:ir.model,name:omni_core.model_omni_input_record
 msgid "Omnichannel Input Record"
 msgstr "Bản ghi đầu vào Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_inventory_change
+msgid "Omnichannel Inventory Change"
+msgstr "Thay đổi tồn Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_inventory_queue
+msgid "Omnichannel Inventory Queue"
+msgstr "Hàng chờ tồn Omnichannel"
 
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_mapping_mixin
@@ -1081,6 +1137,11 @@ msgid "Pending"
 msgstr "Đang chờ"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__pending_since
+msgid "Pending Since"
+msgstr "Chờ từ"
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Picking %(name)s could not be validated automatically."
@@ -1102,6 +1163,11 @@ msgstr "Sản phẩm chênh lệch giá dương"
 #: code:addons/omni_core/models/omni_store_order.py:0
 msgid "Price difference"
 msgstr "Chênh lệch giá"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__priority
+msgid "Priority"
+msgstr "Mức ưu tiên"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
@@ -1147,6 +1213,11 @@ msgid ""
 msgstr ""
 "Sản phẩm có SKU '%(reference)s' đã được ánh xạ tới danh sách sản phẩm bên "
 "ngoài khác."
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_stock_quant
+msgid "Quant"
+msgstr "Quant"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__raw_data

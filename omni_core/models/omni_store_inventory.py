@@ -44,6 +44,11 @@ class OmniStore(models.Model):
         default="free_qty",
         required=True,
     )
+    inventory_full_sync_requested_at = fields.Datetime(
+        string="Full Inventory Sync Requested At",
+        readonly=True,
+        copy=False,
+    )
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -125,6 +130,202 @@ class OmniStore(models.Model):
         self.check_access('write')
         self._omni_export_inventory(products=None)
 
+    @api.private
+    def _omni_inventory_eligible(self) -> bool:
+        """Whether this store takes part in inventory dispatch at all."""
+        self.ensure_one()
+        return bool(
+            self.is_active
+            and self.inventory_export_enabled
+            and self.location_ids.filtered("location_ids")
+        )
+
+    @api.model
+    def _omni_inventory_now(self):
+        """Current time used by the dispatcher; tests patch it to drive the clock."""
+        return fields.Datetime.now()
+
+    @api.model
+    def _omni_inventory_ingest(self):
+        """Move every logged change into the per-store queue, then drop exactly the rows read."""
+        # Everything below is written with raw SQL, so push any pending ORM value to the database
+        # first: otherwise a later flush would silently overwrite those statements.
+        self.env["omni.store"].flush_model(["inventory_full_sync_requested_at"])
+        self.env["omni.inventory.change"].flush_model()
+        self.env["omni.inventory.queue"].flush_model()
+        # Read the high-water mark first, then only the rows up to it: a row whose small id was
+        # committed after this read is never returned, so it also never gets deleted here.
+        self.env.cr.execute("SELECT COALESCE(MAX(id), 0) FROM omni_inventory_change")
+        max_id = self.env.cr.fetchone()[0]
+        rows = []
+        if max_id:
+            self.env.cr.execute(
+                "SELECT id, product_id, bom_changed, logged_at FROM omni_inventory_change "
+                "WHERE id <= %s ORDER BY id",
+                (max_id,),
+            )
+            rows = self.env.cr.fetchall()
+
+        logged_at_by_product = {}
+        pending_by_product = {}
+        bom_changed_ids = set()
+        for _row_id, product_id, bom_changed, logged_at in rows:
+            previous = logged_at_by_product.get(product_id)
+            if previous is None or logged_at < previous:
+                logged_at_by_product[product_id] = logged_at
+            newest = pending_by_product.get(product_id)
+            if newest is None or logged_at > newest:
+                pending_by_product[product_id] = logged_at
+            if bom_changed:
+                bom_changed_ids.add(product_id)
+
+        eligible_stores = self.search([
+            ("state", "=", "active"),
+            ("inventory_cron_id.active", "=", True),
+            ("location_ids.location_ids", "!=", False),
+        ]).filtered(lambda store: store._omni_inventory_eligible())
+        if logged_at_by_product:
+            products = self.env["product.product"].browse(sorted(logged_at_by_product))
+            # An expanded product (a parent kit in omni_mrp) has no log row of its own, so it takes
+            # the oldest change of the batch as first_seen and the newest as pending_since.
+            batch_first_seen = min(logged_at_by_product.values())
+            batch_pending_since = max(pending_by_product.values())
+            affected_by_company = {}
+            for company in eligible_stores.company_id:
+                company_env = self.env(context=dict(
+                    self.env.context,
+                    allowed_company_ids=[company.id],
+                    company_id=company.id,
+                ))
+                affected = company_env["product.product"].browse(products.ids)._omni_inventory_affected_products()
+                affected_by_company[company.id] = set(affected.ids) | set(products.ids)
+
+            self._omni_inventory_upsert_changes(eligible_stores, {
+                "logged_at_by_product": logged_at_by_product,
+                "pending_by_product": pending_by_product,
+                "batch_times": (batch_first_seen, batch_pending_since),
+                "bom_changed_ids": bom_changed_ids,
+                "affected_by_company": affected_by_company,
+            })
+
+        # The full sync request is independent of the change log and must be queued even when
+        # no stock changed since the last run.
+        self._omni_inventory_queue_full_syncs(eligible_stores)
+
+        if rows:
+            self.env.cr.execute(
+                "DELETE FROM omni_inventory_change WHERE id IN %s",
+                (tuple(row[0] for row in rows),),
+            )
+        self.env["omni.inventory.change"].invalidate_model(flush=False)
+        self.env["omni.inventory.queue"].invalidate_model(flush=False)
+        self.env["omni.store"].invalidate_model(["inventory_full_sync_requested_at"], flush=False)
+
+    @api.private
+    def _omni_inventory_upsert_changes(self, stores, batch):
+        """Queue each store's mapped share of the affected products, promoting rows already waiting."""
+        batch_first_seen, batch_pending_since = batch["batch_times"]
+        logged_at_by_product = batch["logged_at_by_product"]
+        pending_by_product = batch["pending_by_product"]
+        bom_changed_ids = batch["bom_changed_ids"]
+        affected_by_company = batch["affected_by_company"]
+        mapping_model = self.env["omni.external.mapping"]
+        for store in stores:
+            product_ids = affected_by_company.get(store.company_id.id)
+            if not product_ids:
+                continue
+            mapped_ids = mapping_model.search([
+                ("store_id", "=", store.id),
+                ("res_model", "=", "product.product"),
+                ("res_id", "in", sorted(product_ids)),
+            ]).mapped("res_id")
+            if not mapped_ids:
+                continue
+            self._omni_inventory_queue_rows(
+                store,
+                mapped_ids,
+                {
+                    product_id: (
+                        logged_at_by_product.get(product_id, batch_first_seen),
+                        pending_by_product.get(product_id, batch_pending_since),
+                    )
+                    for product_id in mapped_ids
+                },
+                bom_changed_ids,
+            )
+
+    @api.private
+    def _omni_inventory_queue_rows(self, store, product_ids, times_by_product, bom_changed_ids):
+        """Upsert change rows for one store with the first_seen / pending_since rules of spec 4.2."""
+        now = self._omni_inventory_now()
+        rows = [
+            (
+                store.id,
+                product_id,
+                times_by_product[product_id][0],
+                times_by_product[product_id][1],
+                product_id in bom_changed_ids,
+            )
+            for product_id in sorted(set(product_ids))
+        ]
+        self.env.cr.execute(
+            """
+            INSERT INTO omni_inventory_queue
+                (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed)
+            SELECT d.store_id, d.product_id, 'change', d.first_seen, d.pending_since, %s, d.bom_changed
+            FROM unnest(%s::int[], %s::int[], %s::timestamp[], %s::timestamp[], %s::boolean[])
+                 AS d(store_id, product_id, first_seen, pending_since, bom_changed)
+            ON CONFLICT (store_id, product_id) DO UPDATE SET
+                first_seen = CASE
+                    WHEN omni_inventory_queue.priority = 'change'
+                    THEN LEAST(omni_inventory_queue.first_seen, EXCLUDED.first_seen)
+                    ELSE EXCLUDED.first_seen
+                END,
+                pending_since = GREATEST(omni_inventory_queue.pending_since, EXCLUDED.pending_since),
+                priority = 'change',
+                next_attempt_at = EXCLUDED.next_attempt_at,
+                bom_changed = omni_inventory_queue.bom_changed OR EXCLUDED.bom_changed
+            """,
+            (
+                now,
+                [row[0] for row in rows],
+                [row[1] for row in rows],
+                [row[2] for row in rows],
+                [row[3] for row in rows],
+                [row[4] for row in rows],
+            ),
+        )
+
+    @api.private
+    def _omni_inventory_queue_full_syncs(self, stores):
+        """Turn a pending full sync request into low-priority rows for every mapped product."""
+        mapping_model = self.env["omni.external.mapping"]
+        for store in stores:
+            requested_at = store.inventory_full_sync_requested_at
+            if not requested_at:
+                continue
+            mapped_ids = sorted(set(mapping_model.search([
+                ("store_id", "=", store.id),
+                ("res_model", "=", "product.product"),
+            ]).mapped("res_id")))
+            if mapped_ids:
+                self.env.cr.execute(
+                    """
+                    INSERT INTO omni_inventory_queue
+                        (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed)
+                    SELECT %s, d.product_id, 'full', %s, %s, %s, FALSE
+                    FROM unnest(%s::int[]) AS d(product_id)
+                    ON CONFLICT (store_id, product_id) DO NOTHING
+                    """,
+                    (store.id, requested_at, requested_at, self._omni_inventory_now(), mapped_ids),
+                )
+            # Clear the request only if nobody asked again while this run was reading it.
+            self.env.cr.execute(
+                "UPDATE omni_store SET inventory_full_sync_requested_at = NULL "
+                "WHERE id = %s AND inventory_full_sync_requested_at = %s",
+                (store.id, requested_at),
+            )
+
     def action_omni_import_locations(self):
         """Fetch stock locations from external channel and synchronize omni.store.location records."""
         self.ensure_one()
@@ -163,7 +364,7 @@ class OmniStore(models.Model):
 
         if products is not None:
             storable_mapped = products.filtered(
-                lambda p: p.is_storable and bool(p._omni_to_external(self))
+                lambda p: p._omni_is_inventory_tracked() and bool(p._omni_to_external(self))
             )
             if not storable_mapped:
                 return None
@@ -196,12 +397,12 @@ class OmniStore(models.Model):
                 ("res_model", "=", "product.product"),
             ])
             products = self.env["product.product"].browse(mappings.mapped("res_id")).filtered(
-                lambda p: p.exists() and p.is_storable
+                lambda p: p.exists() and p._omni_is_inventory_tracked()
             )
             g = "all"
         else:
             products = self.env["product.product"].browse(product_ids).filtered(
-                lambda p: p.exists() and p.is_storable and bool(p._omni_to_external(self))
+                lambda p: p.exists() and p._omni_is_inventory_tracked() and bool(p._omni_to_external(self))
             )
             sorted_ids = sorted(products.ids)
             g = hashlib.sha1(",".join(str(i) for i in sorted_ids).encode()).hexdigest()
@@ -228,7 +429,7 @@ class OmniStore(models.Model):
         """Isolated retry job for a single product that failed during batch export."""
         self.ensure_one()
         product = self.env["product.product"].browse(product_id)
-        if not product.exists() or not product.is_storable or not product._omni_to_external(self):
+        if not product.exists() or not product._omni_is_inventory_tracked() or not product._omni_to_external(self):
             return
         self._omni_export_inventory_chunk(product, is_retry=True)
 
@@ -245,7 +446,7 @@ class OmniStore(models.Model):
         data = {}
         for product in products:
             code = product._omni_to_external(self)
-            if not code or not product.is_storable:
+            if not code or not product._omni_is_inventory_tracked():
                 continue
             loc_data = []
             for loc in store_locs:
