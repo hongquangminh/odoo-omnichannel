@@ -378,7 +378,7 @@ class TestShopeeTokenSession(TransactionCase):
                 patch.object(ShopeeAPIClient, 'check_and_refresh_token') as refresh, \
                 self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
             self.assertEqual(adapter._shopee_request('get_order_detail'), {'ok': 1})
-        refresh.assert_called_once_with(force=True)
+        refresh.assert_called_once_with(force=True, nowait=False)
         self.assertEqual(once.call_count, 2)
         self.assertTrue(any('rejected the access token' in log for log in cm.output))
 
@@ -390,7 +390,7 @@ class TestShopeeTokenSession(TransactionCase):
                 self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
             with self.assertRaises(ShopeeAPIError):
                 adapter._shopee_request('get_order_detail')
-        refresh.assert_called_once_with(force=True)
+        refresh.assert_called_once_with(force=True, nowait=False)
         self.assertTrue(any('rejected the access token' in log for log in cm.output))
 
     def test_concurrent_advisory_lock_contention_blocks_and_reuses_token(self):

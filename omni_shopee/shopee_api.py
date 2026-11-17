@@ -384,7 +384,7 @@ class ShopeeAPIClient(OmniAdapter):
                 'Shopee "%s": %s rejected the access token, refreshing once.',
                 self._store_name, operation
             )
-            self.check_and_refresh_token(force=True)
+            self.check_and_refresh_token(force=True, nowait=token_nowait)
             return self._shopee_request_once(
                 operation, method, params, body, is_file, token_nowait=token_nowait,
             )

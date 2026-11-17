@@ -336,6 +336,17 @@ class TestShopeeInventory(TransactionCase):
         self.assertTrue(all(status == 'delivered' for _, status, _ in batches[0]))
         self.assertEqual(batches[1], [('1000-17', 'failed', 'Stock update failed')])
 
+        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
+            mock_update.side_effect = [
+                {'failure_stock': [{'model_id': 17, 'failed_reason': 'Stock update failed'}]},
+                {'success_stock': []},
+            ]
+            batches = list(self.adapter.iter_export_inventory(inventory))
+        self.assertEqual(mock_update.call_count, 2)
+        self.assertEqual(len(batches[0]), 16)
+        self.assertTrue(all(status == 'delivered' for _, status, _ in batches[0]))
+        self.assertEqual(batches[1], [('1000-17', 'failed', 'Stock update failed')])
+
     def test_invalid_code_refused(self):
         """A malformed code is refused in the first yield while the valid code is still pushed."""
         inventory = {
@@ -375,12 +386,15 @@ class TestShopeeInventory(TransactionCase):
         adapter = self.integration.adapter
         self._hold_token_lock()
         with patch('odoo.addons.omni_shopee.shopee_api.requests.post') as post_mock, \
-                patch('odoo.addons.omni_shopee.shopee_api.requests.get') as get_mock:
+                patch('odoo.addons.omni_shopee.shopee_api.requests.get') as get_mock, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as logs:
             started = time.monotonic()
             batches = list(adapter.iter_export_inventory({'12345': [{'qty': 1.0}]}))
             elapsed = time.monotonic() - started
         self.assertLess(elapsed, 2.0)
         self.assertEqual(batches, [[('12345', 'failed', 'ShopeeTokenBusy')]])
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('inventory export stopped on item 12345: ShopeeTokenBusy', logs.output[0])
         post_mock.assert_not_called()
         get_mock.assert_not_called()
 
@@ -402,24 +416,50 @@ class TestShopeeInventory(TransactionCase):
                 'expire_in': 14400,
             }})
 
+        session_nowait = []
+
         @contextmanager
         def token_session(store, nowait=False):
-            del nowait
+            session_nowait.append(nowait)
             yield store.env['omni.shopee.token'].sudo().search(
                 [('store_id', '=', store.id)], limit=1,
             )
 
         with patch.object(type(self.integration), '_shopee_token_session', token_session), \
-                patch('odoo.addons.omni_shopee.shopee_api.requests.post', side_effect=fake_post) as post_mock:
+                patch('odoo.addons.omni_shopee.shopee_api.requests.post', side_effect=fake_post) as post_mock, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as logs:
             batches = list(adapter.iter_export_inventory({'12345': [{'qty': 2.0}]}))
 
         update_calls = [call for call in post_mock.call_args_list if 'update_stock' in call.args[0]]
         refresh_calls = [call for call in post_mock.call_args_list if 'access_token' in call.args[0]]
         self.assertEqual(len(update_calls), 1)
         self.assertEqual(len(refresh_calls), 1)
+        self.assertEqual(session_nowait, [True])
+        self.assertEqual(len(logs.output), 2)
+        self.assertTrue(any('rejected the access token' in line for line in logs.output))
+        self.assertTrue(any(
+            line.startswith('ERROR:') and 'failed to update stock for item 12345' in line
+            for line in logs.output
+        ))
         self.assertEqual(batches, [[('12345', 'failed', '[update_stock] error_auth (request_id: req-auth-1)')]])
         self.integration.invalidate_recordset()
         self.assertEqual(self.integration._shopee_ensure_token().access_token, 'new_access_token')
+
+    def test_auth_replay_forwards_nowait(self):
+        """An auth replay forwards token_nowait to the refresh before replaying once."""
+        adapter = self.integration.adapter
+        auth_error = ShopeeAPIError('update_stock', 'error_auth', 'Invalid access_token.')
+        with patch.object(adapter, '_shopee_request_once', side_effect=[auth_error, {'ok': True}]) as once, \
+                patch.object(adapter, 'check_and_refresh_token') as refresh, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as logs:
+            result = adapter._shopee_request(
+                'update_stock', method='POST', body={'item_id': 1, 'stock_list': []},
+                replay_on_auth=True, token_nowait=True,
+            )
+        self.assertEqual(result, {'ok': True})
+        refresh.assert_called_once_with(force=True, nowait=True)
+        self.assertEqual(once.call_count, 2)
+        self.assertTrue(any('rejected the access token, refreshing once' in line for line in logs.output))
 
     def test_failed_reason_has_no_secret(self):
         """Failure reasons and logs never carry the access token."""
@@ -456,12 +496,15 @@ class TestShopeeInventory(TransactionCase):
                 patch.object(adapter, '_shopee_request_once', wraps=adapter._shopee_request_once) as once_spy, \
                 patch.object(adapter, 'check_and_refresh_token',
                              wraps=adapter.check_and_refresh_token) as check_spy, \
-                patch('odoo.addons.omni_shopee.shopee_api.requests.post') as post_mock:
+                patch('odoo.addons.omni_shopee.shopee_api.requests.post') as post_mock, \
+                self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as logs:
             started = time.monotonic()
             batches = list(generator)
             elapsed = time.monotonic() - started
         self.assertLess(elapsed, 2.0)
         self.assertEqual(batches, [[('12345', 'failed', 'ShopeeTokenBusy')]])
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('inventory export stopped on item 12345: ShopeeTokenBusy', logs.output[0])
         self.assertEqual(update_spy.call_args.kwargs, {'replay_on_auth': False, 'token_nowait': True})
         self.assertFalse(request_spy.call_args.kwargs['replay_on_auth'])
         self.assertTrue(request_spy.call_args.kwargs['token_nowait'])
