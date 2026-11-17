@@ -636,6 +636,23 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertIn('omni_shopee_return_sn', default_order_views['views']['form']['arch'])
         self.assertIn('omni_shopee_return_sn', default_order_views['views']['search']['arch'])
 
+    def test_unmatched_return_notices_survive_language_change_per_return(self):
+        self.env['res.lang']._activate_lang('vi_VN')
+        origin = self._create_order({'partner_id': self.env.user.partner_id.id,
+                                     'omni_store_id': self.shopee_store.id})
+        self._create_order_mapping(origin, 'STABLE-ORIGIN')
+        detail = {'order_sn': 'STABLE-ORIGIN', 'status': 'ACCEPTED',
+                  'item': [{'item_id': 'unknown', 'amount': 1}]}
+        self.shopee_store.with_context(lang='vi_VN')._shopee_process_return('RET-A', detail=detail)
+        activity = origin.activity_ids
+        self.assertEqual(len(activity), 1)
+        activity.summary = 'Changed translation of mismatch'
+        self.env['res.lang'].with_context(lang='en_US').search([('code', '=', 'vi_VN')]).active = False
+        self.shopee_store.with_context(lang='en_US')._shopee_process_return('RET-A', detail=detail)
+        self.assertEqual(origin.activity_ids, activity)
+        self.shopee_store.with_context(lang='en_US')._shopee_process_return('RET-B', detail=detail)
+        self.assertEqual(len(origin.activity_ids), 2)
+
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_unmatched_items_deduplication(self, mock_get_return_detail):
         """P1.2: Unmatched return deduplicates chatter message and activity on origin order."""

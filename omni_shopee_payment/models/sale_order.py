@@ -162,7 +162,8 @@ class SaleOrder(models.Model):
                 note = plaintext2html(reason)
                 # every trigger retries it (backlog cron, escrow sync, origin invoice): one open to-do is enough,
                 # but it must carry the latest reason, not the one the operator may already have fixed
-                todo = order.activity_ids.filtered(lambda activity, s=summary: activity.summary == s)[:1]
+                todo = order.activity_ids.filtered(
+                    lambda activity: activity.omni_alert_key == 'shopee_credit_note_creation_error')[:1]
                 if todo:
                     if ' '.join(html2plaintext(todo.note or '').split()) != ' '.join(reason.split()):
                         todo.note = note
@@ -170,6 +171,7 @@ class SaleOrder(models.Model):
                 order.activity_schedule(
                     'mail.mail_activity_data_todo',
                     summary=summary,
+                    omni_alert_key='shopee_credit_note_creation_error',
                     note=note,
                     user_id=order.user_id.id or self.env.user.id,
                 )

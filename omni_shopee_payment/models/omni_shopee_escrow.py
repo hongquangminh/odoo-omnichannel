@@ -580,7 +580,7 @@ class ShopeeEscrow(models.Model):
                 continue
             late = escrow._late_open_refunds()
             summary = self.env._('Return after escrow %s was settled', escrow.order_sn)
-            activities = escrow.activity_ids.filtered(lambda a, s=summary: a.summary == s)
+            activities = escrow.activity_ids.filtered(lambda a: a.omni_alert_key == 'shopee_post_release_return')
             if late and not escrow.post_release_return:
                 escrow.write({'post_release_return': True})
             elif not late and escrow.post_release_return:
@@ -592,6 +592,7 @@ class ShopeeEscrow(models.Model):
                 escrow.activity_schedule(
                     'mail.mail_activity_data_todo',
                     summary=summary,
+                    omni_alert_key='shopee_post_release_return',
                     note=self.env._("Credit note %s is still open; Shopee's deduction will be handled in wallet "
                                     'reconciliation.',
                                     ', '.join(late.mapped('name'))),

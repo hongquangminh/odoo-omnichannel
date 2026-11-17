@@ -70,7 +70,7 @@ class SaleOrder(models.Model):
             already_notified = self.env['mail.activity'].search_count([
                 ('res_model', '=', self._name),
                 ('res_id', '=', self.id),
-                ('summary', '=', summary),
+                ('omni_alert_key', '=', 'shopee_cancellation_request'),
             ])
             if not already_notified:
                 self.env['mail.activity'].create({
@@ -84,6 +84,7 @@ class SaleOrder(models.Model):
                     'res_model_id': self.env['ir.model']._get_id(self._name),
                     'user_id': self.user_id.id or self.env.uid,
                     'summary': summary,
+                    'omni_alert_key': 'shopee_cancellation_request',
                 })
             return True
 

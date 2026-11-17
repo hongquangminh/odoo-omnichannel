@@ -419,6 +419,33 @@ class TestReturnCreditNote(ShopeePaymentCase):
     def _flag_activities(escrow):
         return escrow.activity_ids.filtered(lambda a: 'Return after escrow' in (a.summary or ''))
 
+    def test_late_refund_notice_dedupes_and_closes_after_language_is_disabled(self):
+        self.env['res.lang']._activate_lang('vi_VN')
+        _order, escrow, refund = self._late_refund_flagged()
+        activity = escrow.activity_ids
+        activity.summary = 'Changed translation of settled escrow notice'
+        self.env['res.lang'].with_context(lang='en_US').search([('code', '=', 'vi_VN')]).active = False
+        escrow.with_context(lang='en_US')._check_post_release_return()
+        self.assertEqual(escrow.activity_ids, activity)
+        self._pay(refund)
+        escrow.with_context(lang='en_US')._check_post_release_return()
+        self.assertFalse(escrow.activity_ids)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_credit_note_failure_dedupes_after_language_is_disabled(self):
+        self.env['res.lang']._activate_lang('vi_VN')
+        origin, _invoice = self._origin()
+        order = self.make_return(origin, 'STABLE-CREDIT', status='REFUND_PAID')
+        with patch.object(type(order), '_shopee_create_return_credit_note', side_effect=UserError('first reason')):
+            order.with_context(lang='vi_VN')._shopee_credit_note_safely()
+        activity = order.activity_ids
+        activity.summary = 'Changed translation of credit note failure'
+        self.env['res.lang'].with_context(lang='en_US').search([('code', '=', 'vi_VN')]).active = False
+        with patch.object(type(order), '_shopee_create_return_credit_note', side_effect=UserError('new reason')):
+            order.with_context(lang='en_US')._shopee_credit_note_safely()
+        self.assertEqual(order.activity_ids, activity)
+        self.assertIn('new reason', str(activity.note))
+
     def test_flag_cleared_when_late_refund_paid_and_resync_keeps_it(self):
         _order, escrow, refund = self._late_refund_flagged()
         self._pay(refund)

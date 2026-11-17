@@ -1,8 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,missing-function-docstring
+# pylint: disable=protected-access,missing-function-docstring,duplicate-code
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
 import runpy
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
@@ -131,3 +131,60 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(store.activity_ids, unrelated)
         store._shopee_notify(const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY, "New hold")
         self.assertEqual(len(store.activity_ids - unrelated), 1)
+
+    def test_order_notices_ignore_changed_translation_and_disabled_language(self):
+        store = self.env["omni.store"].create({"name": "Stable Orders", "channel": "shopee"})
+        order = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": store.id, "omni_external_ref": "STABLE"})
+        record = Mock(order_id=order, name="STABLE")
+        order._omni_handle_channel_status("IN_CANCEL")
+        store._shopee_flag_status_failure(record, "SHIPPED", "Synthetic error")
+        activities = order.activity_ids
+        self.assertEqual(len(activities), 2)
+        translations = dict(code_translations.get_python_translations("omni_shopee", "vi_VN"))
+        translations.update({"Shopee Cancellation Request: %(ordersn)s": "Changed request: %(ordersn)s",
+                             "Shopee Status Update Error: %(name)s": "Changed status: %(name)s"})
+        with patch.dict(code_translations.python_translations, {("omni_shopee", "vi_VN"): translations}):
+            order._omni_handle_channel_status("IN_CANCEL")
+            store._shopee_flag_status_failure(record, "SHIPPED", "Second error")
+        self.assertEqual(order.activity_ids, activities)
+        self.env["res.lang"].with_context(lang="en_US").search([("code", "=", "vi_VN")]).active = False
+        order.with_context(lang="en_US")._omni_handle_channel_status("IN_CANCEL")
+        store.with_context(lang="en_US")._shopee_flag_status_failure(record, "SHIPPED", "Third error")
+        self.assertEqual(order.activity_ids, activities)
+
+    def test_upgrade_remaining_notices_preserves_duplicate_notes(self):
+        # pylint: disable=too-many-locals
+        store = self.env["omni.store"].create({"name": "Legacy Remaining", "channel": "shopee"})
+        origin = self.env["sale.order"].create({
+            "partner_id": self.env.user.partner_id.id, "omni_store_id": store.id, "omni_external_ref": "LEGACY"})
+        notices = [(origin, key, source, values) for key, source, values in (
+            ("shopee_status_update_error", "Shopee Status Update Error: %(name)s", {"name": "LEGACY"}),
+            ("shopee_order_cancellation", "Shopee Order Cancellation: %s", "LEGACY"),
+            ("shopee_cancellation_request", "Shopee Cancellation Request: %(ordersn)s", {"ordersn": "LEGACY"}),
+        )]
+        all_activities = self.env["mail.activity"]
+        for record, _key, source, values in notices:
+            for lang in ("en_US", "vi_VN"):
+                template = record.with_context(lang=lang).env._(source)
+                activity = record.activity_schedule("mail.mail_activity_data_todo",
+                                                    summary=template % values, note="Keep this legacy note")
+                all_activities |= activity
+        unrelated = origin.activity_schedule("mail.mail_activity_data_todo", summary="Unrelated manual task")
+        self.env["res.lang"].with_context(lang="en_US").search([("code", "=", "vi_VN")]).active = False
+        migrate = runpy.run_path(file_path(
+            "omni_shopee/migrations/20.0.1.0.2/post-stable-activity-keys.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.1")
+        migrate(self.env.cr, "20.0.1.0.1")
+        self.assertEqual(len(all_activities.filtered("active")), len(notices))
+        for record, key, _source, _values in notices:
+            marked = all_activities.filtered(
+                lambda act, rec=record, marker=key: (
+                    act.res_id == rec.id and act.res_model == rec._name and act.omni_alert_key == marker)
+            )
+            self.assertEqual(len(marked), 2)
+            self.assertEqual(len(marked.filtered("active")), 1)
+            self.assertTrue(all("Keep this legacy note" in act.note for act in marked))
+        self.assertFalse(unrelated.omni_alert_key)
+        self.assertTrue(unrelated.active)
