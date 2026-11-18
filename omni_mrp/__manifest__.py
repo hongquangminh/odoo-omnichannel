@@ -7,5 +7,5 @@
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",
-    "depends": ["omni_core", "mrp"],
+    "depends": ["omni_core", "mrp", "sale_mrp"],
 }
