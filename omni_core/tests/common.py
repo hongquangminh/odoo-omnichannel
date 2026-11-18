@@ -295,6 +295,8 @@ class InventoryDispatchCase(OmniCase):
 
     clock_start = datetime(2026, 11, 17, 10, 0)
     budget_seconds = 600.0
+    # A test that must run the real `_omni_inventory_commit` sets this to False.
+    patch_commit = True
     # Set to None in a subclass that must exercise the store's real adapter with only the
     # network layer mocked.
     adapter_class = FakeOmniAdapter
@@ -323,6 +325,8 @@ class InventoryDispatchCase(OmniCase):
             ("_omni_inventory_now", self._fake_now),
             ("_omni_inventory_commit", self._fake_commit),
         ):
+            if attribute == "_omni_inventory_commit" and not self.patch_commit:
+                continue
             patcher = patch.object(type(self.env["omni.store"]), attribute, method)
             patcher.start()
             self.addCleanup(patcher.stop)

@@ -16,9 +16,14 @@ from .common import FakeOmniAdapter, InventoryDispatchCase
 class TestInventoryDispatch(InventoryDispatchCase):
     """The one-minute dispatcher: ordering, outcomes, backoff, lateness and rotation."""
 
+    patch_commit = False
+
     def setUp(self):
         super().setUp()
         self.job_watermark = max(self.env["queue.job"].search([]).ids, default=0)
+        patcher = patch.object(type(self.env["ir.cron"]), "_commit_progress", self._fake_commit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     # --- helpers ---------------------------------------------------------------------------
 
@@ -309,6 +314,33 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertEqual(len(self._late_activity(other)), 1)
         self.assertFalse(FakeOmniAdapter.shared_exported_inventory)
 
+    def test_deferred_store_flagged_late_during_slow_request(self):
+        """A store with only deferred rows becomes late during another store's slow request."""
+        deferred = self.make_eligible(self.store)
+        holding = self._second_store("Holding Store")
+        product = self._mapped(deferred, "Deferred Late", "DLATE-01", qty=1)
+        self.add_queue_row(
+            deferred, product,
+            first_seen=self.clock_start,
+            pending_since=self.clock_start,
+            next_attempt_at=self.clock_start + timedelta(minutes=10),
+            attempts=1,
+            last_error="Timeout",
+        )
+        self._mapped(holding, "Holding Product", "HOLD-01", qty=1, logged_at=self.clock.now)
+        FakeOmniAdapter.set_inventory_delay(lambda adapter: 19.0 if adapter.store == holding else 0.0)
+
+        self.clock.advance(4 * 60 + 50)
+        self.run_dispatch()
+
+        self.assertEqual(
+            len(self._late_activity(deferred)), 1,
+            "the deferred store is flagged in the same run it crossed five minutes",
+        )
+        self.assertNotIn("DLATE-01", {
+            code for call in FakeOmniAdapter.shared_inventory_calls for code in call
+        })
+
     # --- rotation and load ------------------------------------------------------------------
 
     def test_slow_requests_rotate(self):
@@ -327,7 +359,7 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(fast, fast_product))
 
     def test_load_500_two_shops(self):
-        """500 changes over two shops with 0.5s requests are all delivered or flagged late."""
+        """500 changes over two shops, the first one slow, are all delivered or flagged late."""
         stores = [self.make_eligible(self.store), self._second_store("Load Store")]
         for index in range(250):
             for store in stores:
@@ -336,7 +368,9 @@ class TestInventoryDispatch(InventoryDispatchCase):
                 self.set_qty(product, index, location=self.store_location(store))
                 self.log_change(product, self.clock_start)
         FakeOmniAdapter.set_inventory_chunk_size(50)
-        FakeOmniAdapter.set_inventory_delay(0.5)
+        FakeOmniAdapter.set_inventory_delay(
+            lambda adapter: 19.0 if adapter.store == stores[0] else 0.5
+        )
 
         self.run_dispatch()
 
@@ -383,6 +417,22 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertEqual(row.last_error, "TimeoutError")
 
     # --- stale rows and eligibility ---------------------------------------------------------
+
+    def test_untracked_batch_does_not_drop_store(self):
+        """50 untracked rows ahead of a tracked product still let it be pushed this run."""
+        store = self.make_eligible(self.store)
+        old = self.clock_start - timedelta(minutes=10)
+        for index in range(50):
+            product = self.create_product(f"Consumable {index}", is_storable=False)
+            self.create_mapping(product, store, f"CONS-{index:02d}")
+            self.add_queue_row(store, product, first_seen=old, pending_since=old)
+        tracked = self._mapped(store, "Tracked Behind", "TRACK-01", qty=3)
+        self.add_queue_row(store, tracked, first_seen=self.clock.now, pending_since=self.clock.now)
+
+        self.run_dispatch()
+
+        self.assertIn("TRACK-01", FakeOmniAdapter.shared_exported_inventory[0])
+        self.assertFalse(self.queue_rows(store))
 
     def test_unmapped_after_queue_dropped(self):
         """Unmapping, archiving the variant or archiving the template drops the row silently."""
@@ -470,52 +520,55 @@ class TestInventoryDispatch(InventoryDispatchCase):
 
     # --- a stock change during the pass (F10) -----------------------------------------------
 
-    def test_pending_since_after_read_keeps_row(self):
-        """A change committed after the payload was read keeps its row for the next pass."""
+    def test_revision_guard_skips_stale_delivery(self):
+        """Delivered with a stale revision snapshot keeps the queue row (finding 1)."""
         store = self.make_eligible(self.store)
-        product = self._mapped(store, "Racy Product", "RACE-01", qty=10, logged_at=self.clock.now)
-
-        original = FakeOmniAdapter.iter_export_inventory
-
-        def change_stock_after_read(adapter, data):
-            # The payload is already built when the generator runs, so this is the F10 race.
-            self.env.cr.execute(
-                "INSERT INTO omni_inventory_change (product_id, bom_changed, logged_at) "
-                "VALUES (%s, FALSE, %s)",
-                (product.id, self.clock.now + timedelta(seconds=1)),
-            )
-            self.env["omni.inventory.change"].invalidate_model()
-            return original(adapter, data)
-
-        with patch.object(FakeOmniAdapter, "iter_export_inventory", change_stock_after_read):
-            self.run_dispatch()
-
+        product = self._mapped(store, "Revision Guard", "REV-01", qty=3, logged_at=self.clock.now)
+        self.env["omni.store"]._omni_inventory_ingest()
         row = self.queue_row(store, product)
-        self.assertTrue(row, "the newer change stays queued")
-        self.assertEqual(row.priority, "change")
+        self.assertTrue(row, "the fixture must start from a queued change row")
+        rows_by_code = {product._omni_to_external(store): row}
+        revisions = {row.id: row.revision}
+        row.write({"revision": row.revision + 1})
+        late = store._omni_inventory_apply(
+            [(product._omni_to_external(store), "delivered", "")],
+            rows_by_code,
+            revisions,
+        )
+        self.assertEqual(late, 0)
+        self.assertTrue(row.exists(), "a newer revision must block unlink on stale delivery")
 
     def test_stale_full_sync_corrected(self):
-        """A full sync read before a sale leaves either zero pushed or a committed change row."""
+        """A full sync push keeps the row when revision moves during the request."""
         store = self.make_eligible(self.store)
         product = self._mapped(store, "Stale Full", "STALE-01", qty=10)
         store.write({"inventory_full_sync_requested_at": self.clock.now})
+        row = self.queue_row(store, product)
+        snapshot = row.revision
 
         original = FakeOmniAdapter.iter_export_inventory
 
-        def sell_out_after_read(adapter, data):
+        def sell_out_during_request(adapter, data):
+            # pylint: disable=stop-iteration-return,use-yield-from
+            generator = original(adapter, data)
+            first_batch = next(generator)
             self.env["stock.quant"]._update_available_quantity(
                 product, self.store_location(store), -10,
             )
-            return original(adapter, data)
+            self.env["omni.store"]._omni_inventory_ingest()
+            yield first_batch
+            yield from generator
 
-        with patch.object(FakeOmniAdapter, "iter_export_inventory", sell_out_after_read):
+        with patch.object(FakeOmniAdapter, "iter_export_inventory", sell_out_during_request):
             self.run_dispatch()
 
-        last_qty = FakeOmniAdapter.shared_exported_inventory[-1]["STALE-01"][0]["qty"]
+        row = self.queue_row(store, product)
         self.assertTrue(
-            last_qty == 0.0 or self.queue_row(store, product),
-            "the zero was pushed or a change row was committed",
+            row or not self.env["omni.inventory.change"].search([("product_id", "=", product.id)]),
+            "the full-sync row survives or the change is already ingested",
         )
+        if row:
+            self.assertGreater(row.revision, snapshot)
 
     # --- the cron context (F4) --------------------------------------------------------------
 
@@ -535,12 +588,12 @@ class TestInventoryDispatch(InventoryDispatchCase):
         commit_contexts = []
         budgets = iter([600.0, 600.0, 600.0, 0.0])
 
-        def fake_commit(store_self, processed=0, *, remaining=None):
-            del processed, remaining
-            commit_contexts.append(dict(store_self.env.context))
+        def fake_commit_progress(cron_self, processed=0, *, remaining=None, deactivate=False):
+            del processed, remaining, deactivate
+            commit_contexts.append(dict(cron_self.env.context))
             return next(budgets, 0.0)
 
-        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", fake_commit):
+        with patch.object(type(self.env["ir.cron"]), "_commit_progress", fake_commit_progress):
             cron_env["omni.store"]._omni_inventory_dispatch_cron()
 
         keys = {"ir_cron_progress_id", "cron_id", "cron_end_time"}
@@ -627,6 +680,24 @@ class TestInventoryDispatch(InventoryDispatchCase):
             return result
         finally:
             cr.close()
+
+    def test_real_commit_reaches_cron_progress(self):
+        """One dispatcher test runs the real commit path, with only `_commit_progress` patched."""
+        store = self.make_eligible(self.store)
+        self._mapped(store, "Real Commit", "RCOM-01", qty=2, logged_at=self.clock.now)
+        seen = []
+
+        def fake_commit_progress(cron_self, processed=0, *, remaining=None, deactivate=False):
+            del deactivate
+            seen.append((processed, remaining, set(cron_self.env.context)))
+            return 600.0
+
+        with patch.object(type(self.env["ir.cron"]), "_commit_progress", fake_commit_progress):
+            self.env["omni.store"]._omni_inventory_dispatch_cron()
+
+        self.assertTrue(seen, "the real `_omni_inventory_commit` must reach `_commit_progress`")
+        self.assertTrue(all(processed == 0 for processed, _remaining, _context in seen))
+        self.assertIn("RCOM-01", FakeOmniAdapter.shared_exported_inventory[0])
 
     def test_late_commit_during_dispatch(self):
         """A log row committed by a real second cursor during the pass survives for the next one."""

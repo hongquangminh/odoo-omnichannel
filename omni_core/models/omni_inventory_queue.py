@@ -35,6 +35,10 @@ class OmniInventoryQueue(models.Model):
     )
     first_seen = fields.Datetime(
         required=True,
+        index=True,
+    )
+    revision = fields.Integer(
+        default=0,
     )
     pending_since = fields.Datetime(
         required=True,

@@ -287,7 +287,8 @@ class OmniStore(models.Model):
                 pending_since = GREATEST(omni_inventory_queue.pending_since, EXCLUDED.pending_since),
                 priority = 'change',
                 next_attempt_at = EXCLUDED.next_attempt_at,
-                bom_changed = omni_inventory_queue.bom_changed OR EXCLUDED.bom_changed
+                bom_changed = omni_inventory_queue.bom_changed OR EXCLUDED.bom_changed,
+                revision = omni_inventory_queue.revision + 1
             """,
             (
                 now,
@@ -432,14 +433,16 @@ class OmniStore(models.Model):
         return clean.with_company(company)
 
     def _omni_inventory_payload(self, rows):
-        """Return ``(data, rows_by_code, read_at)`` for these queue rows."""
+        """Return ``(data, rows_by_code, revisions)`` for these queue rows."""
         self.ensure_one()
-        read_at = self._omni_inventory_now()
         store_locs = self.location_ids.filtered("location_ids")
         qty_field = self.inventory_qty_field or "free_qty"
         data = {}
         rows_by_code = {}
         dropped = self.env["omni.inventory.queue"]
+        # Read the revision from the database, not the ORM cache: a concurrent ingest may have
+        # bumped it since these rows were fetched.
+        rows.invalidate_recordset(["revision"])
         for row in rows:
             product = row.product_id
             code = product._omni_to_external(self)
@@ -464,13 +467,13 @@ class OmniStore(models.Model):
             rows_by_code[code] = row
         if dropped:
             dropped.unlink()
-        return data, rows_by_code, read_at
+        return data, rows_by_code, {row.id: row.revision for row in rows_by_code.values()}
 
     def _omni_inventory_commit(self, processed=0, *, remaining=None):
         """Commit on this store's cron environment so `_commit_progress` keeps its cron keys (F4)."""
         return self.env["ir.cron"]._commit_progress(processed, remaining=remaining)
 
-    def _omni_inventory_apply(self, results, rows_by_code, read_at):
+    def _omni_inventory_apply(self, results, rows_by_code, revisions):
         """Apply delivered/refused/failed of spec 4.2 step 4; return the codes pushed late."""
         self.ensure_one()
         now = self._omni_inventory_now()
@@ -482,9 +485,12 @@ class OmniStore(models.Model):
             if row is None or not row.exists():
                 continue
             if status == "delivered":
-                if row.pending_since and row.pending_since > read_at:
-                    # A newer change landed after the quantity was read: keep it for the next run.
-                    continue
+                read_revision = revisions.get(row.id)
+                if read_revision is not None:
+                    row.invalidate_recordset(["revision"])
+                    if row.revision != read_revision:
+                        # A newer change was queued after the quantity was read: keep it for the next run.
+                        continue
                 if row.priority == "change" and now - row.first_seen > late_after:
                     delivered_late += 1
                 row.unlink()
@@ -508,21 +514,36 @@ class OmniStore(models.Model):
         """Count change rows already past five minutes, with the worst delay and the latest error."""
         self.ensure_one()
         now = self._omni_inventory_now()
-        rows = self.env["omni.inventory.queue"].search([
-            ("store_id", "=", self.id),
-            ("priority", "=", "change"),
-            ("first_seen", "<", now - timedelta(minutes=INVENTORY_LATE_MINUTES)),
-        ])
-        worst = max((now - row.first_seen for row in rows), default=timedelta(0))
-        last_error = next(
-            (row.last_error for row in rows.sorted("pending_since", reverse=True) if row.last_error),
-            "",
+        # Aggregated in SQL: this runs per store after every request, so fetching every late row
+        # into the ORM would grow with the backlog.
+        self.env.flush_all()
+        self.env.cr.execute(
+            """
+            SELECT COUNT(*), MIN(first_seen)
+            FROM omni_inventory_queue
+            WHERE store_id = %s AND priority = 'change' AND first_seen < %s
+            """,
+            (self.id, now - timedelta(minutes=INVENTORY_LATE_MINUTES)),
         )
+        pending, oldest = self.env.cr.fetchone()
+        self.env.cr.execute(
+            """
+            SELECT last_error
+            FROM omni_inventory_queue
+            WHERE store_id = %s AND priority = 'change' AND first_seen < %s
+              AND last_error IS NOT NULL AND last_error != ''
+            ORDER BY pending_since DESC, id DESC
+            LIMIT 1
+            """,
+            (self.id, now - timedelta(minutes=INVENTORY_LATE_MINUTES)),
+        )
+        row = self.env.cr.fetchone()
+        worst = now - oldest if oldest else timedelta(0)
         return {
-            "pending": len(rows),
+            "pending": pending,
             "delivered": delivered_late,
             "delay_minutes": int(worst.total_seconds() // 60),
-            "last_error": last_error,
+            "last_error": row[0] if row else "",
         }
 
     def _omni_inventory_alert_late(self, store_stats):
@@ -579,18 +600,21 @@ class OmniStore(models.Model):
     def _omni_inventory_start_batch(self, session):
         """Select the next batch of unsent rows and build its generator; False when nothing is left."""
         self.ensure_one()
-        self._omni_inventory_drop_stale()
-        rows = self._omni_inventory_select(exclude_ids=session["sent"])
-        if not rows:
-            return False
         clean = self._omni_inventory_clean_env()
-        rows = rows.with_env(clean.env)
-        data, rows_by_code, read_at = clean._omni_inventory_payload(rows)
-        if not data:
-            return False
+        while True:
+            self._omni_inventory_drop_stale()
+            rows = self._omni_inventory_select(exclude_ids=session["sent"])
+            if not rows:
+                return False
+            rows = rows.with_env(clean.env)
+            data, rows_by_code, revisions = clean._omni_inventory_payload(rows)
+            if data:
+                break
+            # A batch of only untracked rows is dropped by the payload build; keep selecting so the
+            # tracked rows behind it are still pushed this run.
         session["sent"].update(row.id for row in rows_by_code.values())
         session["rows_by_code"] = rows_by_code
-        session["read_at"] = read_at
+        session["revisions"] = revisions
         session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
         return True
 
@@ -613,7 +637,7 @@ class OmniStore(models.Model):
             session["rows_by_code"] = {}
             return False
         session["delivered_late"] += self._omni_inventory_apply(
-            results, session["rows_by_code"], session["read_at"],
+            results, session["rows_by_code"], session["revisions"],
         )
         return True
 
@@ -632,7 +656,7 @@ class OmniStore(models.Model):
                 "generator": None,
                 "sent": set(),
                 "rows_by_code": {},
-                "read_at": None,
+                "revisions": {},
                 "delivered_late": 0,
             }
             for store in stores
@@ -674,8 +698,10 @@ class OmniStore(models.Model):
             if not progressed:
                 break
 
-        # Leaving because of the budget must not hide a shop that became late during this run.
-        for store_id in active:
+        # Re-check every store that started this run: one whose rows were all deferred was dropped
+        # from `active` on turn one, and it may have crossed five minutes during another store's
+        # slow request.
+        for store_id in sessions:
             store = sessions[store_id]["store"]
             store._omni_inventory_alert_late(
                 store._omni_inventory_late_stats(sessions[store_id]["delivered_late"]),

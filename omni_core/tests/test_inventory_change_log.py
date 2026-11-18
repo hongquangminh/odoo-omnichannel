@@ -13,7 +13,7 @@ from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
 
-from .common import OmniCase
+from .common import InventoryDispatchCase, OmniCase
 
 TIMEOUT = 30
 COMMITTED_TABLES = (
@@ -77,20 +77,20 @@ class TestInventoryChangeLog(OmniCase):
             name, is_storable=is_storable, default_code=code,
             company=store.company_id,
         )
-        product.with_company(store.company_id)._omni_create_mapping(store, code=code)
+        InventoryDispatchCase.create_mapping(self, product, store, code)
         return product
 
+    def create_store_location(self, store, location=None, external_id="default"):
+        """Delegate to ``InventoryDispatchCase`` so ``make_eligible`` can run on this case."""
+        return InventoryDispatchCase.create_store_location(
+            self, store, location=location, external_id=external_id,
+        )
+
     def _create_store_location(self, store, location=None, external_id="default"):
-        return self.env["omni.store.location"].create({
-            "store_id": store.id,
-            "external_location_id": external_id,
-            "name": external_id,
-            "location_ids": [Command.set((location or self.stock_location).ids)],
-        })
+        return self.create_store_location(store, location=location, external_id=external_id)
 
     def _make_eligible(self, store, location=None):
-        self._create_store_location(store, location=location)
-        store.write({"inventory_export_enabled": True})
+        InventoryDispatchCase.make_eligible(self, store, location=location)
         # Turning export on now also asks for a full sync (spec 4.2). These tests assert how the
         # change log reaches the queue, so drop that unrelated request before they run.
         store.write({"inventory_full_sync_requested_at": False})
