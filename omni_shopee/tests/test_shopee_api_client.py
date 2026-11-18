@@ -322,9 +322,9 @@ class TestShopeeAPIClient(TransactionCase):
         )
         with patch.object(client, 'update_stock', side_effect=err):
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm_log:
-                res = client.export_inventory({'12345-0': [{'qty': 10.0}]})
+                batches = list(client.iter_export_inventory({'12345-0': [{'qty': 10.0}]}))
         log_text = '\n'.join(cm_log.output)
         self.assertNotIn(fake_token, log_text)
         self.assertIn('error_param', log_text)
         self.assertIn('req-promo-777', log_text)
-        self.assertEqual(res, [('12345-0', {'skipped': True, 'reason': 'promotion_reserved_stock'}, '')])
+        self.assertEqual(batches, [[('12345-0', 'refused', 'promotion_reserved_stock')]])

@@ -1,16 +1,16 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 # pylint: disable=too-many-locals,too-many-branches,consider-merging-classes-inherited
-"""Omnichannel store inventory export, location mappings, and cron lifecycle."""
-import hashlib
-import logging
+"""Omnichannel store inventory export, location mappings, and the one-minute dispatcher."""
+from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from ..exceptions import OmniError
-
-_logger = logging.getLogger(__name__)
+INVENTORY_BATCH_SIZE = 50
+INVENTORY_MIN_BUDGET = 30.0
+INVENTORY_LATE_MINUTES = 5
+INVENTORY_BACKOFF_MAX_MINUTES = 15
 
 
 class OmniStore(models.Model):
@@ -78,6 +78,9 @@ class OmniStore(models.Model):
                     store._omni_create_inventory_cron(active=bool(inventory_export_enabled))
                 else:
                     store.inventory_cron_id.sudo().write({"active": bool(inventory_export_enabled)})
+            if inventory_export_enabled:
+                # Re-enabling export only schedules a full sync; the dispatcher does the sending.
+                self.write({"inventory_full_sync_requested_at": self._omni_inventory_now()})
         if "name" in vals:
             for store in self:
                 if store.inventory_cron_id:
@@ -117,18 +120,18 @@ class OmniStore(models.Model):
         return cron
 
     def _omni_export_inventory_cron(self):
-        """Entrypoint for scheduled inventory export run."""
+        """Hourly per-store entrypoint: only asks for a full sync, the dispatcher pushes it."""
         self.ensure_one()
         if not self.inventory_export_enabled:
             return False
-        self._omni_export_inventory(products=None)
+        self.write({"inventory_full_sync_requested_at": self._omni_inventory_now()})
         return True
 
     def action_omni_export_inventory(self):
-        """Manual trigger to export inventory for all mapped storable products."""
+        """Manual trigger that only queues a full sync for the one-minute dispatcher."""
         self.ensure_one()
         self.check_access('write')
-        self._omni_export_inventory(products=None)
+        self.write({"inventory_full_sync_requested_at": self._omni_inventory_now()})
 
     @api.private
     def _omni_inventory_eligible(self) -> bool:
@@ -353,149 +356,328 @@ class OmniStore(models.Model):
                 })
         return created_locations
 
-    def _omni_export_inventory(self, products=None):
-        """Enqueue parent inventory export job for all mapped storable products or a given recordset."""
+    # --- one-minute dispatcher (spec 4.2) -------------------------------------------------
+
+    @api.model
+    def _omni_inventory_eligible_stores(self):
+        """Stores that take part in this dispatcher run."""
+        return self.search([("state", "=", "active")]).filtered(
+            lambda store: store._omni_inventory_eligible()
+        )
+
+    @api.model
+    def _omni_inventory_due_count(self):
+        """Rows due now, so future retries never inflate the work left for the cron."""
+        now = self._omni_inventory_now()
+        return self.env["omni.inventory.queue"].search_count([
+            "|", ("next_attempt_at", "=", False), ("next_attempt_at", "<=", now),
+        ])
+
+    @api.model
+    def _omni_inventory_drop_all_stale(self):
+        """Drop stale rows of every store that holds some, eligible or not."""
+        self.env.cr.execute("SELECT DISTINCT store_id FROM omni_inventory_queue")
+        stores = self.env["omni.store"].browse([row[0] for row in self.env.cr.fetchall()])
+        for store in stores:
+            store._omni_inventory_drop_stale()
+
+    def _omni_inventory_drop_stale(self):
+        """Delete rows this store can never push (F7); they are not late, they are gone."""
         self.ensure_one()
-        store_locs = self.location_ids.filtered(lambda loc: loc.location_ids)
-        if not store_locs:
-            raise OmniError(
-                self.env._("No stock locations mapped for store '%(store)s'.", store=self.name)
-            )
-
-        if products is not None:
-            storable_mapped = products.filtered(
-                lambda p: p._omni_is_inventory_tracked() and bool(p._omni_to_external(self))
-            )
-            if not storable_mapped:
-                return None
-            sorted_ids = sorted(storable_mapped.ids)
-            g = hashlib.sha1(",".join(str(i) for i in sorted_ids).encode()).hexdigest()
-            identity_key = f"omni-export-inventory-{self.id}-{g}"
-            product_ids = sorted_ids
-        else:
-            identity_key = f"omni-export-inventory-{self.id}"
-            product_ids = None
-
-        self.with_company(self.company_id).with_delay(
-            channel=f"root.{self.channel}",
-            identity_key=identity_key,
-        )._omni_export_inventory_job(product_ids=product_ids)
-        return None
-
-    def _omni_export_inventory_job(self, product_ids: list[int] | None = None):
-        """Process parent export job by resolving products and dispatching 50-item chunk sub-jobs."""
-        self.ensure_one()
-        store_locs = self.location_ids.filtered(lambda loc: loc.location_ids)
-        if not store_locs:
-            raise OmniError(
-                self.env._("No stock locations mapped for store '%(store)s'.", store=self.name)
-            )
-
-        if product_ids is None:
-            mappings = self.env["omni.external.mapping"].search([
-                ("store_id", "=", self.id),
-                ("res_model", "=", "product.product"),
-            ])
-            products = self.env["product.product"].browse(mappings.mapped("res_id")).filtered(
-                lambda p: p.exists() and p._omni_is_inventory_tracked()
-            )
-            g = "all"
-        else:
-            products = self.env["product.product"].browse(product_ids).filtered(
-                lambda p: p.exists() and p._omni_is_inventory_tracked() and bool(p._omni_to_external(self))
-            )
-            sorted_ids = sorted(products.ids)
-            g = hashlib.sha1(",".join(str(i) for i in sorted_ids).encode()).hexdigest()
-
-        if not products:
+        rows = self.env["omni.inventory.queue"].search([("store_id", "=", self.id)])
+        if not rows:
             return
-
-        products_list = list(products)
-        chunks = [products_list[i:i + 50] for i in range(0, len(products_list), 50)]
-        for n, chunk in enumerate(chunks):
-            chunk_ids = [p.id for p in chunk]
-            self.with_company(self.company_id).with_delay(
-                channel=f"root.{self.channel}",
-                identity_key=f"omni-export-inventory-{self.id}-{g}-chunk-{n}",
-            )._omni_export_inventory_chunk_job(chunk_ids)
-
-    def _omni_export_inventory_chunk_job(self, product_ids: list[int]):
-        """Background sub-job executing inventory export for a single chunk of products."""
-        self.ensure_one()
-        products = self.env["product.product"].browse(product_ids)
-        self._omni_export_inventory_chunk(products, is_retry=False)
-
-    def _omni_export_inventory_retry_job(self, product_id: int):
-        """Isolated retry job for a single product that failed during batch export."""
-        self.ensure_one()
-        product = self.env["product.product"].browse(product_id)
-        if not product.exists() or not product._omni_is_inventory_tracked() or not product._omni_to_external(self):
+        if not self._omni_inventory_eligible():
+            rows.unlink()
             return
-        self._omni_export_inventory_chunk(product, is_retry=True)
+        mapped_ids = set(self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.id),
+            ("res_model", "=", "product.product"),
+        ]).mapped("res_id"))
+        stale = self.env["omni.inventory.queue"]
+        for row in rows:
+            product = row.product_id
+            if (
+                not product.exists()
+                or not product.active
+                or not product.product_tmpl_id.active
+                or product.id not in mapped_ids
+            ):
+                stale |= row
+        stale.unlink()
 
-    def _omni_export_inventory_chunk(self, products, is_retry=False):
-        """Build inventory payload and invoke adapter export_inventory, splitting per-code errors."""
+    def _omni_inventory_select(self, limit=INVENTORY_BATCH_SIZE, exclude_ids=()):
+        """Rows due now for this store: changes first, then the oldest first seen."""
         self.ensure_one()
-        store_locs = self.location_ids.filtered(lambda loc: loc.location_ids)
-        if not store_locs:
-            raise OmniError(
-                self.env._("No stock locations mapped for store '%(store)s'.", store=self.name)
-            )
+        now = self._omni_inventory_now()
+        domain = [
+            ("store_id", "=", self.id),
+            "|", ("next_attempt_at", "=", False), ("next_attempt_at", "<=", now),
+        ]
+        if exclude_ids:
+            domain.append(("id", "not in", list(exclude_ids)))
+        return self.env["omni.inventory.queue"].search(
+            domain, limit=limit, order="priority, first_seen, id",
+        )
 
+    @api.private
+    def _omni_inventory_clean_env(self):
+        """This store under a server-chosen context: only its company, nothing from the caller (F11)."""
+        self.ensure_one()
+        company = self.company_id
+        clean = self.with_env(self.env(context={
+            "allowed_company_ids": [company.id],
+            "company_id": company.id,
+        }))
+        return clean.with_company(company)
+
+    def _omni_inventory_payload(self, rows):
+        """Return ``(data, rows_by_code, read_at)`` for these queue rows."""
+        self.ensure_one()
+        read_at = self._omni_inventory_now()
+        store_locs = self.location_ids.filtered("location_ids")
         qty_field = self.inventory_qty_field or "free_qty"
         data = {}
-        for product in products:
+        rows_by_code = {}
+        dropped = self.env["omni.inventory.queue"]
+        for row in rows:
+            product = row.product_id
             code = product._omni_to_external(self)
-            if not code or not product._omni_is_inventory_tracked():
+            if not code:
+                dropped |= row
                 continue
-            loc_data = []
-            for loc in store_locs:
-                qty = product.with_context(location=loc.location_ids.ids)[qty_field]
-                loc_data.append({
-                    "qty": float(qty),
-                    "external_location_id": loc.external_location_id,
-                })
-            data[code] = loc_data
-
-        if not data:
-            return
-
-        adapter = self._omni_get_adapter()
-        try:
-            results = adapter.export_inventory(data)
-        except Exception as ex:
-            self._omni_reraise_if_transient(ex)
-            raise
-
-        if not results:
-            return
-
-        for item in results:
-            if isinstance(item, (list, tuple)):
-                if len(item) == 2:
-                    code, err = item[0], item[1]
-                elif len(item) >= 3:
-                    code, success, err = item[0], item[1], item[2]
-                    if success and not err:
-                        continue
-                else:
-                    code, err = item[0], "Export error"
+            if not product._omni_is_inventory_tracked():
+                # A product that stopped being tracked still owes one zero when its BoM changed.
+                if not row.bom_changed:
+                    dropped |= row
+                    continue
+                quantities = [0.0] * len(store_locs)
             else:
+                quantities = [
+                    float(product.with_context(location=loc.location_ids.ids)[qty_field])
+                    for loc in store_locs
+                ]
+            data[code] = [
+                {"qty": qty, "external_location_id": loc.external_location_id}
+                for qty, loc in zip(quantities, store_locs)
+            ]
+            rows_by_code[code] = row
+        if dropped:
+            dropped.unlink()
+        return data, rows_by_code, read_at
+
+    def _omni_inventory_commit(self, processed=0, *, remaining=None):
+        """Commit on this store's cron environment so `_commit_progress` keeps its cron keys (F4)."""
+        return self.env["ir.cron"]._commit_progress(processed, remaining=remaining)
+
+    def _omni_inventory_apply(self, results, rows_by_code, read_at):
+        """Apply delivered/refused/failed of spec 4.2 step 4; return the codes pushed late."""
+        self.ensure_one()
+        now = self._omni_inventory_now()
+        late_after = timedelta(minutes=INVENTORY_LATE_MINUTES)
+        delivered_late = 0
+        refused = []
+        for code, status, reason in results:
+            row = rows_by_code.get(code)
+            if row is None or not row.exists():
                 continue
+            if status == "delivered":
+                if row.pending_since and row.pending_since > read_at:
+                    # A newer change landed after the quantity was read: keep it for the next run.
+                    continue
+                if row.priority == "change" and now - row.first_seen > late_after:
+                    delivered_late += 1
+                row.unlink()
+            elif status == "refused":
+                refused.append((code, reason))
+                row.unlink()
+            else:
+                attempts = row.attempts + 1
+                row.write({
+                    "attempts": attempts,
+                    "last_error": (reason or "")[:250],
+                    "next_attempt_at": now + timedelta(
+                        minutes=min(2 ** (attempts - 1), INVENTORY_BACKOFF_MAX_MINUTES)
+                    ),
+                })
+        if refused:
+            self._omni_inventory_alert_refused(refused)
+        return delivered_late
 
-            if is_retry:
-                raise OmniError(
-                    self.env._(
-                        "Export inventory failed for external code %(code)s: %(err)s",
-                        code=code,
-                        err=err,
-                    )
+    def _omni_inventory_late_stats(self, delivered_late=0):
+        """Count change rows already past five minutes, with the worst delay and the latest error."""
+        self.ensure_one()
+        now = self._omni_inventory_now()
+        rows = self.env["omni.inventory.queue"].search([
+            ("store_id", "=", self.id),
+            ("priority", "=", "change"),
+            ("first_seen", "<", now - timedelta(minutes=INVENTORY_LATE_MINUTES)),
+        ])
+        worst = max((now - row.first_seen for row in rows), default=timedelta(0))
+        last_error = next(
+            (row.last_error for row in rows.sorted("pending_since", reverse=True) if row.last_error),
+            "",
+        )
+        return {
+            "pending": len(rows),
+            "delivered": delivered_late,
+            "delay_minutes": int(worst.total_seconds() // 60),
+            "last_error": last_error,
+        }
+
+    def _omni_inventory_alert_late(self, store_stats):
+        """Create or refresh this store's single late-push activity; never complete it."""
+        self.ensure_one()
+        if not store_stats["pending"] and not store_stats["delivered"]:
+            return self.env["mail.activity"]
+        note = self.env._(
+            "%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay "
+            "%(delay)s minute(s).",
+            pending=store_stats["pending"],
+            delivered=store_stats["delivered"],
+            delay=store_stats["delay_minutes"],
+        )
+        if store_stats["last_error"]:
+            note += " " + self.env._("Last error: %(error)s", error=store_stats["last_error"])
+        return self._omni_inventory_activity(
+            f"omni_inventory_late:{self.id}",
+            self.env._("Omnichannel inventory push is late"),
+            note,
+        )
+
+    def _omni_inventory_alert_refused(self, codes_reasons):
+        """Create or refresh this store's single refused-codes activity, listing code and reason."""
+        self.ensure_one()
+        listing = ", ".join(f"{code}: {reason}" for code, reason in codes_reasons[:20])
+        note = self.env._(
+            "%(count)s product code(s) refused: %(codes)s",
+            count=len(codes_reasons),
+            codes=listing,
+        )
+        return self._omni_inventory_activity(
+            f"omni_inventory_refused:{self.id}",
+            self.env._("Omnichannel inventory push was refused"),
+            note,
+        )
+
+    @api.private
+    def _omni_inventory_activity(self, key, summary, note):
+        """One open activity per key, updated in place, so repeated runs never pile alerts up."""
+        self.ensure_one()
+        existing = self.activity_ids.filtered(lambda activity: activity.omni_alert_key == key)[:1]
+        if existing:
+            existing.note = note
+            return existing
+        return self.activity_schedule(
+            act_type_xmlid="mail.mail_activity_data_warning",
+            summary=summary,
+            note=note,
+            user_id=self._omni_alert_user(key).id,
+            omni_alert_key=key,
+        )
+
+    def _omni_inventory_start_batch(self, session):
+        """Select the next batch of unsent rows and build its generator; False when nothing is left."""
+        self.ensure_one()
+        self._omni_inventory_drop_stale()
+        rows = self._omni_inventory_select(exclude_ids=session["sent"])
+        if not rows:
+            return False
+        clean = self._omni_inventory_clean_env()
+        rows = rows.with_env(clean.env)
+        data, rows_by_code, read_at = clean._omni_inventory_payload(rows)
+        if not data:
+            return False
+        session["sent"].update(row.id for row in rows_by_code.values())
+        session["rows_by_code"] = rows_by_code
+        session["read_at"] = read_at
+        session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
+        return True
+
+    def _omni_inventory_dispatch_step(self, session):
+        """Advance this store by at most one request.
+
+        Returns ``True`` when a request was made, ``False`` when a batch was drained without a
+        request, and ``None`` when the store has nothing left this run.
+        """
+        self.ensure_one()
+        if not self._omni_inventory_eligible():
+            self._omni_inventory_drop_stale()
+            return None
+        if session["generator"] is None and not self._omni_inventory_start_batch(session):
+            return None
+        try:
+            results = next(session["generator"])
+        except StopIteration:
+            session["generator"] = None
+            session["rows_by_code"] = {}
+            return False
+        session["delivered_late"] += self._omni_inventory_apply(
+            results, session["rows_by_code"], session["read_at"],
+        )
+        return True
+
+    @api.model
+    def _omni_inventory_dispatch_cron(self):
+        """One-minute dispatcher: ingest the log, then give each eligible shop one request per turn."""
+        model = self.env["omni.store"]
+        model._omni_inventory_ingest()
+        model._omni_inventory_drop_all_stale()
+        budget = model._omni_inventory_commit(remaining=model._omni_inventory_due_count())
+
+        stores = model._omni_inventory_eligible_stores()
+        sessions = {
+            store.id: {
+                "store": store,
+                "generator": None,
+                "sent": set(),
+                "rows_by_code": {},
+                "read_at": None,
+                "delivered_late": 0,
+            }
+            for store in stores
+        }
+        # F5: a shop whose every row is deferred is still checked before the first request.
+        for store in stores:
+            store._omni_inventory_alert_late(store._omni_inventory_late_stats())
+        budget = model._omni_inventory_commit(remaining=model._omni_inventory_due_count())
+
+        active = [store.id for store in stores]
+        while active and budget >= INVENTORY_MIN_BUDGET:
+            progressed = False
+            for store_id in list(active):
+                if budget < INVENTORY_MIN_BUDGET:
+                    break
+                session = sessions[store_id]
+                store = session["store"]
+                outcome = store._omni_inventory_dispatch_step(session)
+                if outcome is None:
+                    active.remove(store_id)
+                    continue
+                progressed = True
+                if not outcome:
+                    continue
+                budget = model._omni_inventory_commit(
+                    remaining=model._omni_inventory_due_count(),
                 )
+                # F10: a stock change committed during the request becomes a committed queue row.
+                model._omni_inventory_ingest()
+                budget = model._omni_inventory_commit(
+                    remaining=model._omni_inventory_due_count(),
+                )
+                store._omni_inventory_alert_late(
+                    store._omni_inventory_late_stats(session["delivered_late"]),
+                )
+                budget = model._omni_inventory_commit(
+                    remaining=model._omni_inventory_due_count(),
+                )
+            if not progressed:
+                break
 
-            # Mã lỗi tách job riêng
-            prod = self.env["product.product"]._omni_from_external(self, code)
-            if prod:
-                self.with_company(self.company_id).with_delay(
-                    channel=f"root.{self.channel}",
-                    identity_key=f"omni-export-inventory-{self.id}-{prod.id}",
-                )._omni_export_inventory_retry_job(product_id=prod.id)
+        # Leaving because of the budget must not hide a shop that became late during this run.
+        for store_id in active:
+            store = sessions[store_id]["store"]
+            store._omni_inventory_alert_late(
+                store._omni_inventory_late_stats(sessions[store_id]["delivered_late"]),
+            )
+        model._omni_inventory_commit(remaining=model._omni_inventory_due_count())

@@ -6,14 +6,28 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0+e-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-17 09:46+0000\n"
-"PO-Revision-Date: 2026-11-17 09:46+0000\n"
+"POT-Creation-Date: 2026-11-18 03:35+0000\n"
+"PO-Revision-Date: 2026-11-18 03:35+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
 "Plural-Forms: \n"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "%(count)s product code(s) refused: %(codes)s"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid ""
+"%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
+" %(delay)s minute(s)."
+msgstr ""
 
 #. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_inventory_queue_store_product_uniq
@@ -324,12 +338,6 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Export Inventory"
-msgstr ""
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Export inventory failed for external code %(code)s: %(err)s"
 msgstr ""
 
 #. module: omni_core
@@ -710,6 +718,12 @@ msgid "Last Updated on"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Last error: %(error)s"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
 msgid "Location Name"
@@ -853,12 +867,6 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "No stock locations mapped for store '%(store)s'."
-msgstr ""
-
-#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__channel__none
 msgid "None"
 msgstr ""
@@ -975,6 +983,23 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_store_location
 msgid "Omnichannel Store Location"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push is late"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push was refused"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.actions.server,name:omni_core.ir_cron_omni_inventory_dispatch_ir_actions_server
+msgid "Omnichannel: dispatch inventory changes"
 msgstr ""
 
 #. module: omni_core

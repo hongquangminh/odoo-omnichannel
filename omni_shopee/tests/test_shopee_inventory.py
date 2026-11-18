@@ -3,6 +3,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=invalid-name,duplicate-code
 """Tests for Shopee inventory operations and warehouse integration."""
 
 from contextlib import contextmanager
@@ -12,7 +13,10 @@ from unittest.mock import Mock, patch
 import requests
 
 from odoo import fields
+from odoo.fields import Command
 from odoo.tests.common import TransactionCase
+
+from odoo.addons.omni_core.tests.common import InventoryDispatchCase
 from .. import const
 from ..exceptions import ShopeeAPIError
 from ..shopee_api import ShopeeAPIClient
@@ -528,19 +532,91 @@ class TestShopeeInventory(TransactionCase):
         mock_update.assert_not_called()
 
 
-class TestShopeeInventoryLegacyApi(TransactionCase):
-    """The old list-based export_inventory stays until the dispatcher replaces it in Task 4."""
+class TestShopeeInventoryDispatch(InventoryDispatchCase):
+    """The real Shopee generator behind the dispatcher, with only the network mocked."""
 
-    def test_export_inventory_keeps_working(self):
-        with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
-            mock_update.return_value = {'success_stock': []}
-            client = ShopeeAPIClient({
-                'partner_id': '1',
-                'partner_key': 'k',
-                'shop_id': '1',
+    adapter_class = None
+
+    def setUp(self):
+        super().setUp()
+        self.shopee_store = self.env['omni.store'].create({
+            'name': 'Shopee Dispatch Store',
+            'channel': 'shopee',
+            'state': 'active',
+            'shopee_shop_id': '7654321',
+            'shopee_partner_id': '2000003',
+            'shopee_partner_key': 'test_partner_key',
+        })
+        self.make_eligible(self.shopee_store)
+        self.env['omni.store'].invalidate_model()
+
+    def test_split_code_retained_until_all_fragments_delivered(self):
+        """A code split over requests stays queued until every fragment is answered."""
+        variants = 17
+        products = {}
+        for variant in range(1, variants + 1):
+            product = self.create_product(f'Split Variant {variant}')
+            self.create_mapping(product, self.shopee_store, f'9000-{variant}')
+            products[variant] = product
+        # One code carries one stock entry per external location, so three mapped locations make
+        # 17 x 3 = 51 parts: a 50-part request and a 1-part request for the split code.
+        extra_locations = []
+        for index in range(1, 3):
+            extra = self.env['stock.location'].create({
+                'name': f'Split Stock {index}',
+                'usage': 'internal',
+                'company_id': self.company.id,
             })
-            results = client.export_inventory({
-                '123456': [{'qty': 20.0, 'external_reference': 'SKU', 'external_location_id': 'default'}],
+            self.env['omni.store.location'].create({
+                'store_id': self.shopee_store.id,
+                'external_location_id': f'WH{index}',
+                'name': f'WH{index}',
+                'location_ids': [Command.set(extra.ids)],
             })
-        self.assertEqual(len(results), 1)
-        self.assertTrue(results[0][1])
+            extra_locations.append(extra)
+        self.env['omni.inventory.change'].search([]).unlink()
+        for variant, product in products.items():
+            for location in [self.store_location(self.shopee_store), *extra_locations]:
+                self.set_qty(product, variant, location=location)
+            self.log_change(product, self.clock_start)
+
+        sent = []
+
+        def fake_update_stock(adapter, item_id, stock_list, **kwargs):
+            del adapter, kwargs
+            sent.append((item_id, len(stock_list)))
+            if len(sent) == 2:
+                return {'failure_stock': [{'model_id': variants, 'failed_reason': 'Stock update failed'}]}
+            return {'success_stock': []}
+
+        with patch.object(ShopeeAPIClient, 'update_stock', autospec=True,
+                          side_effect=fake_update_stock):
+            self.run_dispatch()
+
+        self.assertEqual(sent, [(9000, 50), (9000, 1)])
+        self.assertTrue(
+            self.queue_row(self.shopee_store, products[variants]),
+            'the code whose last fragment failed stays queued',
+        )
+        for variant in range(1, variants):
+            self.assertFalse(
+                self.queue_row(self.shopee_store, products[variant]),
+                f'variant {variant} finished every fragment and must be dropped',
+            )
+        self.assertFalse(
+            self.env['queue.job'].search([('method_name', '=like', '%inventory%')]).filtered(
+                lambda job: self.shopee_store.id in job.records.get('ids', [])
+            ),
+            'the dispatcher creates no retry job for this store',
+        )
+
+        sent.clear()
+        self.clock.advance(61)
+        with patch.object(ShopeeAPIClient, 'update_stock', autospec=True,
+                          side_effect=lambda *args, **kwargs: {'success_stock': []}):
+            self.run_dispatch()
+
+        self.assertFalse(
+            self.queue_row(self.shopee_store, products[variants]),
+            'after the backoff every fragment succeeds and the row is dropped',
+        )

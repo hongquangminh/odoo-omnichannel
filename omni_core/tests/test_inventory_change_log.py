@@ -91,6 +91,9 @@ class TestInventoryChangeLog(OmniCase):
     def _make_eligible(self, store, location=None):
         self._create_store_location(store, location=location)
         store.write({"inventory_export_enabled": True})
+        # Turning export on now also asks for a full sync (spec 4.2). These tests assert how the
+        # change log reaches the queue, so drop that unrelated request before they run.
+        store.write({"inventory_full_sync_requested_at": False})
         return store
 
     def _logs(self, product):

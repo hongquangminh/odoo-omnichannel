@@ -35,10 +35,6 @@ class OmniAdapter:
         """Fetch stock locations from external channel."""
         raise NotImplementedError
 
-    def export_inventory(self, data: dict) -> list[tuple]:
-        """Export stock levels to external channel."""
-        raise NotImplementedError
-
     def iter_export_inventory(self, data: dict) -> Iterator[list[tuple[str, str, str]]]:
         """Export stock levels, yielding per-code outcomes after each external request."""
         raise NotImplementedError

@@ -216,11 +216,13 @@ class TestShopeeHardening(TransactionCase):
                 self._job_adapter()._fetch_order_escrow('SN-ESCROW')
 
     def test_export_inventory_rate_limit_is_retried(self):
+        """A rate-limited inventory push fails its codes instead of raising out of the generator."""
         with patch.object(ShopeeAPIClient, 'update_stock', side_effect=RetryableJobError('HTTP 429')):
-            with self.assertRaises(RetryableJobError):
-                self._job_adapter().export_inventory({
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
+                batches = list(self._job_adapter().iter_export_inventory({
                     '1000-1': [{'qty': 5.0, 'external_reference': 'SKU', 'external_location_id': 'default'}],
-                })
+                }))
+        self.assertEqual(batches, [[('1000-1', 'failed', 'RetryableJobError')]])
 
     def test_product_model_list_transient_error_is_retried(self):
         base_info = {'item_list': [{'item_id': 3001, 'item_name': 'Helmet', 'has_model': True}]}
