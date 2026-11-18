@@ -649,8 +649,6 @@ class OmniStore(models.Model):
             return None
         if session["generator"] is None and not self._omni_inventory_start_batch(session):
             return None
-        if session["generator"] is None:
-            return False
         try:
             results = next(session["generator"])
         except StopIteration:

@@ -13,7 +13,7 @@ from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
 
-from .common import InventoryDispatchCase, OmniCase
+from .common import InventoryDispatchCase, OmniCase, fixture_server_action_ids
 
 TIMEOUT = 30
 COMMITTED_TABLES = (
@@ -219,7 +219,8 @@ class TestInventoryChangeLog(OmniCase):
             env = self.env(cr=cr)
             try:
                 store = env["omni.store"].browse(fixtures["store_id"]).exists()
-                cron_id = store.inventory_cron_id.id if store else None
+                inventory_cron_id = store.inventory_cron_id.id if store else None
+                receive_cron_id = store.receive_orders_cron_id.id if store else None
                 env["omni.inventory.change"].search([
                     ("product_id", "=", fixtures["product_id"]),
                 ]).unlink()
@@ -231,13 +232,15 @@ class TestInventoryChangeLog(OmniCase):
                 if store:
                     store.location_ids.unlink()
                     cr.execute(
-                        "UPDATE omni_store SET inventory_cron_id = NULL WHERE id = %s",
+                        "UPDATE omni_store SET inventory_cron_id = NULL, receive_orders_cron_id = NULL "
+                        "WHERE id = %s",
                         (store.id,),
                     )
-                    store.invalidate_recordset(["inventory_cron_id"])
+                    store.invalidate_recordset(["inventory_cron_id", "receive_orders_cron_id"])
                     store.unlink()
-                if cron_id:
-                    env["ir.cron"].browse(cron_id).exists().unlink()
+                for cron_id in (inventory_cron_id, receive_cron_id):
+                    if cron_id:
+                        env["ir.cron"].browse(cron_id).exists().unlink()
                 if fixtures.get("location_id"):
                     env["stock.location"].browse(fixtures["location_id"]).exists().unlink()
                 for server_action_id in fixtures.get("server_action_ids", ()):
@@ -552,7 +555,7 @@ class TestInventoryChangeLog(OmniCase):
                 "product_id": product.id,
                 "product_tmpl_id": product.product_tmpl_id.id,
                 "location_id": location.id,
-                "server_action_ids": [store.inventory_cron_id.ir_actions_server_id.id],
+                "server_action_ids": fixture_server_action_ids(store),
             }
 
         fixtures = self._committed_orm_fixture(setup)

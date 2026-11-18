@@ -14,6 +14,16 @@ from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-nam
 from ..adapter import OmniAdapter
 
 
+def fixture_server_action_ids(store):
+    """Export and import cron server actions created with a store fixture."""
+    ids = []
+    for cron in (store.inventory_cron_id, store.receive_orders_cron_id):
+        action = cron.ir_actions_server_id if cron else False
+        if action:
+            ids.append(action.id)
+    return ids
+
+
 class FakeClock:
     """Deterministic clock the dispatcher reads; the fake adapter moves it instead of sleeping."""
 
