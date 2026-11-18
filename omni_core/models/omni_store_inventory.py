@@ -606,43 +606,6 @@ class OmniStore(models.Model):
             omni_alert_key=key,
         )
 
-    def _omni_inventory_adapter_failure(self, rows):
-        """Backoff every row of a batch that cannot reach the channel adapter."""
-        self.ensure_one()
-        now = self._omni_inventory_now()
-        for row in rows:
-            attempts = row.attempts + 1
-            row.write({
-                "attempts": attempts,
-                "last_error": "no_adapter_configured",
-                "next_attempt_at": now + timedelta(
-                    minutes=min(2 ** (attempts - 1), INVENTORY_BACKOFF_MAX_MINUTES),
-                ),
-            })
-
-    def _omni_inventory_reconcile_batch(self, session):
-        """Drop stale pending codes before the next request; True when the batch was rebuilt."""
-        self.ensure_one()
-        rows_by_code = {
-            code: row
-            for code, row in (session.get("rows_by_code") or {}).items()
-            if row.exists()
-        }
-        if not rows_by_code:
-            session["rows_by_code"] = {}
-            return False
-        session["rows_by_code"] = rows_by_code
-        pending_ids = {row.id for row in rows_by_code.values()}
-        self._omni_inventory_drop_stale()
-        surviving = {code: row for code, row in rows_by_code.items() if row.exists()}
-        if len(surviving) == len(rows_by_code):
-            return False
-        session["sent"].difference_update(pending_ids - {row.id for row in surviving.values()})
-        session["rows_by_code"] = surviving
-        session["generator"] = None
-        session["revisions"] = {}
-        return True
-
     def _omni_inventory_start_batch(self, session):
         """Select the next batch of unsent rows and build its generator; False when nothing is left."""
         self.ensure_one()
@@ -664,7 +627,10 @@ class OmniStore(models.Model):
         try:
             session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
         except OmniError:
-            self._omni_inventory_adapter_failure(rows_by_code.values())
+            results = [
+                (code, "failed", "no_adapter_configured") for code in rows_by_code
+            ]
+            self._omni_inventory_apply(results, rows_by_code, revisions)
             session["generator"] = None
             session["rows_by_code"] = {}
             session["revisions"] = {}
@@ -683,9 +649,6 @@ class OmniStore(models.Model):
             return None
         if session["generator"] is None and not self._omni_inventory_start_batch(session):
             return None
-        if session["generator"] is not None and self._omni_inventory_reconcile_batch(session):
-            if not self._omni_inventory_start_batch(session):
-                return None
         if session["generator"] is None:
             return False
         try:

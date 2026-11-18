@@ -42,11 +42,6 @@ def _is_promotion_rejection(text):
     return any(marker in lowered for marker in _PROMOTION_MARKERS)
 
 
-def _inventory_failure_code(_reason):
-    """Map Shopee failure_stock text to a stable code without storing upstream payload."""
-    return 'stock_update_failed'
-
-
 class ProductType:
     """Product type constants for external images."""
     PRODUCT_TEMPLATE = 'template'
@@ -1075,7 +1070,7 @@ class ShopeeAPIClient(OmniAdapter):
                         elif _is_promotion_rejection(reason):
                             resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
                         else:
-                            resolve(codes, part_counts, 'failed', _inventory_failure_code(reason))
+                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
                 yield drain()
 
     def get_return_list(

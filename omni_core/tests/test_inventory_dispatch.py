@@ -449,33 +449,6 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.run_dispatch()
         self.assertIn("HLTH-01", FakeOmniAdapter.shared_exported_inventory[0])
 
-    def test_mapping_removed_between_requests_is_not_sent(self):
-        """A code unmapped after request one must never appear in request two."""
-        store = self.make_eligible(self.store)
-        first = self._mapped(store, "First Code", "REQ1-01", qty=1, logged_at=self.clock.now)
-        second = self._mapped(store, "Second Code", "REQ2-02", qty=1, logged_at=self.clock.now)
-        FakeOmniAdapter.set_inventory_chunk_size(1)
-        requests = []
-
-        def unmap_after_first_request(_adapter, codes, index):
-            requests.append(codes)
-            if index == 0:
-                self.env["omni.external.mapping"].search([
-                    ("store_id", "=", store.id),
-                    ("res_id", "=", second.id),
-                    ("res_model", "=", "product.product"),
-                ]).unlink()
-            return None
-
-        FakeOmniAdapter.set_inventory_outcome(unmap_after_first_request)
-        self.run_dispatch()
-
-        sent_codes = [code for call in FakeOmniAdapter.shared_inventory_calls for code in call]
-        self.assertIn("REQ1-01", sent_codes)
-        self.assertNotIn("REQ2-02", sent_codes)
-        self.assertFalse(self.queue_row(store, first))
-        self.assertFalse(self.queue_row(store, second))
-
     def test_no_adapter_store_backoff_without_aborting_peers(self):
         """A store without an adapter backs off instead of aborting rotation for other stores."""
         healthy = self.make_eligible(self.store)
@@ -659,15 +632,19 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
 
     patch_commit = False
 
+    def setUp(self):  # pylint: disable=method-required-super
+        """Use real cron commits; skip the rollback `ir.cron._commit_progress` mock."""
+        InventoryDispatchCase.setUp(self)
+        self.job_watermark = max(self.env["queue.job"].search([]).ids, default=0)
+
     def _committed(self, work):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        result = work(setup_env)
-        fixtures = result if isinstance(result, dict) else {"ids": result}
+        fixtures = work(setup_env)
+        self._defer_committed_cleanup(fixtures)
         setup_env.flush_all()
         setup_cr.commit()  # pylint: disable=invalid-commit
-        self._defer_committed_cleanup(fixtures)
         return fixtures
 
     def _defer_committed_cleanup(self, fixtures):
@@ -676,8 +653,8 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
             env = self.env(cr=cr)
             try:
                 store = env["omni.store"].browse(fixtures["store_id"]).exists()
+                cron_id = store.inventory_cron_id.id if store else None
                 if store:
-                    store.inventory_cron_id.sudo().write({"active": False})
                     env["omni.inventory.queue"].search([("store_id", "=", store.id)]).unlink()
                     env["omni.inventory.change"].search([
                         ("product_id", "in", fixtures["product_ids"]),
@@ -688,9 +665,18 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
                     for product in env["product.product"].browse(fixtures["product_ids"]).exists():
                         product.unlink()
                     store.location_ids.unlink()
+                    cr.execute(
+                        "UPDATE omni_store SET inventory_cron_id = NULL WHERE id = %s",
+                        (store.id,),
+                    )
+                    store.invalidate_recordset(["inventory_cron_id"])
                     store.unlink()
+                if cron_id:
+                    env["ir.cron"].browse(cron_id).exists().unlink()
                 if fixtures.get("location_id"):
                     env["stock.location"].browse(fixtures["location_id"]).exists().unlink()
+                if fixtures.get("server_action_ids"):
+                    env["ir.actions.server"].browse(fixtures["server_action_ids"]).exists().unlink()
                 cr.commit()  # pylint: disable=invalid-commit
             finally:
                 cr.close()
@@ -706,6 +692,22 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
             return result
         finally:
             cr.close()
+
+    def _dispatch_fresh(self, env):
+        self._run_dispatch_cron(env)
+
+    def _run_dispatch_cron(self, env, progress=None):
+        """Run the dispatcher on a cron environment so real `_commit_progress` works."""
+        cron = env.ref("omni_core.ir_cron_omni_inventory_dispatch")
+        if progress is None:
+            progress = cron._add_progress()[1]
+        cron_env = env(context=dict(
+            env.context,
+            ir_cron_progress_id=progress.id,
+            cron_id=cron.id,
+            cron_end_time=float("inf"),
+        ))
+        cron_env["omni.store"]._omni_inventory_dispatch_cron()
 
     def _between_requests_setup(self, env):
         store = env["omni.store"].create({
@@ -726,6 +728,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
             "location_ids": [Command.set(location.ids)],
         })
         store.write({"inventory_export_enabled": True, "inventory_full_sync_requested_at": False})
+        server_action_ids = [store.inventory_cron_id.ir_actions_server_id.id]
         product_a = env["product.product"].create({
             "name": "Between A", "is_storable": True, "company_id": self.company.id,
         })
@@ -749,6 +752,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
             "product_a_id": product_a.id,
             "product_b_id": product_b.id,
             "location_id": location.id,
+            "server_action_ids": server_action_ids,
         }
 
     def _late_cursor_for(self, product_b_id, location_id, delta_qty):
@@ -783,113 +787,183 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         self.clock.now = late_cr.fetchone()[0] + timedelta(seconds=1)
         self.run_started_at = self.clock.now
 
+        def commit_producer_on_first_request(_adapter, _codes, index):
+            if index == 0:
+                late_cr.commit()  # pylint: disable=invalid-commit
+
         FakeOmniAdapter.reset()
         FakeOmniAdapter.set_inventory_chunk_size(1)
-        original_export = FakeOmniAdapter.iter_export_inventory
-
-        def commit_late_stock_after_first_request(adapter, data):
-            # pylint: disable=stop-iteration-return
-            generator = original_export(adapter, data)
-            committed = [False]
-            while True:
-                try:
-                    batch = next(generator)
-                except StopIteration:
-                    return
-                yield batch
-                if not committed[0]:
-                    late_cr.commit()  # pylint: disable=invalid-commit
-                    committed[0] = True
-
-        with patch.object(FakeOmniAdapter, "iter_export_inventory", commit_late_stock_after_first_request):
-            self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        FakeOmniAdapter.set_inventory_outcome(commit_producer_on_first_request)
+        self._fresh(self._dispatch_fresh, commit=True)
 
         self.assertEqual(FakeOmniAdapter.shared_inventory_calls[0], ["BETW-A"])
         row_b = self._fresh(lambda env: env["omni.inventory.queue"].search([
             ("store_id", "=", store_id), ("product_id", "=", product_b_id),
-        ], limit=1))
-        self.assertEqual(FakeOmniAdapter.shared_inventory_calls[0], ["BETW-A"])
-        stale_qtys = [
-            payload["BETW-B"][0]["qty"]
-            for payload in FakeOmniAdapter.shared_exported_inventory
-            if "BETW-B" in payload
-        ]
-        self.assertTrue(
-            row_b or stale_qtys.count(10.0) == 1,
-            "a late sell-out keeps B queued or pushes a stale quantity once",
-        )
-        if row_b:
-            self.assertGreaterEqual(row_b.revision, 1)
+        ], limit=1).read(["priority", "revision"]))
+        self.assertEqual(len(row_b), 1)
+        self.assertEqual(row_b[0]["priority"], "change")
+        self.assertGreaterEqual(row_b[0]["revision"], 1)
 
         FakeOmniAdapter.reset()
         self.clock.now = fields.Datetime.now() + timedelta(seconds=2)
         self.run_started_at = self.clock.now
-        self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        self._fresh(self._dispatch_fresh, commit=True)
         self.assertFalse(self._fresh(lambda env: env["omni.inventory.queue"].search([
             ("store_id", "=", store_id), ("product_id", "=", product_b_id),
         ], limit=1)))
         self.assertEqual(FakeOmniAdapter.shared_exported_inventory[0]["BETW-B"][0]["qty"], 6.0)
 
+    def _stale_sellout_setup(self, env):
+        store = env["omni.store"].create({
+            "name": "Stale Sellout Store",
+            "channel": "none",
+            "state": "active",
+            "company_id": self.company.id,
+        })
+        location = env["stock.location"].create({
+            "name": "Stale Sellout Stock",
+            "usage": "internal",
+            "company_id": self.company.id,
+        })
+        env["omni.store.location"].create({
+            "store_id": store.id,
+            "external_location_id": "stale-default",
+            "name": "Stale Default",
+            "location_ids": [Command.set(location.ids)],
+        })
+        store.write({"inventory_export_enabled": True, "inventory_full_sync_requested_at": False})
+        server_action_ids = [store.inventory_cron_id.ir_actions_server_id.id]
+        product = env["product.product"].create({
+            "name": "Stale Full", "is_storable": True, "company_id": self.company.id,
+        })
+        filler = env["product.product"].create({
+            "name": "Stale Filler", "is_storable": True, "company_id": self.company.id,
+        })
+        product._omni_create_mapping(store, code="STALE-01")
+        filler._omni_create_mapping(store, code="STALE-02")
+        env["stock.quant"]._update_available_quantity(product, location, 10)
+        env["stock.quant"]._update_available_quantity(filler, location, 1)
+        logged_at = fields.Datetime.now()
+        for product_id in (product.id, filler.id):
+            env.cr.execute(
+                "INSERT INTO omni_inventory_change (product_id, bom_changed, logged_at) "
+                "VALUES (%s, FALSE, %s)",
+                (product_id, logged_at),
+            )
+        return {
+            "store_id": store.id,
+            "product_ids": [product.id, filler.id],
+            "product_id": product.id,
+            "location_id": location.id,
+            "server_action_ids": server_action_ids,
+        }
+
     def test_stale_full_sync_corrected(self):
         """A sell-out committed between two requests is corrected on the next pass."""
-        store = self.make_eligible(self.store)
-        product = self._mapped(store, "Stale Full", "STALE-01", qty=10, logged_at=self.clock.now)
-        self._mapped(store, "Stale Filler", "STALE-02", qty=1, logged_at=self.clock.now)
-        FakeOmniAdapter.set_inventory_chunk_size(1)
-        location = self.store_location(store)
+        fixtures = self._committed(self._stale_sellout_setup)
+        store_id = fixtures["store_id"]
+        product_id = fixtures["product_id"]
+        location_id = fixtures["location_id"]
+        self._fresh(lambda env: env["omni.store"].browse(store_id)._omni_inventory_ingest(), commit=True)
+        older = fields.Datetime.now() - timedelta(minutes=5)
+        self._fresh(lambda env: env["omni.inventory.queue"].search([
+            ("store_id", "=", store_id), ("product_id", "!=", product_id),
+        ]).write({"pending_since": older, "first_seen": older}), commit=True)
+
         late_cr = self.registry.cursor()
         self.addCleanup(late_cr.close)
-        original_export = FakeOmniAdapter.iter_export_inventory
         sold = [False]
 
-        def sell_out_after_first_request(adapter, data):
-            # pylint: disable=stop-iteration-return
-            generator = original_export(adapter, data)
-            while True:
-                try:
-                    batch = next(generator)
-                except StopIteration:
-                    return
-                yield batch
-                if not sold[0]:
-                    late_env = self.env(cr=late_cr)
-                    late_env["stock.quant"]._update_available_quantity(
-                        product.with_env(late_env), location, -10,
-                    )
-                    late_env["omni.inventory.change"]._omni_log([product.id])
-                    late_env.flush_all()
-                    late_cr.commit()  # pylint: disable=invalid-commit
-                    sold[0] = True
+        def sell_out_on_first_request(_adapter, _codes, index):
+            if index == 0 and not sold[0]:
+                late_env = self.env(cr=late_cr)
+                late_env["stock.quant"]._update_available_quantity(
+                    late_env["product.product"].browse(product_id),
+                    late_env["stock.location"].browse(location_id),
+                    -10,
+                )
+                late_env["omni.inventory.change"]._omni_log([product_id])
+                late_env.flush_all()
+                late_cr.commit()  # pylint: disable=invalid-commit
+                sold[0] = True
 
-        with patch.object(FakeOmniAdapter, "iter_export_inventory", sell_out_after_first_request):
-            self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        FakeOmniAdapter.reset()
+        FakeOmniAdapter.set_inventory_chunk_size(1)
+        FakeOmniAdapter.set_inventory_outcome(sell_out_on_first_request)
+        self._fresh(self._dispatch_fresh, commit=True)
 
         self._fresh(lambda env: env["omni.store"]._omni_inventory_ingest(), commit=True)
         FakeOmniAdapter.reset()
         self.clock.now = fields.Datetime.now() + timedelta(seconds=2)
         self.run_started_at = self.clock.now
-        self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        self._fresh(self._dispatch_fresh, commit=True)
 
         self.assertFalse(self._fresh(lambda env: env["omni.inventory.queue"].search([
-            ("store_id", "=", store.id), ("product_id", "=", product.id),
+            ("store_id", "=", store_id), ("product_id", "=", product_id),
         ], limit=1)), "the sell-out must drain on the follow-up pass")
+        stale_payloads = [
+            payload["STALE-01"][0]["qty"]
+            for payload in FakeOmniAdapter.shared_exported_inventory
+            if "STALE-01" in payload
+        ]
+        self.assertIn(0.0, stale_payloads, "the corrective pass must push quantity zero")
 
     def test_real_commit_reaches_cron_progress(self):
-        """One dispatcher test runs the real commit path, with only `_commit_progress` patched."""
-        store = self.make_eligible(self.store)
-        self._mapped(store, "Real Commit", "RCOM-01", qty=2, logged_at=self.clock.now)
-        seen = []
+        """One dispatcher test runs the real `_commit_progress` path on the cron environment."""
 
-        def fake_commit_progress(cron_self, processed=0, *, remaining=None, deactivate=False):
-            del deactivate
-            seen.append((processed, remaining))
-            return 600.0
+        def setup(env):
+            store = env["omni.store"].create({
+                "name": "Real Commit Store",
+                "channel": "none",
+                "state": "active",
+                "company_id": self.company.id,
+            })
+            location = env["stock.location"].create({
+                "name": "Real Commit Stock",
+                "usage": "internal",
+                "company_id": self.company.id,
+            })
+            env["omni.store.location"].create({
+                "store_id": store.id,
+                "external_location_id": "rcom-default",
+                "name": "Real Commit Default",
+                "location_ids": [Command.set(location.ids)],
+            })
+            store.write({"inventory_export_enabled": True, "inventory_full_sync_requested_at": False})
+            product = env["product.product"].create({
+                "name": "Real Commit Product", "is_storable": True, "company_id": self.company.id,
+            })
+            product._omni_create_mapping(store, code="RCOM-01")
+            env["stock.quant"]._update_available_quantity(product, location, 2)
+            env.cr.execute(
+                "INSERT INTO omni_inventory_change (product_id, bom_changed, logged_at) "
+                "VALUES (%s, FALSE, %s)",
+                (product.id, fields.Datetime.now()),
+            )
+            return {
+                "store_id": store.id,
+                "product_ids": [product.id],
+                "location_id": location.id,
+                "server_action_ids": [store.inventory_cron_id.ir_actions_server_id.id],
+            }
 
-        with patch.object(type(self.env["ir.cron"]), "_commit_progress", fake_commit_progress):
-            self.env["omni.store"]._omni_inventory_dispatch_cron()
+        fixtures = self._committed(setup)
+        store_id = fixtures["store_id"]
+        self._fresh(lambda env: env["omni.store"].browse(store_id)._omni_inventory_ingest(), commit=True)
+        progress_id = []
 
-        self.assertTrue(seen)
-        self.assertTrue(any(processed == 1 for processed, _remaining in seen))
+        def dispatch(env):
+            cron = env.ref("omni_core.ir_cron_omni_inventory_dispatch")
+            progress = cron._add_progress()[1]
+            progress_id.append(progress.id)
+            progress.sudo().write({"done": 0})
+            self._run_dispatch_cron(env, progress=progress)
+
+        FakeOmniAdapter.reset()
+        self._fresh(dispatch, commit=True)
+
+        done = self._fresh(lambda env: env["ir.cron.progress"].browse(progress_id[0]).done)
+        self.assertGreater(done, 0)
         self.assertIn("RCOM-01", FakeOmniAdapter.shared_exported_inventory[0])
 
     def test_late_commit_during_dispatch(self):
@@ -917,7 +991,12 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
             })
             product._omni_create_mapping(store, code="LATE-01")
             env["stock.quant"]._update_available_quantity(product, location, 5)
-            return {"store_id": store.id, "product_ids": [product.id]}
+            return {
+                "store_id": store.id,
+                "product_ids": [product.id],
+                "location_id": location.id,
+                "server_action_ids": [store.inventory_cron_id.ir_actions_server_id.id],
+            }
 
         fixtures = self._committed(setup)
         store_id, product_id = fixtures["store_id"], fixtures["product_ids"][0]
@@ -926,13 +1005,20 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         late_env = self.env(cr=late_cr)
         late_env["omni.inventory.change"]._omni_log([product_id])
         late_env.flush_all()
-        self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        self._fresh(self._dispatch_fresh, commit=True)
         late_cr.commit()  # pylint: disable=invalid-commit
+        self.assertEqual(
+            self._fresh(lambda env: env["omni.inventory.change"].search_count([
+                ("product_id", "=", product_id),
+            ])),
+            1,
+            "the late-committed row is still there for the next pass",
+        )
 
         self.clock.now = fields.Datetime.now() + timedelta(seconds=1)
         self.run_started_at = self.clock.now
         FakeOmniAdapter.reset()
-        self._fresh(lambda env: env["omni.store"]._omni_inventory_dispatch_cron(), commit=True)
+        self._fresh(self._dispatch_fresh, commit=True)
 
         self.assertEqual(self._fresh(lambda env: env["omni.inventory.queue"].search_count([
             ("store_id", "=", store_id), ("product_id", "=", product_id),

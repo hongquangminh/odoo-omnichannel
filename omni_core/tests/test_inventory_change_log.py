@@ -207,6 +207,50 @@ class TestInventoryChangeLog(OmniCase):
 
         self.addCleanup(cleanup)
 
+    def _committed_orm_fixture(self, work):
+        """Committed fixtures with targeted ORM cleanup for store, location and cron actions."""
+        setup_cr = self.registry.cursor()
+        self.addCleanup(setup_cr.close)
+        setup_env = self.env(cr=setup_cr)
+        fixtures = work(setup_env)
+
+        def cleanup():
+            cr = self.registry.cursor()
+            env = self.env(cr=cr)
+            try:
+                store = env["omni.store"].browse(fixtures["store_id"]).exists()
+                cron_id = store.inventory_cron_id.id if store else None
+                env["omni.inventory.change"].search([
+                    ("product_id", "=", fixtures["product_id"]),
+                ]).unlink()
+                product = env["product.product"].browse(fixtures["product_id"]).exists()
+                if product:
+                    product.unlink()
+                if fixtures.get("product_tmpl_id"):
+                    env["product.template"].browse(fixtures["product_tmpl_id"]).exists().unlink()
+                if store:
+                    store.location_ids.unlink()
+                    cr.execute(
+                        "UPDATE omni_store SET inventory_cron_id = NULL WHERE id = %s",
+                        (store.id,),
+                    )
+                    store.invalidate_recordset(["inventory_cron_id"])
+                    store.unlink()
+                if cron_id:
+                    env["ir.cron"].browse(cron_id).exists().unlink()
+                if fixtures.get("location_id"):
+                    env["stock.location"].browse(fixtures["location_id"]).exists().unlink()
+                for server_action_id in fixtures.get("server_action_ids", ()):
+                    env["ir.actions.server"].browse(server_action_id).exists().unlink()
+                cr.commit()  # pylint: disable=invalid-commit
+            finally:
+                cr.close()
+
+        self.addCleanup(cleanup)
+        setup_env.flush_all()
+        setup_cr.commit()  # pylint: disable=invalid-commit
+        return fixtures
+
     def _clear_log(self):
         """Drop every log row, including rows committed outside the test transaction."""
         self.env.cr.execute("DELETE FROM omni_inventory_change")
@@ -503,9 +547,16 @@ class TestInventoryChangeLog(OmniCase):
                 "name": "Late Commit Product", "is_storable": True, "company_id": self.company.id,
             })
             product._omni_create_mapping(store, code="LATE-01")
-            return store.id, product.id
+            return {
+                "store_id": store.id,
+                "product_id": product.id,
+                "product_tmpl_id": product.product_tmpl_id.id,
+                "location_id": location.id,
+                "server_action_ids": [store.inventory_cron_id.ir_actions_server_id.id],
+            }
 
-        store_id, product_id = self._setup_committed(setup)
+        fixtures = self._committed_orm_fixture(setup)
+        store_id, product_id = fixtures["store_id"], fixtures["product_id"]
         self._clear_log()
 
         late_cr = self.registry.cursor()
