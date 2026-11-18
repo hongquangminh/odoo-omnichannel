@@ -7,6 +7,8 @@ from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
+from ..exceptions import OmniError
+
 INVENTORY_BATCH_SIZE = 50
 INVENTORY_MIN_BUDGET = 30.0
 INVENTORY_LATE_MINUTES = 5
@@ -274,8 +276,9 @@ class OmniStore(models.Model):
         self.env.cr.execute(
             """
             INSERT INTO omni_inventory_queue
-                (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed, revision)
-            SELECT d.store_id, d.product_id, 'change', d.first_seen, d.pending_since, %s, d.bom_changed, 0
+                (store_id, product_id, priority, first_seen, pending_since, next_attempt_at,
+                 bom_changed, revision, attempts)
+            SELECT d.store_id, d.product_id, 'change', d.first_seen, d.pending_since, %s, d.bom_changed, 0, 0
             FROM unnest(%s::int[], %s::int[], %s::timestamp[], %s::timestamp[], %s::boolean[])
                  AS d(store_id, product_id, first_seen, pending_since, bom_changed)
             ON CONFLICT (store_id, product_id) DO UPDATE SET
@@ -287,7 +290,7 @@ class OmniStore(models.Model):
                 pending_since = GREATEST(omni_inventory_queue.pending_since, EXCLUDED.pending_since),
                 priority = 'change',
                 next_attempt_at = EXCLUDED.next_attempt_at,
-                bom_changed = omni_inventory_queue.bom_changed OR EXCLUDED.bom_changed,
+                bom_changed = COALESCE(omni_inventory_queue.bom_changed, FALSE) OR EXCLUDED.bom_changed,
                 revision = COALESCE(omni_inventory_queue.revision, 0) + 1
             """,
             (
@@ -317,9 +320,10 @@ class OmniStore(models.Model):
                     """
                     INSERT INTO omni_inventory_queue
                         (store_id, product_id, priority, first_seen, pending_since,
-                         next_attempt_at, bom_changed, revision)
-                    SELECT %s, d.product_id, 'full', %s, %s, %s, FALSE, 0
+                         next_attempt_at, bom_changed, revision, attempts)
+                    SELECT %s, p.id, 'full', %s, %s, %s, FALSE, 0, 0
                     FROM unnest(%s::int[]) AS d(product_id)
+                    JOIN product_product p ON p.id = d.product_id
                     ON CONFLICT (store_id, product_id) DO NOTHING
                     """,
                     (store.id, requested_at, requested_at, self._omni_inventory_now(), mapped_ids),
@@ -475,11 +479,12 @@ class OmniStore(models.Model):
         return self.env["ir.cron"]._commit_progress(processed, remaining=remaining)
 
     def _omni_inventory_apply(self, results, rows_by_code, revisions):
-        """Apply delivered/refused/failed of spec 4.2 step 4; return the codes pushed late."""
+        """Apply delivered/refused/failed of spec 4.2 step 4; return late counts and worst delay."""
         self.ensure_one()
         now = self._omni_inventory_now()
         late_after = timedelta(minutes=INVENTORY_LATE_MINUTES)
         delivered_late = 0
+        max_delivered_delay = 0
         refused = []
         for code, status, reason in results:
             row = rows_by_code.get(code)
@@ -494,6 +499,8 @@ class OmniStore(models.Model):
                         continue
                 if row.priority == "change" and now - row.first_seen > late_after:
                     delivered_late += 1
+                    delay_minutes = int((now - row.first_seen).total_seconds() // 60)
+                    max_delivered_delay = max(max_delivered_delay, delay_minutes)
                 row.unlink()
             elif status == "refused":
                 refused.append((code, reason))
@@ -509,9 +516,9 @@ class OmniStore(models.Model):
                 })
         if refused:
             self._omni_inventory_alert_refused(refused)
-        return delivered_late
+        return delivered_late, max_delivered_delay
 
-    def _omni_inventory_late_stats(self, delivered_late=0):
+    def _omni_inventory_late_stats(self, delivered_late=0, delivered_delay_minutes=0):
         """Count change rows already past five minutes, with the worst delay and the latest error."""
         self.ensure_one()
         now = self._omni_inventory_now()
@@ -540,10 +547,11 @@ class OmniStore(models.Model):
         )
         row = self.env.cr.fetchone()
         worst = now - oldest if oldest else timedelta(0)
+        pending_delay = int(worst.total_seconds() // 60)
         return {
             "pending": pending,
             "delivered": delivered_late,
-            "delay_minutes": int(worst.total_seconds() // 60),
+            "delay_minutes": max(pending_delay, delivered_delay_minutes),
             "last_error": row[0] if row else "",
         }
 
@@ -598,6 +606,43 @@ class OmniStore(models.Model):
             omni_alert_key=key,
         )
 
+    def _omni_inventory_adapter_failure(self, rows):
+        """Backoff every row of a batch that cannot reach the channel adapter."""
+        self.ensure_one()
+        now = self._omni_inventory_now()
+        for row in rows:
+            attempts = row.attempts + 1
+            row.write({
+                "attempts": attempts,
+                "last_error": "no_adapter_configured",
+                "next_attempt_at": now + timedelta(
+                    minutes=min(2 ** (attempts - 1), INVENTORY_BACKOFF_MAX_MINUTES),
+                ),
+            })
+
+    def _omni_inventory_reconcile_batch(self, session):
+        """Drop stale pending codes before the next request; True when the batch was rebuilt."""
+        self.ensure_one()
+        rows_by_code = {
+            code: row
+            for code, row in (session.get("rows_by_code") or {}).items()
+            if row.exists()
+        }
+        if not rows_by_code:
+            session["rows_by_code"] = {}
+            return False
+        session["rows_by_code"] = rows_by_code
+        pending_ids = {row.id for row in rows_by_code.values()}
+        self._omni_inventory_drop_stale()
+        surviving = {code: row for code, row in rows_by_code.items() if row.exists()}
+        if len(surviving) == len(rows_by_code):
+            return False
+        session["sent"].difference_update(pending_ids - {row.id for row in surviving.values()})
+        session["rows_by_code"] = surviving
+        session["generator"] = None
+        session["revisions"] = {}
+        return True
+
     def _omni_inventory_start_batch(self, session):
         """Select the next batch of unsent rows and build its generator; False when nothing is left."""
         self.ensure_one()
@@ -616,7 +661,14 @@ class OmniStore(models.Model):
         session["sent"].update(row.id for row in rows_by_code.values())
         session["rows_by_code"] = rows_by_code
         session["revisions"] = revisions
-        session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
+        try:
+            session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
+        except OmniError:
+            self._omni_inventory_adapter_failure(rows_by_code.values())
+            session["generator"] = None
+            session["rows_by_code"] = {}
+            session["revisions"] = {}
+            return False
         return True
 
     def _omni_inventory_dispatch_step(self, session):
@@ -631,14 +683,27 @@ class OmniStore(models.Model):
             return None
         if session["generator"] is None and not self._omni_inventory_start_batch(session):
             return None
+        if session["generator"] is not None and self._omni_inventory_reconcile_batch(session):
+            if not self._omni_inventory_start_batch(session):
+                return None
+        if session["generator"] is None:
+            return False
         try:
             results = next(session["generator"])
         except StopIteration:
             session["generator"] = None
             session["rows_by_code"] = {}
             return False
-        session["delivered_late"] += self._omni_inventory_apply(
+        late_count, late_delay = self._omni_inventory_apply(
             results, session["rows_by_code"], session["revisions"],
+        )
+        session["rows_by_code"] = {
+            code: row for code, row in session["rows_by_code"].items() if row.exists()
+        }
+        session["delivered_late"] += late_count
+        session["delivered_late_delay"] = max(
+            session.get("delivered_late_delay", 0),
+            late_delay,
         )
         return True
 
@@ -659,6 +724,7 @@ class OmniStore(models.Model):
                 "rows_by_code": {},
                 "revisions": {},
                 "delivered_late": 0,
+                "delivered_late_delay": 0,
             }
             for store in stores
         }
@@ -683,16 +749,17 @@ class OmniStore(models.Model):
                 if not outcome:
                     continue
                 budget = model._omni_inventory_commit(
-                    remaining=model._omni_inventory_due_count(),
+                    1, remaining=model._omni_inventory_due_count(),
                 )
                 # F10: a stock change committed during the request becomes a committed queue row.
                 model._omni_inventory_ingest()
                 budget = model._omni_inventory_commit(
                     remaining=model._omni_inventory_due_count(),
                 )
-                store._omni_inventory_alert_late(
-                    store._omni_inventory_late_stats(session["delivered_late"]),
-                )
+                store._omni_inventory_alert_late(store._omni_inventory_late_stats(
+                    session["delivered_late"],
+                    session["delivered_late_delay"],
+                ))
                 budget = model._omni_inventory_commit(
                     remaining=model._omni_inventory_due_count(),
                 )
@@ -704,7 +771,8 @@ class OmniStore(models.Model):
         # slow request.
         for store_id in sessions:
             store = sessions[store_id]["store"]
-            store._omni_inventory_alert_late(
-                store._omni_inventory_late_stats(sessions[store_id]["delivered_late"]),
-            )
+            store._omni_inventory_alert_late(store._omni_inventory_late_stats(
+                sessions[store_id]["delivered_late"],
+                sessions[store_id]["delivered_late_delay"],
+            ))
         model._omni_inventory_commit(remaining=model._omni_inventory_due_count())

@@ -250,7 +250,7 @@ class TestShopeeInventory(TransactionCase):
             batches = list(self.adapter.iter_export_inventory(inventory))
             self.assertEqual(batches, [[
                 ('7000-10', 'delivered', ''),
-                ('7000-20', 'failed', 'Stock update failed'),
+                ('7000-20', 'failed', 'stock_update_failed'),
             ]])
 
     def test_14_export_inventory_malformed_external_code(self):
@@ -338,7 +338,7 @@ class TestShopeeInventory(TransactionCase):
         self.assertEqual(mock_update.call_count, 2)
         self.assertEqual(len(batches[0]), 16)
         self.assertTrue(all(status == 'delivered' for _, status, _ in batches[0]))
-        self.assertEqual(batches[1], [('1000-17', 'failed', 'Stock update failed')])
+        self.assertEqual(batches[1], [('1000-17', 'failed', 'stock_update_failed')])
 
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = [
@@ -349,7 +349,7 @@ class TestShopeeInventory(TransactionCase):
         self.assertEqual(mock_update.call_count, 2)
         self.assertEqual(len(batches[0]), 16)
         self.assertTrue(all(status == 'delivered' for _, status, _ in batches[0]))
-        self.assertEqual(batches[1], [('1000-17', 'failed', 'Stock update failed')])
+        self.assertEqual(batches[1], [('1000-17', 'failed', 'stock_update_failed')])
 
     def test_invalid_code_refused(self):
         """A malformed code is refused in the first yield while the valid code is still pushed."""
@@ -620,3 +620,27 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
             self.queue_row(self.shopee_store, products[variants]),
             'after the backoff every fragment succeeds and the row is dropped',
         )
+
+    def test_failure_stock_reason_not_leaked_to_queue_or_activity(self):
+        """failure_stock text must become a controlled code on the queue and in late activities."""
+        token = 'SYNTHETIC_SECRET_MARKER_775544'
+        product = self.create_product('Fail Stock Product')
+        self.create_mapping(product, self.shopee_store, '8000-99')
+        old = self.clock_start - timedelta(minutes=8)
+        self.log_change(product, old)
+        self.env['omni.store']._omni_inventory_ingest()
+        row = self.queue_row(self.shopee_store, product)
+        row.write({'first_seen': old, 'pending_since': old})
+        with patch.object(ShopeeAPIClient, 'update_stock', return_value={
+            'success_stock': [],
+            'failure_stock': [{'model_id': 99, 'failed_reason': f'Access refused with {token}'}],
+        }):
+            self.run_dispatch()
+        row = self.queue_row(self.shopee_store, product)
+        self.assertEqual(row.last_error, 'stock_update_failed')
+        self.assertNotIn(token, row.last_error)
+        activity = self.shopee_store.activity_ids.filtered(
+            lambda act: act.omni_alert_key == f"omni_inventory_late:{self.shopee_store.id}",
+        )
+        self.assertTrue(activity)
+        self.assertNotIn(token, activity.note or '')
