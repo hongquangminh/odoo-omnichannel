@@ -38,6 +38,7 @@ class OmniInventoryQueue(models.Model):
         index=True,
     )
     revision = fields.Integer(
+        required=True,
         default=0,
     )
     pending_since = fields.Datetime(

@@ -274,8 +274,8 @@ class OmniStore(models.Model):
         self.env.cr.execute(
             """
             INSERT INTO omni_inventory_queue
-                (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed)
-            SELECT d.store_id, d.product_id, 'change', d.first_seen, d.pending_since, %s, d.bom_changed
+                (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed, revision)
+            SELECT d.store_id, d.product_id, 'change', d.first_seen, d.pending_since, %s, d.bom_changed, 0
             FROM unnest(%s::int[], %s::int[], %s::timestamp[], %s::timestamp[], %s::boolean[])
                  AS d(store_id, product_id, first_seen, pending_since, bom_changed)
             ON CONFLICT (store_id, product_id) DO UPDATE SET
@@ -288,7 +288,7 @@ class OmniStore(models.Model):
                 priority = 'change',
                 next_attempt_at = EXCLUDED.next_attempt_at,
                 bom_changed = omni_inventory_queue.bom_changed OR EXCLUDED.bom_changed,
-                revision = omni_inventory_queue.revision + 1
+                revision = COALESCE(omni_inventory_queue.revision, 0) + 1
             """,
             (
                 now,
@@ -316,8 +316,9 @@ class OmniStore(models.Model):
                 self.env.cr.execute(
                     """
                     INSERT INTO omni_inventory_queue
-                        (store_id, product_id, priority, first_seen, pending_since, next_attempt_at, bom_changed)
-                    SELECT %s, d.product_id, 'full', %s, %s, %s, FALSE
+                        (store_id, product_id, priority, first_seen, pending_since,
+                         next_attempt_at, bom_changed, revision)
+                    SELECT %s, d.product_id, 'full', %s, %s, %s, FALSE, 0
                     FROM unnest(%s::int[]) AS d(product_id)
                     ON CONFLICT (store_id, product_id) DO NOTHING
                     """,
