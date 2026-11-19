@@ -36,7 +36,12 @@ class SaleOrderLine(models.Model):
     @api.depends("qty_delivered", "omni_qty_returned")
     def _compute_omni_qty_returnable(self):
         for line in self:
-            line.omni_qty_returnable = max(0, line.qty_delivered - line.omni_qty_returned)
+            line.omni_qty_returnable = max(0, line._omni_returnable_basis() - line.omni_qty_returned)
+
+    def _omni_returnable_basis(self):
+        """Return the delivered quantity a return is measured against (extension point)."""
+        self.ensure_one()
+        return self.qty_delivered
 
     def _omni_skip_return_quantity_check(self):
         """Extension point for imported Shopee drafts; confirmation never skips validation."""
@@ -71,11 +76,12 @@ class SaleOrderLine(models.Model):
                 abs(line.product_uom_qty) for line in origin.omni_return_line_ids - selected
                 if line.state == "sale" and line.order_id.omni_is_return
             )
-            available = max(0, origin.qty_delivered - returned)
+            basis = origin._omni_returnable_basis()
+            available = max(0, basis - returned)
             if origin.product_uom_id.compare(requested, available) > 0:
                 raise ValidationError(self.env._(
                     "Delivered: %(delivered)s; already returned: %(returned)s; returnable: %(available)s.",
-                    delivered=origin.qty_delivered, returned=returned, available=available,
+                    delivered=basis, returned=returned, available=available,
                 ))
 
     def _omni_origin_out_move_for_return(self, move):

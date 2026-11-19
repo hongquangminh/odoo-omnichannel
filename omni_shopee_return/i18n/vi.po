@@ -39,7 +39,7 @@ msgstr "Tự động xác nhận đơn trả hàng"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
 msgid "Automatic confirmation failed: %s. Please check and confirm manually."
 msgstr ""
 "Xác nhận tự động thất bại: %s. Vui lòng kiểm tra và xác nhận thủ công."
@@ -532,7 +532,7 @@ msgstr "Shopee Hủy Trả Hàng: %s"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
 msgid "Shopee Return Confirmation Error: %s"
 msgstr "Lỗi Xác Nhận Đơn Trả Hàng Shopee: %s"
 
