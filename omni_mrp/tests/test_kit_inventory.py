@@ -238,6 +238,7 @@ class TestKitInventory(KitInventoryCase):
         loc = self.store_location(store)
         self.set_qty(comp_b, 20, loc, log=False)
         self.set_qty(comp_c, 20, loc, log=False)
+        self._clear_inventory_log_and_queue()
         order = self.env["sale.order"].create({
             "partner_id": self.partner.id,
             "warehouse_id": self.warehouse.id,
@@ -247,14 +248,13 @@ class TestKitInventory(KitInventoryCase):
                 "product_uom_qty": 1,
             })],
         })
+        self.assertFalse(self.env["omni.inventory.queue"].search([("store_id", "=", store.id)]))
         order.action_confirm()
-        self.env["omni.store"]._omni_inventory_ingest()
-        queued = self.env["omni.inventory.queue"].search([("store_id", "=", store.id)])
-        queued_codes = {
-            product._omni_to_external(store)
-            for product in queued.product_id
-        }
-        self.assertEqual(queued_codes, {"SALE-A", "SALE-B", "SALE-C", "SALE-D"})
+        exports = self._export_codes(store)
+        self.assertEqual(
+            {code: self._payload_qty(exports, code) for code in ("SALE-A", "SALE-B", "SALE-C", "SALE-D")},
+            {"SALE-A": 19.0, "SALE-B": 19.0, "SALE-C": 19.0, "SALE-D": 19.0},
+        )
 
     def test_combo_only_store_with_unmapped_intermediate(self):
         """Only the mapped combo is exported when intermediate kits stay unmapped."""
