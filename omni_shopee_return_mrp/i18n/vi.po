@@ -22,19 +22,29 @@ msgstr ""
 msgid ""
 "A return receipt was already created outside Omnichannel; reconcile the "
 "Shopee return manually."
-msgstr "Đã có phiếu nhận trả được tạo ngoài Omnichannel; cần đối chiếu đơn trả Shopee thủ công."
+msgstr ""
+"Đã có phiếu nhận trả được tạo ngoài Omnichannel; cần đối chiếu đơn trả "
+"Shopee thủ công."
 
 #. module: omni_shopee_return_mrp
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
 #. module: omni_shopee_return_mrp
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__id
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__id
 msgid "ID"
 msgstr "ID"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Kit components not received yet: %s"
+msgstr "Chưa nhận đủ thành phần combo: %s"
 
 #. module: omni_shopee_return_mrp
 #: model:ir.module.module,summary:base.module_omni_shopee_return_mrp
@@ -64,11 +74,18 @@ msgstr "Giữ đơn trả Shopee combo: %s"
 
 #. module: omni_shopee_return_mrp
 #. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Shopee Return Missing Kit Components: %s"
+msgstr "Đơn trả Shopee thiếu thành phần combo: %s"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
 #: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
 msgid ""
 "The current kit recipe differs from the recorded recipe; reconcile the "
 "return manually."
-msgstr "Công thức combo hiện tại khác công thức đã ghi; cần đối chiếu thủ công."
+msgstr ""
+"Công thức combo hiện tại khác công thức đã ghi; cần đối chiếu thủ công."
 
 #. module: omni_shopee_return_mrp
 #. odoo-python
@@ -83,4 +100,10 @@ msgstr "Combo trả không có công thức đã ghi; cần đối chiếu thủ
 msgid ""
 "The returned kit was mixed over several deliveries; reconcile the return "
 "manually."
-msgstr "Combo trả bị trộn công thức qua nhiều lần giao; cần đối chiếu thủ công."
+msgstr ""
+"Combo trả bị trộn công thức qua nhiều lần giao; cần đối chiếu thủ công."
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_stock_picking
+msgid "Transfer"
+msgstr "Phiếu kho"

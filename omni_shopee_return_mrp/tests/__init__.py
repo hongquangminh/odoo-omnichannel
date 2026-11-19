@@ -3,3 +3,4 @@
 from . import test_kit_delivery  # noqa: F401
 from . import test_kit_return_gate  # noqa: F401
 from . import test_kit_return_guard  # noqa: F401
+from . import test_kit_return_receipt  # noqa: F401

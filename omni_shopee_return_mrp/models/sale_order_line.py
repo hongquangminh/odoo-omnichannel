@@ -35,6 +35,27 @@ class SaleOrderLine(models.Model):
         delivered = self._omni_kit_delivered_count()
         return kit_uom._compute_quantity(delivered, self.product_uom_id, round=False)
 
+    def _omni_kit_required(self):
+        """Components this return line needs back: the stored recipe, never the current BoM."""
+        self.ensure_one()
+        recipe = self.omni_origin_line_id.omni_kit_recipe
+        kit_uom = self.env["uom.uom"].browse(recipe["kit_uom_id"])
+        kit_qty = self.product_uom_id._compute_quantity(abs(self.product_uom_qty), kit_uom, round=False)
+        return {int(pid): data["qty"] * kit_qty for pid, data in recipe["components"].items()}
+
+    def _omni_kit_received(self):
+        """Components this return line alone has received from the customer, in the stored component UoM."""
+        self.ensure_one()
+        components = self.omni_origin_line_id.omni_kit_recipe["components"]
+        received = {}
+        for move in self.move_ids.filtered(lambda item: item.state == "done" and item.location_id.usage == "customer"):
+            stored = components.get(str(move.product_id.id))
+            if stored:
+                component_uom = self.env["uom.uom"].browse(stored["uom_id"])
+                quantity = move.uom_id._compute_quantity(move.quantity, component_uom, round=False)
+                received[move.product_id.id] = received.get(move.product_id.id, 0.0) + quantity
+        return received
+
     def _omni_kit_return_hold_reason(self):
         """Reason to hold this kit return before procurement, or False when it can proceed."""
         self.ensure_one()

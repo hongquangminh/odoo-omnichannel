@@ -105,3 +105,19 @@ class KitReturnCase(ReturnCase):
         picking.with_context(cancel_backorder=False)._action_done()
         self.assertEqual(picking.state, "done")
         return picking
+
+    def _set_invoice_policy(self, product, policy):
+        (product | self.comp_b | self.comp_c).write({"invoice_policy": policy})
+
+    def _set_bom_qty(self, product, component, quantity):
+        product.bom_ids.bom_line_ids.filtered(
+            lambda bom_line: bom_line.product_id == component,
+        ).product_qty = quantity
+
+    def _deliver(self, order, quantities):
+        picking = order.picking_ids.filtered(lambda item: item.state not in ("done", "cancel"))
+        for move in picking.move_ids:
+            move.write({"quantity": quantities.get(move.product_id, 0.0), "picked": True})
+        picking.with_context(cancel_backorder=True)._action_done()
+        self.assertEqual(picking.state, "done")
+        return picking

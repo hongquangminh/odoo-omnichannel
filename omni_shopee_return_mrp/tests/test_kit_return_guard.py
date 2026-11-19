@@ -4,6 +4,7 @@
 from contextlib import nullcontext
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import tagged
 
@@ -25,22 +26,6 @@ class TestKitReturnGuard(KitReturnCase):
         })
 
     # --- helpers ---------------------------------------------------------------------------
-
-    def _set_invoice_policy(self, product, policy):
-        (product | self.comp_b | self.comp_c).write({"invoice_policy": policy})
-
-    def _set_bom_qty(self, product, component, quantity):
-        product.bom_ids.bom_line_ids.filtered(
-            lambda bom_line: bom_line.product_id == component,
-        ).product_qty = quantity
-
-    def _deliver(self, order, quantities):
-        picking = order.picking_ids.filtered(lambda item: item.state not in ("done", "cancel"))
-        for move in picking.move_ids:
-            move.write({"quantity": quantities.get(move.product_id, 0.0), "picked": True})
-        picking.with_context(cancel_backorder=True)._action_done()
-        self.assertEqual(picking.state, "done")
-        return picking
 
     def _draft_return(self, origin, sn, qty=1):
         """Draft Shopee return order for the kit line, with the return reference set."""
@@ -138,6 +123,9 @@ class TestKitReturnGuard(KitReturnCase):
                 self._set_invoice_policy(self.combo_a, policy)
                 origin, _invoice = self.make_kit_origin(qty=2, deliver=False, invoice=False)
                 self._deliver(origin, {self.comp_b: 2.0, self.comp_c: 2.0})
+                invoice = origin._create_invoices()
+                invoice.write({"journal_id": self.sale_journal.id, "invoice_date": fields.Date.today()})
+                invoice.action_post()
                 line = origin.order_line
                 self.assertEqual(line._omni_kit_delivered_count(), 1.0)
                 self.assertEqual(line.omni_qty_returnable, 1.0)
@@ -150,6 +138,16 @@ class TestKitReturnGuard(KitReturnCase):
                 self.assertEqual(return_so.state, "sale")
                 self._assert_return_moves(return_so, {self.comp_b: 1.0, self.comp_c: 2.0})
                 self._assert_no_credit_note(return_so)
+
+                # The credit note waits for the 1 B + 2 C the delivered kit is made of.
+                return_so.write({
+                    "omni_shopee_return_status": "REFUND_PAID", "omni_shopee_return_solution": "RETURN_AND_REFUND",
+                })
+                self.assertTrue(return_so._shopee_credit_note_blocker())
+                return_so._shopee_credit_note_safely()
+                self._assert_no_credit_note(return_so)
+                self.receive(return_so, {self.comp_b: 1, self.comp_c: 2})
+                self.assertEqual(len(return_so.invoice_ids.filtered(lambda move: move.move_type == "out_refund")), 1)
 
         # The current BoM now yields two kits while the delivery only made one: the historical
         # basis still caps the draft, so a two-kit return must be refused before confirmation.
