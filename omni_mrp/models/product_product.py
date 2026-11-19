@@ -22,7 +22,6 @@ class ProductProduct(models.Model):
         bom_line = self.env["mrp.bom.line"]
         found = set(products.ids)
         frontier = set(self.ids)
-        visited = set()
         company_clause = [
             "|",
             ("bom_id.company_id", "=", False),
@@ -30,9 +29,6 @@ class ProductProduct(models.Model):
         ]
         while frontier:
             component_id = frontier.pop()
-            if component_id in visited:
-                continue
-            visited.add(component_id)
             lines = bom_line.search([
                 ("product_id", "=", component_id),
                 ("bom_id.active", "=", True),
