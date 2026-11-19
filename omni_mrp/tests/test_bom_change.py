@@ -73,3 +73,48 @@ class TestBomChange(KitInventoryCase):
         FakeOmniAdapter.reset()
         self.run_dispatch()
         self.assertEqual(FakeOmniAdapter.shared_exported_inventory[0]["BOM-01"][0]["qty"], 0.0)
+
+    def _rerun(self):
+        self.env["omni.store"]._omni_inventory_ingest()
+        FakeOmniAdapter.reset()
+        self.run_dispatch()
+        return FakeOmniAdapter.shared_exported_inventory[0]
+
+    def test_bom_product_change_requeues_old_and_new_kit(self):
+        """Moving a BoM to another product re-queues both kits."""
+        comp = self._storable("Retarget Comp")
+        old_kit = self._storable("Retarget Old Kit")
+        new_kit = self._storable("Retarget New Kit")
+        bom = self._phantom_bom(old_kit, [(comp, 1)])
+        store, _exports = self._map_kit(old_kit, "RET-OLD")
+        self.create_mapping(new_kit, store, "RET-NEW")
+        bom.write({"product_tmpl_id": new_kit.product_tmpl_id.id, "product_id": new_kit.id})
+        exports = self._rerun()
+        self.assertEqual(exports["RET-OLD"][0]["qty"], 0.0)
+        self.assertEqual(exports["RET-NEW"][0]["qty"], 10.0)
+
+    def test_direct_bom_line_write_and_unlink_requeue_kit(self):
+        """Editing or deleting a BoM line directly re-queues the kit with the new quantity."""
+        comp_a = self._storable("Line Comp A")
+        comp_b = self._storable("Line Comp B")
+        kit = self._storable("Line Kit")
+        bom = self._phantom_bom(kit, [(comp_a, 1), (comp_b, 1)])
+        self._map_kit(kit, "LINE-01")
+        line_a = bom.bom_line_ids.filtered(lambda line: line.product_id == comp_a)
+        line_a.product_qty = 2
+        self.assertEqual(self._rerun()["LINE-01"][0]["qty"], 5.0)
+        line_a.unlink()
+        self.assertEqual(self._rerun()["LINE-01"][0]["qty"], 10.0)
+
+    def test_archived_bom_falls_back_to_second_active_bom(self):
+        """Archiving the first BoM exports the quantity of the next active BoM."""
+        comp_a = self._storable("Fallback Comp A")
+        comp_b = self._storable("Fallback Comp B")
+        kit = self._storable("Fallback Kit")
+        first = self._phantom_bom(kit, [(comp_a, 1)])
+        second = self._phantom_bom(kit, [(comp_b, 2)])
+        first.sequence, second.sequence = 1, 2
+        _store, exports = self._map_kit(kit, "FALL-01")
+        self.assertEqual(exports["FALL-01"][0]["qty"], 10.0)
+        first.write({"active": False})
+        self.assertEqual(self._rerun()["FALL-01"][0]["qty"], 5.0)

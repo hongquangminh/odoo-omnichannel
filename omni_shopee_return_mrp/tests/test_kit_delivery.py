@@ -97,3 +97,33 @@ class TestKitDelivery(KitReturnCase):
             fbs_order._omni_set_status("SHIPPED")
             self.assertEqual(fbs_order.omni_shopee_tracking_ref, "FBS-KIT-001")
             self.assertEqual(fbs_picking.carrier_tracking_ref, "FBS-KIT-001")
+
+    def test_mixed_fbs_delivery_syncs_tracking(self):
+        """A kit plus a plain product on FBS gets its Shopee tracking on order and picking."""
+        self.receive_stock(self.comp_b, 1, 50000)
+        self.receive_stock(self.comp_c, 2, 20000)
+        plain = self._plain_product()
+        self.receive_stock(plain, 1, 1000)
+        mock_adapter = MagicMock()
+        mock_adapter.get_tracking_number.return_value = {"tracking_number": "FBS-MIX-001"}
+        with patch.object(type(self.shopee_store), "_omni_get_adapter", return_value=mock_adapter):
+            order = self.env["sale.order"].create({
+                "partner_id": self.partner.id,
+                "warehouse_id": self.warehouse.id,
+                "omni_store_id": self.shopee_store.id,
+                "omni_shopee_fulfillment_type": "fbs",
+                "order_line": [
+                    Command.create({
+                        "product_id": product.id,
+                        "product_uom_qty": 1,
+                        "tax_ids": [Command.clear()],
+                    })
+                    for product in (self.combo_a, plain)
+                ],
+            })
+            order._omni_create_mapping(self.shopee_store, "KIT-FBS-MIX-01")
+            picking = self._confirm_and_get_out_picking(order)
+            order._omni_set_status("SHIPPED")
+        self.assertEqual(order.omni_shopee_tracking_ref, "FBS-MIX-001")
+        self.assertEqual(picking.carrier_tracking_ref, "FBS-MIX-001")
+        self.assertEqual(len(picking.move_ids), 3)
