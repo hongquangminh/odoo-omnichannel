@@ -311,3 +311,31 @@ class TestKitRecipe(KitInventoryCase):
         )
         param.set_bool("stock.propagate_uom", False)
         self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 12.0})
+
+    def _batch_kit_line(self, name):
+        """One BoM yields 500 kits from 1 B and 500 C; sell 500 kits (per kit: B=0.002, C=1.0)."""
+        comp_b = self._storable(f"{name} B")
+        comp_c = self._storable(f"{name} C")
+        kit = self._storable(f"{name} Kit")
+        self._phantom_bom(kit, [(comp_b, 1), (comp_c, 500)], qty=500.0)
+        self.set_qty(comp_b, 10, self.stock_location, log=False)
+        self.set_qty(comp_c, 1000, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 500)
+        return order, order.order_line, comp_b, comp_c
+
+    def test_delivered_count_keeps_sub_precision_component(self):
+        """A positive per-kit ratio below UoM precision still limits the delivered kit count."""
+        order, line, comp_b, comp_c = self._batch_kit_line("SubPrec")
+        self.assertEqual(line.omni_kit_recipe["components"][str(comp_b.id)]["qty"], 0.002)
+        picking = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(picking, {comp_b: 0.0, comp_c: 500.0})
+        self.assertEqual(line._omni_kit_delivered_count(), 0.0)
+        backorder = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(backorder)
+        self.assertEqual(line._omni_kit_delivered_count(), 500.0)
+
+    def test_recipe_matches_tells_sub_precision_ratios_apart(self):
+        """Per-kit ratios 0.002 and 0.003 are different recipes."""
+        _order, line, comp_b, comp_c = self._batch_kit_line("SubMatch")
+        self.assertTrue(line._omni_kit_recipe_matches({comp_b.id: 0.002, comp_c.id: 1.0}))
+        self.assertFalse(line._omni_kit_recipe_matches({comp_b.id: 0.003, comp_c.id: 1.0}))

@@ -3,7 +3,10 @@
 """Snapshot kit recipe at procurement and count delivered kits from stored units."""
 
 from odoo import fields, models
-from odoo.tools import float_round
+from odoo.tools import float_compare, float_round
+
+# Per-kit ratios may be far below any UoM rounding (1 B for 500 kits = 0.002).
+RATIO_DIGITS = 9
 
 
 class SaleOrderLine(models.Model):
@@ -169,7 +172,7 @@ class SaleOrderLine(models.Model):
         for pid_str, comp_data in components.items():
             needed = comp_data["qty"]
             comp_uom = uom_model.browse(comp_data["uom_id"])
-            if comp_uom.compare(needed, 0.0) <= 0:
+            if float_compare(needed, 0.0, precision_digits=RATIO_DIGITS) <= 0:
                 continue
             pid = int(pid_str)
             out_done = sum(
@@ -193,9 +196,9 @@ class SaleOrderLine(models.Model):
         stored = self.omni_kit_recipe.get("components", {})
         if set(recipe.keys()) != {int(pid) for pid in stored}:
             return False
-        uom_model = self.env["uom.uom"]
         for pid_str, comp_data in stored.items():
-            comp_uom = uom_model.browse(comp_data["uom_id"])
-            if comp_uom.compare(comp_data["qty"], recipe[int(pid_str)]) != 0:
+            if float_compare(
+                comp_data["qty"], recipe[int(pid_str)], precision_digits=RATIO_DIGITS,
+            ):
                 return False
         return True
