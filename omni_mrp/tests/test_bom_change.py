@@ -74,12 +74,6 @@ class TestBomChange(KitInventoryCase):
         self.run_dispatch()
         self.assertEqual(FakeOmniAdapter.shared_exported_inventory[0]["BOM-01"][0]["qty"], 0.0)
 
-    def _rerun(self):
-        self.env["omni.store"]._omni_inventory_ingest()
-        FakeOmniAdapter.reset()
-        self.run_dispatch()
-        return FakeOmniAdapter.shared_exported_inventory[0]
-
     def test_bom_product_change_requeues_old_and_new_kit(self):
         """Moving a BoM to another product re-queues both kits."""
         comp = self._storable("Retarget Comp")
@@ -89,7 +83,7 @@ class TestBomChange(KitInventoryCase):
         store, _exports = self._map_kit(old_kit, "RET-OLD")
         self.create_mapping(new_kit, store, "RET-NEW")
         bom.write({"product_tmpl_id": new_kit.product_tmpl_id.id, "product_id": new_kit.id})
-        exports = self._rerun()
+        exports = self._export_codes()
         self.assertEqual(exports["RET-OLD"][0]["qty"], 0.0)
         self.assertEqual(exports["RET-NEW"][0]["qty"], 10.0)
 
@@ -102,9 +96,9 @@ class TestBomChange(KitInventoryCase):
         self._map_kit(kit, "LINE-01")
         line_a = bom.bom_line_ids.filtered(lambda line: line.product_id == comp_a)
         line_a.product_qty = 2
-        self.assertEqual(self._rerun()["LINE-01"][0]["qty"], 5.0)
+        self.assertEqual(self._export_codes()["LINE-01"][0]["qty"], 5.0)
         line_a.unlink()
-        self.assertEqual(self._rerun()["LINE-01"][0]["qty"], 10.0)
+        self.assertEqual(self._export_codes()["LINE-01"][0]["qty"], 10.0)
 
     def test_archived_bom_falls_back_to_second_active_bom(self):
         """Archiving the first BoM exports the quantity of the next active BoM."""
@@ -117,4 +111,4 @@ class TestBomChange(KitInventoryCase):
         _store, exports = self._map_kit(kit, "FALL-01")
         self.assertEqual(exports["FALL-01"][0]["qty"], 10.0)
         first.write({"active": False})
-        self.assertEqual(self._rerun()["FALL-01"][0]["qty"], 5.0)
+        self.assertEqual(self._export_codes()["FALL-01"][0]["qty"], 5.0)
