@@ -139,12 +139,16 @@ class SaleOrderLine(models.Model):
         stored_components = (self.omni_kit_recipe or {}).get("components", {})
         uom_model = self.env["uom.uom"]
         recipe = {}
+        rule = self.env["stock.rule"]
         for bom_line, bom_line_data in bom_sub_lines:
-            if bom_line.product_id.type == "service":
-                continue
             component_qty, proc_uom = bom_line.uom_id._adjust_uom_quantities(
                 bom_line_data["qty"], bom_line.product_id.uom_id,
             )
+            # Same eligibility native procurement applies: services and zero quantities create no move.
+            if rule._skip_procurement(rule.Procurement(
+                bom_line.product_id, component_qty, proc_uom, False, False, False, False, {},
+            )):
+                continue
             stored = stored_components.get(str(bom_line.product_id.id))
             if stored:
                 component_qty = proc_uom._compute_quantity(

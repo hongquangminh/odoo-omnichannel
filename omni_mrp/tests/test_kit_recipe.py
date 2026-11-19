@@ -339,3 +339,18 @@ class TestKitRecipe(KitInventoryCase):
         _order, line, comp_b, comp_c = self._batch_kit_line("SubMatch")
         self.assertTrue(line._omni_kit_recipe_matches({comp_b.id: 0.002, comp_c.id: 1.0}))
         self.assertFalse(line._omni_kit_recipe_matches({comp_b.id: 0.003, comp_c.id: 1.0}))
+
+    def test_optional_zero_quantity_component_keeps_recipe_unchanged(self):
+        """A zero-quantity BoM line procures nothing, so an unchanged BoM still matches."""
+        comp_b = self._storable("Optional B")
+        comp_c = self._storable("Optional C")
+        kit = self._storable("Optional Kit")
+        self._phantom_bom(kit, [(comp_b, 1), (comp_c, 0)])
+        self.set_qty(comp_b, 10, self.stock_location, log=False)
+        line = self._create_sale_order(kit, 1).order_line
+        self.assertEqual(
+            line.omni_kit_recipe["components"],
+            {str(comp_b.id): {"uom_id": comp_b.uom_id.id, "qty": 1.0}},
+        )
+        self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 1.0})
+        self.assertTrue(line._omni_kit_recipe_matches(line._omni_kit_current_recipe()))
