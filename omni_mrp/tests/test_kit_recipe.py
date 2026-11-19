@@ -117,7 +117,7 @@ class TestKitRecipe(KitInventoryCase):
         self.set_qty(comp_b, 10, self.stock_location, log=False)
         self.set_qty(comp_c, 10, self.stock_location, log=False)
 
-        order = self._create_sale_order(kit_a, 2)
+        order = self._create_sale_order(kit_a, 4)
         line = order.order_line
         picking = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
         self._deliver_picking(picking, {comp_b: 2.0, comp_c: 2.0})
@@ -125,6 +125,11 @@ class TestKitRecipe(KitInventoryCase):
 
         backorder = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
         self._deliver_picking(backorder, {comp_b: 0.0, comp_c: 1.0})
+        self.assertEqual(line._omni_kit_delivered_count(), 1.0)
+
+        # 4 B + 3 C: ratios 4 and 1.5; the minimum floors to 1, a mean would floor to 2.
+        backorder = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(backorder, {comp_b: 2.0, comp_c: 0.0})
         self.assertEqual(line._omni_kit_delivered_count(), 1.0)
 
     def test_qty_increase_after_bom_change_marks_mixed(self):
@@ -250,3 +255,59 @@ class TestKitRecipe(KitInventoryCase):
         backorder = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
         self._deliver_picking(backorder, {comp_b: 6.0})
         self.assertEqual(line._omni_kit_delivered_count(), 1.0)
+
+    def _dozen_line_bom(self, kit, comp):
+        """Phantom BoM of one dozen of comp per unit of kit."""
+        return self.env["mrp.bom"].create({
+            "product_tmpl_id": kit.product_tmpl_id.id,
+            "product_id": kit.id,
+            "type": "phantom",
+            "product_qty": 1.0,
+            "uom_id": self.env.ref("uom.product_uom_unit").id,
+            "company_id": self.company.id,
+            "bom_line_ids": [Command.create({
+                "product_id": comp.id,
+                "product_qty": 1.0,
+                "uom_id": self.env.ref("uom.product_uom_dozen").id,
+            })],
+        })
+
+    def test_line_uom_differs_from_procurement_uom(self):
+        """Without propagate_uom the procurement runs in the product UoM; the kit stays in the line UoM."""
+        dozen_uom = self.env.ref("uom.product_uom_dozen")
+        unit_uom = self.env.ref("uom.product_uom_unit")
+        comp_b = self._storable("LineUoM B")
+        kit_a = self._storable("LineUoM Kit A")
+        self._phantom_bom(kit_a, [(comp_b, 1)])
+        self.set_qty(comp_b, 24, self.stock_location, log=False)
+
+        order = self._create_sale_order(kit_a, 1, uom=dozen_uom)
+        line = order.order_line
+        self.assertEqual(line.omni_kit_recipe["kit_uom_id"], dozen_uom.id)
+        self.assertEqual(
+            line.omni_kit_recipe["components"],
+            {str(comp_b.id): {"uom_id": unit_uom.id, "qty": 12.0}},
+        )
+        self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 12.0})
+
+        picking = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(picking, {comp_b: 12.0})
+        self.assertEqual(line._omni_kit_delivered_count(), 1.0)
+
+    def test_stored_uom_kept_when_propagation_changes(self):
+        """The current recipe is expressed in the stored component UoM even if procurement UoM rules change."""
+        dozen_uom = self.env.ref("uom.product_uom_dozen")
+        param = self.env["ir.config_parameter"].sudo()
+        param.set_bool("stock.propagate_uom", True)
+        comp_b = self._storable("PropOff B")
+        kit_a = self._storable("PropOff Kit A")
+        self._dozen_line_bom(kit_a, comp_b)
+        self.set_qty(comp_b, 24, self.stock_location, log=False)
+
+        line = self._create_sale_order(kit_a, 1, uom=dozen_uom).order_line
+        self.assertEqual(
+            line.omni_kit_recipe["components"],
+            {str(comp_b.id): {"uom_id": dozen_uom.id, "qty": 12.0}},
+        )
+        param.set_bool("stock.propagate_uom", False)
+        self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 12.0})
