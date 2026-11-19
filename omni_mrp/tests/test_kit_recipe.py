@@ -473,6 +473,18 @@ class TestKitRecipe(KitInventoryCase):
         self.assertFalse(copied.omni_kit_recipe)
         self.assertFalse(copied.omni_kit_recipe_mixed)
 
+    def test_salesperson_personal_default_cannot_set_recipe_evidence(self):
+        """A personal ir.default is resolved inside create, yet it cannot persist recipe evidence."""
+        order, user = self._salesperson_kit_order("Guard Default")
+        kit = order.order_line.product_id
+        fake = {"kit_uom_id": kit.uom_id.id, "components": {}}
+        line_model = self.env["sale.order.line"].with_user(user)
+        for name, value in (("omni_kit_recipe", fake), ("omni_kit_recipe_mixed", True)):
+            self.env["ir.default"].set("sale.order.line", name, value, user_id=user.id)
+            with self.assertRaises(AccessError):
+                line_model.create({"order_id": order.id, "product_id": kit.id})
+        self.assertEqual(len(order.order_line), 1)
+
     def test_salesperson_confirmation_still_records_snapshot(self):
         """The procurement path stores the recipe and the mixed marker under a plain salesperson."""
         order, user = self._salesperson_kit_order("Guard Confirm")

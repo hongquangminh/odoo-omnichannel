@@ -4,7 +4,7 @@
 
 import math
 
-from odoo import api, fields, models
+from odoo import fields, models
 from odoo.exceptions import AccessError
 from odoo.tools import float_round
 
@@ -21,10 +21,11 @@ class SaleOrderLine(models.Model):
         string="Mixed Kit Recipe", readonly=True, copy=False,
     )
 
-    @api.model_create_multi
-    def create(self, vals_list):
+    def _prepare_create_values(self, vals_list):
+        # Checked after ORM defaults (ir.default, context) are resolved, so no default can carry evidence.
+        vals_list = super()._prepare_create_values(vals_list)
         self._omni_check_recipe_evidence(*vals_list)
-        return super().create(vals_list)
+        return vals_list
 
     def write(self, vals):
         self._omni_check_recipe_evidence(vals)
@@ -35,7 +36,7 @@ class SaleOrderLine(models.Model):
         if self.env.su:
             return
         fields_ = ("omni_kit_recipe", "omni_kit_recipe_mixed")
-        if any(name in vals or f"default_{name}" in self.env.context for vals in vals_list for name in fields_):
+        if any(name in vals for vals in vals_list for name in fields_):
             raise AccessError(self.env._("The kit recipe of a sales order line is set by procurement only."))
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
