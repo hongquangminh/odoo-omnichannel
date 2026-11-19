@@ -125,9 +125,7 @@ class SaleOrderLine(models.Model):
             kit_qty, self.product_id.uom_id,
         )
         order_qty = procurement_uom._compute_quantity(product_qty, bom.uom_id, round=False)
-        _dummy, bom_sub_lines = bom.with_company(company).with_context(
-            company_id=company.id,
-        ).explode(
+        _dummy, bom_sub_lines = bom.explode(
             self.product_id,
             order_qty / bom.product_qty,
             never_attribute_values=self.product_no_variant_attribute_value_ids,

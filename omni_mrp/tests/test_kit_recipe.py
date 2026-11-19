@@ -354,3 +354,39 @@ class TestKitRecipe(KitInventoryCase):
         )
         self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 1.0})
         self.assertTrue(line._omni_kit_recipe_matches(line._omni_kit_current_recipe()))
+
+    def _neutral_parent_fixture(self):
+        """One company-neutral parent BoM over a shared sub-kit with company-specific child BoMs."""
+        product = self.env["product.product"]
+        shared_n = product.create({"name": "Neutral N", "is_storable": True, "company_id": False})
+        shared_a = product.create({"name": "Neutral A", "is_storable": True, "company_id": False})
+        comp_b = self._storable("Neutral B")
+        comp_c = self._storable("Neutral C", company=self.company_b)
+        self._phantom_bom(shared_n, [(comp_b, 1)], company=self.company)
+        self._phantom_bom(shared_n, [(comp_c, 1)], company=self.company_b)
+        self.env["mrp.bom"].create({
+            "product_tmpl_id": shared_a.product_tmpl_id.id,
+            "product_id": shared_a.id,
+            "type": "phantom",
+            "product_qty": 1.0,
+            "company_id": False,
+            "bom_line_ids": [Command.create({
+                "product_id": shared_n.id, "product_qty": 1.0, "uom_id": shared_n.uom_id.id,
+            })],
+        })
+        self.set_qty(comp_b, 5, self.stock_location, log=False)
+        self.set_qty(comp_c, 5, self._warehouse_for(self.company_b).lot_stock_id, log=False)
+        return shared_a, comp_b, comp_c
+
+    def test_current_recipe_neutral_parent_uses_line_company(self):
+        """The current recipe of a company-B line explodes company-B child BoMs from an A-first env.
+
+        Confirming this order fails in plain Odoo (no omni module), so the line stays a draft quote.
+        """
+        shared_a, comp_b, comp_c = self._neutral_parent_fixture()
+        line = self._create_sale_order(shared_a, 1, company=self.company_b, confirm=False).order_line
+        line = line.with_context(
+            allowed_company_ids=[self.company.id, self.company_b.id], company_id=self.company.id,
+        )
+        self.assertEqual(line._omni_kit_current_recipe(), {comp_c.id: 1.0})
+        self.assertNotIn(comp_b.id, line._omni_kit_current_recipe())
