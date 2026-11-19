@@ -2,12 +2,11 @@
 # pylint: disable=abstract-method,no-member,protected-access
 """Snapshot kit recipe at procurement and count delivered kits from stored units."""
 
+import math
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
-from odoo.tools import float_compare, float_round
-
-# Per-kit ratios may be far below any UoM rounding (1 B for 500 kits = 0.002).
-RATIO_DIGITS = 9
+from odoo.tools import float_round
 
 
 class SaleOrderLine(models.Model):
@@ -193,7 +192,7 @@ class SaleOrderLine(models.Model):
         for pid_str, comp_data in components.items():
             needed = comp_data["qty"]
             comp_uom = uom_model.browse(comp_data["uom_id"])
-            if float_compare(needed, 0.0, precision_digits=RATIO_DIGITS) <= 0:
+            if needed <= 0:
                 continue
             pid = int(pid_str)
             out_done = sum(
@@ -218,8 +217,7 @@ class SaleOrderLine(models.Model):
         if set(recipe.keys()) != {int(pid) for pid in stored}:
             return False
         for pid_str, comp_data in stored.items():
-            if float_compare(
-                comp_data["qty"], recipe[int(pid_str)], precision_digits=RATIO_DIGITS,
-            ):
+            # Relative compare: per-kit ratios can sit far below any UoM rounding (1e-10), UoM conversion noise is ~1e-16.
+            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=0.0):
                 return False
         return True

@@ -341,6 +341,35 @@ class TestKitRecipe(KitInventoryCase):
         self.assertTrue(line._omni_kit_recipe_matches({comp_b.id: 0.002, comp_c.id: 1.0}))
         self.assertFalse(line._omni_kit_recipe_matches({comp_b.id: 0.003, comp_c.id: 1.0}))
 
+    def _tiny_ratio_kit_line(self, name):
+        """Product Unit precision 6; 100,000 kits from 0.00001 B and 100,000 C (per kit: B=1e-10)."""
+        self.env["decimal.precision"].search([("name", "=", "Product Unit")]).digits = 6
+        comp_b = self._storable(f"{name} B")
+        comp_c = self._storable(f"{name} C")
+        kit = self._storable(f"{name} Kit")
+        self._phantom_bom(kit, [(comp_b, 0.00001), (comp_c, 100000)], qty=100000.0)
+        self.set_qty(comp_b, 10, self.stock_location, log=False)
+        self.set_qty(comp_c, 200000, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 100000)
+        return order, order.order_line, comp_b, comp_c
+
+    def test_delivered_count_keeps_ratio_below_nine_decimals(self):
+        """A per-kit ratio of 1e-10 still limits the delivered kit count."""
+        order, line, comp_b, comp_c = self._tiny_ratio_kit_line("Tiny")
+        self.assertEqual(line.omni_kit_recipe["components"][str(comp_b.id)]["qty"], 1e-10)
+        picking = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(picking, {comp_b: 0.0, comp_c: 100000.0})
+        self.assertEqual(line._omni_kit_delivered_count(), 0.0)
+        backorder = order.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+        self._deliver_picking(backorder)
+        self.assertEqual(line._omni_kit_delivered_count(), 100000.0)
+
+    def test_recipe_matches_tells_ratios_below_nine_decimals_apart(self):
+        """Per-kit ratios 1e-10 and 2e-10 are different recipes."""
+        _order, line, comp_b, comp_c = self._tiny_ratio_kit_line("TinyMatch")
+        self.assertTrue(line._omni_kit_recipe_matches({comp_b.id: 1e-10, comp_c.id: 1.0}))
+        self.assertFalse(line._omni_kit_recipe_matches({comp_b.id: 2e-10, comp_c.id: 1.0}))
+
     def test_optional_zero_quantity_component_keeps_recipe_unchanged(self):
         """A zero-quantity BoM line procures nothing, so an unchanged BoM still matches."""
         comp_b = self._storable("Optional B")
