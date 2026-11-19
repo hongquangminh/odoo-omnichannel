@@ -1,0 +1,78 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_mrp
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-19 04:22+0000\n"
+"PO-Revision-Date: 2026-11-19 04:22+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom
+msgid "Bill of Material"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom_line
+msgid "Bill of Material Line"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__id
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__id
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__id
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.module.module,summary:base.module_omni_mrp
+msgid "Kit (phantom BoM) support for omnichannel stock and returns"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe
+msgid "Kit Recipe Snapshot"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe_mixed
+msgid "Mixed Kit Recipe"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.module.module,shortdesc:base.module_omni_mrp
+msgid "Omnichannel MRP"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_product_product
+msgid "Product Variant"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_sale_order_line
+msgid "Sales Order Line"
+msgstr ""
+
+#. module: omni_mrp
+#. odoo-python
+#: code:addons/omni_mrp/models/sale_order_line.py:0
+msgid "The kit recipe of a sales order line is set by procurement only."
+msgstr ""

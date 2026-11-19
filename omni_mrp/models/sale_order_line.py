@@ -2,7 +2,8 @@
 # pylint: disable=abstract-method,no-member,protected-access
 """Snapshot kit recipe at procurement and count delivered kits from stored units."""
 
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import AccessError
 from odoo.tools import float_compare, float_round
 
 # Per-kit ratios may be far below any UoM rounding (1 B for 500 kits = 0.002).
@@ -20,6 +21,23 @@ class SaleOrderLine(models.Model):
     omni_kit_recipe_mixed = fields.Boolean(
         string="Mixed Kit Recipe", readonly=True, copy=False,
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        self._omni_check_recipe_evidence(*vals_list)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._omni_check_recipe_evidence(vals)
+        return super().write(vals)
+
+    def _omni_check_recipe_evidence(self, *vals_list):
+        """Only server-side procurement (sudo) may set the recipe evidence; env.su cannot be faked over RPC."""
+        if self.env.su:
+            return
+        fields_ = ("omni_kit_recipe", "omni_kit_recipe_mixed")
+        if any(name in vals or f"default_{name}" in self.env.context for vals in vals_list for name in fields_):
+            raise AccessError(self.env._("The kit recipe of a sales order line is set by procurement only."))
 
     def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
         batch = {}
@@ -91,7 +109,8 @@ class SaleOrderLine(models.Model):
         if kit_uom.compare(kit_qty, 0.0) <= 0:
             return
         if not self.omni_kit_recipe:
-            self.omni_kit_recipe = {
+            # sudo: the guard in write() reserves the recipe evidence for this server-side procurement path.
+            self.sudo().omni_kit_recipe = {
                 "kit_uom_id": kit_uom.id,
                 "components": {
                     str(pid): {"uom_id": uom.id, "qty": qty / kit_qty}
@@ -101,7 +120,7 @@ class SaleOrderLine(models.Model):
             return
         new_recipe = {pid: qty / kit_qty for pid, (_uom, qty) in delta.items()}
         if not self._omni_kit_recipe_matches(new_recipe):
-            self.omni_kit_recipe_mixed = True
+            self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
 
     def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
         """Compute per-kit component quantities the current BoM would procure for kit_qty."""

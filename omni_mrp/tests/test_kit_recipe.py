@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Tests for kit recipe snapshot at procurement on sale order lines."""
 
+from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
@@ -390,3 +391,65 @@ class TestKitRecipe(KitInventoryCase):
         )
         self.assertEqual(line._omni_kit_current_recipe(), {comp_c.id: 1.0})
         self.assertNotIn(comp_b.id, line._omni_kit_current_recipe())
+
+    def _salesperson_kit_order(self, name, confirm=True):
+        """Draft or confirmed kit order, plus a user that only has the salesperson group."""
+        comp_b = self._storable(f"{name} B")
+        kit = self._storable(f"{name} Kit")
+        self._phantom_bom(kit, [(comp_b, 2)])
+        self.set_qty(comp_b, 10, self.stock_location, log=False)
+        user = self.env["res.users"].create({
+            "name": f"{name} Salesperson",
+            "login": f"{name.lower()}-salesperson",
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("sales_team.group_sale_salesman").id,
+            ])],
+        })
+        order = self._create_sale_order(kit, 1, confirm=False)
+        order.user_id = user
+        if confirm:
+            order.with_user(user).action_confirm()
+        return order, user
+
+    def test_salesperson_cannot_overwrite_recipe_evidence(self):
+        """Ordinary sale-line access cannot rewrite the snapshot or clear the mixed marker."""
+        order, user = self._salesperson_kit_order("Guard Write")
+        line = order.order_line
+        snapshot = dict(line.omni_kit_recipe)
+        self.assertTrue(snapshot)
+        line.omni_kit_recipe_mixed = True
+        for vals in ({"omni_kit_recipe": {"components": {}}}, {"omni_kit_recipe_mixed": False}):
+            with self.assertRaises(AccessError):
+                line.with_user(user).write(vals)
+        self.assertEqual(line.omni_kit_recipe, snapshot)
+        self.assertTrue(line.omni_kit_recipe_mixed)
+        line.write({"omni_kit_recipe_mixed": False})
+        self.assertFalse(line.omni_kit_recipe_mixed)
+
+    def test_salesperson_cannot_create_line_with_recipe_evidence(self):
+        """Create vals and creation defaults cannot carry a recipe, and a copied order starts clean."""
+        order, user = self._salesperson_kit_order("Guard Create")
+        kit = order.order_line.product_id
+        fake = {"kit_uom_id": kit.uom_id.id, "components": {}}
+        line_model = self.env["sale.order.line"].with_user(user)
+        for vals in ({"omni_kit_recipe": fake}, {"omni_kit_recipe_mixed": True}):
+            with self.assertRaises(AccessError):
+                line_model.create({"order_id": order.id, "product_id": kit.id, **vals})
+        with self.assertRaises(AccessError):
+            line_model.with_context(default_omni_kit_recipe=fake).create(
+                {"order_id": order.id, "product_id": kit.id},
+            )
+        copied = order.with_user(user).copy().order_line
+        self.assertFalse(copied.omni_kit_recipe)
+        self.assertFalse(copied.omni_kit_recipe_mixed)
+
+    def test_salesperson_confirmation_still_records_snapshot(self):
+        """The procurement path stores the recipe and the mixed marker under a plain salesperson."""
+        order, user = self._salesperson_kit_order("Guard Confirm")
+        line = order.order_line
+        self.assertTrue(line.omni_kit_recipe)
+        self.assertFalse(line.omni_kit_recipe_mixed)
+        line.product_id.bom_ids.bom_line_ids.product_qty = 3.0
+        line.with_user(user).write({"product_uom_qty": 2})
+        self.assertTrue(line.omni_kit_recipe_mixed)
