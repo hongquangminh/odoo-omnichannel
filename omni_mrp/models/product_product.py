@@ -35,9 +35,8 @@ class ProductProduct(models.Model):
                 ("bom_id.type", "=", "phantom"),
                 *company_clause,
             ])
-            for line in lines:
-                for kit in line.bom_id._omni_phantom_kit_variants():
-                    if kit.id not in found:
-                        found.add(kit.id)
-                        frontier.add(kit.id)
+            for kit in lines.bom_id._omni_phantom_kit_variants():
+                if kit.id not in found:
+                    found.add(kit.id)
+                    frontier.add(kit.id)
         return self.browse(found)

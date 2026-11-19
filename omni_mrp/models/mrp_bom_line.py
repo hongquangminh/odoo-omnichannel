@@ -10,30 +10,22 @@ class MrpBomLine(models.Model):
 
     _inherit = "mrp.bom.line"
 
-    def _omni_phantom_kit_products(self):
-        kits = self.env["product.product"]
-        for line in self:
-            bom = line.bom_id
-            if bom.type == "phantom":
-                kits |= bom._omni_phantom_kit_variants()
-        return kits
-
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
-        kits = records._omni_phantom_kit_products()
+        kits = records.bom_id._omni_phantom_kit_variants()
         self.env["mrp.bom"]._omni_log_phantom_kits(kits)
         return records
 
     def write(self, vals):
-        kits_before = self._omni_phantom_kit_products()
+        kits_before = self.bom_id._omni_phantom_kit_variants()
         res = super().write(vals)
-        kits_after = self._omni_phantom_kit_products()
+        kits_after = self.bom_id._omni_phantom_kit_variants()
         self.env["mrp.bom"]._omni_log_phantom_kits(kits_before | kits_after)
         return res
 
     def unlink(self):
-        kits = self._omni_phantom_kit_products()
+        kits = self.bom_id._omni_phantom_kit_variants()
         res = super().unlink()
         self.env["mrp.bom"]._omni_log_phantom_kits(kits)
         return res
