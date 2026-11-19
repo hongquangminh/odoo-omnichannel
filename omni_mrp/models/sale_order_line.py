@@ -218,7 +218,7 @@ class SaleOrderLine(models.Model):
         if set(recipe.keys()) != {int(pid) for pid in stored}:
             return False
         for pid_str, comp_data in stored.items():
-            # Relative compare: per-kit ratios can sit far below any UoM rounding (1e-10), UoM conversion noise is ~1e-16.
+            # Relative: ratios can be far below UoM rounding (1e-10); UoM conversion noise is ~1e-16.
             if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=0.0):
                 return False
         return True
