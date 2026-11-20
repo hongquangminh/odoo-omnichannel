@@ -110,7 +110,7 @@ class OmniStoreInvoice(models.Model):
                     raise ValidationError(self.env._(
                         'Account %(acc)s does not belong to company %(company)s.',
                         acc=account.display_name, company=company.name))
-                if not account.account_type.startswith(('expense', 'income')):
+                if not (account.account_type or '').startswith(('expense', 'income')):
                     raise ValidationError(self.env._(
                         '%(label)s must be an expense or income account (%(acc)s).',
                         label=label, acc=account.display_name))

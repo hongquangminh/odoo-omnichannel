@@ -25,7 +25,7 @@ def build_invoice_xml(*, number='1000001', series='K26TAC', form='1', issued='20
                       seller_vat='0100000001', buyer_vat='0300000002', shop_id='99000001', username='demo.shop',
                       lines=DEFAULT_LINES, month='09/2026', totals=None, doctype='', bom=False, stylesheet=True,
                       crlf=False, drop_tax_tag=False, signing='2026-10-04T05:36:20', rate='8%', root='HDon',
-                      pbn='2.1.0', tchdon=None, hdcttchinh=None):
+                      pbn='2.1.0', tchdon=None, hdcttchinh=None, related=None):
     """An invoice shaped like the real TT78 file (spec §2.2) with invented parties and amounts.
 
     Lines contain a fee key or name, net amount, optional tax amount and optional tax rate.
@@ -61,11 +61,16 @@ def build_invoice_xml(*, number='1000001', series='K26TAC', form='1', issued='20
     version = '' if pbn is None else f'<PBan>{pbn}</PBan>'
     lease_value = adjust if hdcttchinh is None else hdcttchinh
     lease = '' if lease_value is None else f'<HDCTTChinh>{lease_value}</HDCTTChinh>'
-    related = '' if tchdon is None else f'<TTHDLQuan><TCHDon>{tchdon}</TCHDon></TTHDLQuan>'
+    if tchdon is not None:
+        related = {**(related or {}), 'TCHDon': tchdon}
+    related_xml = ''
+    if related is not None:
+        children = ''.join(f'<{tag}>{value}</{tag}>' for tag, value in related.items())
+        related_xml = f'<TTHDLQuan>{children}</TTHDLQuan>'
     body = (
         f'<{root}><DLHDon Id="data123"><TTChung>{version}<THDon>Hóa đơn giá trị gia tăng</THDon>'
         f'<KHMSHDon>{form}</KHMSHDon><KHHDon>{series}</KHHDon><SHDon>{number}</SHDon><NLap>{issued}</NLap>'
-        f'{lease}<DVTTe>{currency}</DVTTe><TGia>1</TGia>{related}</TTChung>'
+        f'{lease}<DVTTe>{currency}</DVTTe><TGia>1</TGia>{related_xml}</TTChung>'
         f'<NDHDon><NBan><Ten>CÔNG TY DEMO SELLER</Ten><MST>{seller_vat}</MST></NBan>'
         f'<NMua><Ten>CÔNG TY DEMO BUYER</Ten><MST>{buyer_vat}</MST><HVTNMHang>{username}</HVTNMHang></NMua>'
         f'<DSHHDVu>{"".join(items)}</DSHHDVu>'
