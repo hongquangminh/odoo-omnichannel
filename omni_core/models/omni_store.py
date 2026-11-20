@@ -27,6 +27,15 @@ class MailActivity(models.Model):
         "(res_model, res_id, omni_alert_key) WHERE active IS TRUE AND omni_alert_key IS NOT NULL"
     )
 
+    def action_feedback(self, feedback=False, attachment_ids=None):
+        """Flush archived keyed activities so their keys can be reused immediately."""
+        result = super().action_feedback(feedback=feedback, attachment_ids=attachment_ids)
+        # Odoo can delete activities whose parent is gone.
+        keyed = self.exists().filtered("omni_alert_key")
+        if keyed:
+            keyed.flush_recordset(["active"])
+        return result
+
 
 class OmniStore(models.Model):
     """Core omnichannel store configuration and operations."""
