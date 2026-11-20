@@ -1,6 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Omnichannel adapter definitions."""
 
+from collections.abc import Iterator
+
 
 class OmniAdapter:
     """Base adapter class for omnichannel integrations."""
@@ -33,6 +35,6 @@ class OmniAdapter:
         """Fetch stock locations from external channel."""
         raise NotImplementedError
 
-    def export_inventory(self, data: dict) -> list[tuple]:
-        """Export stock levels to external channel."""
+    def iter_export_inventory(self, data: dict) -> Iterator[list[tuple[str, str, str]]]:
+        """Export stock levels, yielding per-code outcomes after each external request."""
         raise NotImplementedError

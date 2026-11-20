@@ -198,7 +198,12 @@ class TestReturnFoundation(ReturnCase):
         origin, _invoice = self.make_origin([(100000, 1)], deliver=False, invoice=False)
         with patch.object(type(self.env["sale.order.line"]), "_omni_skip_return_quantity_check", return_value=True):
             order = self.make_return(origin, {origin.order_line: 1})
-        self.assertFalse(order.order_line._omni_origin_out_move_for_return(1))
+        move = self.env["stock.move"].new({
+            "product_id": order.order_line.product_id.id,
+            "uom_id": order.order_line.product_uom_id.id,
+            "product_uom_qty": 1,
+        })
+        self.assertFalse(order.order_line._omni_origin_out_move_for_return(move))
         self.assertFalse(order.order_line.move_ids)
 
     def test_origin_move_two_deliveries(self):
@@ -215,7 +220,30 @@ class TestReturnFoundation(ReturnCase):
         self.assertEqual(order.picking_ids.move_ids.origin_returned_move_id, second.move_ids)
         next_order = self.make_return(origin, {origin.order_line: 1}, confirm=True)
         self.assertEqual(next_order.picking_ids.move_ids.origin_returned_move_id, first.move_ids)
-        self.assertFalse(next_order.order_line._omni_origin_out_move_for_return(1))
+        move = self.env["stock.move"].new({
+            "product_id": next_order.order_line.product_id.id,
+            "uom_id": next_order.order_line.product_uom_id.id,
+            "product_uom_qty": 1,
+        })
+        self.assertFalse(next_order.order_line._omni_origin_out_move_for_return(move))
+
+    def test_origin_move_split_delivery_plain(self):
+        """A plain line delivered twice picks the earliest move that still covers the return."""
+        self.receive(3, 60000)
+        origin, _invoice = self.make_origin([(100000, 3)], deliver=False, invoice=False)
+        first = origin.picking_ids
+        first.move_ids.write({"quantity": 1, "picked": True})
+        first.with_context(cancel_backorder=False)._action_done()
+        self.validate_picking(first.backorder_ids)
+        self.assertEqual(origin.order_line.qty_delivered, 3)
+        order = self.make_return(origin, {origin.order_line: 1})
+        line = order.order_line
+        move = self.env["stock.move"].new({
+            "product_id": line.product_id.id,
+            "uom_id": line.product_uom_id.id,
+            "product_uom_qty": 1,
+        })
+        self.assertEqual(line._omni_origin_out_move_for_return(move), first.move_ids)
 
     def test_origin_move_fallback_to_earliest_remaining(self):
         """A request spanning deliveries uses the earliest still available move."""

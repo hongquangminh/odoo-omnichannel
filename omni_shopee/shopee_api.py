@@ -6,7 +6,8 @@
 """Shopee API client adapter for Odoo Omnichannel."""
 
 import base64
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
@@ -30,6 +31,15 @@ from .product_code import build_attribute_value_code, build_product_code, normal
 
 _logger = logging.getLogger(__name__)
 _lt = LazyTranslate(__name__, default_lang='en_US')
+
+_INVENTORY_OUTCOME_RANK = {'delivered': 0, 'refused': 1, 'failed': 2}
+_PROMOTION_MARKERS = ('reserved', 'promotion')
+
+
+def _is_promotion_rejection(text):
+    """Shopee refuses a stock update while stock is reserved for a running promotion."""
+    lowered = (text or '').lower()
+    return any(marker in lowered for marker in _PROMOTION_MARKERS)
 
 
 class ProductType:
@@ -207,7 +217,7 @@ class ShopeeAPIClient(OmniAdapter):
             ),
         }
 
-    def check_and_refresh_token(self, force=False):
+    def check_and_refresh_token(self, force=False, nowait=False):
         if not force and self._token_is_fresh(self.get_settings_value('access_token_expiration_date')):
             return False
         partner_id = self.get_settings_value('partner_id')
@@ -219,7 +229,7 @@ class ShopeeAPIClient(OmniAdapter):
         if not store:
             return False
 
-        with store._shopee_token_session() as token_rec:
+        with store._shopee_token_session(nowait=nowait) as token_rec:
             stored_refresh = getattr(token_rec, 'refresh_token', None) or ''
             stored_key = getattr(token_rec, 'access_token', None) or ''
             stored_exp_dt = getattr(token_rec, 'token_expire_datetime', None)
@@ -274,8 +284,9 @@ class ShopeeAPIClient(OmniAdapter):
         portal = const.SELLER_PORTAL_URLS.get('VN', 'https://banhang.shopee.vn')
         return f'{portal}/portal/product/{external_product_code}'
 
-    def _shopee_request_once(self, operation, method='GET', params=None, body=None, is_file=False):
-        self.check_and_refresh_token()
+    def _shopee_request_once(self, operation, method='GET', params=None, body=None, is_file=False,
+                             token_nowait=False):
+        self.check_and_refresh_token(nowait=token_nowait)
         base_url = self._get_base_url()
         path = const.API_OPERATIONS_MAPPING[operation]['url_path']
         url = f'{base_url}{path}'
@@ -353,18 +364,30 @@ class ShopeeAPIClient(OmniAdapter):
             return data.get('response', data)
         return resp.content
 
-    def _shopee_request(self, operation, method='GET', params=None, body=None, is_file=False):
+    def _shopee_request(self, operation, method='GET', params=None, body=None, is_file=False,
+                        replay_on_auth=True, token_nowait=False):
         try:
-            return self._shopee_request_once(operation, method, params, body, is_file)
+            return self._shopee_request_once(
+                operation, method, params, body, is_file, token_nowait=token_nowait,
+            )
         except ShopeeAPIError as ex:
             if ex.base_code not in const.AUTH_ERROR_CODES:
+                raise
+            if not replay_on_auth:
+                _logger.warning(
+                    'Shopee "%s": %s rejected the access token, refreshing outside the request.',
+                    self._store_name, operation
+                )
+                self.check_and_refresh_token(force=True, nowait=True)
                 raise
             _logger.warning(
                 'Shopee "%s": %s rejected the access token, refreshing once.',
                 self._store_name, operation
             )
-            self.check_and_refresh_token(force=True)
-            return self._shopee_request_once(operation, method, params, body, is_file)
+            self.check_and_refresh_token(force=True, nowait=token_nowait)
+            return self._shopee_request_once(
+                operation, method, params, body, is_file, token_nowait=token_nowait,
+            )
 
     def _fetch_order_list(
         self, time_from, time_to, cursor='', page_size=const.ORDER_LIST_PAGE_SIZE,
@@ -677,12 +700,15 @@ class ShopeeAPIClient(OmniAdapter):
     def get_warehouse_detail(self):
         return self._shopee_request('get_warehouse_detail', method='GET')
 
-    def update_stock(self, item_id, stock_list):
+    def update_stock(self, item_id, stock_list, *, replay_on_auth=True, token_nowait=False):
         body = {
             'item_id': int(item_id),
             'stock_list': stock_list,
         }
-        return self._shopee_request('update_stock', method='POST', body=body)
+        return self._shopee_request(
+            'update_stock', method='POST', body=body,
+            replay_on_auth=replay_on_auth, token_nowait=token_nowait,
+        )
 
     def get_category(self):
         return self._shopee_request('get_category', method='GET')
@@ -901,15 +927,22 @@ class ShopeeAPIClient(OmniAdapter):
             'name': 'Shopee Default Warehouse',
         }]
 
-    def export_inventory(self, inventory):
-        _logger.info('Shopee "%s": export_inventory() for %d items', self._store_name, len(inventory))
-        results = []
-        if not inventory:
-            return results
+    def iter_export_inventory(self, inventory: dict) -> Iterator[list[tuple[str, str, str]]]:
+        """Push stock one request at a time and yield the final outcome of finished codes.
 
-        reported_codes = set()
+        Every step sends at most one update_stock request and then yields the codes whose
+        every part is answered. Locally refused codes are yielded first without a request.
+        A transient error fails the codes still pending and ends the generator, never raising;
+        the generator then returns True so the caller can rest the shop, otherwise it returns False.
+        """
+        _logger.info('Shopee "%s": iter_export_inventory() for %d items', self._store_name, len(inventory))
+        if not inventory:
+            return False
+
         items_data = defaultdict(list)
-        items_code_map = defaultdict(dict)
+        ordered_codes = []
+        local_results = []
+        code_parts = {}
 
         for external_code, data_list in inventory.items():
             try:
@@ -919,102 +952,128 @@ class ShopeeAPIClient(OmniAdapter):
                     'Shopee "%s": invalid external_code "%s": %s',
                     self._store_name, external_code, ex,
                 )
-                results.append((external_code, False, f'Invalid external_code format: {ex}'))
-                reported_codes.add(external_code)
+                local_results.append((external_code, 'refused', 'invalid_external_code'))
                 continue
 
-            if model_id not in items_code_map[item_id]:
-                items_code_map[item_id][model_id] = []
-            if external_code not in items_code_map[item_id][model_id]:
-                items_code_map[item_id][model_id].append(external_code)
-
+            stock_list = []
             for item_data in data_list:
                 raw_qty = item_data.get('qty', 0.0) or 0.0
-                normal_stock = max(0, int(raw_qty))
-                ext_loc_id = item_data.get('external_location_id')
-
                 stock_entry = {
                     'model_id': model_id,
-                    'normal_stock': normal_stock,
+                    'normal_stock': max(0, int(raw_qty)),
                 }
+                ext_loc_id = item_data.get('external_location_id')
                 if ext_loc_id and str(ext_loc_id) != const.DEFAULT_LOCATION_ID:
                     stock_entry['location_id'] = str(ext_loc_id)
+                stock_list.append(stock_entry)
 
-                items_data[item_id].append(stock_entry)
+            if not stock_list:
+                local_results.append((external_code, 'failed', 'no_stock_data'))
+                continue
+            ordered_codes.append(external_code)
+            code_parts[external_code] = len(stock_list)
+            items_data[item_id].extend((entry, external_code) for entry in stock_list)
 
-        for item_id, stock_list in items_data.items():
-            for i in range(0, len(stock_list), const.STOCK_CHUNK_SIZE):
-                chunk = stock_list[i:i + const.STOCK_CHUNK_SIZE]
-                chunk_model_ids = {entry['model_id'] for entry in chunk}
+        if local_results:
+            yield local_results
+        if not ordered_codes:
+            return False
+
+        outcomes = {}
+        remaining = dict(code_parts)
+        reported = set()
+
+        def resolve(codes, part_counts, status, reason):
+            for code in codes:
+                current = outcomes.get(code)
+                if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
+                    outcomes[code] = (status, reason)
+                remaining[code] -= part_counts[code]
+
+        def drain():
+            batch = []
+            for code in ordered_codes:
+                if code in reported or remaining[code] > 0:
+                    continue
+                status, reason = outcomes.get(code, ('failed', 'no_stock_data'))
+                batch.append((code, status, reason))
+                reported.add(code)
+            return batch
+
+        def fail_pending(reason):
+            for code in ordered_codes:
+                if code in reported:
+                    continue
+                outcomes[code] = ('failed', reason)
+                remaining[code] = 0
+            return drain()
+
+        for item_id, stock_data in items_data.items():
+            for start in range(0, len(stock_data), const.STOCK_CHUNK_SIZE):
+                chunk = stock_data[start:start + const.STOCK_CHUNK_SIZE]
+                part_counts = Counter(code for _, code in chunk)
+                model_codes = defaultdict(set)
+                for entry, code in chunk:
+                    model_codes[entry['model_id']].add(code)
                 try:
-                    response = self.update_stock(item_id, chunk)
-                    success_data = response.get('success_stock') or response
-
+                    response = self.update_stock(
+                        item_id,
+                        [entry for entry, _ in chunk],
+                        replay_on_auth=False,
+                        token_nowait=True,
+                    )
+                except ShopeeAPIError as ex:
+                    if _is_promotion_rejection(ex.error_message):
+                        req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
+                        _logger.warning(
+                            'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
+                            self._store_name, item_id, ex.error_code, req_info,
+                        )
+                        for codes in model_codes.values():
+                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
+                    elif is_transient_error(ex):
+                        _logger.warning(
+                            'Shopee "%s": inventory export stopped on item %s: %s',
+                            self._store_name, item_id, type(ex).__name__,
+                        )
+                        yield fail_pending(type(ex).__name__)
+                        return True
+                    else:
+                        reason = str(ex)
+                        _logger.error(
+                            'Shopee "%s": failed to update stock for item %s: %s',
+                            self._store_name, item_id, reason,
+                        )
+                        for codes in model_codes.values():
+                            resolve(codes, part_counts, 'failed', reason)
+                except Exception as ex:  # pylint: disable=broad-except
+                    _logger.warning(
+                        'Shopee "%s": inventory export stopped on item %s: %s',
+                        self._store_name, item_id, type(ex).__name__,
+                    )
+                    yield fail_pending(type(ex).__name__)
+                    return True
+                else:
                     failed_models = {}
                     for fail_entry in (response.get('failure_stock') or []):
                         f_mid = fail_entry.get('model_id')
                         f_reason = (
                             fail_entry.get('failed_reason')
                             or fail_entry.get('failure_reason')
-                            or 'Stock update failed'
+                            or ''
                         )
                         if f_mid is not None:
                             failed_models[f_mid] = f_reason
-
-                    for m_id in chunk_model_ids:
-                        for code in items_code_map[item_id].get(m_id, []):
-                            if code in reported_codes:
-                                continue
-                            if m_id in failed_models:
-                                results.append((code, False, failed_models[m_id]))
-                            else:
-                                results.append((code, success_data, ''))
-                            reported_codes.add(code)
-                except ShopeeAPIError as ex:
-                    err_text = (ex.error_message or '').lower()
-                    if 'reserved' in err_text or 'promotion' in err_text:
-                        req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
-                        _logger.warning(
-                            'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
-                            self._store_name, item_id, ex.error_code, req_info,
-                        )
-                        for m_id in chunk_model_ids:
-                            for code in items_code_map[item_id].get(m_id, []):
-                                if code not in reported_codes:
-                                    results.append(
-                                        (code, {'skipped': True, 'reason': 'promotion_reserved_stock'}, '')
-                                    )
-                                    reported_codes.add(code)
-                    else:
-                        reraise_if_transient(self._bound_env(), ex)
-                        _logger.error(
-                            'Shopee "%s": failed to update stock for item %s: %s',
-                            self._store_name, item_id, ex,
-                        )
-                        for m_id in chunk_model_ids:
-                            for code in items_code_map[item_id].get(m_id, []):
-                                if code not in reported_codes:
-                                    results.append((code, False, str(ex)))
-                                    reported_codes.add(code)
-                except Exception as ex:
-                    reraise_if_transient(self._bound_env(), ex)
-                    error_msg = str(ex)
-                    _logger.error(
-                        'Shopee "%s": unexpected error updating stock for item %s: %s',
-                        self._store_name, item_id, error_msg,
-                    )
-                    for m_id in chunk_model_ids:
-                        for code in items_code_map[item_id].get(m_id, []):
-                            if code not in reported_codes:
-                                results.append((code, False, error_msg))
-                                reported_codes.add(code)
-
-        for code in inventory:
-            if code not in reported_codes:
-                results.append((code, False, 'No stock data provided'))
-                reported_codes.add(code)
-
-        return results
+                    for m_id, codes in model_codes.items():
+                        reason = failed_models.get(m_id)
+                        if reason is None:
+                            resolve(codes, part_counts, 'delivered', '')
+                        elif _is_promotion_rejection(reason):
+                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
+                        else:
+                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
+                yield drain()
+        return False
 
     def get_return_list(
         self, page_no=0, page_size=const.RETURN_LIST_PAGE_SIZE,

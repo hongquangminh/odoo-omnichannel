@@ -22,3 +22,14 @@ class ProductProduct(models.Model):
         for product in self:
             product.price_extra += product.omni_variant_extra_price
         return res
+
+    @api.private
+    def _omni_is_inventory_tracked(self) -> bool:
+        """Whether this product's stock level must be pushed to omnichannel stores."""
+        self.ensure_one()
+        return self.is_storable
+
+    @api.private
+    def _omni_inventory_affected_products(self):
+        """Products whose stock level changes along with this recordset, for the current company."""
+        return self

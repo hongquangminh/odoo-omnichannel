@@ -1,0 +1,224 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access
+"""Snapshot kit recipe at procurement and count delivered kits from stored units."""
+
+import math
+
+from odoo import fields, models
+from odoo.exceptions import AccessError
+from odoo.tools import float_round
+
+
+class SaleOrderLine(models.Model):
+    """Store immutable kit component recipes and compute historical delivered kit counts."""
+
+    _inherit = "sale.order.line"
+
+    omni_kit_recipe = fields.Json(
+        string="Kit Recipe Snapshot", readonly=True, copy=False,
+    )
+    omni_kit_recipe_mixed = fields.Boolean(
+        string="Mixed Kit Recipe", readonly=True, copy=False,
+    )
+
+    def _prepare_create_values(self, vals_list):
+        # Checked after ORM defaults (ir.default, context) are resolved, so no default can carry evidence.
+        vals_list = super()._prepare_create_values(vals_list)
+        self._omni_check_recipe_evidence(*vals_list)
+        return vals_list
+
+    def write(self, vals):
+        self._omni_check_recipe_evidence(vals)
+        return super().write(vals)
+
+    def _omni_check_recipe_evidence(self, *vals_list):
+        """Only server-side procurement (sudo) may set the recipe evidence; env.su cannot be faked over RPC."""
+        if self.env.su:
+            return
+        fields_ = ("omni_kit_recipe", "omni_kit_recipe_mixed")
+        if any(name in vals for vals in vals_list for name in fields_):
+            raise AccessError(self.env._("The kit recipe of a sales order line is set by procurement only."))
+
+    def _action_launch_stock_rule(self, *, previous_product_uom_qty=False):
+        batch = {}
+        res = super(
+            SaleOrderLine,
+            self.with_context(omni_kit_procurement_recorder=batch.__setitem__),
+        )._action_launch_stock_rule(previous_product_uom_qty=previous_product_uom_qty)
+        for line_id, (product_qty, procurement_uom, before) in batch.items():
+            self.browse(line_id)._omni_record_kit_recipe_snapshot(
+                product_qty, procurement_uom, before,
+            )
+        return res
+
+    def _create_procurements(self, product_qty, procurement_uom, values):
+        recorder = self.env.context.get("omni_kit_procurement_recorder")
+        if callable(recorder) and self.product_uom_qty > 0 and product_qty > 0:
+            recorder(self.id, (product_qty, procurement_uom, self._omni_kit_demand_snapshot()))
+        return super()._create_procurements(product_qty, procurement_uom, values)
+
+    def _omni_kit_demand_snapshot(self):
+        """Return customer-bound kit component demand mapped by product_id -> (uom, qty)."""
+        self.ensure_one()
+        stored = (self.omni_kit_recipe or {}).get("components", {})
+        uom_model = self.env["uom.uom"]
+        demand = {}
+        moves = self.move_ids.filtered(
+            lambda m: m.state != "cancel"
+            and m.bom_line_id
+            and m.location_dest_id.usage == "customer"
+            and not m.origin_returned_move_id
+        )
+        for move in moves:
+            pid = move.product_id.id
+            if pid not in demand:
+                stored_entry = stored.get(str(pid))
+                target_uom = uom_model.browse(stored_entry["uom_id"]) if stored_entry else move.uom_id
+                demand[pid] = [target_uom, 0.0]
+            target_uom = demand[pid][0]
+            demand[pid][1] += move.uom_id._compute_quantity(
+                move.product_uom_qty, target_uom, round=False,
+            )
+        return {pid: (pair[0], pair[1]) for pid, pair in demand.items()}
+
+    def _omni_kit_demand_delta(self, before):
+        """Return positive customer-bound component demand added since before."""
+        delta = {}
+        for pid, (uom, after_qty) in self._omni_kit_demand_snapshot().items():
+            before_qty = 0.0
+            if pid in before:
+                before_uom, raw_before = before[pid]
+                before_qty = before_uom._compute_quantity(raw_before, uom, round=False)
+            diff = after_qty - before_qty
+            if uom.compare(diff, 0.0) > 0:
+                delta[pid] = (uom, diff)
+        return delta
+
+    def _omni_record_kit_recipe_snapshot(self, product_qty, procurement_uom, before):
+        """Record first kit recipe or flag omni_kit_recipe_mixed when later demand differs."""
+        self.ensure_one()
+        delta = self._omni_kit_demand_delta(before)
+        if not delta:
+            return
+        kit_uom = (
+            self.env["uom.uom"].browse(self.omni_kit_recipe["kit_uom_id"])
+            if self.omni_kit_recipe
+            else self.product_uom_id
+        )
+        kit_qty = procurement_uom._compute_quantity(product_qty, kit_uom, round=False)
+        if kit_uom.compare(kit_qty, 0.0) <= 0:
+            return
+        if not self.omni_kit_recipe:
+            # sudo: the guard in write() reserves the recipe evidence for this server-side procurement path.
+            self.sudo().omni_kit_recipe = {
+                "kit_uom_id": kit_uom.id,
+                "components": {
+                    str(pid): {"uom_id": uom.id, "qty": qty / kit_qty}
+                    for pid, (uom, qty) in delta.items()
+                },
+            }
+            return
+        new_recipe = {pid: qty / kit_qty for pid, (_uom, qty) in delta.items()}
+        if not self._omni_kit_recipe_matches(new_recipe):
+            self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
+
+    def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
+        """Compute per-kit component quantities the current BoM would procure for kit_qty."""
+        self.ensure_one()
+        if not kit_qty or kit_qty <= 0:
+            return {}
+        company = self.company_id or self.order_id.company_id
+        bom = self.env["mrp.bom"].with_company(company).with_context(
+            company_id=company.id,
+        )._bom_find(
+            self.product_id, company_id=company.id, bom_type="phantom",
+        )[self.product_id]
+        if not bom:
+            return {}
+        kit_uom = (
+            self.env["uom.uom"].browse(self.omni_kit_recipe["kit_uom_id"])
+            if self.omni_kit_recipe
+            else self.product_uom_id
+        )
+        product_qty, procurement_uom = kit_uom._adjust_uom_quantities(
+            kit_qty, self.product_id.uom_id,
+        )
+        order_qty = procurement_uom._compute_quantity(product_qty, bom.uom_id, round=False)
+        _dummy, bom_sub_lines = bom.explode(
+            self.product_id,
+            order_qty / bom.product_qty,
+            never_attribute_values=self.product_no_variant_attribute_value_ids,
+        )
+        return self._omni_aggregate_bom_sub_lines(bom_sub_lines, kit_qty)
+
+    def _omni_aggregate_bom_sub_lines(self, bom_sub_lines, kit_qty):
+        """Aggregate exploded BoM lines into stored component UoMs per 1 kit_uom."""
+        stored_components = (self.omni_kit_recipe or {}).get("components", {})
+        uom_model = self.env["uom.uom"]
+        recipe = {}
+        rule = self.env["stock.rule"]
+        for bom_line, bom_line_data in bom_sub_lines:
+            component_qty, proc_uom = bom_line.uom_id._adjust_uom_quantities(
+                bom_line_data["qty"], bom_line.product_id.uom_id,
+            )
+            # Same eligibility native procurement applies: services and zero quantities create no move.
+            if rule._skip_procurement(rule.Procurement(
+                bom_line.product_id, component_qty, proc_uom, False, False, False, False, {},
+            )):
+                continue
+            stored = stored_components.get(str(bom_line.product_id.id))
+            if stored:
+                component_qty = proc_uom._compute_quantity(
+                    component_qty, uom_model.browse(stored["uom_id"]), round=False,
+                )
+            pid = bom_line.product_id.id
+            recipe[pid] = recipe.get(pid, 0.0) + (component_qty / kit_qty)
+        return recipe
+
+    def _omni_kit_delivered_count(self) -> float:
+        """Return floored minimum delivered kit ratio in the stored kit UoM."""
+        self.ensure_one()
+        if not self.omni_kit_recipe:
+            return self.qty_delivered
+        components = self.omni_kit_recipe.get("components", {})
+        if not components:
+            return self.qty_delivered
+        done_moves = self.move_ids.filtered(
+            lambda m: m.state == "done"
+            and m.location_dest_id.usage == "customer"
+            and not m.origin_returned_move_id
+        )
+        uom_model = self.env["uom.uom"]
+        ratios = []
+        for pid_str, comp_data in components.items():
+            needed = comp_data["qty"]
+            comp_uom = uom_model.browse(comp_data["uom_id"])
+            if needed <= 0:
+                continue
+            pid = int(pid_str)
+            out_done = sum(
+                m.uom_id._compute_quantity(m.quantity, comp_uom, round=False)
+                for m in done_moves
+                if m.product_id.id == pid
+            )
+            ratios.append(out_done / needed)
+        if not ratios:
+            return 0.0
+        min_ratio = min(ratios)
+        if min_ratio <= 0:
+            return 0.0
+        return float_round(min_ratio, precision_rounding=1.0, rounding_method="DOWN")
+
+    def _omni_kit_recipe_matches(self, recipe: dict) -> bool:
+        """Compare component set and quantities against the stored snapshot using stored UoMs."""
+        self.ensure_one()
+        if not self.omni_kit_recipe:
+            return False
+        stored = self.omni_kit_recipe.get("components", {})
+        if set(recipe.keys()) != {int(pid) for pid in stored}:
+            return False
+        for pid_str, comp_data in stored.items():
+            # Relative: ratios can be far below UoM rounding (1e-10); UoM conversion noise is ~1e-16.
+            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=0.0):
+                return False
+        return True

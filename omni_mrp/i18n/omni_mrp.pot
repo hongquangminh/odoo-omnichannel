@@ -1,0 +1,128 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_mrp
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-20 04:49+0000\n"
+"PO-Revision-Date: 2026-11-20 04:49+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom
+msgid "Bill of Material"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom_line
+msgid "Bill of Material Line"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__id
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__id
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__id
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.module.module,summary:base.module_omni_mrp
+msgid "Kit (phantom BoM) support for omnichannel stock and returns"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe
+msgid "Kit Recipe Snapshot"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe_mixed
+msgid "Mixed Kit Recipe"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.module.module,shortdesc:base.module_omni_mrp
+msgid "Omnichannel MRP"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.module.module,description:base.module_omni_mrp
+msgid ""
+"Omnichannel MRP — Odoo 20\n"
+"=========================\n"
+"\n"
+"Sells Shopee combos as **kits** (``phantom`` bills of materials) and keeps their\n"
+"stock on the marketplace current. Depends on ``omni_core``, ``mrp`` and\n"
+"``sale_mrp`` (Community). Tests never call the real API.\n"
+"\n"
+"How to declare a combo\n"
+"----------------------\n"
+"\n"
+"1. Create the combo as a **goods** product and turn **Track Inventory\n"
+"   (``is_storable``) ON. This is required.** Odoo 20 only values storable products\n"
+"   (``_compute_valuation``): without it neither the sale nor the return of the combo\n"
+"   has any cost of goods (the gate measured 0 instead of the expected reversal).\n"
+"   Do not receive stock for the combo itself; a kit has no quant of its own, its\n"
+"   stock is computed from its components.\n"
+"2. Give it a BoM of type **Kit** (``phantom``) listing the components. Components\n"
+"   must be storable.\n"
+"3. Map the combo to the Shopee listing SKU. Components do not need a mapping.\n"
+"4. Avoid editing the BoM of a combo that is on sale. A return of an order sold before\n"
+"   the edit is held in draft (see ``omni_shopee_return_mrp``).\n"
+"\n"
+"Stock pushed for kits\n"
+"---------------------\n"
+"\n"
+"* A kit is pushed with the quantity field configured on the store, read at the\n"
+"  store location and company; Odoo computes kit availability itself.\n"
+"* A change of any component also queues every parent kit (nested kits included, in\n"
+"  every company that has an eligible store).\n"
+"* Creating, editing, archiving or deleting a kit BoM or its lines, changing its\n"
+"  product or its type queues the kit product before and after the change. A product\n"
+"  that was mapped and stops being a kit (and is no longer storable) is pushed once\n"
+"  with quantity 0.\n"
+"* The sold recipe is stored on the sale order line when Odoo creates the component\n"
+"  moves of the sale: ``omni_kit_recipe`` (kit unit and per-kit component quantities\n"
+"  in their own units) and ``omni_kit_recipe_mixed`` when later procurements\n"
+"  disagree. Returns use this snapshot, never the current BoM.\n"
+"\n"
+"Deployment requirements\n"
+"-----------------------\n"
+"\n"
+"The dispatcher is configured in ``omni_core`` (see its README): ``max_cron_threads``\n"
+"at least 2, and the dispatcher cron enabled. Exceptions to the 5-minute target\n"
+"(forecast quantity, ``product_expiry``, refused listings, ledger write failures,\n"
+"shared components) are listed there too.\n"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_product_product
+msgid "Product Variant"
+msgstr ""
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_sale_order_line
+msgid "Sales Order Line"
+msgstr ""
+
+#. module: omni_mrp
+#. odoo-python
+#: code:addons/omni_mrp/models/sale_order_line.py:0
+msgid "The kit recipe of a sales order line is set by procurement only."
+msgstr ""

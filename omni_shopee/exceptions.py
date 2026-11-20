@@ -40,6 +40,10 @@ class ShopeeAPIError(Exception):
         return str(self.error_code or '').rpartition('.')[2]
 
 
+class ShopeeTokenBusy(Exception):
+    """Another transaction holds this shop's token lock and the caller refused to wait."""
+
+
 class ShopeeAuthError(UserError):
     """Shopee refused the token refresh with an authorisation error: the shop authorisation is gone."""
 

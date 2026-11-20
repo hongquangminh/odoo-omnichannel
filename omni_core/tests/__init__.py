@@ -10,5 +10,7 @@ from . import test_partner  # noqa: F401
 from . import test_order_state  # noqa: F401
 from . import test_invoice_date  # noqa: F401
 from . import test_inventory  # noqa: F401
+from . import test_inventory_dispatch  # noqa: F401
 from . import test_i18n  # noqa: F401
 from . import test_webhook_contract  # noqa: F401
+from . import test_inventory_change_log  # noqa: F401

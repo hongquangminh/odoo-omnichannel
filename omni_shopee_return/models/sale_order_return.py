@@ -68,6 +68,18 @@ class SaleOrder(models.Model):
         self.order_line._omni_validate_return_quantity_limit()
         return super().action_confirm()
 
+    def _omni_auto_confirm_failed_activity(self, return_sn, error):
+        """Schedule the generic confirmation-error activity after an auto-confirm failure."""
+        self.ensure_one()
+        self.activity_schedule(
+            'mail.mail_activity_data_todo',
+            summary=self.env._('Shopee Return Confirmation Error: %s', return_sn),
+            note=self.env._(
+                'Automatic confirmation failed: %s. Please check and confirm manually.', error,
+            ),
+            user_id=self.user_id.id or self.env.user.id
+        )
+
     def _omni_return_origin_invoice(self):
         """Select the source set first, then rank posted invoices within that set."""
         self.ensure_one()

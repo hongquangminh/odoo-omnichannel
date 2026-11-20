@@ -17,6 +17,33 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "%(count)s product code(s) refused: %(codes)s"
+msgstr "%(count)s mã sản phẩm bị từ chối: %(codes)s"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "%(more)s more not listed."
+msgstr "%(more)s mã khác không được liệt kê."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid ""
+"%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
+" %(delay)s minute(s)."
+msgstr ""
+"%(pending)s sản phẩm còn chờ, %(delivered)s sản phẩm đã đẩy trễ, độ trễ lớn "
+"nhất %(delay)s phút."
+
+#. module: omni_core
+#: model:ir.model.constraint,message:omni_core.constraint_omni_inventory_queue_store_product_uniq
+msgid "A product can only be queued once per store."
+msgstr "Mỗi sản phẩm chỉ được xếp hàng một lần trên mỗi cửa hàng."
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction
 msgid "Action Needed"
 msgstr "Tác vụ cần thiết"
@@ -92,6 +119,11 @@ msgid "Attachment Count"
 msgstr "Số lượng tệp đính kèm"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__attempts
+msgid "Attempts"
+msgstr "Số lần thử"
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_product_attribute_value
 msgid "Attribute Value"
 msgstr "Giá trị thuộc tính"
@@ -100,6 +132,12 @@ msgstr "Giá trị thuộc tính"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__auto_create_products
 msgid "Auto Create Products"
 msgstr "Tự tạo sản phẩm"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__bom_changed
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__bom_changed
+msgid "Bom Changed"
+msgstr "BoM đã đổi"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__cancel_order
@@ -122,6 +160,11 @@ msgstr ""
 #: code:addons/omni_core/models/omni_store.py:0
 msgid "Cannot modify non-checkpoint field(s): %s"
 msgstr "Không được sửa các trường ngoài mốc đồng bộ: %s"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_inventory_queue__priority__change
+msgid "Change"
+msgstr "Thay đổi"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__channel
@@ -211,6 +254,7 @@ msgstr "Tạo cửa hàng Omnichannel mới"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_uid
@@ -221,6 +265,7 @@ msgstr "Được tạo bởi"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_date
@@ -271,6 +316,8 @@ msgstr "Giảm giá: %s"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__display_name
@@ -282,6 +329,7 @@ msgstr "Giảm giá: %s"
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_core.field_stock_quant__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -306,12 +354,6 @@ msgstr "Kết thúc lúc"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Export Inventory"
 msgstr "Xuất tồn kho"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Export inventory failed for external code %(code)s: %(err)s"
-msgstr "Xuất tồn kho thất bại cho mã bên ngoài %(code)s: %(err)s"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__code
@@ -428,6 +470,11 @@ msgstr ""
 "context."
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__first_seen
+msgid "First Seen"
+msgstr "Ghi nhận lần đầu"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_follower_ids
 msgid "Followers"
 msgstr "Người theo dõi"
@@ -448,6 +495,16 @@ msgid "Free Quantity"
 msgstr "Số lượng khả dụng"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_full_sync_requested_at
+msgid "Full Inventory Sync Requested At"
+msgstr "Yêu cầu đồng bộ toàn bộ tồn lúc"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_inventory_queue__priority__full
+msgid "Full Sync"
+msgstr "Đồng bộ toàn bộ"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message
 msgid "Has Message"
 msgstr "Có tin nhắn"
@@ -462,6 +519,8 @@ msgstr "Giữ mốc"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__id
@@ -473,6 +532,7 @@ msgstr "Giữ mốc"
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_core.field_stock_quant__id
 msgid "ID"
 msgstr "ID"
 
@@ -586,6 +646,17 @@ msgstr "Trường số lượng tồn kho"
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid ""
+"Inventory export cannot start: the store must be active, have inventory "
+"export enabled and at least one external location mapped to a stock "
+"location."
+msgstr ""
+"Không thể bắt đầu xuất tồn kho: cửa hàng phải đang hoạt động, đã bật xuất "
+"tồn kho và có ít nhất một vị trí bên ngoài được ánh xạ tới vị trí kho."
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Invoice %(name)s could not be posted."
 msgstr "Không ghi sổ được hoá đơn %(name)s."
@@ -644,6 +715,7 @@ msgstr "Ngôn ngữ"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__last_error
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__last_error
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Last Error"
 msgstr "Lỗi cuối cùng"
@@ -662,6 +734,7 @@ msgstr "Thời điểm nhận đơn cuối"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_uid
@@ -672,11 +745,18 @@ msgstr "Cập nhật lần cuối bởi"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_date
 msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Last error: %(error)s"
+msgstr "Lỗi gần nhất: %(error)s"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
@@ -688,6 +768,11 @@ msgstr "Tên vị trí"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__location_ids
 msgid "Locations"
 msgstr "Vị trí"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__logged_at
+msgid "Logged At"
+msgstr "Ghi sổ lúc"
 
 #. module: omni_core
 #: model:ir.module.category,description:omni_core.module_category_omnichannel
@@ -760,6 +845,11 @@ msgid "Next Activity Type"
 msgstr "Loại hoạt động tiếp theo"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__next_attempt_at
+msgid "Next Attempt At"
+msgstr "Thử lại lúc"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__seq
 msgid "Next Expected Page"
 msgstr "Trang tiếp theo dự kiến"
@@ -786,6 +876,7 @@ msgstr "Không tiến triển"
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
+#: code:addons/omni_core/tests/test_inventory_dispatch.py:0
 msgid "No adapter configured for channel '%s'"
 msgstr "Chưa cấu hình adapter cho kênh '%s'"
 
@@ -818,12 +909,6 @@ msgid ""
 msgstr ""
 "Chưa cấu hình sản phẩm vận chuyển trên cửa hàng %(store)s để tạo đơn vị vận "
 "chuyển %(carrier)s."
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "No stock locations mapped for store '%(store)s'."
-msgstr "Chưa ánh xạ vị trí kho cho cửa hàng '%(store)s'."
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__channel__none
@@ -884,6 +969,153 @@ msgid "Omnichannel Core"
 msgstr "Omnichannel Core"
 
 #. module: omni_core
+#: model:ir.module.module,description:base.module_omni_core
+msgid ""
+"Omnichannel Core — Odoo 20\n"
+"==========================\n"
+"\n"
+"Shared framework for marketplace connectors (stores, webhooks, raw input,\n"
+"order building, mappings, customers, state processing). This file documents the\n"
+"**inventory dispatch** introduced by the kit / real-time stock slice; the other\n"
+"parts are described in the root ``README.md``.\n"
+"\n"
+"Inventory dispatch (one sender)\n"
+"-------------------------------\n"
+"\n"
+"Every inventory push, automatic or manual, goes through one global dispatcher cron,\n"
+"``omni_core.ir_cron_omni_inventory_dispatch`` (every minute).\n"
+"\n"
+"* Stock transactions append the product id to ``omni.inventory.change`` with a raw\n"
+"  SQL insert in a savepoint (the hook on ``stock.quant`` create/write of\n"
+"  ``quantity`` or ``reserved_quantity``). The hook reads no store and calls no API.\n"
+"* The dispatcher moves ledger rows into ``omni.inventory.queue`` (one row per store\n"
+"  and product), takes at most 50 products per store, sends one request per step and\n"
+"  commits after each request, rotating between stores.\n"
+"* Failed products back off 1, 2, 4 … up to 15 minutes; refused codes (the marketplace\n"
+"  rejects them for good) are deleted and reported in one activity per store. That\n"
+"  activity keeps every refused code listed until the recipient marks it done, because\n"
+"  the queue row of a refused code no longer exists. The note lists at most 20 new\n"
+"  codes per refusal and says how many more were not listed. A refused row whose\n"
+"  product changed again while the request ran is kept, like a delivered one.\n"
+"* A request that fails for the whole shop (rate limit, busy token) fails the batch\n"
+"  once and rests that shop until the next run, so the rest of its backlog is not\n"
+"  failed in the same run.\n"
+"* Target: a changed quantity reaches the marketplace within **5 minutes**, or the\n"
+"  store's alert user gets one **late inventory push** activity (key\n"
+"  ``omni_inventory_late:<store id>``). That activity never completes itself: the\n"
+"  recipient reads it and marks it done. Refused codes use the key\n"
+"  ``omni_inventory_refused:<store id>``.\n"
+"\n"
+"Required configuration\n"
+"----------------------\n"
+"\n"
+"* ``max_cron_threads`` must be **at least 2**. The 5-minute target needs a free cron\n"
+"  thread; if long crons (escrow, order import) hold every thread, pushes are late\n"
+"  and the late activity is raised as soon as the dispatcher runs again.\n"
+"* The dispatcher cron is enabled by default.\n"
+"* **Superuser exception.** The dispatcher cron runs as ``base.user_root`` on purpose.\n"
+"  This differs from the escrow and return crons of slice 2, which stop when\n"
+"  ``env.su`` is true (see the root ``README.md``). The dispatcher only reads the\n"
+"  ledger, queue, mappings and quantities, calls the adapter, writes the queue and\n"
+"  deletes ledger rows, and writes the alert activities. It writes no order and no\n"
+"  accounting entry, and the only values that reach it from users are product ids in\n"
+"  the ledger and store ids in full-sync requests.\n"
+"\n"
+"What only queues work\n"
+"---------------------\n"
+"\n"
+"The hourly per-store cron, the **Export Inventory** button and re-enabling inventory\n"
+"export on a store no longer send anything. They set\n"
+"``inventory_full_sync_requested_at``; the dispatcher then queues every mapped\n"
+"product at low priority. A large store can need several dispatcher runs. Full syncs\n"
+"never count towards the 5-minute target and never raise the late activity.\n"
+"The button raises an error when the store cannot export (inactive, export off, or no\n"
+"location mapped); the hourly cron stays silent in that case.\n"
+"\n"
+"Exceptions to the 5-minute target\n"
+"---------------------------------\n"
+"\n"
+"* ``virtual_available`` (forecast) changes do not go through quants: only the hourly\n"
+"  full sync pushes them.\n"
+"* With ``product_expiry``, ``free_qty`` also drops when a lot expires or its removal\n"
+"  date is edited, which does not go through quants: hourly full sync only.\n"
+"* A listing refused by the marketplace (for example a promotion restriction): one\n"
+"  activity, no retry.\n"
+"* A failure writing the ledger is logged and skipped so the stock transaction\n"
+"  survives: the hourly full sync repairs it.\n"
+"* With shared components the total sellable quantity over several kits can exceed\n"
+"  real stock.\n"
+msgstr ""
+"Omnichannel Core — Odoo 20\n"
+"==========================\n"
+"\n"
+"Khung dùng chung cho các connector sàn thương mại điện tử (cửa hàng, webhook, dữ liệu thô,\n"
+"dựng đơn, ánh xạ, khách hàng, xử lý theo trạng thái). Tệp này mô tả phần **đẩy tồn** của lát\n"
+"kit / tồn kho thời gian thực; các phần còn lại nằm trong ``README.md`` ở thư mục gốc.\n"
+"\n"
+"Đẩy tồn (một đường gửi duy nhất)\n"
+"--------------------------------\n"
+"\n"
+"Mọi lần đẩy tồn, tự động hay bấm tay, đều đi qua một cron bộ đẩy toàn cục,\n"
+"``omni_core.ir_cron_omni_inventory_dispatch`` (mỗi phút).\n"
+"\n"
+"* Giao dịch kho ghi id sản phẩm vào ``omni.inventory.change`` bằng SQL trực tiếp trong một\n"
+"  savepoint (điểm móc trên ``stock.quant`` khi tạo hoặc ghi ``quantity`` hoặc\n"
+"  ``reserved_quantity``). Điểm móc không đọc cửa hàng và không gọi API.\n"
+"* Bộ đẩy chuyển các dòng sổ vào ``omni.inventory.queue`` (mỗi cửa hàng và sản phẩm một dòng),\n"
+"  lấy tối đa 50 sản phẩm mỗi cửa hàng, gửi một request mỗi bước và commit sau mỗi request,\n"
+"  xoay vòng giữa các cửa hàng.\n"
+"* Sản phẩm gửi lỗi được lùi dần 1, 2, 4 … tối đa 15 phút; mã bị từ chối (sàn từ chối vĩnh viễn)\n"
+"  bị xoá và được báo trong một activity cho mỗi cửa hàng. Activity đó giữ mọi mã bị từ chối\n"
+"  trong danh sách cho tới khi người nhận đánh dấu xong, vì dòng hàng chờ của mã bị từ chối\n"
+"  không còn nữa. Ghi chú liệt kê tối đa 20 mã mới cho mỗi lần từ chối và nói rõ còn bao nhiêu\n"
+"  mã không được liệt kê. Dòng bị từ chối mà sản phẩm lại thay đổi trong lúc request chạy sẽ được\n"
+"  giữ lại, giống dòng đã gửi xong.\n"
+"* Một request lỗi trên toàn cửa hàng (giới hạn tốc độ, token bận) làm hỏng batch đó một lần rồi\n"
+"  cho cửa hàng nghỉ tới lượt chạy sau, nên phần còn lại của hàng chờ không bị đánh lỗi trong\n"
+"  cùng lượt chạy.\n"
+"* Mục tiêu: số lượng thay đổi lên sàn trong vòng **5 phút**, nếu không người nhận cảnh báo của\n"
+"  cửa hàng có một activity **đẩy tồn trễ** (khoá ``omni_inventory_late:<store id>``).\n"
+"  Activity đó không tự hoàn tất: người nhận đọc rồi đánh dấu xong. Mã bị từ chối dùng khoá\n"
+"  ``omni_inventory_refused:<store id>``.\n"
+"\n"
+"Cấu hình bắt buộc\n"
+"-----------------\n"
+"\n"
+"* ``max_cron_threads`` phải **ít nhất 2**. Mốc 5 phút cần một luồng cron rảnh; nếu các cron\n"
+"  dài (escrow, nhập đơn) giữ hết luồng thì việc đẩy bị trễ và activity trễ được tạo ngay khi\n"
+"  bộ đẩy chạy lại.\n"
+"* Cron bộ đẩy được bật sẵn.\n"
+"* **Ngoại lệ superuser.** Cron bộ đẩy chạy bằng ``base.user_root`` có chủ đích. Điều này khác\n"
+"  với các cron escrow và hoàn hàng của lát 2, vốn dừng khi ``env.su`` đúng (xem\n"
+"  ``README.md`` gốc). Bộ đẩy chỉ đọc sổ, hàng chờ, ánh xạ và số lượng tồn, gọi adapter, ghi\n"
+"  hàng chờ, xoá dòng sổ và ghi các activity cảnh báo. Nó không ghi đơn hàng hay bút toán kế\n"
+"  toán, và giá trị duy nhất từ người dùng đến được nó là id sản phẩm trong sổ và id cửa hàng\n"
+"  trong yêu cầu đồng bộ toàn bộ.\n"
+"\n"
+"Điều gì chỉ xếp việc\n"
+"--------------------\n"
+"\n"
+"Cron hằng giờ của từng cửa hàng, nút **Export Inventory** và việc bật lại đẩy tồn cho cửa hàng\n"
+"không còn gửi gì nữa. Chúng ghi ``inventory_full_sync_requested_at``; bộ đẩy sau đó xếp mọi\n"
+"sản phẩm đã ánh xạ ở mức ưu tiên thấp. Cửa hàng lớn có thể cần nhiều lượt chạy của bộ đẩy.\n"
+"Đồng bộ toàn bộ không tính vào mốc 5 phút và không tạo activity trễ.\n"
+"Nút báo lỗi khi cửa hàng không thể xuất tồn (không hoạt động, tắt xuất tồn hoặc chưa ánh xạ\n"
+"vị trí); cron hằng giờ vẫn im lặng trong trường hợp đó.\n"
+"\n"
+"Ngoại lệ của mốc 5 phút\n"
+"-----------------------\n"
+"\n"
+"* Thay đổi ``virtual_available`` (tồn dự báo) không đi qua quant: chỉ đồng bộ toàn bộ hằng giờ\n"
+"  mới đẩy chúng.\n"
+"* Với ``product_expiry``, ``free_qty`` còn giảm khi lô hết hạn hoặc khi sửa ngày loại bỏ của\n"
+"  lô, cả hai không đi qua quant: chỉ đồng bộ toàn bộ hằng giờ.\n"
+"* Listing bị sàn từ chối (ví dụ vì hạn chế khuyến mãi): một activity, không thử lại.\n"
+"* Lỗi ghi sổ được ghi log và bỏ qua để giao dịch kho không bị hỏng: đồng bộ toàn bộ hằng giờ\n"
+"  sẽ bù.\n"
+"* Khi các thành phần dùng chung, tổng số lượng có thể bán của nhiều kit có thể vượt hàng thật.\n"
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_external_mapping
 msgid "Omnichannel External Mapping"
 msgstr "Ánh xạ bên ngoài Omnichannel"
@@ -897,6 +1129,16 @@ msgstr "Lần nhập đơn Omnichannel"
 #: model:ir.model,name:omni_core.model_omni_input_record
 msgid "Omnichannel Input Record"
 msgstr "Bản ghi đầu vào Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_inventory_change
+msgid "Omnichannel Inventory Change"
+msgstr "Thay đổi tồn Omnichannel"
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_inventory_queue
+msgid "Omnichannel Inventory Queue"
+msgstr "Hàng chờ tồn Omnichannel"
 
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_mapping_mixin
@@ -933,6 +1175,23 @@ msgstr "Cửa hàng Omnichannel"
 #: model:ir.model,name:omni_core.model_omni_store_location
 msgid "Omnichannel Store Location"
 msgstr "Vị trí cửa hàng Omnichannel"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push is late"
+msgstr "Đẩy tồn Omnichannel bị trễ"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push was refused"
+msgstr "Đẩy tồn Omnichannel bị từ chối"
+
+#. module: omni_core
+#: model:ir.actions.server,name:omni_core.ir_cron_omni_inventory_dispatch_ir_actions_server
+msgid "Omnichannel: dispatch inventory changes"
+msgstr "Omnichannel: đẩy thay đổi tồn kho"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__qty_available
@@ -1081,6 +1340,11 @@ msgid "Pending"
 msgstr "Đang chờ"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__pending_since
+msgid "Pending Since"
+msgstr "Chờ từ"
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Picking %(name)s could not be validated automatically."
@@ -1104,12 +1368,19 @@ msgid "Price difference"
 msgstr "Chênh lệch giá"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__priority
+msgid "Priority"
+msgstr "Mức ưu tiên"
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 msgid "Processed"
 msgstr "Đã xử lý"
 
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_product_template
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__product_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__product_id
 msgid "Product"
 msgstr "Sản phẩm"
 
@@ -1147,6 +1418,11 @@ msgid ""
 msgstr ""
 "Sản phẩm có SKU '%(reference)s' đã được ánh xạ tới danh sách sản phẩm bên "
 "ngoài khác."
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_stock_quant
+msgid "Quant"
+msgstr "Quant"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__raw_data
@@ -1194,6 +1470,11 @@ msgstr "Người phụ trách"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Retry"
 msgstr "Thử lại"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__revision
+msgid "Revision"
+msgstr "Bản sửa đổi"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__running
@@ -1317,6 +1598,7 @@ msgstr "Đã dừng"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search

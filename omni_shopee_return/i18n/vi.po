@@ -39,7 +39,7 @@ msgstr "Tự động xác nhận đơn trả hàng"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
 msgid "Automatic confirmation failed: %s. Please check and confirm manually."
 msgstr ""
 "Xác nhận tự động thất bại: %s. Vui lòng kiểm tra và xác nhận thủ công."
@@ -213,6 +213,11 @@ msgstr "Cập nhật lần cuối bởi"
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_shopee_order_skipped_return__write_date
 msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_mail_message
+msgid "Message"
+msgstr "Thông điệp"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__name
@@ -525,6 +530,12 @@ msgid "Shopee Refund Type"
 msgstr "Loại hoàn tiền Shopee"
 
 #. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_mail__omni_shopee_refund_key
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__omni_shopee_refund_key
+msgid "Shopee Refund Warning Key"
+msgstr "Khoá cảnh báo tiền hoàn Shopee"
+
+#. module: omni_shopee_return
 #. odoo-python
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Shopee Return Cancellation: %s"
@@ -532,7 +543,7 @@ msgstr "Shopee Hủy Trả Hàng: %s"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/sale_order_return.py:0
 msgid "Shopee Return Confirmation Error: %s"
 msgstr "Lỗi Xác Nhận Đơn Trả Hàng Shopee: %s"
 
@@ -1003,14 +1014,3 @@ msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng (Mã: "
 "<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
 " khẩn cấp và xử lý kiện hàng!"
-
-#. module: omni_shopee_return
-#: model:ir.model,name:omni_shopee_return.model_mail_message
-msgid "Message"
-msgstr "Thông điệp"
-
-#. module: omni_shopee_return
-#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_mail__omni_shopee_refund_key
-#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__omni_shopee_refund_key
-msgid "Shopee Refund Warning Key"
-msgstr "Khoá cảnh báo tiền hoàn Shopee"

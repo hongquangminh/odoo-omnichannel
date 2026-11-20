@@ -502,14 +502,7 @@ class OmniStore(models.Model):
                     self._omni_reraise_if_transient(ex)
                     _logger.warning("Shopee return auto-confirm failed; kept in draft (%s).", type(ex).__name__)
                     error = str(ex) if isinstance(ex, UserError) else type(ex).__name__
-                    return_so.activity_schedule(
-                        'mail.mail_activity_data_todo',
-                        summary=self.env._('Shopee Return Confirmation Error: %s', return_sn),
-                        note=self.env._(
-                            'Automatic confirmation failed: %s. Please check and confirm manually.', error,
-                        ),
-                        user_id=return_so.user_id.id or self.env.user.id
-                    )
+                    return_so._omni_auto_confirm_failed_activity(return_sn, error)
             else:
                 if unmatched:
                     note = self.env._('Draft return order needs review (some items are unmatched): %s', skip_reason)

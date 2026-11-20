@@ -1,0 +1,173 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_mrp
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-19 04:22+0000\n"
+"PO-Revision-Date: 2026-11-19 04:22+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom
+msgid "Bill of Material"
+msgstr "Định mức nguyên vật liệu"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_mrp_bom_line
+msgid "Bill of Material Line"
+msgstr "Dòng định mức nguyên vật liệu"
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__display_name
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom__id
+#: model:ir.model.fields,field_description:omni_mrp.field_mrp_bom_line__id
+#: model:ir.model.fields,field_description:omni_mrp.field_product_product__id
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_mrp
+#: model:ir.module.module,summary:base.module_omni_mrp
+msgid "Kit (phantom BoM) support for omnichannel stock and returns"
+msgstr "Hỗ trợ bộ sản phẩm (BoM phantom) cho tồn kho và đổi trả đa kênh"
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe
+msgid "Kit Recipe Snapshot"
+msgstr "Ảnh chụp công thức bộ sản phẩm"
+
+#. module: omni_mrp
+#: model:ir.model.fields,field_description:omni_mrp.field_sale_order_line__omni_kit_recipe_mixed
+msgid "Mixed Kit Recipe"
+msgstr "Công thức bộ sản phẩm hỗn hợp"
+
+#. module: omni_mrp
+#: model:ir.module.module,shortdesc:base.module_omni_mrp
+msgid "Omnichannel MRP"
+msgstr "MRP đa kênh"
+
+#. module: omni_mrp
+#: model:ir.module.module,description:base.module_omni_mrp
+msgid ""
+"Omnichannel MRP — Odoo 20\n"
+"=========================\n"
+"\n"
+"Sells Shopee combos as **kits** (``phantom`` bills of materials) and keeps their\n"
+"stock on the marketplace current. Depends on ``omni_core``, ``mrp`` and\n"
+"``sale_mrp`` (Community). Tests never call the real API.\n"
+"\n"
+"How to declare a combo\n"
+"----------------------\n"
+"\n"
+"1. Create the combo as a **goods** product and turn **Track Inventory\n"
+"   (``is_storable``) ON. This is required.** Odoo 20 only values storable products\n"
+"   (``_compute_valuation``): without it neither the sale nor the return of the combo\n"
+"   has any cost of goods (the gate measured 0 instead of the expected reversal).\n"
+"   Do not receive stock for the combo itself; a kit has no quant of its own, its\n"
+"   stock is computed from its components.\n"
+"2. Give it a BoM of type **Kit** (``phantom``) listing the components. Components\n"
+"   must be storable.\n"
+"3. Map the combo to the Shopee listing SKU. Components do not need a mapping.\n"
+"4. Avoid editing the BoM of a combo that is on sale. A return of an order sold before\n"
+"   the edit is held in draft (see ``omni_shopee_return_mrp``).\n"
+"\n"
+"Stock pushed for kits\n"
+"---------------------\n"
+"\n"
+"* A kit is pushed with the quantity field configured on the store, read at the\n"
+"  store location and company; Odoo computes kit availability itself.\n"
+"* A change of any component also queues every parent kit (nested kits included, in\n"
+"  every company that has an eligible store).\n"
+"* Creating, editing, archiving or deleting a kit BoM or its lines, changing its\n"
+"  product or its type queues the kit product before and after the change. A product\n"
+"  that was mapped and stops being a kit (and is no longer storable) is pushed once\n"
+"  with quantity 0.\n"
+"* The sold recipe is stored on the sale order line when Odoo creates the component\n"
+"  moves of the sale: ``omni_kit_recipe`` (kit unit and per-kit component quantities\n"
+"  in their own units) and ``omni_kit_recipe_mixed`` when later procurements\n"
+"  disagree. Returns use this snapshot, never the current BoM.\n"
+"\n"
+"Deployment requirements\n"
+"-----------------------\n"
+"\n"
+"The dispatcher is configured in ``omni_core`` (see its README): ``max_cron_threads``\n"
+"at least 2, and the dispatcher cron enabled. Exceptions to the 5-minute target\n"
+"(forecast quantity, ``product_expiry``, refused listings, ledger write failures,\n"
+"shared components) are listed there too.\n"
+msgstr ""
+"Omnichannel MRP — Odoo 20\n"
+"=========================\n"
+"\n"
+"Bán combo Shopee dưới dạng **kit** (BoM loại ``phantom``) và giữ tồn của chúng trên sàn luôn\n"
+"mới. Phụ thuộc ``omni_core``, ``mrp`` và ``sale_mrp`` (Community). Test không bao giờ gọi API\n"
+"thật.\n"
+"\n"
+"Cách khai combo\n"
+"---------------\n"
+"\n"
+"1. Tạo combo là sản phẩm **hàng hoá** và bật **Theo dõi tồn kho (``is_storable``). Bắt buộc.**\n"
+"   Odoo 20 chỉ định giá sản phẩm storable (``_compute_valuation``): không bật thì cả lúc bán\n"
+"   lẫn lúc trả combo đều không có giá vốn (cổng kiểm đo được 0 thay vì giá vốn đảo mong đợi).\n"
+"   Không nhập tồn cho chính combo; kit không có quant riêng, tồn của nó được tính từ các thành\n"
+"   phần.\n"
+"2. Cho nó một BoM loại **Kit** (``phantom``) liệt kê các thành phần. Thành phần phải\n"
+"   storable.\n"
+"3. Ánh xạ combo với SKU listing Shopee. Thành phần không cần ánh xạ.\n"
+"4. Hạn chế sửa BoM của combo đang bán. Đơn trả của một đơn bán trước khi sửa bị giữ ở nháp\n"
+"   (xem ``omni_shopee_return_mrp``).\n"
+"\n"
+"Tồn được đẩy cho kit\n"
+"--------------------\n"
+"\n"
+"* Kit được đẩy theo trường số lượng đã cấu hình trên cửa hàng, đọc tại vị trí và công ty của\n"
+"  cửa hàng; Odoo tự tính tồn của kit.\n"
+"* Thay đổi của bất kỳ thành phần nào cũng xếp hàng mọi kit cha (kể cả kit lồng nhau, trong\n"
+"  mọi công ty có cửa hàng đủ điều kiện).\n"
+"* Tạo, sửa, lưu trữ hoặc xoá BoM kit hoặc các dòng của nó, đổi sản phẩm hoặc loại của nó đều\n"
+"  xếp hàng sản phẩm kit trước và sau thay đổi. Sản phẩm đã ánh xạ mà thôi là kit (và không\n"
+"  còn storable) được đẩy một lần với số lượng 0.\n"
+"* Công thức đã bán được lưu trên dòng đơn bán khi Odoo tạo các move thành phần của đơn bán:\n"
+"  ``omni_kit_recipe`` (đơn vị kit và số lượng thành phần cho mỗi kit theo đơn vị riêng của\n"
+"  chúng) và ``omni_kit_recipe_mixed`` khi các lần procurement sau không khớp. Đơn trả dùng\n"
+"  bản chụp này, không bao giờ dùng BoM hiện tại.\n"
+"\n"
+"Yêu cầu triển khai\n"
+"------------------\n"
+"\n"
+"Bộ đẩy được cấu hình trong ``omni_core`` (xem README của nó): ``max_cron_threads`` ít nhất 2\n"
+"và cron bộ đẩy được bật. Các ngoại lệ của mốc 5 phút (tồn dự báo, ``product_expiry``, listing\n"
+"bị từ chối, lỗi ghi sổ, thành phần dùng chung) cũng được liệt kê ở đó.\n"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_product_product
+msgid "Product Variant"
+msgstr "Biến thể sản phẩm"
+
+#. module: omni_mrp
+#: model:ir.model,name:omni_mrp.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_mrp
+#. odoo-python
+#: code:addons/omni_mrp/models/sale_order_line.py:0
+msgid "The kit recipe of a sales order line is set by procurement only."
+msgstr ""
+"Công thức bộ sản phẩm của dòng đơn bán hàng chỉ do quy trình cung ứng ghi "
+"nhận."

@@ -1,0 +1,221 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_return_mrp
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-19 07:31+0000\n"
+"PO-Revision-Date: 2026-11-19 07:31+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
+msgid ""
+"A return receipt was already created outside Omnichannel; reconcile the "
+"Shopee return manually."
+msgstr ""
+"Đã có phiếu nhận trả được tạo ngoài Omnichannel; cần đối chiếu đơn trả "
+"Shopee thủ công."
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Kit components not received yet: %s"
+msgstr "Chưa nhận đủ thành phần combo: %s"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.module.module,summary:base.module_omni_shopee_return_mrp
+msgid "Kit return gate for Shopee return orders"
+msgstr "Chốt trả combo cho đơn trả Shopee"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_return_mrp
+msgid "Omnichannel Shopee Returns MRP"
+msgstr "Omnichannel Shopee Returns MRP"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_omni_store
+msgid "Omnichannel Store"
+msgstr "Cửa hàng Omnichannel"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_sale_order
+msgid "Sales Order"
+msgstr "Đơn bán"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Shopee Return Kit Hold: %s"
+msgstr "Giữ đơn trả Shopee combo: %s"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Shopee Return Missing Kit Components: %s"
+msgstr "Đơn trả Shopee thiếu thành phần combo: %s"
+
+#. module: omni_shopee_return_mrp
+#: model:ir.module.module,description:base.module_omni_shopee_return_mrp
+msgid ""
+"Shopee Returns for Kits — Odoo 20\n"
+"=================================\n"
+"\n"
+"Bridge module (``auto_install``) between ``omni_shopee_payment`` and ``omni_mrp``:\n"
+"a returned combo comes back as the components that were really delivered, and no\n"
+"credit note is posted while a component is missing. Community only.\n"
+"\n"
+"Return flow\n"
+"-----------\n"
+"\n"
+"1. **Hold before procurement.** A Shopee return of a kit line is held *before* Odoo\n"
+"   creates any receipt move when:\n"
+"\n"
+"   * the original line has no recorded kit recipe, or the recipe is marked mixed;\n"
+"   * the BoM Odoo would explode now differs from the recorded recipe;\n"
+"   * a return receipt for that original line was already created outside\n"
+"     Omnichannel (Warehouse \"Return\" button) and is not linked to a confirmed\n"
+"     Omnichannel return.\n"
+"\n"
+"   Automatic import leaves the return in **draft** with one activity\n"
+"   ``omni_kit_hold:<return order id>`` stating the reason; a manual Confirm or a\n"
+"   quantity increase raises a clear error and creates no move. Replaying the same\n"
+"   Shopee return refreshes the reason of the open activity, and restoring a matching\n"
+"   BoM lets the order be confirmed.\n"
+"2. **Receipt.** Odoo's own return machinery creates the receipt from the BoM, which\n"
+"   step 1 has just checked equals the recorded recipe. The returnable quantity of a\n"
+"   kit line is the floored number of kits delivered, computed from the recorded\n"
+"   recipe.\n"
+"3. **Complete-receipt gate.** The credit-note blocker (automatic and manual button,\n"
+"   both invoicing policies) refuses while any component of the recorded recipe,\n"
+"   times the returned kits, is not fully received on *this return line*, with\n"
+"   units converted to the recorded component unit. It also refuses when the recipe\n"
+"   evidence is missing or mixed. Plain lines keep the slice-2 rule.\n"
+"4. **Missing-component activity.** While components are missing, one activity\n"
+"   ``omni_kit_missing:<return order id>`` lists each missing component and\n"
+"   quantity. It is created or updated whenever a return receipt is validated (by\n"
+"   any warehouse user) and by the credit-note backlog cron (90 days), and marked\n"
+"   done when everything is back; the credit note then follows. Recipient: the\n"
+"   store's alert user, then the salesperson of the original order. Drafts never\n"
+"   get this activity.\n"
+"\n"
+"A fully received kit counts as delivered for Odoo's invoicing quantity even when the\n"
+"live BoM changed after the return was confirmed.\n"
+"\n"
+"Operator notes\n"
+"--------------\n"
+"\n"
+"* There is no \"skip the block\" button. Receive the missing components, or create the\n"
+"  credit note manually in Accounting.\n"
+"* A return created from Odoo's own Return button is never matched automatically with\n"
+"  a Shopee return request: it needs manual reconciliation.\n"
+"* Combos must be storable (see the ``omni_mrp`` README).\n"
+msgstr ""
+"Shopee Returns for Kits — Odoo 20\n"
+"=================================\n"
+"\n"
+"Module cầu nối (``auto_install``) giữa ``omni_shopee_payment`` và ``omni_mrp``: combo bị trả\n"
+"về dưới dạng các thành phần đã thực sự giao, và không đăng credit note khi còn thiếu thành\n"
+"phần. Chỉ cần Community.\n"
+"\n"
+"Luồng trả hàng\n"
+"--------------\n"
+"\n"
+"1. **Giữ trước procurement.** Đơn trả Shopee của dòng kit bị giữ *trước khi* Odoo tạo bất kỳ\n"
+"   move nhập nào khi:\n"
+"\n"
+"   * dòng gốc không có công thức kit đã ghi, hoặc công thức bị đánh dấu lẫn;\n"
+"   * BoM mà Odoo sẽ nổ ra bây giờ khác công thức đã ghi;\n"
+"   * phiếu nhập trả của dòng gốc đó đã được tạo ngoài Omnichannel (nút \"Trả hàng\" của Kho)\n"
+"     và không gắn với đơn trả Omnichannel đã xác nhận nào.\n"
+"\n"
+"   Nhập tự động để đơn trả ở **nháp** kèm một activity ``omni_kit_hold:<return order id>``\n"
+"   nêu lý do; Xác nhận tay hoặc tăng số lượng báo lỗi rõ ràng và không tạo move nào. Phát lại\n"
+"   cùng đơn trả Shopee làm mới lý do của activity đang mở, và khôi phục BoM trùng khớp thì\n"
+"   đơn được phép xác nhận.\n"
+"2. **Nhập hàng.** Cơ chế trả hàng của Odoo tạo phiếu nhập từ BoM, mà bước 1 vừa kiểm là trùng\n"
+"   công thức đã ghi. Số lượng được trả của dòng kit là số kit đã giao làm tròn xuống, tính từ\n"
+"   công thức đã ghi.\n"
+"3. **Cổng nhận đủ.** Blocker credit note (tự động và nút bấm tay, cả hai chính sách lập hoá\n"
+"   đơn) từ chối khi bất kỳ thành phần nào của công thức đã ghi, nhân với số kit trả, chưa\n"
+"   được nhận đủ trên *chính dòng trả này*, với đơn vị đã quy về đơn vị thành phần đã ghi. Nó\n"
+"   cũng từ chối khi thiếu bằng chứng công thức hoặc công thức lẫn. Dòng thường giữ quy tắc của\n"
+"   lát 2.\n"
+"4. **Activity thiếu thành phần.** Khi còn thiếu thành phần, một activity\n"
+"   ``omni_kit_missing:<return order id>`` liệt kê từng thành phần thiếu và số lượng. Nó được\n"
+"   tạo hoặc cập nhật mỗi khi xác nhận phiếu nhập trả (bởi bất kỳ người dùng kho nào) và bởi\n"
+"   cron bù credit note (90 ngày), và được đánh dấu xong khi đã nhận đủ; credit note được tạo\n"
+"   sau đó. Người nhận: người nhận cảnh báo của cửa hàng, rồi nhân viên bán hàng của đơn gốc.\n"
+"   Đơn nháp không bao giờ có activity này.\n"
+"\n"
+"Kit nhận đủ được tính là đã giao theo số lượng lập hoá đơn của Odoo, kể cả khi BoM hiện tại\n"
+"đã đổi sau khi đơn trả được xác nhận.\n"
+"\n"
+"Ghi chú vận hành\n"
+"----------------\n"
+"\n"
+"* Không có nút \"bỏ qua chặn\". Hãy nhận nốt các thành phần còn thiếu, hoặc tự lập credit\n"
+"  note trong Kế toán.\n"
+"* Phiếu trả tạo từ nút Trả hàng của chính Odoo không bao giờ tự động được ghép với yêu cầu trả\n"
+"  của Shopee: cần đối chiếu tay.\n"
+"* Combo phải storable (xem README của ``omni_mrp``).\n"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
+msgid ""
+"The current kit recipe differs from the recorded recipe; reconcile the "
+"return manually."
+msgstr ""
+"Công thức combo hiện tại khác công thức đã ghi; cần đối chiếu thủ công."
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
+msgid ""
+"The returned kit has no recorded kit recipe; reconcile the return manually."
+msgstr "Combo trả không có công thức đã ghi; cần đối chiếu thủ công."
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
+msgid ""
+"The returned kit was mixed over several deliveries; reconcile the return "
+"manually."
+msgstr ""
+"Combo trả bị trộn công thức qua nhiều lần giao; cần đối chiếu thủ công."
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_stock_picking
+msgid "Transfer"
+msgstr "Lệnh chuyển hàng"
