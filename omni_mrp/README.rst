@@ -32,9 +32,9 @@ Stock pushed for kits
   that was mapped and stops being a kit (and is no longer storable) is pushed once
   with quantity 0.
 * The sold recipe is stored on the sale order line when Odoo creates the component
-  moves of the sale: ``omni_kit_recipe`` (kit unit and per-kit component quantities in their
-  own units) and ``omni_kit_recipe_mixed`` when later procurements disagree. Returns
-  use this snapshot, never the current BoM.
+  moves of the sale: ``omni_kit_recipe`` (kit unit and per-kit component quantities
+  in their own units) and ``omni_kit_recipe_mixed`` when later procurements
+  disagree. Returns use this snapshot, never the current BoM.
 
 Deployment requirements
 -----------------------

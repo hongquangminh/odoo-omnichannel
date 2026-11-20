@@ -19,7 +19,9 @@ Every inventory push, automatic or manual, goes through one global dispatcher cr
   and product), takes at most 50 products per store, sends one request per step and
   commits after each request, rotating between stores.
 * Failed products back off 1, 2, 4 … up to 15 minutes; refused codes (the marketplace
-  rejects them for good) are deleted and reported in one activity per store.
+  rejects them for good) are deleted and reported in one activity per store. That
+  activity keeps every refused code listed until the recipient marks it done, because
+  the queue row of a refused code no longer exists.
 * Target: a changed quantity reaches the marketplace within **5 minutes**, or the
   store's alert user gets one **late inventory push** activity (key
   ``omni_inventory_late:<store id>``). That activity never completes itself: the
