@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_store_form_shopee_invoice" model="ir.ui.view">
+        <field name="name">omni.store.form.shopee.invoice</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='shopee_settings']" position="inside">
+                <group name="shopee_invoice_settings" string="Shopee Fee Invoice Settings"
+                       groups="omni_core.group_omni_manager">
+                    <field name="shopee_invoice_journal_id"/>
+                    <field name="shopee_invoice_misc_journal_id"/>
+                    <field name="shopee_invoice_account_commission_id"/>
+                    <field name="shopee_invoice_account_service_id"/>
+                    <field name="shopee_invoice_account_transaction_id"/>
+                    <field name="shopee_invoice_account_ams_id"/>
+                    <field name="shopee_invoice_refund_account_id"/>
+                    <field name="shopee_invoice_tax_ids" widget="many2many_tags"
+                           domain="[('type_tax_use', '=', 'purchase'), ('amount_type', '=', 'percent'),
+                                    ('price_include', '=', False), ('company_id', '=', company_id)]"/>
+                    <field name="shopee_invoice_tolerance"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

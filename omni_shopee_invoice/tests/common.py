@@ -1,0 +1,126 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=invalid-name,protected-access
+"""Shared fixtures for Shopee fee invoices."""
+
+from collections import defaultdict
+
+from odoo.fields import Command
+from odoo.tests.common import new_test_user
+
+# pylint: disable-next=import-error,no-name-in-module
+from odoo.addons.omni_shopee_payment.tests.common import ShopeePaymentCase
+
+from ..const import FEE_TYPE_KEYS
+from .invoice_fixtures import build_invoice_xml, vat
+from .itemised_fixtures import build_itemised_xlsx
+
+BUYER_VAT = '0300000002'
+SELLER_VAT = '0100000001'
+SHOP_ID = '99000001'
+USERNAME = 'demo.shop'
+
+
+class ShopeeInvoiceCase(ShopeePaymentCase):
+    """A VND company with a configured Shopee store and accounting-only users."""
+
+    company_currency_xmlid = 'base.VND'
+
+    @classmethod
+    def setUpClass(cls):
+        """Add invoice settings to the shared payment fixtures."""
+        super().setUpClass()
+        cls.company.tax_calculation_rounding_method = 'round_per_line'
+        cls.company.partner_id.vat = BUYER_VAT
+        cls.shopee_partner.vat = SELLER_VAT
+        cls.exp_accounts = {
+            fee_type: cls._make_account(f'SPI{index}', f'Shopee {fee_type} expense', 'expense')
+            for index, fee_type in enumerate(('commission', 'service', 'transaction', 'ams'), start=1)
+        }
+        cls.refund_account = cls._make_account('SPRF1', 'Shopee fee refunds', 'income_other')
+        cls.counter = cls._make_account('SPCTR1', 'Shopee fee counterpart', 'asset_current', reconcile=True)
+        cls.tax_group = cls.env['account.tax.group'].create({
+            'name': 'Shopee VAT', 'company_id': cls.company.id, 'country_id': cls.env.ref('base.vn').id,
+        })
+        tax_model = cls.env['account.tax'].with_context(default_tax_group_id=cls.tax_group.id)
+        cls.vat_tax, cls.vat_tax_10 = tax_model.create([
+            {'name': f'Shopee Input VAT {rate}%', 'amount': rate, 'amount_type': 'percent',
+             'type_tax_use': 'purchase', 'price_include_override': 'tax_excluded'}
+            for rate in (8, 10)
+        ])
+        journals = cls.env['account.journal']
+        cls.bill_journal = journals.create({
+            'name': 'Shopee Fee Bills', 'type': 'purchase', 'code': 'SPB1', 'company_id': cls.company.id})
+        cls.misc_journal = journals.create({
+            'name': 'Shopee Fee Adjustments', 'type': 'general', 'code': 'SPM1', 'company_id': cls.company.id})
+        cls.shop_id = SHOP_ID
+        cls.shopee_store.shopee_shop_id = SHOP_ID
+        cls.shopee_store.write({
+            'shopee_invoice_journal_id': cls.bill_journal.id,
+            'shopee_invoice_misc_journal_id': cls.misc_journal.id,
+            **{f'shopee_invoice_account_{fee_type}_id': account.id
+               for fee_type, account in cls.exp_accounts.items()},
+            'shopee_invoice_tax_ids': [Command.set(cls.vat_tax.ids)],
+        })
+        cls.manager_ab = new_test_user(
+            cls.env, login='si_acc_manager_ab', groups='account.group_account_manager',
+            company_id=cls.company_b.id, company_ids=[Command.set((cls.company | cls.company_b).ids)])
+
+    DEFAULT_LINES = (('commission', 1000000), ('service', 300000), ('transaction', 200000))
+
+    @staticmethod
+    def split_total(total):
+        """``(net, tax)`` with ``net + round_half_up(8% of net) == total``: an XML line worth ``total`` (about 7 %
+        of totals have none; pick another amount then)."""
+        base = int(round(total / 1.08))
+        for net in range(base - 3, base + 4):
+            if net + vat(net) == total:
+                return net, vat(net)
+        return None
+
+    def lines_for(self, rows):
+        """XML lines whose totals equal the itemised rows per fee type (positive minus negative)."""
+        totals = defaultdict(int)
+        for row in rows:
+            totals[row[1]] += row[2]
+        lines = []
+        for fee_type in FEE_TYPE_KEYS:
+            if fee_type in totals:
+                split = self.split_total(totals[fee_type])
+                self.assertTrue(split, f'{fee_type} total {totals[fee_type]} has no 8% split: change the amounts')
+                lines.append((fee_type, *split))
+        return tuple(lines)
+
+    @staticmethod
+    def rows_for(lines):
+        """One invented order per typed XML line, worth the line total (tests that do not care about the orders)."""
+        rows = []
+        for index, line in enumerate(lines):
+            key, net = line[0], line[1]
+            if key in FEE_TYPE_KEYS:
+                rows.append((f'P9NOFEE{index}', key, net + (line[2] if len(line) > 2 else vat(net))))
+        return rows
+
+    def make_invoice(self, rows=None, lines=None, itemised=True, user=None, number='1000001', **xml_kwargs):
+        """Import an invoice for the test shop as the accountant (the real import path) and, unless
+        ``itemised=False``, load its itemised list. Without ``lines`` the XML is derived from ``rows``; without
+        ``rows`` the list is derived from the lines (one invented order per line)."""
+        xml_kwargs.setdefault('seller_vat', SELLER_VAT)
+        xml_kwargs.setdefault('buyer_vat', BUYER_VAT)
+        xml_kwargs.setdefault('shop_id', SHOP_ID)
+        xml_kwargs.setdefault('username', USERNAME)
+        if lines is None:
+            lines = self.lines_for(rows) if rows is not None else self.DEFAULT_LINES
+        invoice = self.env['omni.shopee.fee.invoice'].with_user(user or self.accountant)._import_xml(
+            build_invoice_xml(number=number, lines=lines, **xml_kwargs), 'invoice.xml')
+        if itemised:
+            self.load_itemised(invoice, self.rows_for(lines) if rows is None else rows, user=user)
+        return invoice
+
+    def load_itemised(self, invoice, rows, user=None, **xlsx_kwargs):
+        """Import an itemised spreadsheet for this invoice as the given accountant."""
+        xlsx_kwargs.setdefault('number', invoice.number)
+        xlsx_kwargs.setdefault('series', invoice.series)
+        xlsx_kwargs.setdefault('username', invoice.shop_username)
+        invoice.with_user(user or self.accountant)._import_itemised(build_itemised_xlsx(rows, **xlsx_kwargs),
+                                                                    'bang_ke.xlsx')
+        return invoice
