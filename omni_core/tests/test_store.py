@@ -139,6 +139,19 @@ class TestOmniStore(OmniCase):
         self.assertEqual(act3.summary, "Alert Summary 3")
         self.assertNotEqual(act3.id, act1.id)
 
+    def test_feedback_allows_rescheduling_same_alert_in_one_transaction(self):
+        """A replacement can use the same key immediately after the first activity closes."""
+        key = "rescheduled_alert"
+        activity = self.store.activity_schedule("mail.mail_activity_data_todo", omni_alert_key=key)
+        self.env.flush_all()
+
+        activity.action_feedback()
+        replacement = self.store.activity_schedule("mail.mail_activity_data_todo", omni_alert_key=key)
+        self.env.flush_all()
+
+        self.assertFalse(activity.active)
+        self.assertTrue(replacement.active)
+
     def test_alert_skips_archived_owners_and_uses_running_user(self):
         """Archived alert owners and salespeople cannot receive an open reminder."""
         self.store.write({"alert_user_ids": self.user_a.ids, "user_id": self.manager_a.id})
