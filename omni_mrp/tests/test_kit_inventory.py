@@ -546,3 +546,23 @@ class TestKitInventory(KitInventoryCase):
         exports = self._export_codes(store)
         for code in codes.values():
             self.assertIn(code, exports)
+
+    def test_bom_walk_queries_do_not_grow_with_components(self):
+        """Finding the parent kits of many components costs the same few queries as of a few."""
+        def walk_queries(count):
+            components = self.env["product.product"]
+            for index in range(count):
+                component = self._storable(f"Walk Component {count}-{index}")
+                self._phantom_bom(self._storable(f"Walk Kit {count}-{index}"), [(component, 1)])
+                components |= component
+            self.env.flush_all()
+            self.env.invalidate_all()
+            before = self.env.cr.sql_log_count
+            affected = components._omni_inventory_affected_products()
+            used = self.env.cr.sql_log_count - before
+            self.assertEqual(len(affected - components), count, "every parent kit is still found")
+            return used
+
+        few = walk_queries(5)
+        many = walk_queries(40)
+        self.assertLessEqual(many, few + 3, f"{many} queries for 40 components, {few} for 5")

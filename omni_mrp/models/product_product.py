@@ -28,13 +28,14 @@ class ProductProduct(models.Model):
             ("bom_id.company_id", "=", company.id),
         ]
         while frontier:
-            component_id = frontier.pop()
+            # One search per level of nested kits, not one per component.
             lines = bom_line.search([
-                ("product_id", "=", component_id),
+                ("product_id", "in", list(frontier)),
                 ("bom_id.active", "=", True),
                 ("bom_id.type", "=", "phantom"),
                 *company_clause,
             ])
+            frontier = set()
             for kit in lines.bom_id._omni_phantom_kit_variants():
                 if kit.id not in found:
                     found.add(kit.id)
