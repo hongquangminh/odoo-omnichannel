@@ -94,6 +94,37 @@ class TestKitReturnReceipt(KitReturnCase):
                 self.assertFalse(self._missing_activities(return_so))
                 self.assertEqual(len(self._refunds(return_so)), 1)
 
+    def test_imported_return_receives_into_configured_sublocation(self):
+        """A return destination below the selling warehouse counts toward the kit receipt."""
+        location = self.env["stock.location"].create({
+            "name": "Kit Returns Inspection",
+            "usage": "internal",
+            "location_id": self.warehouse.lot_stock_id.id,
+            "company_id": self.company.id,
+        })
+        self.shopee_store.write({
+            "shopee_auto_confirm_returns": True,
+            "shopee_return_dest_location_id": location.id,
+        })
+        origin, _invoice = self.make_kit_origin()
+        origin._omni_create_mapping(self.shopee_store, "ORDER-INSPECTION")
+        self.combo_a._omni_create_mapping(self.shopee_store, "220-0")
+        detail = {
+            "order_sn": "ORDER-INSPECTION",
+            "status": "ACCEPTED", "return_solution": "RETURN_AND_REFUND",
+            "item": [{"item_id": 220, "model_id": 0, "amount": 1}],
+        }
+        with patch("odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail", side_effect=[
+            detail, dict(detail, status="REFUND_PAID", refund_amount=100000),
+        ]):
+            order = self.shopee_store._shopee_process_return("RET-INSPECTION")
+            self.assertEqual(self.shopee_store._shopee_process_return("RET-INSPECTION"), order)
+        self.assertEqual(order.state, "sale")
+        self.assertEqual(order.picking_ids.move_ids.location_dest_id, location)
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertFalse(self._missing(order))
+        self.assertEqual(len(self._refunds(order)), 1)
+
     def test_successive_returns(self):
         """The second return of one kit needs its own 1 B + 2 C; earlier received goods are not reused."""
         for policy in POLICIES:
@@ -114,6 +145,66 @@ class TestKitReturnReceipt(KitReturnCase):
                 self.assertFalse(self._refunds(second))
                 self._receive(second, {self.comp_b: 1, self.comp_c: 2})
                 self.assertEqual(len(self._refunds(second)), 1)
+
+    def test_shopee_sale_payload_to_kit_credit_note(self):
+        """Import a Shopee sale and return, then post the credit note after the kit arrives."""
+        self.fake_adapter_patcher.stop()
+        store = self.shopee_store.with_context(queue_job__no_delay=True)
+        shipping = self.env["product.product"].create({
+            "name": "Marketplace Shipping", "type": "service", "taxes_id": [Command.clear()],
+        })
+        store.write({
+            "warehouse_id": self.warehouse.id, "shipping_product_id": shipping.id,
+            "shopee_auto_confirm_returns": True,
+        })
+        self.combo_a._omni_create_mapping(store, "221-0")
+        self.partner._omni_create_mapping(store, "555")
+        sale_payload = {
+            "order_sn": "KIT-PIPELINE-SALE",
+            "order_status": "READY_TO_SHIP",
+            "currency": self.company.currency_id.name,
+            "buyer_user_id": 555,
+            "payment_method": "Cash on Delivery",
+            "buyer_username": "kit-pipeline-buyer",
+            "total_amount": 100000,
+            "item_list": [{
+                "item_id": 221, "model_id": 0, "item_name": self.combo_a.name,
+                "model_quantity_purchased": 1,
+                "model_original_price": 100000, "model_discounted_price": 100000,
+            }],
+        }
+        api = "odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient"
+        with patch(f"{api}.receive_order", return_value=sale_payload):
+            origin = store._omni_create_input_record(sale_payload).order_id
+        self.assertTrue(origin)
+        kit_line = origin.order_line.filtered(lambda line: not line.is_delivery)
+        self.assertEqual(kit_line.product_id, self.combo_a)
+        if origin.state == "draft":
+            origin.action_confirm()
+        self.assertTrue(kit_line.omni_kit_recipe)
+        self.validate_picking(origin.picking_ids)
+        invoice = origin._create_invoices()
+        invoice.write({"journal_id": self.sale_journal.id, "invoice_date": fields.Date.today()})
+        invoice.action_post()
+
+        return_payload = {
+            "order_sn": sale_payload["order_sn"], "status": "ACCEPTED",
+            "return_solution": "RETURN_AND_REFUND",
+            "item": [{"item_id": 221, "model_id": 0, "amount": 1}],
+        }
+        with patch(f"{api}.get_return_detail", side_effect=[
+            return_payload, dict(return_payload, status="REFUND_PAID", refund_amount=100000),
+        ]):
+            order = store._shopee_process_return("KIT-PIPELINE-RETURN")
+            self.assertEqual(store._shopee_process_return("KIT-PIPELINE-RETURN"), order)
+        self.assertEqual(order.omni_return_origin_id, origin)
+        self.assertEqual(order.state, "sale")
+        self.assertFalse(self._refunds(order))
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        credit_note = self._refunds(order)
+        self.assertEqual(credit_note.state, "posted")
+        self.assertEqual(credit_note.omni_return_origin_invoice_id, invoice)
+        self.assertEqual(credit_note.invoice_line_ids.product_id, self.combo_a)
 
     def test_snapshot_requirements_after_bom_edit(self):
         """A return after a BoM edit still needs the sold recipe (2 B + 4 C) and stays held in draft."""

@@ -256,6 +256,40 @@ class TestKitInventory(KitInventoryCase):
             {"SALE-A": 19.0, "SALE-B": 19.0, "SALE-C": 19.0, "SALE-D": 19.0},
         )
 
+    def test_reserved_component_sends_zero_then_unreserve_restores_stock(self):
+        """The dispatcher sends free kit stock per mapped warehouse after reservation changes."""
+        comp_a = self._storable("Reserved Component A")
+        comp_b = self._storable("Reserved Component B")
+        kit = self._storable("Reserved Kit")
+        self._phantom_bom(kit, [(comp_a, 1), (comp_b, 2)])
+        other = self._warehouse_for(self.company)
+        separate = self.env["stock.warehouse"].create({
+            "name": "Secondary Kit Warehouse", "code": "KIT2", "company_id": self.company.id,
+        })
+        self.create_store_location(self.store, separate.lot_stock_id, external_id="secondary")
+        self.create_mapping(kit, self.store, "RESERVED-KIT")
+        self.set_qty(comp_a, 2, other.lot_stock_id)
+        self.set_qty(comp_b, 2, other.lot_stock_id)
+        self.set_qty(comp_a, 5, separate.lot_stock_id)
+        self.set_qty(comp_b, 8, separate.lot_stock_id)
+        self._clear_inventory_log_and_queue()
+
+        order = self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "warehouse_id": other.id,
+            "order_line": [Command.create({"product_id": kit.id, "product_uom_qty": 2})],
+        })
+        order.action_confirm()
+        self.assertEqual(comp_b.with_context(location=other.lot_stock_id.id).qty_available, 2)
+        for expected in (0, 1):
+            exports = self._export_codes()
+            self.assertEqual(
+                {line["external_location_id"]: line["qty"] for line in exports["RESERVED-KIT"]},
+                {"default": expected, "secondary": 4},
+            )
+            if expected == 0:
+                order.action_cancel()
+
     def test_combo_only_store_with_unmapped_intermediate(self):
         """Only the mapped combo is exported when intermediate kits stay unmapped."""
         comp_b = self._storable("Only Combo B")
