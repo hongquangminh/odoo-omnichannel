@@ -244,7 +244,9 @@ class TestKitReturnReceipt(KitReturnCase):
         self._receive(return_so, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
         activity = self._missing_activities(return_so)
         self.assertEqual(len(activity), 1)
-        self.assertEqual(activity.user_id, origin.user_id or self.shopee_store.user_id or self.env.user)
+        # The salesperson here is the archived OdooBot, so the confirming user is the last resort.
+        self.assertFalse(origin.user_id.active)
+        self.assertEqual(activity.user_id, self.wh_user)
         with self.assertRaises(AccessError):
             origin.invoice_ids.with_user(self.wh_user).write({"ref": "not allowed"})
 
@@ -262,6 +264,24 @@ class TestKitReturnReceipt(KitReturnCase):
         return_so = self._return(origin, "RET-RECIPIENT", {origin.order_line: 2})
         self._receive(return_so, {self.comp_b: 2, self.comp_c: 2})
         self.assertEqual(self._missing_activities(return_so).user_id, alert_user)
+
+    def test_activity_assignee_skips_archived_users(self):
+        """An archived salesperson or store user never receives the activity; the confirming user is last."""
+        salesperson = new_test_user(self.env, login="kit_archived_sales", groups="sales_team.group_sale_salesman")
+        store_user = new_test_user(self.env, login="kit_store_owner", groups="stock.group_stock_user")
+        self.shopee_store.user_id = store_user
+        origin, _invoice = self.make_kit_origin(qty=4)
+        origin.user_id = salesperson
+        salesperson.active = False
+
+        first = self._return(origin, "RET-ARCH-1", {origin.order_line: 2})
+        self._receive(first, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
+        self.assertEqual(self._missing_activities(first).user_id, store_user)
+
+        store_user.active = False
+        second = self._return(origin, "RET-ARCH-2", {origin.order_line: 2})
+        self._receive(second, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
+        self.assertEqual(self._missing_activities(second).user_id, self.wh_user)
 
     def test_picking_hook_failure_is_swallowed(self):
         """A failing activity never blocks the receipt; only the exception class reaches the log."""

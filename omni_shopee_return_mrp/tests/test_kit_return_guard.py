@@ -117,6 +117,30 @@ class TestKitReturnGuard(KitReturnCase):
                 self.assertEqual(self._hold_activities(replayed), activity)
                 self.assertIn("mixed over several deliveries", activity.note)
 
+    def test_confirm_error_survives_when_hold_reason_is_gone(self):
+        """Closing a stale kit hold must not hide the confirm error that triggered the call."""
+        combo = self._make_combo("Hold Gone", self.comp_b, self.comp_c)
+        origin, _invoice = self.make_kit_origin(product=combo)
+        self._set_bom_qty(combo, self.comp_c, 3)
+        return_so = self._import_return(origin, "RET-HOLDGONE")
+        self._assert_auto_hold(return_so, "current kit recipe differs")
+
+        def generic():
+            return return_so.activity_ids.filtered(
+                lambda activity: activity.summary and "Confirmation Error" in activity.summary,
+            )
+
+        return_so._omni_auto_confirm_failed_activity("RET-HOLDGONE", "Not enough stock")
+        self.assertEqual(len(self._hold_activities(return_so)), 1, "a standing hold reason keeps its hold")
+        self.assertFalse(generic(), "and adds no second error activity")
+
+        self._set_bom_qty(combo, self.comp_c, 2)
+        return_so._omni_auto_confirm_failed_activity("RET-HOLDGONE", "Not enough stock")
+
+        self.assertFalse(self._hold_activities(return_so), "the hold reason is gone, so the hold is closed")
+        self.assertEqual(len(generic()), 1, "the real confirm failure is reported")
+        self.assertIn("Not enough stock", generic().note)
+
     def test_uneven_delivery_return_cap(self):
         """The cap is the floored delivered kit count, also after the current BoM changes."""
         for policy in ("order", "delivery"):

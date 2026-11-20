@@ -27,12 +27,11 @@ class SaleOrder(models.Model):
                 reason = line._omni_kit_return_hold_reason()
                 if reason:
                     break
-        if activity:
-            if reason:
-                activity.note = reason
-            else:
-                activity.action_feedback()
+        if activity and reason:
+            activity.note = reason
             return None
+        if activity:
+            activity.action_feedback()
         if not reason:
             return super()._omni_auto_confirm_failed_activity(return_sn, error)
         self.activity_schedule(
@@ -96,7 +95,12 @@ class SaleOrder(models.Model):
             return
         origin = order.omni_return_origin_id
         store = origin.omni_store_id
-        user = store.alert_user_ids[:1] or origin.user_id or store.user_id or self.env.user
+        # Chain: alert user, origin salesperson, store user, the confirming user; archived users never.
+        user = (
+            store.alert_user_ids.filtered("active")[:1]
+            or origin.user_id.filtered("active")
+            or store._omni_alert_user(key)
+        )
         order.activity_schedule(
             'mail.mail_activity_data_todo',
             summary=self.env._('Shopee Return Missing Kit Components: %s', self.omni_shopee_return_sn),
