@@ -209,7 +209,7 @@ jobs:
           bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 772
 
   other-modules:
-    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, omni_mrp, omni_shopee_return_mrp, all)
+    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
