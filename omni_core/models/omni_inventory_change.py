@@ -22,10 +22,7 @@ class OmniInventoryChange(models.Model):
         index=True,
     )
     bom_changed = fields.Boolean()
-    logged_at = fields.Datetime(
-        required=True,
-        index=True,
-    )
+    logged_at = fields.Datetime(required=True)
 
     @api.model
     @api.private

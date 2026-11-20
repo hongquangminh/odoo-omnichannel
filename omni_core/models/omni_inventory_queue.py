@@ -10,7 +10,6 @@ class OmniInventoryQueue(models.Model):
     _name = "omni.inventory.queue"
     _description = "Omnichannel Inventory Queue"
     _order = "priority, first_seen, id"
-    _check_company_auto = True
 
     store_id = fields.Many2one(
         "omni.store",

@@ -144,7 +144,7 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(store, bad))
 
     def test_refused_row_deleted_one_activity(self):
-        """Two refused runs leave one activity whose note shows the latest codes."""
+        """Refusals in separate requests and runs stay listed on one activity, without duplicates."""
         store = self.make_eligible(self.store)
         first = self._mapped(store, "Refused One", "REF-01", qty=1, logged_at=self.clock.now)
         FakeOmniAdapter.set_inventory_outcome(
@@ -163,8 +163,76 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(store, second))
         activity = self._refused_activity(store)
         self.assertEqual(len(activity), 1)
+        self.assertIn("REF-01", activity.note)
+        self.assertIn("invalid_external_code", activity.note)
         self.assertIn("REF-02", activity.note)
         self.assertIn("promotion_reserved_stock", activity.note)
+
+        self.log_change(second, self.clock.now)
+        self.run_dispatch()
+        self.assertEqual(self._refused_activity(store), activity)
+        self.assertEqual(activity.note.count("REF-02"), 1)
+
+    def test_refused_list_is_capped_then_completed(self):
+        """A note lists at most 20 new codes; codes left out are listed when they are refused again."""
+        store = self.make_eligible(self.store)
+        codes = [f"CAP-{index:02d}" for index in range(22)]
+        products = [self._mapped(store, code, code, qty=1, logged_at=self.clock.now) for code in codes]
+        FakeOmniAdapter.set_inventory_outcome(
+            self._outcomes({code: ("refused", "promotion_reserved_stock") for code in codes})
+        )
+        self.run_dispatch()
+        activity = self._refused_activity(store)
+        self.assertEqual(len(activity), 1)
+        self.assertIn("22 product code(s) refused", activity.note)
+        self.assertIn("CAP-19", activity.note)
+        self.assertNotIn("CAP-20", activity.note)
+
+        for product in products[20:]:
+            self.log_change(product, self.clock.now)
+        self.run_dispatch()
+        self.assertEqual(self._refused_activity(store), activity)
+        self.assertIn("CAP-20", activity.note)
+        self.assertIn("CAP-21", activity.note)
+        self.assertEqual(activity.note.count("CAP-00"), 1)
+
+    def test_refused_activity_done_by_user_starts_a_new_list(self):
+        """Once a user marks the activity done, the next refusal opens a fresh one for that code only."""
+        store = self.make_eligible(self.store)
+        first = self._mapped(store, "Done One", "DONE-01", qty=1, logged_at=self.clock.now)
+        FakeOmniAdapter.set_inventory_outcome(
+            self._outcomes({"DONE-01": ("refused", "invalid_external_code")})
+        )
+        self.run_dispatch()
+        self._refused_activity(store).action_feedback()
+        self.assertFalse(self._refused_activity(store))
+
+        second = self._mapped(store, "Done Two", "DONE-02", qty=1, logged_at=self.clock.now)
+        FakeOmniAdapter.reset()
+        FakeOmniAdapter.set_inventory_outcome(
+            self._outcomes({"DONE-02": ("refused", "invalid_external_code")})
+        )
+        self.run_dispatch()
+        activity = self._refused_activity(store)
+        self.assertEqual(len(activity), 1)
+        self.assertIn("DONE-02", activity.note)
+        self.assertNotIn("DONE-01", activity.note)
+        self.assertFalse(self.queue_row(store, first))
+        self.assertFalse(self.queue_row(store, second))
+
+    def test_drop_stale_query_count_does_not_grow_with_rows(self):
+        """Checking 30 queued rows for staleness must not cost one query per row."""
+        store = self.make_eligible(self.store)
+        for index in range(30):
+            product = self._mapped(store, f"Stale Q {index}", f"STQ-{index:02d}", qty=1)
+            self.add_queue_row(store, product)
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        store._omni_inventory_drop_stale()
+        used = self.env.cr.sql_log_count - before
+        self.assertLess(used, 15, f"drop_stale used {used} queries for 30 rows")
+        self.assertEqual(len(self.queue_rows(store)), 30)
 
     def test_failed_backoff_unblocks_healthy(self):
         """Backoff delays grow 1, 2, 4 then 15 minutes and never block the row behind the batch."""

@@ -2,10 +2,14 @@
 # pylint: disable=abstract-method,no-member,protected-access
 # pylint: disable=too-many-locals,too-many-branches,consider-merging-classes-inherited
 """Omnichannel store inventory export, location mappings, and the one-minute dispatcher."""
+import re
 from datetime import timedelta
+
+from markupsafe import Markup
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
+from odoo.tools import html2plaintext
 
 from ..exceptions import OmniError
 
@@ -404,8 +408,7 @@ class OmniStore(models.Model):
         for row in rows:
             product = row.product_id
             if (
-                not product.exists()
-                or not product.active
+                not product.active
                 or not product.product_tmpl_id.active
                 or product.id not in mapped_ids
             ):
@@ -576,16 +579,31 @@ class OmniStore(models.Model):
         )
 
     def _omni_inventory_alert_refused(self, codes_reasons):
-        """Create or refresh this store's single refused-codes activity, listing code and reason."""
+        """Keep one refused-codes activity per store; a refused code stays listed until it is marked done.
+
+        The queue row of a refused code is already deleted, so the note is the only record of it.
+        """
         self.ensure_one()
-        listing = ", ".join(f"{code}: {reason}" for code, reason in codes_reasons[:20])
+        key = f"omni_inventory_refused:{self.id}"
+        existing = self.activity_ids.filtered(lambda activity: activity.omni_alert_key == key)[:1]
+        listed = html2plaintext(existing.note or "") if existing else ""
+        fresh = [
+            (code, reason) for code, reason in codes_reasons
+            if not re.search(rf"(?:^|[\s,]){re.escape(code)}: ", listed)
+        ]
+        if not fresh:
+            return existing
+        listing = ", ".join(f"{code}: {reason}" for code, reason in fresh[:20])
         note = self.env._(
             "%(count)s product code(s) refused: %(codes)s",
-            count=len(codes_reasons),
+            count=len(fresh),
             codes=listing,
         )
+        if existing:
+            existing.note = Markup("%s<br/>%s") % (existing.note or "", note)
+            return existing
         return self._omni_inventory_activity(
-            f"omni_inventory_refused:{self.id}",
+            key,
             self.env._("Omnichannel inventory push was refused"),
             note,
         )
