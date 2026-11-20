@@ -20,7 +20,8 @@ class StockPicking(models.Model):
         for order in returns:
             try:
                 with self.env.cr.savepoint():
-                    order._omni_kit_missing_activity()
+                    if any(line._omni_is_kit_return_line() for line in order.order_line):
+                        order._omni_kit_missing_activity()
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 # The stock receipt must survive an activity failure; log the class only, never the message.
                 _logger.warning("Shopee return %s: kit missing activity skipped [%s]", order.id, type(ex).__name__)

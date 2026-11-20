@@ -107,14 +107,15 @@ class TestKitReturnGuard(KitReturnCase):
                 return_so = self._import_return(origin, f"RET-BOMCHANGED-{policy}")
                 self._assert_auto_hold(return_so, "current kit recipe differs")
 
+                activity = self._hold_activities(return_so)
+                self.assertFalse(return_so.activity_ids.filtered_domain(
+                    [("omni_alert_key", "=", f"omni_kit_missing:{return_so.id}")],
+                ))
                 origin.order_line.sudo().omni_kit_recipe_mixed = True
-                return_so._omni_auto_confirm_failed_activity(return_so.omni_shopee_return_sn, "")
-                activities = self._hold_activities(return_so)
-                self.assertEqual(len(activities), 1)
-                self.assertIn("mixed over several deliveries", activities.note)
-
-                self._import_return(origin, f"RET-BOMCHANGED-{policy}", expect_hold_log=False)
-                self.assertEqual(len(self._hold_activities(return_so)), 1)
+                replayed = self._import_return(origin, f"RET-BOMCHANGED-{policy}", expect_hold_log=False)
+                self.assertEqual(replayed, return_so)
+                self.assertEqual(self._hold_activities(replayed), activity)
+                self.assertIn("mixed over several deliveries", activity.note)
 
     def test_uneven_delivery_return_cap(self):
         """The cap is the floored delivered kit count, also after the current BoM changes."""

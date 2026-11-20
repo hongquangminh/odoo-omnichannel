@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-19 08:28+0000\n"
-"PO-Revision-Date: 2026-11-19 08:28+0000\n"
+"POT-Creation-Date: 2026-11-19 11:08+0000\n"
+"PO-Revision-Date: 2026-11-19 11:08+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -24,6 +24,7 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee_return_mrp
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_omni_store__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__display_name
@@ -31,6 +32,7 @@ msgid "Display Name"
 msgstr ""
 
 #. module: omni_shopee_return_mrp
+#: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_omni_store__id
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order__id
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee_return_mrp.field_stock_picking__id
@@ -51,6 +53,11 @@ msgstr ""
 #. module: omni_shopee_return_mrp
 #: model:ir.module.module,shortdesc:base.module_omni_shopee_return_mrp
 msgid "Omnichannel Shopee Returns MRP"
+msgstr ""
+
+#. module: omni_shopee_return_mrp
+#: model:ir.model,name:omni_shopee_return_mrp.model_omni_store
+msgid "Omnichannel Store"
 msgstr ""
 
 #. module: omni_shopee_return_mrp

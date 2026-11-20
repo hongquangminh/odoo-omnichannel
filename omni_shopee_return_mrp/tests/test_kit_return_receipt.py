@@ -1,8 +1,12 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Kit return receipt: the credit note waits for every snapshot component, per return line."""
+from datetime import timedelta
 from unittest.mock import patch
 
+from psycopg2 import OperationalError
+
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user, tagged
@@ -76,6 +80,7 @@ class TestKitReturnReceipt(KitReturnCase):
                 activity = self._missing_activities(return_so)
                 self.assertEqual(len(activity), 1)
                 self.assertIn("Kit Component C", activity.note)
+                self.assertIn("Kit Component C: 2", activity.note)
                 self.assertNotIn("Kit Component B", activity.note)
 
                 self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
@@ -118,9 +123,17 @@ class TestKitReturnReceipt(KitReturnCase):
                 self._set_bom_qty(combo, self.comp_b, 2)
                 self._set_bom_qty(combo, self.comp_c, 4)
                 self._set_invoice_policy(combo, policy)
-                origin, _invoice = self.make_kit_origin(product=combo, qty=2)
+                origin, _invoice = self.make_kit_origin(product=combo, qty=2, deliver=False, invoice=False)
+                first = origin.picking_ids
+                for move in first.move_ids:
+                    quantity = 2.0 if move.product_id == self.comp_b else 4.0
+                    move.write({"quantity": quantity, "picked": True})
+                first.with_context(cancel_backorder=False)._action_done()
+                self.assertEqual(origin.order_line._omni_kit_delivered_count(), 1.0)
                 self._set_bom_qty(combo, self.comp_b, 1)
                 self._set_bom_qty(combo, self.comp_c, 2)
+                self.validate_picking(first.backorder_ids)
+                self.assertEqual(origin.order_line._omni_kit_delivered_count(), 2.0)
                 return_so = self.make_kit_return(origin, 1, confirm=False)
                 self.assertEqual(
                     return_so.order_line._omni_kit_required(), {self.comp_b.id: 2.0, self.comp_c.id: 4.0},
@@ -261,3 +274,143 @@ class TestKitReturnReceipt(KitReturnCase):
         self.assertEqual(picking.state, "done")
         self.assertTrue(any("RuntimeError" in line for line in logs.output))
         self.assertFalse(any("tok-123" in line for line in logs.output))
+
+    def test_confirmed_kit_without_snapshot_cannot_be_credited(self):
+        """Upgrade-era kits without evidence need reconciliation even after confirmation."""
+        for policy in POLICIES:
+            with self.subTest(policy=policy):
+                combo = self._make_combo(f"Legacy {policy}", self.comp_b, self.comp_c)
+                self._set_invoice_policy(combo, policy)
+                origin, _invoice = self.make_kit_origin(product=combo, qty=2)
+                order = self._return(origin, f"RET-LEGACY-{policy}", {origin.order_line: 2})
+                origin.order_line.sudo().omni_kit_recipe = False
+                self._receive(order, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
+                order._shopee_credit_note_safely()
+                self.assertFalse(self._refunds(order))
+                with self.assertRaisesRegex(UserError, "no recorded kit recipe"):
+                    order.action_shopee_create_credit_note()
+
+    def test_complete_snapshot_receipt_survives_a_later_bom_edit(self):
+        """The historical receipt produces exactly one credit for the returned kit."""
+        for policy in POLICIES:
+            with self.subTest(policy=policy):
+                combo = self._make_combo(f"Late Edit {policy}", self.comp_b, self.comp_c)
+                self._set_invoice_policy(combo, policy)
+                origin, _invoice = self.make_kit_origin(product=combo)
+                order = self._return(origin, f"RET-LATE-EDIT-{policy}")
+                self._set_bom_qty(combo, self.comp_c, 1)
+                self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+                self.assertEqual(order._omni_kit_missing(), [])
+                self.assertEqual(order.order_line.qty_delivered, -1.0)
+                refunds = self._refunds(order)
+                self.assertEqual(len(refunds), 1)
+                self.assertEqual(refunds.invoice_line_ids.quantity, 1.0)
+
+    def test_activity_failure_leaves_origin_invoice_posted(self):
+        """An activity failure never aborts posting of the origin invoice."""
+        origin, _invoice = self.make_kit_origin(invoice=False)
+        order = self._return(origin, "RET-ACTIVITY-FAIL")
+        invoice = origin._create_invoices()
+        invoice.write({"journal_id": self.sale_journal.id, "invoice_date": origin.date_order.date()})
+        logger = "odoo.addons.omni_shopee_return_mrp.models.sale_order"
+        with patch.object(type(order), "_omni_kit_missing_activity", side_effect=UserError("privileged detail")), \
+                self.assertLogs(logger, "WARNING") as logs:
+            invoice.action_post()
+        self.assertEqual(invoice.state, "posted")
+        self.assertFalse(self._refunds(order))
+        self.assertIn("UserError", logs.output[0])
+        self.assertNotIn("privileged detail", logs.output[0])
+
+    def test_activity_transient_error_is_reraised(self):
+        """A transient database error must reach the job runner for a retry, not be swallowed."""
+        origin, _invoice = self.make_kit_origin()
+        order = self._return(origin, "RET-TRANSIENT")
+        with patch.object(
+            type(order), "_omni_kit_missing_activity", side_effect=OperationalError("serialization"),
+        ), patch.object(
+            type(self.shopee_store), "_omni_reraise_if_transient", side_effect=RuntimeError("reraised"),
+        ), self.assertRaisesRegex(RuntimeError, "reraised"):
+            order._shopee_credit_note_safely()
+
+    def test_one_unit_cannot_satisfy_one_dozen_in_the_snapshot(self):
+        """Spec 5.2.9b opposite direction: one unit received against one required dozen is short."""
+        unit, dozen = self.env.ref("uom.product_uom_unit"), self.env.ref("uom.product_uom_dozen")
+        for policy in POLICIES:
+            with self.subTest(policy=policy):
+                comp = self._make_component(f"Pack {policy}", 1000)
+                self.receive_stock(comp, 24, 1000)
+                combo = self._make_combo(f"Pack Kit {policy}", comp, self.comp_c)
+                self._set_invoice_policy(combo, policy)
+                combo.bom_ids.bom_line_ids.filtered_domain([("product_id", "=", comp.id)]).uom_id = dozen
+                settings = self.env["ir.config_parameter"].sudo()
+                settings.set_bool("stock.propagate_uom", True)
+                origin, _invoice = self.make_kit_origin(product=combo)
+                stored = origin.order_line.omni_kit_recipe["components"][str(comp.id)]
+                self.assertEqual((stored["uom_id"], stored["qty"]), (dozen.id, 1.0))
+                settings.set_bool("stock.propagate_uom", False)
+                order = self._return(origin, f"RET-ONE-UNIT-{policy}")
+                move = order.picking_ids.move_ids.filtered_domain([("product_id", "=", comp.id)])
+                self.assertEqual(move.uom_id, unit)
+                self._receive(order, {comp: 1, self.comp_c: 2})
+                order._shopee_credit_note_safely()
+                self.assertFalse(self._refunds(order))
+                with self.assertRaises(UserError):
+                    order.action_shopee_create_credit_note()
+                self._receive(order, {comp: 11})
+                self.assertEqual(len(self._refunds(order)), 1)
+
+    def test_draft_return_gets_no_missing_activity(self):
+        """A draft return has no receipt to wait for, so no missing-components activity is opened."""
+        origin, _invoice = self.make_kit_origin()
+        order = self.make_return(origin, {origin.order_line: 1}, confirm=False)
+        order.write({"omni_shopee_return_sn": "RET-DRAFT", "omni_shopee_return_status": "REFUND_PAID",
+                     "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+        self.assertEqual(order.state, "draft")
+        order._omni_kit_missing_activity()
+        self.assertFalse(self._missing_activities(order))
+
+    def test_picking_hook_skips_plain_receipts(self):
+        """A plain (non-kit) return receipt never touches the keyed activity."""
+        origin = self.env["sale.order"].create({
+            "partner_id": self.partner.id, "company_id": self.company.id,
+            "warehouse_id": self.warehouse.id, "omni_store_id": self.shopee_store.id,
+            "order_line": [Command.create({
+                "product_id": self.comp_plain.id, "product_uom_qty": 1, "price_unit": 30000,
+                "tax_ids": [Command.clear()],
+            })],
+        })
+        origin.action_confirm()
+        self.validate_picking(origin.picking_ids)
+        invoice = origin._create_invoices()
+        invoice.write({"journal_id": self.sale_journal.id, "invoice_date": origin.date_order.date()})
+        invoice.action_post()
+        order = self._return(origin, "RET-PLAIN-HOOK", {origin.order_line: 1})
+        with patch.object(type(order), "_omni_kit_missing_activity") as hook:
+            self._receive(order, {self.comp_plain: 1}, user=self.wh_user)
+        hook.assert_not_called()
+
+    def test_received_respects_accrual_cutoff(self):
+        """Odoo's dated delivered-quantity caller passes a string cutoff; later receipts stay out of it."""
+        origin, _invoice = self.make_kit_origin()
+        order = self._return(origin, "RET-CUTOFF")
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        line = order.order_line
+        yesterday = fields.Date.to_string(fields.Date.today() - timedelta(days=1))
+        self.assertEqual(line.with_context(accrual_entry_date=yesterday)._omni_kit_received(), {})
+        today = fields.Date.to_string(fields.Date.today())
+        self.assertEqual(
+            line.with_context(accrual_entry_date=today)._omni_kit_received(),
+            {self.comp_b.id: 1.0, self.comp_c.id: 2.0},
+        )
+
+    def test_partial_receipts_update_the_one_activity(self):
+        """A later partial receipt rewrites the note of the same activity instead of adding a second one."""
+        origin, _invoice = self.make_kit_origin(qty=2)
+        order = self._return(origin, "RET-NOTE", {origin.order_line: 2})
+        self._receive(order, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
+        activity = self._missing_activities(order)
+        self.assertIn("Kit Component C: 2", activity.note)
+        self._receive(order, {self.comp_c: 1}, user=self.wh_user)
+        self.assertEqual(self._missing_activities(order), activity)
+        self.assertIn("Kit Component C: 1", activity.note)
+        self.assertNotIn("Kit Component C: 2", activity.note)
