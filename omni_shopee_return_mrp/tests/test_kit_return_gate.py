@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Gate: a phantom kit must keep its delivered cost through the return chain."""
 from odoo import fields
+from odoo.fields import Command
 from odoo.tests.common import tagged
 
 from .common import KitReturnCase
@@ -55,6 +56,45 @@ class TestKitReturnGate(KitReturnCase):
         return_so = self.make_kit_return(origin, 1)
         self._assert_receipt(return_so)
         self._assert_credit_note(return_so, self.combo_a, expect_cogs=True)
+
+    def test_company_b_kit_return_uses_company_b_recipe_and_stock(self):
+        """A shop in company B returns only its own components and deliveries."""
+        company = self.company_b
+        sale_model = self.env["sale.order"].with_company(company)
+        warehouse = sale_model.env["stock.warehouse"].search([("company_id", "=", company.id)], limit=1)
+        self.assertTrue(warehouse)
+        store = sale_model.env["omni.store"].create({
+            "name": "Kit Shop B", "channel": "shopee", "state": "active",
+            "company_id": company.id, "shopee_shop_id": "kit-company-b",
+        })
+        component, shared_kit = sale_model.env["product.product"].create([
+            {"name": "Kit Component Company B", "company_id": company.id, "is_storable": True},
+            {"name": "Shared Kit", "company_id": False, "is_storable": True},
+        ])
+        for bom_company, bom_component, ratio in (
+            (self.company, self.comp_b, 1), (company, component, 3),
+        ):
+            self.env["mrp.bom"].with_company(bom_company).create({
+                "product_tmpl_id": shared_kit.product_tmpl_id.id, "company_id": bom_company.id, "type": "phantom",
+                "bom_line_ids": [Command.create({"product_id": bom_component.id, "product_qty": ratio})],
+            })
+        sale_model.env["stock.quant"]._update_available_quantity(component, warehouse.lot_stock_id, 3)
+        origin = sale_model.create({
+            "partner_id": self.partner.id, "warehouse_id": warehouse.id, "company_id": company.id,
+            "omni_store_id": store.id,
+            "order_line": [Command.create({"product_id": shared_kit.id, "product_uom_qty": 1})],
+        })
+        origin.action_confirm()
+        self.validate_picking(origin.picking_ids)
+        order = self.make_kit_return(origin, 1, confirm=False)
+        order.omni_shopee_return_sn = "RET-KIT-COMPANY-B"
+        order.action_confirm()
+        receipt = self.receive(order, {component: 3})
+        self.assertEqual(receipt.company_id, company)
+        self.assertEqual(receipt.location_dest_id, warehouse.lot_stock_id)
+        self.assertEqual(receipt.move_ids.product_id, component)
+        self.assertEqual(receipt.move_ids.origin_returned_move_id, origin.picking_ids.move_ids)
+        self.assertEqual(order.order_line._omni_kit_received(), {component.id: 3.0})
 
     def test_kit_return_chain_cost_changed(self):
         """A later purchase moves AVCO; the returned unit still restores the sold cost."""
@@ -146,3 +186,27 @@ class TestKitReturnGate(KitReturnCase):
         self.assertEqual(set(return_so.picking_ids.mapped("state")), {"done"})
         self.assertEqual(self._on_hand(self.comp_b), 2)
         self.assertEqual(self._on_hand(self.comp_c), 4)
+
+    def test_successive_returns_keep_distinct_delivery_avco(self):
+        """Returns of the same kit restore the cost of each actual component delivery."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin(qty=2, deliver=False, invoice=False)
+        first_delivery = origin.picking_ids
+        for move in first_delivery.move_ids:
+            move.write({"quantity": 1 if move.product_id == self.comp_b else 2, "picked": True})
+        first_delivery.with_context(cancel_backorder=False)._action_done()
+        self.receive_stock(self.comp_b, 1, 80000)
+        self.receive_stock(self.comp_c, 2, 40000)
+        second_delivery = first_delivery.backorder_ids
+        self.validate_picking(second_delivery)
+        self.assertEqual(origin.order_line.qty_delivered, 2)
+
+        for delivery, expected in (
+            (first_delivery, {self.comp_b: 50000, self.comp_c: 40000}),
+            (second_delivery, {self.comp_b: 65000, self.comp_c: 60000}),
+        ):
+            order = self.make_kit_return(origin, 1)
+            receipt = self.receive(order, {self.comp_b: 1, self.comp_c: 2})
+            self.assertEqual(receipt.move_ids.origin_returned_move_id.picking_id, delivery)
+            self.assertEqual({move.product_id: move.value for move in receipt.move_ids}, expected)

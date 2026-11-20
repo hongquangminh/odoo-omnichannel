@@ -2,6 +2,7 @@
 # pylint: disable=abstract-method,no-member,protected-access
 # pylint: disable=too-many-locals,too-many-branches,consider-merging-classes-inherited
 """Omnichannel store inventory export, location mappings, and the one-minute dispatcher."""
+import logging
 import re
 from datetime import timedelta
 
@@ -12,6 +13,8 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tools import html2plaintext
 
 from ..exceptions import OmniError
+
+_logger = logging.getLogger(__name__)
 
 INVENTORY_BATCH_SIZE = 50
 INVENTORY_MIN_BUDGET = 30.0
@@ -298,7 +301,7 @@ class OmniStore(models.Model):
                 END,
                 pending_since = GREATEST(omni_inventory_queue.pending_since, EXCLUDED.pending_since),
                 priority = 'change',
-                next_attempt_at = EXCLUDED.next_attempt_at,
+                next_attempt_at = GREATEST(omni_inventory_queue.next_attempt_at, EXCLUDED.next_attempt_at),
                 bom_changed = COALESCE(omni_inventory_queue.bom_changed, FALSE) OR EXCLUDED.bom_changed,
                 revision = COALESCE(omni_inventory_queue.revision, 0) + 1
             """,
@@ -459,35 +462,44 @@ class OmniStore(models.Model):
         qty_field = self.inventory_qty_field or "free_qty"
         data = {}
         rows_by_code = {}
+        revisions = {}
         dropped = self.env["omni.inventory.queue"]
-        # Read the revision from the database, not the ORM cache: a concurrent ingest may have
-        # bumped it since these rows were fetched.
+        # Read the queue revision before building the payload so a newer change remains pending.
         rows.invalidate_recordset(["revision"])
         for row in rows:
-            product = row.product_id
-            code = product._omni_to_external(self)
-            if not code:
+            payload = None
+            try:
+                with self.env.cr.savepoint():
+                    revision = row.revision
+                    product = row.product_id
+                    code = product._omni_to_external(self)
+                    if code:
+                        tracked = product._omni_is_inventory_tracked()
+                        # A product that stopped being tracked still owes one zero after a BoM change.
+                        if tracked or row.bom_changed:
+                            payload = [
+                                {
+                                    "qty": float(product.with_context(location=loc.location_ids.ids)[qty_field])
+                                    if tracked else 0.0,
+                                    "external_location_id": loc.external_location_id,
+                                }
+                                for loc in store_locs
+                            ]
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                self._omni_reraise_if_transient(ex)
+                reason = type(ex).__name__
+                _logger.warning("Inventory payload skipped for queue row %s [%s]", row.id, reason)
+                self._omni_inventory_defer(row, reason, self._omni_inventory_now())
+                continue
+            if payload is None:
                 dropped |= row
                 continue
-            if not product._omni_is_inventory_tracked():
-                # A product that stopped being tracked still owes one zero when its BoM changed.
-                if not row.bom_changed:
-                    dropped |= row
-                    continue
-                quantities = [0.0] * len(store_locs)
-            else:
-                quantities = [
-                    float(product.with_context(location=loc.location_ids.ids)[qty_field])
-                    for loc in store_locs
-                ]
-            data[code] = [
-                {"qty": qty, "external_location_id": loc.external_location_id}
-                for qty, loc in zip(quantities, store_locs)
-            ]
+            data[code] = payload
             rows_by_code[code] = row
+            revisions[row.id] = revision
         if dropped:
             dropped.unlink()
-        return data, rows_by_code, {row.id: row.revision for row in rows_by_code.values()}
+        return data, rows_by_code, revisions
 
     def _omni_inventory_commit(self, processed=0, *, remaining=None):
         """Commit on this store's cron environment so `_commit_progress` keeps its cron keys (F4)."""
@@ -522,17 +534,21 @@ class OmniStore(models.Model):
                     max_delivered_delay = max(max_delivered_delay, delay_minutes)
                 row.unlink()
             else:
-                attempts = row.attempts + 1
-                row.write({
-                    "attempts": attempts,
-                    "last_error": (reason or "")[:250],
-                    "next_attempt_at": now + timedelta(
-                        minutes=min(2 ** (attempts - 1), INVENTORY_BACKOFF_MAX_MINUTES)
-                    ),
-                })
+                self._omni_inventory_defer(row, reason, now)
         if refused:
             self._omni_inventory_alert_refused(refused)
         return delivered_late, max_delivered_delay
+
+    def _omni_inventory_defer(self, row, reason, now):
+        """Back off one failing row while preserving its pending stock revision."""
+        attempts = row.attempts + 1
+        exponent = min(attempts - 1, INVENTORY_BACKOFF_MAX_MINUTES.bit_length())
+        delay = min(2 ** exponent, INVENTORY_BACKOFF_MAX_MINUTES)
+        row.write({
+            "attempts": attempts,
+            "last_error": (reason or "")[:250],
+            "next_attempt_at": now + timedelta(minutes=delay),
+        })
 
     def _omni_inventory_late_stats(self, delivered_late=0, delivered_delay_minutes=0):
         """Count change rows already past five minutes, with the worst delay and the latest error."""
@@ -660,16 +676,19 @@ class OmniStore(models.Model):
         session["revisions"] = revisions
         try:
             session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
-        except OmniError:
-            results = [
-                (code, "failed", "no_adapter_configured") for code in rows_by_code
-            ]
-            self._omni_inventory_apply(results, rows_by_code, revisions)
-            session["generator"] = None
-            session["rows_by_code"] = {}
-            session["revisions"] = {}
+        except (OmniError, NotImplementedError):
+            self._omni_inventory_backoff_adapter(session)
             return False
         return True
+
+    def _omni_inventory_backoff_adapter(self, session):
+        """Defer current rows when the store has no compatible inventory adapter."""
+        rows = session["rows_by_code"]
+        self._omni_inventory_apply(
+            [(code, "failed", "no_adapter_configured") for code in rows],
+            rows, session["revisions"],
+        )
+        session.update(generator=None, rows_by_code={}, revisions={})
 
     def _omni_inventory_dispatch_step(self, session):
         """Advance this store by at most one request.
@@ -685,6 +704,9 @@ class OmniStore(models.Model):
             return None
         try:
             results = next(session["generator"])
+        except (OmniError, NotImplementedError):
+            self._omni_inventory_backoff_adapter(session)
+            return None
         except StopIteration as stop:
             session["generator"] = None
             session["rows_by_code"] = {}

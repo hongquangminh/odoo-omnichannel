@@ -78,6 +78,20 @@ class TestKitRecipe(KitInventoryCase):
         self.assertFalse(line._omni_kit_recipe_matches({comp_b.id: 1.0, comp_c.id: 4.0}))
         self.assertEqual(line._omni_kit_current_recipe(), {comp_b.id: 2.0, comp_c.id: 4.0})
 
+    def test_duplicate_component_lines_are_aggregated_in_snapshot(self):
+        """Two phantom BoM lines for one component contribute their total quantity."""
+        component = self._storable("Repeated Component")
+        kit = self._storable("Kit With Repeated Component")
+        self._phantom_bom(kit, [(component, 1), (component, 2)])
+        self.set_qty(component, 6, self.stock_location)
+        order = self._create_sale_order(kit, 2)
+        line = order.order_line
+        self.assertEqual(line.omni_kit_recipe["components"], {
+            str(component.id): {"uom_id": component.uom_id.id, "qty": 3.0},
+        })
+        self._deliver_picking(order.picking_ids)
+        self.assertEqual(line._omni_kit_delivered_count(), 2)
+
     def test_bom_edit_between_deliveries_keeps_recipe(self):
         """Editing the BoM between partial deliveries preserves snapshot and delivered count."""
         comp_b = self._storable("Edit B")

@@ -5,13 +5,14 @@ from contextlib import nullcontext
 from unittest.mock import patch
 
 from odoo import fields
+from odoo.fields import Command
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import tagged
 
 from .common import KitReturnCase
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "omni_i18n")
 class TestKitReturnGuard(KitReturnCase):
     """A kit return is held before any receipt move when its stored recipe cannot be honoured."""
 
@@ -77,14 +78,14 @@ class TestKitReturnGuard(KitReturnCase):
         for product, quantity in expected.items():
             self.assertEqual(moves.filtered_domain([("product_id", "=", product.id)]).product_uom_qty, quantity)
 
-    def _import_return(self, origin, sn, qty=1, expect_hold_log=True):
+    def _import_return(self, origin, sn, qty=1, expect_hold_log=True, status="ACCEPTED"):
         """Run the real store return import with the Shopee detail endpoint faked."""
         product = origin.order_line.filtered(lambda line: not line.display_type)[:1].product_id
         code = f"kit{product.id}-0"
         product._omni_create_mapping(self.shopee_store, code)
         origin._omni_create_mapping(self.shopee_store, f"ORDER-{sn}")
         detail = {
-            "order_sn": f"ORDER-{sn}", "status": "ACCEPTED", "return_solution": "RETURN_AND_REFUND",
+            "order_sn": f"ORDER-{sn}", "status": status, "return_solution": "RETURN_AND_REFUND",
             "item": [{"item_id": f"kit{product.id}", "model_id": 0, "amount": qty}],
         }
         logs = self.assertLogs("odoo.addons.omni_shopee_return.models.omni_store_return", "WARNING")
@@ -237,8 +238,8 @@ class TestKitReturnGuard(KitReturnCase):
                 origin, _invoice = self.make_kit_origin(product=combo)
                 origin.order_line.sudo().omni_kit_recipe = False
                 held = self._import_return(origin, f"RET-NORECIPE-{policy}")
-                self._assert_auto_hold(held, "no recorded kit recipe")
-                self._assert_manual_hold(held, "no recorded kit recipe")
+                self._assert_auto_hold(held, "delivered before kit recipe snapshots")
+                self._assert_manual_hold(held, "delivered before kit recipe snapshots")
 
                 combo = self._make_combo("Held Mixed", self.comp_b, self.comp_c)
                 origin, _invoice = self.make_kit_origin(product=combo)
@@ -326,3 +327,62 @@ class TestKitReturnGuard(KitReturnCase):
                 self._assert_manual_hold(held, "outside Omnichannel")
                 self.assertEqual(native.state, "done")
                 self.assertEqual(held.picking_ids, origin.picking_ids.browse())
+
+    def test_plain_sale_later_defined_as_kit_has_distinct_hold(self):
+        """An ordinary historic shipment must not yield component moves or a kit-snapshot hold."""
+        plain = self._make_component("Later Kit", 30000)
+        self.receive_stock(plain, 1, 30000)
+        origin, _invoice = self.make_kit_origin(product=plain)
+        self.assertFalse(origin.order_line.move_ids.bom_line_id)
+        self.env["mrp.bom"].create({
+            "product_tmpl_id": plain.product_tmpl_id.id, "product_id": plain.id,
+            "type": "phantom", "company_id": self.company.id,
+            "bom_line_ids": [Command.create({"product_id": self.comp_b.id, "product_qty": 1})],
+        })
+        order = self._import_return(origin, "RET-LATEKIT")
+        plain_reason = "The original order shipped a regular product"
+        self._assert_manual_hold(order, plain_reason)
+        self._assert_auto_hold(order, plain_reason)
+        self.assertIn("defined as a kit after delivery", self._hold_activities(order).note)
+
+        kit_origin, _invoice = self.make_kit_origin()
+        self.assertTrue(kit_origin.order_line.move_ids.bom_line_id)
+        kit_origin.order_line.sudo().omni_kit_recipe = False
+        legacy = self._import_return(kit_origin, "RET-LEGACY-DISTINCT")
+        self._assert_auto_hold(legacy, "delivered before kit recipe snapshots")
+        self.assertNotEqual(self._confirm_in_savepoint(order), self._confirm_in_savepoint(legacy))
+
+    def test_legacy_kit_hold_in_vietnamese(self):
+        """Warehouse users get the snapshot reason in the error and in the activity note."""
+        self.env["res.lang"]._activate_lang("vi_VN")
+        self.env["ir.module.module"]._load_module_terms(["omni_shopee_return_mrp"], ["vi_VN"], overwrite=True)
+        origin, _invoice = self.make_kit_origin()
+        origin.order_line.sudo().omni_kit_recipe = False
+        order = self._draft_return(origin, "RET-LEGACY-VI").with_context(lang="vi_VN")
+        reason = "Đơn kit giao trước khi có snapshot công thức"
+        self._assert_manual_hold(order, reason)
+        order._omni_auto_confirm_failed_activity(order.omni_shopee_return_sn, reason)
+        self._assert_auto_hold(order, reason)
+
+    def test_cancel_sale_closes_hold_with_feedback(self):
+        """The normal sale action also archives an already scheduled kit hold."""
+        order, _invoice = self.make_kit_origin(deliver=False, invoice=False)
+        activity = order.activity_schedule("mail.mail_activity_data_todo", omni_alert_key=f"omni_kit_hold:{order.id}")
+        self.env["res.lang"]._activate_lang("vi_VN")
+        self.env["ir.module.module"]._load_module_terms(["omni_shopee_return_mrp"], ["vi_VN"], overwrite=True)
+        order.with_context(lang="vi_VN").action_cancel()
+        self.assertFalse(activity.active)
+        self.assertEqual(activity.feedback, "Tự đóng do đơn bị huỷ")
+        self.assertTrue(order.message_ids.filtered(lambda msg: activity.feedback in msg.body))
+
+    def test_shopee_cancel_closes_hold(self):
+        """A remote cancellation reaches the low-level sale cancellation action."""
+        origin, _invoice = self.make_kit_origin()
+        self._set_bom_qty(self.combo_a, self.comp_c, 3)
+        order = self._import_return(origin, "RET-CANCEL-HOLD")
+        activity = self._hold_activities(order)
+        self.assertEqual(len(activity), 1)
+        self._import_return(origin, "RET-CANCEL-HOLD", expect_hold_log=False, status="CANCELLED")
+        self.assertEqual(order.state, "cancel")
+        self.assertFalse(activity.active)
+        self.assertIn("Automatically closed", activity.feedback)

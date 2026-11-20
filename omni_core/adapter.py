@@ -35,6 +35,25 @@ class OmniAdapter:
         """Fetch stock locations from external channel."""
         raise NotImplementedError
 
+    def export_inventory(self, data: dict) -> list[tuple]:
+        """Export stock with the legacy API, which returns errors for individual codes."""
+        raise NotImplementedError
+
     def iter_export_inventory(self, data: dict) -> Iterator[list[tuple[str, str, str]]]:
         """Export stock levels, yielding per-code outcomes after each external request."""
-        raise NotImplementedError
+        failures = {}
+        for result in self.export_inventory(data) or ():
+            if not isinstance(result, (tuple, list)) or not result:
+                continue
+            code = result[0]
+            if len(result) == 2:
+                failures[code] = result[1]
+            elif len(result) >= 3:
+                if not result[1] or result[2]:
+                    failures[code] = result[2]
+            else:
+                failures[code] = "Export error"
+        yield [
+            (code, "failed", str(failures[code] or "")) if code in failures else (code, "delivered", "")
+            for code in data
+        ]

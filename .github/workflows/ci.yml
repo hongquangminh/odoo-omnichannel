@@ -154,7 +154,7 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 282
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 285
 
   omni_shopee:
     name: Tests (omni_shopee, all)
@@ -260,7 +260,59 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:282 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:45 omni_shopee_return_mrp:44; do
+          for spec in omni_core:285 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
           exit "$status"
+
+  inventory-upgrade:
+    name: Upgrade (legacy inventory jobs)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: odoo:20.0-20261102
+      options: --user root
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout current modules
+        uses: actions/checkout@v4
+        with:
+          path: odoo-omnichannel
+
+      - name: Checkout last version before the inventory dispatcher
+        uses: actions/checkout@v4
+        with:
+          ref: 3bc8f0fb5965a6f5cb356554273a3a016523bc11
+          path: legacy
+
+      - name: Checkout OCA queue
+        uses: actions/checkout@v4
+        with:
+          repository: OCA/queue
+          ref: 8ef39564c5
+          path: oca-queue
+
+      - name: Install test dependencies
+        run: pip3 install --break-system-packages openupgradelib
+
+      - name: Install, queue legacy jobs, and upgrade the same database
+        run: |
+          old="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/legacy"
+          new="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
+          db="--db_host=postgres --db_user=odoo -d omni_upgrade"
+          odoo $db --addons-path="$old" -i omni_core --without-demo=True --stop-after-init --no-http
+          odoo shell $db --addons-path="$old" --no-http < odoo-omnichannel/.github/scripts/seed_inventory_upgrade.py
+          odoo $db --addons-path="$new" -u omni_core --stop-after-init --no-http
+          odoo shell $db --addons-path="$new" --no-http < odoo-omnichannel/.github/scripts/check_inventory_upgrade.py
