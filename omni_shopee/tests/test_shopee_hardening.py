@@ -217,12 +217,24 @@ class TestShopeeHardening(TransactionCase):
 
     def test_export_inventory_rate_limit_is_retried(self):
         """A rate-limited inventory push fails its codes instead of raising out of the generator."""
+        inventory = {'1000-1': [{'qty': 5.0, 'external_reference': 'SKU', 'external_location_id': 'default'}]}
         with patch.object(ShopeeAPIClient, 'update_stock', side_effect=RetryableJobError('HTTP 429')):
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
-                batches = list(self._job_adapter().iter_export_inventory({
-                    '1000-1': [{'qty': 5.0, 'external_reference': 'SKU', 'external_location_id': 'default'}],
-                }))
+                generator = self._job_adapter().iter_export_inventory(inventory)
+                batches = []
+                with self.assertRaises(StopIteration) as stopped:
+                    while True:
+                        batches.append(next(generator))
         self.assertEqual(batches, [[('1000-1', 'failed', 'RetryableJobError')]])
+        self.assertTrue(stopped.exception.value, "a shop-wide failure tells the dispatcher to rest the shop")
+        error = ShopeeAPIError('update_stock', 'error_item_not_found', 'Item not found')
+        with patch.object(ShopeeAPIClient, 'update_stock', side_effect=error):
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
+                generator = self._job_adapter().iter_export_inventory(inventory)
+                next(generator)
+                with self.assertRaises(StopIteration) as stopped:
+                    next(generator)
+        self.assertFalse(stopped.exception.value, "a per-item error does not rest the shop")
 
     def test_product_model_list_transient_error_is_retried(self):
         base_info = {'item_list': [{'item_id': 3001, 'item_name': 'Helmet', 'has_model': True}]}

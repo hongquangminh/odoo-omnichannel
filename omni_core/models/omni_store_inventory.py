@@ -8,7 +8,7 @@ from datetime import timedelta
 from markupsafe import Markup
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import html2plaintext
 
 from ..exceptions import OmniError
@@ -137,6 +137,11 @@ class OmniStore(models.Model):
         """Manual trigger that only queues a full sync for the one-minute dispatcher."""
         self.ensure_one()
         self.check_access('write')
+        if not self._omni_inventory_eligible():
+            raise UserError(self.env._(
+                "Inventory export cannot start: the store must be active, have inventory export "
+                "enabled and at least one external location mapped to a stock location."
+            ))
         self.write({"inventory_full_sync_requested_at": self._omni_inventory_now()})
 
     @api.private
@@ -394,26 +399,33 @@ class OmniStore(models.Model):
     def _omni_inventory_drop_stale(self):
         """Delete rows this store can never push (F7); they are not late, they are gone."""
         self.ensure_one()
-        rows = self.env["omni.inventory.queue"].search([("store_id", "=", self.id)])
-        if not rows:
-            return
+        queue = self.env["omni.inventory.queue"]
         if not self._omni_inventory_eligible():
-            rows.unlink()
+            queue.search([("store_id", "=", self.id)]).unlink()
             return
-        mapped_ids = set(self.env["omni.external.mapping"].search([
-            ("store_id", "=", self.id),
-            ("res_model", "=", "product.product"),
-        ]).mapped("res_id"))
-        stale = self.env["omni.inventory.queue"]
-        for row in rows:
-            product = row.product_id
-            if (
-                not product.active
-                or not product.product_tmpl_id.active
-                or product.id not in mapped_ids
-            ):
-                stale |= row
-        stale.unlink()
+        # Raw SQL below: push pending product, mapping and queue values to the database first.
+        self.env.flush_all()
+        # One statement finds every stale row, so the cost does not depend on how many rows wait.
+        self.env.cr.execute(
+            """
+            SELECT q.id
+            FROM omni_inventory_queue q
+            JOIN product_product p ON p.id = q.product_id
+            JOIN product_template t ON t.id = p.product_tmpl_id
+            WHERE q.store_id = %s
+              AND (
+                NOT p.active OR NOT t.active
+                OR NOT EXISTS (
+                    SELECT 1 FROM omni_external_mapping m
+                    WHERE m.store_id = q.store_id
+                      AND m.res_model = 'product.product'
+                      AND m.res_id = q.product_id
+                )
+              )
+            """,
+            (self.id,),
+        )
+        queue.browse([row[0] for row in self.env.cr.fetchall()]).unlink()
 
     def _omni_inventory_select(self, limit=INVENTORY_BATCH_SIZE, exclude_ids=()):
         """Rows due now for this store: changes first, then the oldest first seen."""
@@ -493,20 +505,21 @@ class OmniStore(models.Model):
             row = rows_by_code.get(code)
             if row is None or not row.exists():
                 continue
-            if status == "delivered":
+            if status in ("delivered", "refused"):
                 read_revision = revisions.get(row.id)
+                moved = False
                 if read_revision is not None:
                     row.invalidate_recordset(["revision"])
-                    if row.revision != read_revision:
-                        # A newer change was queued after the quantity was read: keep it for the next run.
-                        continue
-                if row.priority == "change" and now - row.first_seen > late_after:
+                    moved = row.revision != read_revision
+                if status == "refused":
+                    refused.append((code, reason))
+                if moved:
+                    # A newer change was queued after the quantity was read: keep it for the next run.
+                    continue
+                if status == "delivered" and row.priority == "change" and now - row.first_seen > late_after:
                     delivered_late += 1
                     delay_minutes = int((now - row.first_seen).total_seconds() // 60)
                     max_delivered_delay = max(max_delivered_delay, delay_minutes)
-                row.unlink()
-            elif status == "refused":
-                refused.append((code, reason))
                 row.unlink()
             else:
                 attempts = row.attempts + 1
@@ -593,12 +606,14 @@ class OmniStore(models.Model):
         ]
         if not fresh:
             return existing
-        listing = ", ".join(f"{code}: {reason}" for code, reason in fresh[:20])
+        shown = fresh[:20]
         note = self.env._(
             "%(count)s product code(s) refused: %(codes)s",
-            count=len(fresh),
-            codes=listing,
+            count=len(shown),
+            codes=", ".join(f"{code}: {reason}" for code, reason in shown),
         )
+        if len(fresh) > len(shown):
+            note += " " + self.env._("%(more)s more not listed.", more=len(fresh) - len(shown))
         if existing:
             existing.note = Markup("%s<br/>%s") % (existing.note or "", note)
             return existing
@@ -614,7 +629,8 @@ class OmniStore(models.Model):
         self.ensure_one()
         existing = self.activity_ids.filtered(lambda activity: activity.omni_alert_key == key)[:1]
         if existing:
-            existing.note = note
+            if html2plaintext(existing.note or "").strip() != note.strip():
+                existing.note = note
             return existing
         return self.activity_schedule(
             act_type_xmlid="mail.mail_activity_data_warning",
@@ -669,10 +685,12 @@ class OmniStore(models.Model):
             return None
         try:
             results = next(session["generator"])
-        except StopIteration:
+        except StopIteration as stop:
             session["generator"] = None
             session["rows_by_code"] = {}
-            return False
+            # The adapter returns True when a request failed for the whole shop (rate limit, busy
+            # token): rest the shop for this run instead of failing the next batch the same way.
+            return None if stop.value else False  # pylint: disable=using-constant-test
         late_count, late_delay = self._omni_inventory_apply(
             results, session["rows_by_code"], session["revisions"],
         )

@@ -172,9 +172,10 @@ class FakeOmniAdapter(OmniAdapter):
             index += 1
             if isinstance(result, BaseException):
                 yield [(code, "failed", type(result).__name__) for code in codes[start:]]
-                return
+                return True
             outcomes = result or {}
             yield [(code, *outcomes.get(code, ("delivered", ""))) for code in chunk]
+        return False
 
 
 class OmniCase(TransactionCase):

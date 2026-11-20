@@ -359,6 +359,8 @@ class TestInventory(InventoryDispatchCase):
         self.store.with_user(self.manager_a).action_omni_import_locations()
         loc = self.env["omni.store.location"].search([("store_id", "=", self.store.id)], limit=1)
         loc.location_ids = self.stock_location
+        self.store.write({"inventory_export_enabled": True})
+        self.store.write({"inventory_full_sync_requested_at": False})
         self.store.with_user(self.manager_a).action_omni_export_inventory()
         self.assertTrue(self.store.inventory_full_sync_requested_at)
 

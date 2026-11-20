@@ -6,10 +6,12 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
 from ..exceptions import OmniError
+from ..models.omni_store_inventory import INVENTORY_BATCH_SIZE
 
 from .common import FakeOmniAdapter, InventoryDispatchCase, fixture_server_action_ids
 
@@ -184,7 +186,8 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.run_dispatch()
         activity = self._refused_activity(store)
         self.assertEqual(len(activity), 1)
-        self.assertIn("22 product code(s) refused", activity.note)
+        self.assertIn("20 product code(s) refused", activity.note)
+        self.assertIn("2 more not listed", activity.note)
         self.assertIn("CAP-19", activity.note)
         self.assertNotIn("CAP-20", activity.note)
 
@@ -221,18 +224,51 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(store, second))
 
     def test_drop_stale_query_count_does_not_grow_with_rows(self):
-        """Checking 30 queued rows for staleness must not cost one query per row."""
+        """Checking 30 or 120 queued rows for staleness costs the same handful of queries."""
         store = self.make_eligible(self.store)
+
+        def drop_stale_queries():
+            self.env.flush_all()
+            self.env.invalidate_all()
+            before = self.env.cr.sql_log_count
+            store._omni_inventory_drop_stale()
+            return self.env.cr.sql_log_count - before
+
         for index in range(30):
-            product = self._mapped(store, f"Stale Q {index}", f"STQ-{index:02d}", qty=1)
+            product = self._mapped(store, f"Stale Q {index}", f"STQ-{index:03d}", qty=1)
             self.add_queue_row(store, product)
-        self.env.flush_all()
-        self.env.invalidate_all()
-        before = self.env.cr.sql_log_count
-        store._omni_inventory_drop_stale()
-        used = self.env.cr.sql_log_count - before
-        self.assertLess(used, 15, f"drop_stale used {used} queries for 30 rows")
+        used_30 = drop_stale_queries()
+        self.assertLess(used_30, 15, f"drop_stale used {used_30} queries for 30 rows")
         self.assertEqual(len(self.queue_rows(store)), 30)
+
+        for index in range(30, 120):
+            product = self._mapped(store, f"Stale Q {index}", f"STQ-{index:03d}", qty=1)
+            self.add_queue_row(store, product)
+        used_120 = drop_stale_queries()
+        self.assertLessEqual(
+            used_120, used_30 + 2, f"drop_stale used {used_120} queries for 120 rows, {used_30} for 30",
+        )
+        self.assertEqual(len(self.queue_rows(store)), 120)
+        self.assertFalse(
+            self.env.cache.contains_field(self.env["product.product"]._fields["active"]),
+            "no queued product was read through the ORM to decide",
+        )
+
+    def test_drop_stale_removes_only_stale_rows(self):
+        """Archived products, archived templates and unmapped products leave; the rest stays."""
+        store = self.make_eligible(self.store)
+        keep = self._mapped(store, "Stale Keep", "STK-01", qty=1)
+        archived = self._mapped(store, "Stale Archived", "STK-02", qty=1)
+        archived_tmpl = self._mapped(store, "Stale Template", "STK-03", qty=1)
+        unmapped = self.create_product("Stale Unmapped")
+        for product in (keep, archived, archived_tmpl, unmapped):
+            self.add_queue_row(store, product)
+        archived.active = False
+        archived_tmpl.product_tmpl_id.active = False
+
+        store._omni_inventory_drop_stale()
+
+        self.assertEqual(self.queue_rows(store).product_id, keep)
 
     def test_failed_backoff_unblocks_healthy(self):
         """Backoff delays grow 1, 2, 4 then 15 minutes and never block the row behind the batch."""
@@ -279,6 +315,115 @@ class TestInventoryDispatch(InventoryDispatchCase):
         row = self.queue_row(store, oldest)
         self.assertEqual(row.attempts, 6)
         self.assertEqual(row.next_attempt_at, self.clock.now + timedelta(minutes=15))
+
+    def test_transient_failure_stops_store_for_the_run(self):
+        """A request that fails for the whole shop must not fail every later batch in the same run."""
+        store = self.make_eligible(self.store)
+        old = self.clock_start - timedelta(minutes=10)
+        rows = []
+        for index in range(INVENTORY_BATCH_SIZE + 20):
+            product = self._mapped(store, f"Burn {index:03d}", f"BRN-{index:03d}", qty=1)
+            rows.append(self.add_queue_row(
+                store, product, first_seen=old + timedelta(seconds=index), pending_since=old,
+            ))
+        FakeOmniAdapter.reset()
+        FakeOmniAdapter.set_inventory_outcome(lambda adapter, codes, index: RuntimeError("ShopeeTokenBusy"))
+
+        self.run_dispatch()
+
+        self.assertEqual(len(FakeOmniAdapter.shared_inventory_calls), 1, "one failing request, then the shop rests")
+        self.assertEqual({row.attempts for row in rows[:INVENTORY_BATCH_SIZE]}, {1})
+        self.assertEqual({row.attempts for row in rows[INVENTORY_BATCH_SIZE:]}, {0})
+
+    def test_no_adapter_does_not_burn_backlog(self):
+        """A shop without an adapter backs off one batch per run, not its whole backlog."""
+        store = self.make_eligible(self.store)
+        old = self.clock_start - timedelta(minutes=10)
+        rows = []
+        for index in range(INVENTORY_BATCH_SIZE + 20):
+            product = self._mapped(store, f"NoAd {index:03d}", f"NOA-{index:03d}", qty=1)
+            rows.append(self.add_queue_row(
+                store, product, first_seen=old + timedelta(seconds=index), pending_since=old,
+            ))
+
+        def no_adapter(store_self):
+            raise OmniError(store_self.env._("No adapter configured for channel '%s'", store_self.channel))
+
+        with patch.object(type(self.env["omni.store"]), "_omni_adapter_class", no_adapter):
+            self.run_dispatch()
+
+        self.assertEqual({row.attempts for row in rows[:INVENTORY_BATCH_SIZE]}, {1})
+        self.assertEqual({row.attempts for row in rows[INVENTORY_BATCH_SIZE:]}, {0})
+
+    def test_export_button_refuses_ineligible_store(self):
+        """The button tells the manager when nothing can be queued; the hourly cron stays silent."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        store.write({"inventory_export_enabled": False})
+        store.write({"inventory_full_sync_requested_at": False})
+
+        with self.assertRaises(UserError):
+            store.action_omni_export_inventory()
+        self.assertFalse(store.inventory_full_sync_requested_at)
+        self.assertFalse(store._omni_export_inventory_cron())
+
+        store.write({"inventory_export_enabled": True})
+        store.write({"inventory_full_sync_requested_at": False})
+        store.action_omni_export_inventory()
+        self.assertTrue(store.inventory_full_sync_requested_at)
+
+    def test_refused_note_counts_listed_codes_and_names_the_rest(self):
+        """The note counts the codes it lists and says how many were left out."""
+        store = self.make_eligible(self.store)
+        codes = [f"MORE-{index:02d}" for index in range(23)]
+        for code in codes:
+            self._mapped(store, code, code, qty=1, logged_at=self.clock.now)
+        FakeOmniAdapter.set_inventory_outcome(
+            self._outcomes({code: ("refused", "promotion_reserved_stock") for code in codes})
+        )
+        self.run_dispatch()
+
+        note = self._refused_activity(store).note
+        self.assertIn("20 product code(s) refused", note)
+        self.assertIn("3 more not listed", note)
+        self.assertEqual(note.count("promotion_reserved_stock"), 20)
+
+    def test_refused_keeps_row_changed_since_read(self):
+        """A refusal for a code whose stock changed again meanwhile keeps the new row, and is still noted."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Refused Moved", "MOVED-01", qty=1, logged_at=self.clock.now)
+
+        def refuse_after_new_change(adapter, codes, index):
+            del adapter, index
+            self.env.cr.execute("UPDATE omni_inventory_queue SET revision = revision + 1")
+            return {code: ("refused", "promotion_reserved_stock") for code in codes}
+
+        FakeOmniAdapter.set_inventory_outcome(refuse_after_new_change)
+        self.run_dispatch()
+
+        self.assertTrue(self.queue_row(store, product), "the newer change is not lost")
+        self.assertIn("MOVED-01", self._refused_activity(store).note)
+
+    def test_late_alert_does_not_rewrite_unchanged_note(self):
+        """Refreshing the late alert with the same numbers leaves the activity record alone."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Late Same", "LATES-01", qty=1)
+        self.add_queue_row(
+            store, product, first_seen=self.clock_start - timedelta(minutes=10),
+            pending_since=self.clock_start, next_attempt_at=self.clock_start + timedelta(hours=1),
+        )
+        stats = store._omni_inventory_late_stats()
+        activity = store._omni_inventory_alert_late(stats)
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE mail_activity SET write_date = %s WHERE id = %s", (self.clock_start, activity.id))
+        activity.invalidate_recordset()
+
+        store._omni_inventory_alert_late(stats)
+        self.assertEqual(activity.write_date, self.clock_start, "same text must not be written again")
+
+        self.clock.advance(5 * 60)
+        store._omni_inventory_alert_late(store._omni_inventory_late_stats())
+        self.assertGreater(activity.write_date, self.clock_start, "a changed text is still written")
 
     def test_budget_exhausted_keeps_backoff(self):
         """A run that stops on the budget still records the backoff of the failed row."""

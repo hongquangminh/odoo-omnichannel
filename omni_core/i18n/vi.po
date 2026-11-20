@@ -25,6 +25,12 @@ msgstr "%(count)s mã sản phẩm bị từ chối: %(codes)s"
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "%(more)s more not listed."
+msgstr "%(more)s mã khác không được liệt kê."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
 msgid ""
 "%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
 " %(delay)s minute(s)."
@@ -637,6 +643,17 @@ msgstr "Bật xuất tồn kho"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_qty_field
 msgid "Inventory Quantity Field"
 msgstr "Trường số lượng tồn kho"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid ""
+"Inventory export cannot start: the store must be active, have inventory "
+"export enabled and at least one external location mapped to a stock "
+"location."
+msgstr ""
+"Không thể bắt đầu xuất tồn kho: cửa hàng phải đang hoạt động, đã bật xuất "
+"tồn kho và có ít nhất một vị trí bên ngoài được ánh xạ tới vị trí kho."
 
 #. module: omni_core
 #. odoo-python

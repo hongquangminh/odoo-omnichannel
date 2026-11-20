@@ -21,7 +21,12 @@ Every inventory push, automatic or manual, goes through one global dispatcher cr
 * Failed products back off 1, 2, 4 … up to 15 minutes; refused codes (the marketplace
   rejects them for good) are deleted and reported in one activity per store. That
   activity keeps every refused code listed until the recipient marks it done, because
-  the queue row of a refused code no longer exists.
+  the queue row of a refused code no longer exists. The note lists at most 20 new
+  codes per refusal and says how many more were not listed. A refused row whose
+  product changed again while the request ran is kept, like a delivered one.
+* A request that fails for the whole shop (rate limit, busy token) fails the batch
+  once and rests that shop until the next run, so the rest of its backlog is not
+  failed in the same run.
 * Target: a changed quantity reaches the marketplace within **5 minutes**, or the
   store's alert user gets one **late inventory push** activity (key
   ``omni_inventory_late:<store id>``). That activity never completes itself: the
@@ -51,6 +56,8 @@ export on a store no longer send anything. They set
 ``inventory_full_sync_requested_at``; the dispatcher then queues every mapped
 product at low priority. A large store can need several dispatcher runs. Full syncs
 never count towards the 5-minute target and never raise the late activity.
+The button raises an error when the store cannot export (inactive, export off, or no
+location mapped); the hourly cron stays silent in that case.
 
 Exceptions to the 5-minute target
 ---------------------------------

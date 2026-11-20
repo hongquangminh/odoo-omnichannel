@@ -932,11 +932,12 @@ class ShopeeAPIClient(OmniAdapter):
 
         Every step sends at most one update_stock request and then yields the codes whose
         every part is answered. Locally refused codes are yielded first without a request.
-        A transient error fails the codes still pending and ends the generator, never raising.
+        A transient error fails the codes still pending and ends the generator, never raising;
+        the generator then returns True so the caller can rest the shop, otherwise it returns False.
         """
         _logger.info('Shopee "%s": iter_export_inventory() for %d items', self._store_name, len(inventory))
         if not inventory:
-            return
+            return False
 
         items_data = defaultdict(list)
         ordered_codes = []
@@ -976,7 +977,7 @@ class ShopeeAPIClient(OmniAdapter):
         if local_results:
             yield local_results
         if not ordered_codes:
-            return
+            return False
 
         outcomes = {}
         remaining = dict(code_parts)
@@ -1036,7 +1037,7 @@ class ShopeeAPIClient(OmniAdapter):
                             self._store_name, item_id, type(ex).__name__,
                         )
                         yield fail_pending(type(ex).__name__)
-                        return
+                        return True
                     else:
                         reason = str(ex)
                         _logger.error(
@@ -1051,7 +1052,7 @@ class ShopeeAPIClient(OmniAdapter):
                         self._store_name, item_id, type(ex).__name__,
                     )
                     yield fail_pending(type(ex).__name__)
-                    return
+                    return True
                 else:
                     failed_models = {}
                     for fail_entry in (response.get('failure_stock') or []):
@@ -1072,6 +1073,7 @@ class ShopeeAPIClient(OmniAdapter):
                         else:
                             resolve(codes, part_counts, 'failed', 'stock_update_failed')
                 yield drain()
+        return False
 
     def get_return_list(
         self, page_no=0, page_size=const.RETURN_LIST_PAGE_SIZE,
