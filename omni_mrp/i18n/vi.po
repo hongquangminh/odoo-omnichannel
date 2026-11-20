@@ -76,4 +76,6 @@ msgstr "Dòng đơn bán hàng"
 #. odoo-python
 #: code:addons/omni_mrp/models/sale_order_line.py:0
 msgid "The kit recipe of a sales order line is set by procurement only."
-msgstr "Công thức bộ sản phẩm của dòng đơn bán hàng chỉ do quy trình cung ứng ghi nhận."
+msgstr ""
+"Công thức bộ sản phẩm của dòng đơn bán hàng chỉ do quy trình cung ứng ghi "
+"nhận."

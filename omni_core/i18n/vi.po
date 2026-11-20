@@ -17,6 +17,22 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "%(count)s product code(s) refused: %(codes)s"
+msgstr "%(count)s mã sản phẩm bị từ chối: %(codes)s"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid ""
+"%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
+" %(delay)s minute(s)."
+msgstr ""
+"%(pending)s sản phẩm còn chờ, %(delivered)s sản phẩm đã đẩy trễ, độ trễ lớn "
+"nhất %(delay)s phút."
+
+#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_inventory_queue_store_product_uniq
 msgid "A product can only be queued once per store."
 msgstr "Mỗi sản phẩm chỉ được xếp hàng một lần trên mỗi cửa hàng."
@@ -232,6 +248,7 @@ msgstr "Tạo cửa hàng Omnichannel mới"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_uid
@@ -242,6 +259,7 @@ msgstr "Được tạo bởi"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_date
@@ -292,6 +310,8 @@ msgstr "Giảm giá: %s"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__display_name
@@ -303,6 +323,7 @@ msgstr "Giảm giá: %s"
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_core.field_stock_quant__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -327,42 +348,6 @@ msgstr "Kết thúc lúc"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Export Inventory"
 msgstr "Xuất tồn kho"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "%(count)s product code(s) refused: %(codes)s"
-msgstr "%(count)s mã sản phẩm bị từ chối: %(codes)s"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay %(delay)s minute(s)."
-msgstr "%(pending)s sản phẩm còn chờ, %(delivered)s sản phẩm đã đẩy trễ, độ trễ lớn nhất %(delay)s phút."
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Last error: %(error)s"
-msgstr "Lỗi gần nhất: %(error)s"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Omnichannel inventory push is late"
-msgstr "Đẩy tồn Omnichannel bị trễ"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Omnichannel inventory push was refused"
-msgstr "Đẩy tồn Omnichannel bị từ chối"
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
-msgid "Omnichannel: dispatch inventory changes"
-msgstr "Omnichannel: đẩy thay đổi tồn kho"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__code
@@ -528,6 +513,8 @@ msgstr "Giữ mốc"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_mapping_mixin__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__id
@@ -539,6 +526,7 @@ msgstr "Giữ mốc"
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_core.field_stock_quant__id
 msgid "ID"
 msgstr "ID"
 
@@ -710,6 +698,7 @@ msgstr "Ngôn ngữ"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__last_error
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__last_error
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Last Error"
 msgstr "Lỗi cuối cùng"
@@ -728,6 +717,7 @@ msgstr "Thời điểm nhận đơn cuối"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_uid
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_uid
@@ -738,11 +728,18 @@ msgstr "Cập nhật lần cuối bởi"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_date
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__write_date
 msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Last error: %(error)s"
+msgstr "Lỗi gần nhất: %(error)s"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
@@ -862,6 +859,7 @@ msgstr "Không tiến triển"
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
+#: code:addons/omni_core/tests/test_inventory_dispatch.py:0
 msgid "No adapter configured for channel '%s'"
 msgstr "Chưa cấu hình adapter cho kênh '%s'"
 
@@ -1013,6 +1011,23 @@ msgstr "Cửa hàng Omnichannel"
 #: model:ir.model,name:omni_core.model_omni_store_location
 msgid "Omnichannel Store Location"
 msgstr "Vị trí cửa hàng Omnichannel"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push is late"
+msgstr "Đẩy tồn Omnichannel bị trễ"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_inventory.py:0
+msgid "Omnichannel inventory push was refused"
+msgstr "Đẩy tồn Omnichannel bị từ chối"
+
+#. module: omni_core
+#: model:ir.actions.server,name:omni_core.ir_cron_omni_inventory_dispatch_ir_actions_server
+msgid "Omnichannel: dispatch inventory changes"
+msgstr "Omnichannel: đẩy thay đổi tồn kho"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__qty_available
@@ -1200,6 +1215,8 @@ msgstr "Đã xử lý"
 
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_product_template
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__product_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__product_id
 msgid "Product"
 msgstr "Sản phẩm"
 
@@ -1289,6 +1306,11 @@ msgstr "Người phụ trách"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Retry"
 msgstr "Thử lại"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__revision
+msgid "Revision"
+msgstr "Bản sửa đổi"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__running
@@ -1412,6 +1434,7 @@ msgstr "Đã dừng"
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__store_id
+#: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search

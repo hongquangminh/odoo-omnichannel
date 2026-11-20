@@ -215,6 +215,11 @@ msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
 
 #. module: omni_shopee_return
+#: model:ir.model,name:omni_shopee_return.model_mail_message
+msgid "Message"
+msgstr "Thông điệp"
+
+#. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_return_reason__name
 msgid "Name"
 msgstr "Tên"
@@ -523,6 +528,12 @@ msgstr "Shopee đã báo hoàn tiền"
 #: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_refund_type
 msgid "Shopee Refund Type"
 msgstr "Loại hoàn tiền Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_mail__omni_shopee_refund_key
+#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__omni_shopee_refund_key
+msgid "Shopee Refund Warning Key"
+msgstr "Khoá cảnh báo tiền hoàn Shopee"
 
 #. module: omni_shopee_return
 #. odoo-python
@@ -1003,14 +1014,3 @@ msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng (Mã: "
 "<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
 " khẩn cấp và xử lý kiện hàng!"
-
-#. module: omni_shopee_return
-#: model:ir.model,name:omni_shopee_return.model_mail_message
-msgid "Message"
-msgstr "Thông điệp"
-
-#. module: omni_shopee_return
-#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_mail__omni_shopee_refund_key
-#: model:ir.model.fields,field_description:omni_shopee_return.field_mail_message__omni_shopee_refund_key
-msgid "Shopee Refund Warning Key"
-msgstr "Khoá cảnh báo tiền hoàn Shopee"

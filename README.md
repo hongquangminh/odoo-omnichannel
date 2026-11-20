@@ -14,6 +14,8 @@ Core tích hợp sàn thương mại điện tử dành cho Odoo 20 (nền Commu
 - `omni_shopee`: Kết nối, nhập đơn, giao vận, tồn kho, sản phẩm Shopee. *(Lát 1, đã có)*
 - `omni_shopee_return`: Đơn hoàn và hoàn tiền Shopee. *(Lát 2)*
 - `omni_shopee_payment`: Đối soát escrow, credit note Shopee. *(Lát 2)*
+- `omni_mrp`: Combo dạng kit (BoM `phantom`), đưa kit vào đẩy tồn, chụp công thức kit trên dòng bán. *(Lát MRP)*
+- `omni_shopee_return_mrp`: Cầu nối `auto_install`: trả combo đúng thành phần đã giao, chặn credit note khi nhận thiếu. *(Lát MRP)*
 - `omni_shopee_wallet`: Đối soát ví Shopee. *(Lát 3)*
 - `omni_shopee_invoice`: Tất toán hoá đơn phí dịch vụ hàng tháng. *(Lát 3)*
 
@@ -25,13 +27,13 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử 4 module trên database mới (CI cài cùng 4 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Lệnh chạy kiểm thử 6 module trên database mới (CI cài cùng 6 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return \
-  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return \
+  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return,omni_mrp,omni_shopee_return_mrp \
+  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return,/omni_mrp,/omni_shopee_return_mrp \
   --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```
@@ -82,6 +84,17 @@ marker cho notification trên đơn thuộc store Shopee (đơn hoàn tính theo
 cũ nhận diện được. Cảnh báo đã sửa tay, bản dịch tuỳ chỉnh trước nâng cấp hoặc đơn
 đã đổi tiền tệ cần rà soát riêng. Đây là bước chuyển dữ liệu một lần; lúc chạy
 không còn so tiêu đề hay nội dung thông điệp để quyết định tạo cảnh báo mới.
+
+## Đẩy tồn theo biến động và combo (lát MRP)
+
+Chi tiết kỹ thuật: [`omni_core`](omni_core/README.rst), [`omni_mrp`](omni_mrp/README.rst), [`omni_shopee_return_mrp`](omni_shopee_return_mrp/README.rst). Tóm tắt vận hành:
+
+- **Khai combo:** sản phẩm hàng hoá, **bắt buộc bật `is_storable`** (không bật thì bán và trả combo đều không có giá vốn), BoM loại Kit (`phantom`), thành phần cũng `is_storable`; ánh xạ combo với SKU Shopee; không nhập tồn cho chính combo; hạn chế sửa BoM combo đang bán (đơn trả của đơn bán trước khi sửa bị giữ ở nháp).
+- **Một đường gửi duy nhất:** cron toàn cục `ir_cron_omni_inventory_dispatch` chạy mỗi phút. Cron hằng giờ của từng shop, nút **Export Inventory** và việc bật lại đẩy tồn **chỉ xếp việc** (ghi yêu cầu đồng bộ toàn bộ), không tự gửi; shop lớn có thể cần nhiều lượt chạy.
+- **Mốc 5 phút:** thay đổi tồn phải lên Shopee trong 5 phút, hoặc người nhận cảnh báo của shop có một activity "đẩy tồn trễ" (`omni_inventory_late:<store>`). Activity này **không tự hoàn tất**: người nhận đọc rồi đánh dấu xong. `max_cron_threads` phải **ít nhất 2**, vì mốc 5 phút cần một luồng cron rảnh.
+- **Ngoại lệ của mốc 5 phút:** tồn dự báo (`virtual_available`), hạn dùng (`product_expiry`), listing bị Shopee từ chối (một activity `omni_inventory_refused:<store>`, không thử lại), lỗi ghi sổ thay đổi (chỉ cron hằng giờ bù), và tổng "có thể bán" có thể vượt hàng thật khi các combo dùng chung thành phần.
+- **Ngoại lệ superuser:** cron đẩy tồn chạy bằng `base.user_root` có chủ đích (anh chốt, spec 6.3). Khác với cron escrow và hoàn hàng của lát 2 ở mục Phân quyền (hai cron đó dừng khi `env.su=True`): bộ đẩy chỉ đọc sổ, hàng chờ, ánh xạ, tồn; gọi API; ghi hàng chờ và activity cảnh báo; không ghi đơn hay chứng từ kế toán.
+- **Trả combo:** đơn trả Shopee có dòng kit bị giữ ở nháp (activity `omni_kit_hold:<đơn trả>`) trước khi tạo phiếu nhập nếu thiếu công thức đã lưu, công thức lẫn, BoM hiện tại khác công thức đã bán, hoặc đã có phiếu trả ngoài luồng. Credit note bị chặn (cả tự động lẫn bấm tay, cả hai chính sách lập hoá đơn) cho tới khi nhận đủ từng thành phần của dòng trả; trong lúc thiếu có activity `omni_kit_missing:<đơn trả>` liệt kê phần thiếu, tự hoàn tất khi nhận đủ.
 
 ## Bảo đảm nghiệp vụ & Kỹ thuật
 

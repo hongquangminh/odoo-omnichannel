@@ -6,7 +6,9 @@ from pathlib import Path
 
 import polib
 
-MODULES = ('omni_core', 'omni_shopee', 'omni_shopee_return', 'omni_shopee_payment')
+MODULES = (
+    'omni_core', 'omni_shopee', 'omni_shopee_return', 'omni_shopee_payment', 'omni_mrp', 'omni_shopee_return_mrp',
+)
 PLACEHOLDER = re.compile(r'%(?:\([^)]+\))?[#0 +\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]')
 VIETNAMESE = re.compile('[À-ỹ]')
 
