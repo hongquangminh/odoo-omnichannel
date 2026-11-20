@@ -36,7 +36,7 @@ class FakeClock:
         return self.now
 
 
-class FakeOmniAdapter(OmniAdapter):
+class FakeOmniAdapter(OmniAdapter):  # pylint: disable=abstract-method
     """Fake adapter with shared in-memory orders, locations and per-request inventory outcomes."""
 
     shared_orders = []

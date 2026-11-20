@@ -9,7 +9,9 @@ from odoo import fields
 from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import tagged
+from odoo.tools import mute_logger
 
+from ..adapter import OmniAdapter
 from ..exceptions import OmniError
 from ..models.omni_store_inventory import INVENTORY_BATCH_SIZE
 
@@ -315,6 +317,62 @@ class TestInventoryDispatch(InventoryDispatchCase):
         row = self.queue_row(store, oldest)
         self.assertEqual(row.attempts, 6)
         self.assertEqual(row.next_attempt_at, self.clock.now + timedelta(minutes=15))
+
+    @mute_logger("odoo.sql_db")
+    def test_payload_error_rolls_back_only_that_product(self):
+        """An SQL failure building one payload must leave its own transaction usable."""
+        store = self.make_eligible(self.store)
+        peer = self._second_store()
+        bad = self._mapped(store, "Bad Payload", "BAD", qty=1, logged_at=self.clock.now)
+        healthy = self._mapped(store, "Healthy Payload", "OK", qty=1, logged_at=self.clock.now)
+        other = self._mapped(peer, "Peer Payload", "PEER", qty=1, logged_at=self.clock.now)
+        to_external = type(bad)._omni_to_external
+
+        def fail_one(product, target):
+            if product == bad:
+                product.env.cr.execute("SELECT 1 / 0")
+            return to_external(product, target)
+
+        logger = "odoo.addons.omni_core.models.omni_store_inventory"
+        with patch.object(type(bad), "_omni_to_external", fail_one), self.assertLogs(logger, "WARNING"):
+            self.run_dispatch()
+        row = self.queue_row(store, bad)
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.last_error, "DivisionByZero")
+        self.assertFalse(self.queue_row(store, healthy))
+        self.assertFalse(self.queue_row(peer, other))
+
+    def test_new_stock_does_not_restart_failed_backoff(self):
+        """A persistently failing code retries on schedule while new quantities accumulate."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Failing Code", "FAIL", qty=1, logged_at=self.clock.now)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({"FAIL": ("failed", "unexpected_remote_error")}))
+        self.run_dispatch()
+        row = self.queue_row(store, product)
+        next_attempt = row.next_attempt_at
+        revision = row.revision
+
+        self.clock.advance(30)
+        self.log_change(product, self.clock.now)
+        self.run_dispatch()
+        row.invalidate_recordset()
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.next_attempt_at, next_attempt)
+        self.assertGreater(row.revision, revision)
+
+    def test_legacy_inventory_adapter_outcomes(self):
+        """Legacy adapters report only failed items; omitted codes were delivered."""
+        class LegacyAdapter(OmniAdapter):  # pylint: disable=abstract-method
+            """Adapter with the inventory API used before the dispatcher."""
+
+            def export_inventory(self, data):
+                return [("BAD", "error"), ("FAILED", False, "error"), ("OK", True, "")]
+
+        adapter = LegacyAdapter(self.store)
+        self.assertEqual(list(adapter.iter_export_inventory(dict.fromkeys(("OK", "BAD", "FAILED", "OMITTED")))), [
+            [("OK", "delivered", ""), ("BAD", "failed", "error"),
+             ("FAILED", "failed", "error"), ("OMITTED", "delivered", "")],
+        ])
 
     def test_transient_failure_stops_store_for_the_run(self):
         """A request that fails for the whole shop must not fail every later batch in the same run."""

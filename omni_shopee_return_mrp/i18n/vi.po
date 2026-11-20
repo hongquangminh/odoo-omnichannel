@@ -201,10 +201,28 @@ msgstr ""
 
 #. module: omni_shopee_return_mrp
 #. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Automatically closed because the order was cancelled."
+msgstr "Tự đóng do đơn bị huỷ"
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
 #: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
 msgid ""
-"The returned kit has no recorded kit recipe; reconcile the return manually."
-msgstr "Combo trả không có công thức đã ghi; cần đối chiếu thủ công."
+"The original order was delivered before kit recipe snapshots were recorded; "
+"reconcile the return manually."
+msgstr "Đơn kit giao trước khi có snapshot công thức. Cần đối chiếu thủ công."
+
+#. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order_line.py:0
+msgid ""
+"The original order shipped a regular product (not a kit); the product was "
+"defined as a kit after delivery. Warehouse/accounting must process the "
+"return manually."
+msgstr ""
+"Đơn gốc xuất hàng thường (không phải kit); sản phẩm được khai báo combo sau "
+"ngày giao. Cần kho/kế toán nhận lại thủ công."
 
 #. module: omni_shopee_return_mrp
 #. odoo-python

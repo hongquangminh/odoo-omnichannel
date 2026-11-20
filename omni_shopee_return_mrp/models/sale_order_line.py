@@ -111,7 +111,15 @@ class SaleOrderLine(models.Model):
             return False
         origin = self.omni_origin_line_id
         if not (origin.omni_kit_recipe or {}).get("components"):
-            return self.env._("The returned kit has no recorded kit recipe; reconcile the return manually.")
+            if origin.move_ids.bom_line_id:
+                return self.env._(
+                    "The original order was delivered before kit recipe snapshots were recorded; "
+                    "reconcile the return manually."
+                )
+            return self.env._(
+                "The original order shipped a regular product (not a kit); the product was defined "
+                "as a kit after delivery. Warehouse/accounting must process the return manually."
+            )
         if origin.omni_kit_recipe_mixed:
             return self.env._("The returned kit was mixed over several deliveries; reconcile the return manually.")
         return False

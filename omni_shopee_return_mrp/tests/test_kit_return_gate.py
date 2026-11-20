@@ -146,3 +146,27 @@ class TestKitReturnGate(KitReturnCase):
         self.assertEqual(set(return_so.picking_ids.mapped("state")), {"done"})
         self.assertEqual(self._on_hand(self.comp_b), 2)
         self.assertEqual(self._on_hand(self.comp_c), 4)
+
+    def test_successive_returns_keep_distinct_delivery_avco(self):
+        """Returns of the same kit restore the cost of each actual component delivery."""
+        self.receive_stock(self.comp_b, 2, 50000)
+        self.receive_stock(self.comp_c, 4, 20000)
+        origin, _invoice = self.make_kit_origin(qty=2, deliver=False, invoice=False)
+        first_delivery = origin.picking_ids
+        for move in first_delivery.move_ids:
+            move.write({"quantity": 1 if move.product_id == self.comp_b else 2, "picked": True})
+        first_delivery.with_context(cancel_backorder=False)._action_done()
+        self.receive_stock(self.comp_b, 1, 80000)
+        self.receive_stock(self.comp_c, 2, 40000)
+        second_delivery = first_delivery.backorder_ids
+        self.validate_picking(second_delivery)
+        self.assertEqual(origin.order_line.qty_delivered, 2)
+
+        for delivery, expected in (
+            (first_delivery, {self.comp_b: 50000, self.comp_c: 40000}),
+            (second_delivery, {self.comp_b: 65000, self.comp_c: 60000}),
+        ):
+            order = self.make_kit_return(origin, 1)
+            receipt = self.receive(order, {self.comp_b: 1, self.comp_c: 2})
+            self.assertEqual(receipt.move_ids.origin_returned_move_id.picking_id, delivery)
+            self.assertEqual({move.product_id: move.value for move in receipt.move_ids}, expected)

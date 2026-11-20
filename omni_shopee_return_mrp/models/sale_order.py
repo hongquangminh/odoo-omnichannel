@@ -13,6 +13,32 @@ class SaleOrder(models.Model):
 
     _inherit = "sale.order"
 
+    def _action_cancel(self):
+        """Close keyed activities on both manual and Shopee cancellation."""
+        result = super()._action_cancel()
+        for order in self.filtered(lambda item: item.state == "cancel"):
+            feedback = order.env._("Automatically closed because the order was cancelled.")
+            order.sudo()._omni_kit_hold_activity().action_feedback(feedback=feedback)
+            order._omni_kit_missing_activity()
+        return result
+
+    def _action_confirm(self):
+        """Restore a previously closed receipt warning after reconfirmation."""
+        result = super()._action_confirm()
+        returns = self.filtered(lambda item: item.state == "sale" and item._shopee_is_return())
+        if returns:
+            closed_missing = self.env["mail.activity"].sudo().with_context(active_test=False).search([
+                ("res_model", "=", self._name),
+                ("res_id", "in", returns.ids),
+                ("omni_alert_key", "in", [f"omni_kit_missing:{order.id}" for order in returns]),
+                ("active", "=", False),
+            ])
+            for order in returns:
+                order.sudo()._omni_kit_hold_activity().action_feedback()
+            for order in returns.browse(set(closed_missing.mapped("res_id"))):
+                order._omni_kit_missing_activity()
+        return result
+
     def _omni_kit_hold_activity(self):
         self.ensure_one()
         key = f"omni_kit_hold:{self.id}"
@@ -87,7 +113,12 @@ class SaleOrder(models.Model):
         key = f"omni_kit_missing:{self.id}"
         activity = order.activity_ids.filtered(lambda act: act.omni_alert_key == key)[:1]
         if not missing:
-            activity.action_feedback()
+            feedback = (
+                self.env._("Automatically closed because the order was cancelled.")
+                if self.state == "cancel" else False
+            )
+            activity.action_feedback(feedback=feedback)
+            activity.flush_recordset(["active"])
             return
         note = self.env._("Kit components not received yet: %s", self._omni_kit_missing_text(missing))
         if activity:

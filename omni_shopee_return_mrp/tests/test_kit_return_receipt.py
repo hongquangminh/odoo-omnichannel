@@ -307,7 +307,7 @@ class TestKitReturnReceipt(KitReturnCase):
                 self._receive(order, {self.comp_b: 2, self.comp_c: 2}, user=self.wh_user)
                 order._shopee_credit_note_safely()
                 self.assertFalse(self._refunds(order))
-                with self.assertRaisesRegex(UserError, "no recorded kit recipe"):
+                with self.assertRaisesRegex(UserError, "delivered before kit recipe snapshots"):
                     order.action_shopee_create_credit_note()
 
     def test_complete_snapshot_receipt_survives_a_later_bom_edit(self):
@@ -434,3 +434,43 @@ class TestKitReturnReceipt(KitReturnCase):
         self.assertEqual(self._missing_activities(order), activity)
         self.assertIn("Kit Component C: 1", activity.note)
         self.assertNotIn("Kit Component C: 2", activity.note)
+
+    def test_cancel_return_closes_missing_and_is_idempotent(self):
+        """Cancelling twice archives one activity and records feedback once."""
+        origin, _invoice = self.make_kit_origin()
+        order = self._return(origin, "RET-CANCEL-MISSING")
+        order._omni_kit_missing_activity()
+        activity = self._missing_activities(order)
+        self.assertEqual(len(activity), 1)
+        order.action_cancel()
+        order.action_cancel()
+        self.assertFalse(self._missing_activities(order))
+        self.assertFalse(activity.active)
+        self.assertEqual(activity.feedback, "Automatically closed because the order was cancelled.")
+        self.assertEqual(len(order.message_ids.filtered(lambda msg: activity.feedback in msg.body)), 1)
+
+    def test_reconfirm_return_recreates_missing_activity(self):
+        """Returning to draft and confirming again schedules a fresh open activity."""
+        origin, _invoice = self.make_kit_origin()
+        order = self._return(origin, "RET-RECONFIRM")
+        order._omni_kit_missing_activity()
+        old = self._missing_activities(order)
+        order.action_cancel()
+        order.action_draft()
+        order.action_confirm()
+        self.assertFalse(old.active)
+        active = self._missing_activities(order)
+        self.assertEqual(len(active), 1)
+        self.assertNotEqual(active, old)
+
+    def test_shopee_cancel_closes_missing_activity(self):
+        """A synced CANCELLED closes the active receipt warning before any goods come back."""
+        origin, _invoice = self.make_kit_origin()
+        order = self._return(origin, "RET-SHOPEE-CANCEL-MISSING")
+        order._omni_kit_missing_activity()
+        activity = self._missing_activities(order)
+        self.assertEqual(len(activity), 1)
+        self.shopee_store._shopee_safe_cancel(order, order.omni_shopee_return_sn)
+        self.assertEqual(order.state, "cancel")
+        self.assertFalse(activity.active)
+        self.assertIn("Automatically closed", activity.feedback)
