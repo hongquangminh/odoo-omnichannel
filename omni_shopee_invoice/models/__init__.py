@@ -10,4 +10,5 @@ from . import omni_shopee_fee_invoice_settlement  # noqa: F401
 from . import omni_shopee_fee_invoice_import  # noqa: F401
 from . import omni_shopee_fee_invoice_itemised  # noqa: F401
 from . import omni_shopee_fee_invoice_expected  # noqa: F401
+from . import omni_shopee_fee_invoice_bill  # noqa: F401
 from . import ir_attachment  # noqa: F401
