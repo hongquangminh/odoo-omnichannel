@@ -9,6 +9,8 @@ from odoo.tests.common import new_test_user
 
 # pylint: disable-next=import-error,no-name-in-module
 from odoo.addons.omni_shopee_payment.tests.common import ShopeePaymentCase
+# pylint: disable-next=import-error,no-name-in-module
+from odoo.addons.queue_job.job import Job
 
 from ..const import FEE_TYPE_KEYS
 from .invoice_fixtures import build_invoice_xml, vat
@@ -186,3 +188,38 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
         invoice = self.make_invoice(rows=rows, number=number)
         invoice.with_user(self.accountant).action_create_bill()
         return invoice, fees
+
+    def run_job(self, invoice):
+        """Run the stored settlement job as a worker would: the confirming user, no elevation."""
+        Job.load(self.env, invoice.settle_job_uuid).perform()
+        invoice.invalidate_recordset()
+        return invoice
+
+    def settle(self, invoice, **confirm):
+        """Confirm as the manager, then run the job the confirmation queued."""
+        invoice.with_user(self.manager).action_confirm_settle(**confirm)
+        return self.run_job(invoice)
+
+    def make_fees_bulk(self, fee_type, amounts, release='2026-09-15 00:00:00'):
+        """Many fee lines in few queries: one entry (a debit per amount, one counter line), one escrow each."""
+        base = self.env['omni.shopee.escrow'].search_count([])
+        names = [f'TEST-SHOP-BULK-{base}-{index:05d}' for index in range(len(amounts))]
+        escrows = self.env['omni.shopee.escrow'].create([{
+            'store_id': self.shopee_store.id, 'order_sn': name, 'release_time': release,
+            'currency_id': self.company.currency_id.id, 'state': 'ready'} for name in names])
+        total = sum(amounts)
+        move = self.env['account.move'].create({
+            'journal_id': self.misc_journal.id, 'date': release[:10],
+            'line_ids': [Command.create({
+                'account_id': self.clearing.id, 'partner_id': self.shopee_partner.id, 'name': name,
+                'debit': max(amount, 0), 'credit': max(-amount, 0)}) for name, amount in zip(names, amounts)] + [
+                Command.create({'account_id': self.counter.id, 'name': 'Synthetic fee counterpart',
+                                'debit': max(-total, 0), 'credit': max(total, 0)})]})
+        move.action_post()
+        items = {item.name: item for item in move.line_ids if item.account_id == self.clearing}
+        lines = self.env['omni.shopee.escrow.line'].create([{
+            'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
+            'account_id': self.clearing.id, 'move_line_id': items[name].id}
+            for escrow, name, amount in zip(escrows, names, amounts)])
+        escrows.state = 'posted'
+        return lines
