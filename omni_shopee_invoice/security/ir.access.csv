@@ -1,0 +1,15 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_fee_invoice_user,omni.shopee.fee.invoice user,omni.shopee.fee.invoice,account.group_account_user,cru,
+access_omni_shopee_fee_invoice_manager,omni.shopee.fee.invoice manager,omni.shopee.fee.invoice,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_line_user,omni.shopee.fee.invoice.line user,omni.shopee.fee.invoice.line,account.group_account_user,cru,
+access_omni_shopee_fee_invoice_line_manager,omni.shopee.fee.invoice.line manager,omni.shopee.fee.invoice.line,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_settlement_user,omni.shopee.fee.invoice.settlement user,omni.shopee.fee.invoice.settlement,account.group_account_user,r,
+access_omni_shopee_fee_invoice_settlement_manager,omni.shopee.fee.invoice.settlement manager,omni.shopee.fee.invoice.settlement,account.group_account_manager,r,
+access_omni_shopee_fee_invoice_import_wizard,omni.shopee.fee.invoice.import.wizard,omni.shopee.fee.invoice.import.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_import_wizard_manager,omni.shopee.fee.invoice.import.wizard manager,omni.shopee.fee.invoice.import.wizard,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_item_user,omni.shopee.fee.invoice.item user,omni.shopee.fee.invoice.item,account.group_account_user,r,
+access_omni_shopee_fee_invoice_item_manager,omni.shopee.fee.invoice.item manager,omni.shopee.fee.invoice.item,account.group_account_manager,r,
+omni_shopee_fee_invoice_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_line_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.line,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_item_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.item,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_settlement_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.settlement,,crud,"[('company_id', 'in', company_ids)]"

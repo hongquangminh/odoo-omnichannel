@@ -2,3 +2,9 @@
 """Shopee fee invoice models."""
 
 from . import omni_store_invoice  # noqa: F401
+from . import omni_shopee_invoice_locked  # noqa: F401
+from . import omni_shopee_fee_invoice  # noqa: F401
+from . import omni_shopee_fee_invoice_line  # noqa: F401
+from . import omni_shopee_fee_invoice_item  # noqa: F401
+from . import omni_shopee_fee_invoice_settlement  # noqa: F401
+from . import omni_shopee_fee_invoice_import  # noqa: F401

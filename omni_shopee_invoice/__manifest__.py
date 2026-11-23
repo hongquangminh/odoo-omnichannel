@@ -9,5 +9,8 @@
     'license': 'OPL-1',
     'depends': ['omni_shopee_payment'],
     'external_dependencies': {'python': ['lxml', 'openpyxl']},
-    'data': ['views/omni_store_views.xml'],
+    'data': [
+        'security/ir.access.csv',
+        'views/omni_store_views.xml',
+    ],
 }
