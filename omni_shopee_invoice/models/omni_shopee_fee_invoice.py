@@ -5,7 +5,8 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from ..const import DRAFT_ONLY_FIELDS, INVOICE_STATES, PROTECTED_FIELDS, RESOLUTIONS, SHOPEE_INVOICE_KEY
+from ..const import DRAFT_ONLY_FIELDS, INVOICE_STATES, PROTECTED_FIELDS, RESOLUTIONS, SHOPEE_INVOICE_KEY, \
+    _INVOICE_GRANT
 from .omni_shopee_invoice_locked import internal_granted
 
 
@@ -85,7 +86,7 @@ class ShopeeFeeInvoice(models.Model):
 
     def _internal(self, records):
         # Accounting actions call this for technical writes only after verifying the user and target records.
-        return records.sudo().with_context(**{SHOPEE_INVOICE_KEY: True})
+        return records.sudo().with_context(**{SHOPEE_INVOICE_KEY: _INVOICE_GRANT})
 
     def _check_accountant(self):
         if not (self.env.user.has_group('account.group_account_user')

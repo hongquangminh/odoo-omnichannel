@@ -34,6 +34,10 @@ ITEM_STATUSES = [
 
 CONFIRMED_PBAN = ('2.1.0',)
 SHOPEE_INVOICE_KEY = 'shopee_invoice_unfreeze'
+# The grant is a server-side sentinel, never a literal like ``True``: a client can forge any JSON value into the
+# RPC context, but it cannot reproduce this ``object()``. Every site that sets or checks the key must use this
+# exact object (``is _INVOICE_GRANT``), so nothing serializes it.
+_INVOICE_GRANT = object()
 
 # First argument to pg_try_advisory_xact_lock(class, store_id).
 ADVISORY_CLASS = 90417

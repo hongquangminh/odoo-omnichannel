@@ -311,6 +311,29 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
         with self.assertRaises(UserError):                                   # Phase 7 refuses: a foreign partial
             escrow.with_user(self.manager).action_cancel_settlement('try')
 
+    def test_forged_rpc_context_cannot_cancel_a_settled_escrow(self):
+        # H1: a client can forge `shopee_invoice_unfreeze=True` in the RPC context; the manager's
+        # action_cancel_settlement reaches sudo() while keeping that context, so the partial guard must not open.
+        sn = '26092879W52MN8'
+        order = self.make_order(sn, self.invoice_amount(sn))
+        self.invoice(order)
+        escrow = self.sync(sn)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        fee_items = escrow.line_ids.filtered(lambda line: line.fee_type in ('commission', 'service', 'transaction'))
+        invoice = self.make_invoice(rows=self.rows_of(*fee_items))
+        invoice.with_user(self.accountant).action_create_bill()
+        self.settle(invoice)
+        self.assertEqual(invoice.state, 'settled')
+        settlement = invoice.settlement_ids
+        partials = settlement.partial_ids
+        self.assertTrue(partials)
+        with self.assertRaises(UserError):
+            escrow.with_user(self.manager).with_context(shopee_invoice_unfreeze=True).action_cancel_settlement('try')
+        self.assertEqual(invoice.state, 'settled')                            # nothing was undone
+        self.assertEqual(settlement.partial_ids, partials)
+        self.assertFalse(settlement.cancelled_at)
+        self.assertEqual(escrow.state, 'posted')
+
     # -- scale -----------------------------------------------------------------------------------------
     def test_six_hundred_orders_and_thirty_refunds_settle_in_one_job(self):
         amounts = [1000 + index for index in range(600)]

@@ -9,6 +9,8 @@ from odoo.fields import Command
 from odoo.service.model import call_kw
 from odoo.tests.common import new_test_user
 
+from ..const import SHOPEE_INVOICE_KEY, _INVOICE_GRANT
+from ..models.omni_shopee_invoice_locked import internal_granted
 from .common import ShopeeInvoiceCase
 
 
@@ -161,6 +163,31 @@ class TestInvoiceGuards(ShopeeInvoiceCase):
             bill.action_post()
         with self.assertRaises(UserError):
             bill.write({'state': 'posted'})
+
+    def test_forged_context_with_sudo_does_not_open_the_guard(self):
+        # H1: `env.su and context[shopee_invoice_unfreeze]` is forgeable over RPC when a path runs sudo() and
+        # keeps the caller context. The grant must be a server-side sentinel the client cannot reproduce.
+        invoice, _bill = self._frozen('settled')
+        _settlement, partial, _fee = self._settlement_with_partial(invoice)
+        with self.assertRaises(UserError):
+            invoice.sudo().with_context(shopee_invoice_unfreeze=True).write({'state': 'draft'})
+        with self.assertRaises(UserError):
+            partial.sudo().with_context(shopee_invoice_unfreeze=True).unlink()
+        self.assertEqual(invoice.state, 'settled')
+        self.assertTrue(partial.exists())
+        invoice._sudo_internal().write({'state': 'draft'})      # the internal grant still opens the door
+        self.internal(partial).unlink()
+        self.assertFalse(partial.exists())
+
+    def test_internal_grant_needs_the_sentinel_and_su(self):
+        # H1, direct: only the module sentinel plus server-side elevation is a grant; any forgeable JSON value is not.
+        model = self.env['omni.shopee.fee.invoice']
+        self.assertFalse(internal_granted(model.sudo().with_context(**{SHOPEE_INVOICE_KEY: True}).env))
+        self.assertFalse(internal_granted(model.sudo().with_context(**{SHOPEE_INVOICE_KEY: '1'}).env))
+        self.assertTrue(internal_granted(model.sudo().with_context(**{SHOPEE_INVOICE_KEY: _INVOICE_GRANT}).env))
+        # the sentinel alone, without server-side elevation, is not a grant either
+        self.assertFalse(internal_granted(
+            model.with_user(self.manager).with_context(**{SHOPEE_INVOICE_KEY: _INVOICE_GRANT}).env))
 
     def test_the_internal_grant_opens_every_door(self):
         invoice = self._billed()

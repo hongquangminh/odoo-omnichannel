@@ -5,12 +5,16 @@
 from odoo import api, models
 from odoo.exceptions import UserError
 
-from ..const import SHOPEE_INVOICE_KEY
+from ..const import SHOPEE_INVOICE_KEY, _INVOICE_GRANT
 
 
 def internal_granted(env):
-    """Require both server-side elevation and the invoice action context key."""
-    return bool(env.su and env.context.get(SHOPEE_INVOICE_KEY))
+    """Require both server-side elevation and the invoice action context key.
+
+    The key must hold the module-level sentinel: a client can send any JSON value (``True``, ``'1'``, …) over RPC,
+    but it cannot reproduce the sentinel object, so only a server-side ``_sudo_internal``/``_internal`` call grants.
+    """
+    return env.su and env.context.get(SHOPEE_INVOICE_KEY) is _INVOICE_GRANT
 
 
 class ShopeeInvoiceLocked(models.AbstractModel):
@@ -21,7 +25,7 @@ class ShopeeInvoiceLocked(models.AbstractModel):
 
     def _sudo_internal(self):
         # Accounting actions call this after checking the user and invoice before changing protected rows.
-        return self.sudo().with_context(**{SHOPEE_INVOICE_KEY: True})
+        return self.sudo().with_context(**{SHOPEE_INVOICE_KEY: _INVOICE_GRANT})
 
     def _locked_write_fields(self, vals):
         return set(vals)
