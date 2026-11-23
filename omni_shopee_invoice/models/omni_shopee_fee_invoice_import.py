@@ -23,7 +23,7 @@ def _digits(value):
 class ShopeeFeeInvoiceImport(models.Model):
     """Find an authorized store and import a draft invoice."""
 
-    _inherit = 'omni.shopee.fee.invoice'
+    _inherit = 'omni.shopee.fee.invoice'  # pylint: disable=consider-merging-classes-inherited
 
     @api.model
     def _available_invoice_stores(self, extra_domain):

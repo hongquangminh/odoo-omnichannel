@@ -13,3 +13,5 @@ omni_shopee_fee_invoice_company,Shopee fee invoice allowed companies,omni.shopee
 omni_shopee_fee_invoice_line_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.line,,crud,"[('company_id', 'in', company_ids)]"
 omni_shopee_fee_invoice_item_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.item,,crud,"[('company_id', 'in', company_ids)]"
 omni_shopee_fee_invoice_settlement_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.settlement,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_fee_invoice_itemised_wizard_user,Shopee itemised import wizard user,omni.shopee.fee.invoice.itemised.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_itemised_wizard_manager,Shopee itemised import wizard manager,omni.shopee.fee.invoice.itemised.wizard,account.group_account_manager,crud,

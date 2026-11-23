@@ -124,3 +124,50 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
         invoice.with_user(user or self.accountant)._import_itemised(build_itemised_xlsx(rows, **xlsx_kwargs),
                                                                     'bang_ke.xlsx')
         return invoice
+
+    def _fee_test_move(self, amount, account, partner, post=True, currency=None):
+        """Create a small journal entry for a synthetic escrow fee or manual offset."""
+        currency = currency or self.company.currency_id
+        move = self.env['account.move'].create({
+            'journal_id': self.misc_journal.id, 'date': '2026-09-15',
+            'line_ids': [Command.create({
+                'name': 'Synthetic fee', 'account_id': account.id, 'partner_id': partner.id,
+                'balance': amount, 'currency_id': currency.id, 'amount_currency': amount,
+            }), Command.create({
+                'name': 'Synthetic fee counterpart', 'account_id': self.counter.id, 'balance': -amount,
+            })],
+        })
+        if post:
+            move.action_post()
+        return move.line_ids.filtered(lambda line: line.account_id == account)
+
+    # pylint: disable-next=too-many-arguments
+    def make_fee(self, fee_type, amount, *, release='2026-09-15 00:00:00', state='posted',
+                 link=True, account=None, partner=None, post=True, escrow=None, currency=None):
+        """Build a synthetic escrow fee with a real journal item for candidate tests."""
+        if not escrow:
+            order_sn = f'TEST-SHOP-FEE-{self.env["omni.shopee.escrow"].search_count([])}'
+            escrow = self.env['omni.shopee.escrow'].create({
+                'store_id': self.shopee_store.id, 'order_sn': order_sn, 'release_time': release,
+                'currency_id': self.company.currency_id.id, 'state': 'ready',
+            })
+        account = account or self.clearing
+        partner = partner or self.shopee_partner
+        item = self._fee_test_move(amount, account, partner, post=post, currency=currency) if link else False
+        line = self.env['omni.shopee.escrow.line'].create({
+            'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
+            'account_id': account.id, 'move_line_id': item and item.id,
+        })
+        escrow.state = state
+        return line
+
+    @staticmethod
+    def rows_of(*lines):
+        """Build itemised rows from synthetic fee lines."""
+        return [(line.escrow_id.order_sn, line.fee_type, int(line.amount)) for line in lines]
+
+    def reconcile_partly(self, fee_line, amount):
+        """Match an offset against a clearing line through the accounting ORM."""
+        item = fee_line.move_line_id
+        offset = self._fee_test_move(-amount, item.account_id, item.partner_id)
+        (item | offset).reconcile()

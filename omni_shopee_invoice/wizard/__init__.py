@@ -2,3 +2,4 @@
 """Shopee fee invoice wizards."""
 
 from . import omni_shopee_fee_invoice_import_wizard  # noqa: F401
+from . import omni_shopee_fee_invoice_itemised_wizard  # noqa: F401

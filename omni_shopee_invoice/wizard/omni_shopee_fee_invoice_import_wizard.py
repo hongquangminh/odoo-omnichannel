@@ -16,6 +16,8 @@ class ShopeeFeeInvoiceImportWizard(models.TransientModel):
     xml_filename = fields.Char()
     pdf_file = fields.Binary(string='Invoice PDF', attachment=False)
     pdf_filename = fields.Char()
+    itemised_file = fields.Binary(attachment=False)
+    itemised_filename = fields.Char()
     store_key = fields.Selection(
         selection='_store_choices', string='Shopee Store', help='Choose a store if the XML does not identify it.')
 
@@ -30,8 +32,12 @@ class ShopeeFeeInvoiceImportWizard(models.TransientModel):
         pdf_file = self.pdf_file
         if not xml_file:
             raise UserError(self.env._('Choose an invoice XML file.'))
-        invoice = self.env['omni.shopee.fee.invoice']._import_xml(
-            xml_file.content, self.xml_filename or xml_file.filename,
-            pdf_file.content if pdf_file else None, self.pdf_filename or pdf_file.filename,
-            store_key=self.store_key)
+        with self.env.cr.savepoint():
+            invoice = self.env['omni.shopee.fee.invoice']._import_xml(
+                xml_file.content, self.xml_filename or xml_file.filename,
+                pdf_file.content if pdf_file else None, self.pdf_filename or pdf_file.filename,
+                store_key=self.store_key)
+            if self.itemised_file:
+                upload = self.itemised_file
+                invoice._import_itemised(upload.content, self.itemised_filename or upload.filename)
         return invoice._action_open_form()
