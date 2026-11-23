@@ -4,3 +4,4 @@
 from . import test_invoice_config  # noqa: F401
 from . import test_settlement_rules  # noqa: F401
 from . import test_xml_parser  # noqa: F401
+from . import test_itemised_reader  # noqa: F401
