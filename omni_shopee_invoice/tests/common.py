@@ -171,3 +171,18 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
         item = fee_line.move_line_id
         offset = self._fee_test_move(-amount, item.account_id, item.partner_id)
         (item | offset).reconcile()
+
+    # pylint: disable-next=too-many-arguments
+    def billed_case(self, *, commission=1080000, service=324000, transaction=216000,
+                    listed=(1080000, 324000, 216000), refunds=(), number='1000001'):
+        """Three fee lines on the books (``commission`` / ``service`` / ``transaction``, one order each), an invoice
+        whose itemised list bills ``listed`` for those three orders (plus ``refunds``: ``(fee_index, amount)``
+        negative rows of the same orders) and its draft bill. Returns ``(invoice, fees)``."""
+        fees = [self.make_fee(fee_type, amount) for fee_type, amount in
+                (('commission', commission), ('service', service), ('transaction', transaction))]
+        orders = [(fee.escrow_id.order_sn, fee.fee_type) for fee in fees]
+        rows = [(order_sn, fee_type, amount) for (order_sn, fee_type), amount in zip(orders, listed)]
+        rows += [(orders[index][0], orders[index][1], -amount, '28/09/2026') for index, amount in refunds]
+        invoice = self.make_invoice(rows=rows, number=number)
+        invoice.with_user(self.accountant).action_create_bill()
+        return invoice, fees

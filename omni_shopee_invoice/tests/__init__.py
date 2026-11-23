@@ -10,3 +10,4 @@ from . import test_invoice_itemised  # noqa: F401
 from . import test_invoice_expected  # noqa: F401
 from . import test_invoice_bill  # noqa: F401
 from . import test_invoice_guards  # noqa: F401
+from . import test_invoice_confirm  # noqa: F401

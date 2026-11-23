@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <record id="job_function_shopee_invoice_settle" model="queue.job.function">
+            <field name="model_id" ref="model_omni_shopee_fee_invoice"/>
+            <field name="method">_shopee_invoice_settle</field>
+            <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+        </record>
+    </data>
+</odoo>
