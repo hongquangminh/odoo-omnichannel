@@ -526,6 +526,36 @@ class TestInvoiceSettleConcurrency(TransactionCase):
         finally:
             self._purge_leftovers()                                         # takes out whatever is committed
 
+    @mute_logger('odoo.sql_db')
+    def test_a_leftover_with_company_and_account_but_no_user_is_removed(self):
+        """QA Task 12, Low: a run killed after the company and an account but before the users must still purge."""
+        try:
+            with self._cursor_env() as env:
+                vnd = env.ref('base.VND')
+                partner = env['res.partner'].create({'name': 'Task 9 concurrency company', 'vat': BUYER_VAT})
+                env.cr.execute(
+                    "INSERT INTO res_company (active, sequence, name, partner_id, currency_id, fiscalyear_last_day, "
+                    "fiscalyear_last_month, account_price_include, inventory_period, horizon_days, picking_policy, "
+                    "sale_invoice_policy, security_lead, tax_calculation_rounding_method) VALUES (true, 10, %s, %s, "
+                    "%s, 31, '12', 'tax_included', 'manual', 365, 'direct', 'order', 0, 'round_per_line') "
+                    "RETURNING id", ['Task 9 concurrency company', partner.id, vnd.id])
+                company_id = env.cr.fetchone()[0]
+                env.cr.execute('UPDATE res_company SET parent_path = %s WHERE id = %s',
+                               [f'{company_id}/', company_id])
+                env.cr.commit()
+            with self._cursor_env(company_id) as env:
+                env['account.account'].create({
+                    'name': 'Task 9 concurrency CLR', 'code': 'T9CCLR', 'account_type': 'liability_payable',
+                    'reconcile': True, 'company_ids': [Command.set([company_id])]})
+                env.cr.commit()
+            self._purge_leftovers()
+            with self._cursor_env() as env:
+                self.assertFalse(env['res.company'].sudo().search([('name', '=', 'Task 9 concurrency company')]))
+                self.assertFalse(env['account.account'].sudo().with_context(active_test=False).search(
+                    [('code', '=', 'T9CCLR')]))
+        finally:
+            self._purge_leftovers()
+
     def _build(self, ids):                                                  # pylint: disable=too-many-statements
         self._purge_leftovers()                                             # a previous killed run must not collide
         with self._cursor_env() as env:
@@ -661,7 +691,7 @@ class TestInvoiceSettleConcurrency(TransactionCase):
             env['account.tax.group'].browse(ids.get('tax_group', [])).unlink()
             env['res.partner'].browse(ids.get('vendor', [])).unlink()
             env['account.account'].browse(ids.get('accounts', [])).unlink()
-            env['res.users'].browse([ids.get('accountant'), ids.get('manager')]).exists().unlink()
+            env['res.users'].browse([uid for uid in (ids.get('accountant'), ids.get('manager')) if uid]).unlink()
             env.cr.commit()
         with self._cursor_env() as env:
             env.cr.execute('DELETE FROM res_company WHERE id = %s', [company_id])

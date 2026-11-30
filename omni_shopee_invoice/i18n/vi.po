@@ -1501,7 +1501,7 @@ msgstr "Tên"
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__needs_ack
 msgid "Needs Ack"
-msgstr "Cần xác nhận đã xem xét"
+msgstr "Cần xác nhận xem xét"
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2042,7 +2042,7 @@ msgstr "Đối tác Shopee"
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
 msgid "Shopee Provisional Payable Account"
-msgstr "Tài khoản tạm tính phí Shopee"
+msgstr "TK phải trả Shopee tạm tính"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__store_key

@@ -118,12 +118,34 @@ not add up (line sum, tax or total).
 Manual entry
 ------------
 
-An invoice that cannot be imported (replacement, adjustment, unsupported
-service, another version) is entered by the accountant as an ordinary vendor
-bill. When it must still offset the fees recorded by Odoo, post it on the
-provisional payable account (the clearing account of the Shopee payment
-configuration, the "provisional fee account"); the offset is then reconciled by
-hand against that account.
+An invoice that cannot be imported (a service not supported, XML version
+``2.1.1``) is entered by the accountant as an ordinary vendor bill. All of this
+is manual work: the module does not post or reconcile such a bill.
+
+When the invoice must still offset the fees that Odoo recorded with the escrow:
+
+* Keep the *Invoice Lines* tab as usual: the expense account (641/642) and the
+  input VAT account (1331).
+* On the *Journal Items* tab change only the payable line of the Shopee partner,
+  from 331 to the **Shopee Provisional Payable Account** (in Vietnamese "TK phải
+  trả Shopee tạm tính", the field of the Shopee payment settings of the store;
+  it is the same account that this module calls the provisional fee account). The
+  entry is then a credit on that account, which is reconciled against the debit
+  lines recorded by the escrow of Slice 2.
+* Never choose the provisional account on a goods or service line. The expense
+  would be missing and the provisional account would be debited twice.
+
+Other cases:
+
+* An invoice of a period before the escrow was switched on has no provisional
+  debit in Odoo: keep the payable line on 331, as for any vendor bill.
+* An **adjustment (decrease)** invoice is entered as a Vendor Credit Note
+  (``in_refund``), never as an ``in_invoice``.
+* A **replacement** invoice: when the original invoice is already posted, reverse
+  or cancel it first, with *Cancel Settlement* when the original went through the
+  automatic flow, or with a Credit Note that reverses the original bill. Only then
+  post the replacement, otherwise the expense, the input VAT (1331) and the credit
+  on the provisional account are counted twice.
 
 Bill accounting date
 --------------------
