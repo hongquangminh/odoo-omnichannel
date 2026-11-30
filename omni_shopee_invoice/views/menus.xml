@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_shopee_fee_invoice" name="Fee Invoices"
+              parent="omni_core.menu_omni_operations" action="action_shopee_fee_invoice"
+              sequence="45" groups="account.group_account_user,account.group_account_manager"/>
+    <menuitem id="menu_shopee_fee_invoice_import" name="Import Fee Invoice"
+              parent="omni_core.menu_omni_operations" action="action_shopee_fee_invoice_import_wizard"
+              sequence="46" groups="account.group_account_user,account.group_account_manager"/>
+    <menuitem id="menu_shopee_fee_invoice_accounting" name="Fee Invoices"
+              parent="omni_shopee_return.menu_shopee_accounting" action="action_shopee_fee_invoice"
+              sequence="20" groups="account.group_account_user,account.group_account_manager"/>
+    <menuitem id="menu_shopee_fee_invoice_import_accounting" name="Import Fee Invoice"
+              parent="omni_shopee_return.menu_shopee_accounting" action="action_shopee_fee_invoice_import_wizard"
+              sequence="21" groups="account.group_account_user,account.group_account_manager"/>
+    <!-- group_account_manager implies group_account_invoice, not group_account_user: let the pure accounting manager
+         through the parent menu too (adds a group, replaces none) -->
+    <record id="omni_shopee_return.menu_shopee_accounting" model="ir.ui.menu">
+        <field name="group_ids" eval="[Command.link(ref('account.group_account_manager'))]"/>
+    </record>
+</odoo>

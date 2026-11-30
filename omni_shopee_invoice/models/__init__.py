@@ -15,5 +15,6 @@ from . import omni_shopee_fee_invoice_settle  # noqa: F401
 from . import omni_shopee_fee_invoice_settle_core  # noqa: F401
 from . import omni_shopee_fee_invoice_cancel  # noqa: F401
 from . import omni_shopee_fee_invoice_guard  # noqa: F401
+from . import omni_shopee_fee_invoice_ui  # noqa: F401
 from . import account_move  # noqa: F401
 from . import ir_attachment  # noqa: F401

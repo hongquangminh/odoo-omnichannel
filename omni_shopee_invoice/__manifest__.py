@@ -12,6 +12,10 @@
     'data': [
         'security/ir.access.csv',
         'data/queue_job_data.xml',
+        'wizard/omni_shopee_fee_invoice_wizard_views.xml',
+        'views/omni_shopee_fee_invoice_item_views.xml',
+        'views/omni_shopee_fee_invoice_views.xml',
         'views/omni_store_views.xml',
+        'views/menus.xml',
     ],
 }
