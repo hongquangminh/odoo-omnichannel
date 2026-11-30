@@ -8,7 +8,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 
 from ..const import CONFIRMED_PBAN
-from .common import BUYER_VAT, ShopeeInvoiceCase
+from .common import BUYER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 
 ALL = ('commission', 'service', 'transaction', 'ams')
 
@@ -45,7 +45,7 @@ class TestInvoiceConfig(ShopeeInvoiceCase):
     def test_expense_or_income_accounts_only(self):
         for field in ('shopee_invoice_account_commission_id', 'shopee_invoice_refund_account_id',
                       'shopee_adjustment_account_id'):
-            with self.subTest(field=field), self.assertRaises(ValidationError):
+            with self.subTest(field=field), self.assertRaisesRegex(ValidationError, 'must be an expense or income'):
                 self.shopee_store.write({field: self.counter.id})                 # asset_current: refused
         self.shopee_store.write({'shopee_invoice_refund_account_id': self.refund_account.id})   # income: allowed
         foreign_account = self.env['account.account'].with_company(self.company_b).create({
@@ -204,3 +204,13 @@ class TestInvoiceConfig(ShopeeInvoiceCase):
         self.vat_tax.type_tax_use = 'sale'
         problems = self.shopee_store._shopee_invoice_preflight_problems()
         self.assertTrue(any(self.vat_tax.display_name in problem for problem in problems), problems)
+
+    def test_removing_a_test_store_leaves_no_cron_server_action(self):
+        store = self.env['omni.store'].create({'name': 'T12 cleanup store', 'channel': 'shopee',
+                                               'company_id': self.company.id})
+        actions = self.env['ir.actions.server'].search([('name', 'like', 'Omnichannel Store T12 cleanup store:%')])
+        self.assertEqual(len(actions), 2)                                    # the import and the export cron
+        unlink_stores_with_actions(store)
+        self.assertFalse(actions.exists())
+        self.assertFalse(self.env['ir.actions.server'].search_count(
+            [('name', 'like', 'Omnichannel Store T12 cleanup store:%')]))

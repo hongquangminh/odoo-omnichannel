@@ -215,7 +215,8 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
                             [str(self.foreign_store.id), wizard.id])            # bypasses the selection
         wizard.invalidate_recordset()
         count = self.env['omni.shopee.fee.invoice'].search_count([])
-        with self.assertRaises(AccessError):
+        # QA Task 11: the check itself (not the store record rule) must refuse the forged key.
+        with self.assertRaisesRegex(AccessError, 'The selected Shopee store was not found'):
             wizard.with_context(allowed_company_ids=[self.company.id]).action_import()
         self.assertEqual(self.env['omni.shopee.fee.invoice'].search_count([]), count)
         invoice = self.make_invoice()
@@ -254,10 +255,12 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
     def test_menus_visible_to_accountant_without_omnichannel(self):
         menus = self.env['ir.ui.menu'].with_user(self.accountant)
         visible = menus.search([]).ids
+        loaded = menus.load_menus(False)                     # what the web client really receives (QA Task 11)
         for xmlid in MENUS:
             with self.subTest(menu=xmlid):
                 menu = self.env.ref(f'omni_shopee_invoice.{xmlid}')
                 self.assertIn(menu.id, visible)
+                self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accountant')
                 self.assertEqual(menu.group_ids, self.env.ref('account.group_account_user')
                                  | self.env.ref('account.group_account_manager'))
         parents = {self.env.ref(f'omni_shopee_invoice.{xmlid}').parent_id for xmlid in MENUS}
@@ -285,6 +288,20 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
                       self.env.ref('omni_shopee_return.menu_shopee_accounting').group_ids)
         self.assertIn(self.env.ref('account.group_account_user'),
                       self.env.ref('omni_shopee_return.menu_shopee_accounting').group_ids)
+
+    def test_renaming_a_store_renames_the_store_column_of_its_invoices(self):
+        """``store_name`` is stored: it must follow the store's name, or the list, its filter and its grouping keep
+        the old label (QA Task 11)."""
+        store = self._store('rename-shop', name='Before shop')
+        invoice_id = self._import_wizard(str(store.id), number='4100001').action_import()['res_id']
+        model = self.env['omni.shopee.fee.invoice'].with_user(self.accountant)
+        self.assertEqual(model.browse(invoice_id).store_name, f'Before shop (#{store.id})')
+        store.name = 'After shop'
+        self.assertEqual(model.browse(invoice_id).store_name, f'After shop (#{store.id})')
+        self.assertEqual(model.search([('store_name', '=', f'After shop (#{store.id})')]).ids, [invoice_id])
+        self.assertFalse(model.search([('store_name', '=', f'Before shop (#{store.id})')]))
+        self.env.cr.execute('SELECT store_name FROM omni_shopee_fee_invoice WHERE id = %s', [invoice_id])
+        self.assertEqual(self.env.cr.fetchone()[0], f'After shop (#{store.id})')       # the stored column itself
 
     def test_two_stores_with_the_same_name_have_distinct_labels_and_groups(self):
         first = self._store('same-name-1', name='Twin shop')

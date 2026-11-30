@@ -57,8 +57,10 @@ class ShopeeFeeInvoiceSettle(models.Model):
         self.ensure_one()
         self.env.cr.execute('SELECT pg_try_advisory_xact_lock(%s, %s)', [ADVISORY_CLASS, self.store_id.id])
         if not self.env.cr.fetchone()[0]:
+            # M3: no fixed delay — the job function's retry pattern drives the retries, so many workers
+            # contending for one store do not exhaust the job after 5×30 s.
             raise_transient_error(self.env, self.env._(
-                'Another invoice of this store is being settled or cancelled. Try again later.'), seconds=30)
+                'Another invoice of this store is being settled or cancelled. Try again later.'), seconds=None)
 
     def _lock_invoice_row(self):
         self.ensure_one()
@@ -171,6 +173,7 @@ class ShopeeFeeInvoiceSettle(models.Model):
         self.with_context(company_id=self.company_id.id).with_delay(
             identity_key=self._identity_key(),
             description=self.env._('Settle Shopee fee invoice %(name)s', name=self.name),
+            max_retries=15,                                  # M3: matches the retry pattern's last tier (60 s)
         )._shopee_invoice_settle()
         self._sudo_internal().write({'settle_job_uuid': self._settle_job().uuid})
         self.message_post(body=self.env._('Settlement confirmed (%(resolution)s). The job is queued.',

@@ -105,7 +105,9 @@ class OmniStoreInvoice(models.Model):
                 account = store[field]
                 if not account:
                     continue
-                label = self.env._(store._fields[field].string)
+                # QA Task 1: the label must translate from its defining module (some of these fields belong to
+                # omni_shopee_payment, whose catalog omni_shopee_invoice does not carry).
+                label = store._fields[field]._description_string(self.env)
                 if company not in account.company_ids:
                     raise ValidationError(self.env._(
                         'Account %(acc)s does not belong to company %(company)s.',

@@ -20,7 +20,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
 from ..const import ADVISORY_CLASS
-from .common import BUYER_VAT, ShopeeInvoiceCase
+from .common import BUYER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 
 
 class TestInvoiceConfirm(ShopeeInvoiceCase):
@@ -411,6 +411,28 @@ class TestInvoiceConfirm(ShopeeInvoiceCase):
                 self.assertFalse(invoice.settle_error)
                 self.assertEqual(self._entries(), entries)
 
+    def test_a_busy_store_lock_retries_on_the_function_pattern_not_a_fixed_delay(self):
+        """M3: the settle job function carries the retry pattern, and the transient errors of the job leave the
+        delay to it (an explicit ``seconds`` would override the pattern)."""
+        invoice, _fees = self.billed_case()
+        self._confirm(invoice)
+        job = self._stored_job(invoice)
+        self.assertEqual((job.max_retries, job.job_config.retry_pattern), (15, {1: 10, 5: 30, 10: 60}))
+        other = db_connect(self.env.cr.dbname).cursor()                       # the store is busy in another session
+        try:
+            other.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_CLASS, self.shopee_store.id])
+            with self.assertRaises(RetryableJobError) as busy:
+                job.perform()
+        finally:
+            other.rollback()
+            other.close()
+        self.assertIsNone(busy.exception.seconds)
+        delays = []
+        for retry in (1, 4, 5, 9, 10, 14):
+            job.retry = retry
+            delays.append(job._get_retry_seconds(busy.exception.seconds))
+        self.assertEqual(delays, [10, 10, 30, 30, 60, 60])
+
     # -- a committed job whose user lost the company (independent cursors, cleaned in ``finally``) -----------
     @contextmanager
     def _cursor_env(self):
@@ -502,7 +524,7 @@ class TestInvoiceConfirm(ShopeeInvoiceCase):
                     leftover.write({'bill_id': False, 'state': 'draft'})        # the delete guard wants a clean draft
                     leftover.unlink()
                 env['account.move'].browse(ids.get('bill', [])).unlink()
-                env['omni.store'].browse(ids.get('store', [])).unlink()
+                unlink_stores_with_actions(env['omni.store'].browse(ids.get('store', [])))
                 env['account.journal'].browse(ids.get('journal', [])).unlink()
                 env['res.users'].browse(ids.get('users', [])).unlink()
                 if ids.get('other'):

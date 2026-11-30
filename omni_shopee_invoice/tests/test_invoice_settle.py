@@ -18,7 +18,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
 from ..const import ADVISORY_CLASS
-from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase
+from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 from .invoice_fixtures import build_invoice_xml
 from .itemised_fixtures import build_itemised_xlsx
 
@@ -466,7 +466,45 @@ class TestInvoiceSettleConcurrency(TransactionCase):
         with closing(db_connect(self.env.cr.dbname).cursor()) as cr:         # close() rolls back what is uncommitted
             yield api.Environment(cr, SUPERUSER_ID, context)
 
+    def _purge_leftovers(self):
+        """A killed run leaves committed rows keyed on the fixed shop id, journal codes and logins; discover and
+        hand them to ``_remove`` so the next ``_build`` does not collide on ``omni_store_shopee_shop_id_uniq``,
+        ``account_journal_code_company_uniq`` or ``res_users_login_key`` (QA Task 11, Low)."""
+        with self._cursor_env() as env:
+            company = env['res.company'].sudo().search([('name', '=', 'Task 9 concurrency company')], limit=1)
+            if not company:
+                return
+            store = env['omni.store'].sudo().search([('shopee_shop_id', '=', self.SHOP_ID)], limit=1)
+            invoices = (env['omni.shopee.fee.invoice'].sudo().search([('store_id', '=', store.id)])
+                        if store else env['omni.shopee.fee.invoice'].sudo().browse())
+            journals = env['account.journal'].sudo().search(
+                [('company_id', '=', company.id), ('code', 'in', ('T9CW', 'T9CB', 'T9CM'))])
+            accounts = env['account.account'].sudo().search(
+                [('company_id', '=', company.id), ('code', 'like', 'T9C%')])
+            ids = {
+                'company': company.id,
+                'company_partner': company.partner_id.id,
+                'store': store.id if store else False,
+                'vendor': env['res.partner'].sudo().search([('name', '=', 'Task 9 concurrency Shopee')], limit=1).id,
+                'tax': env['account.tax'].sudo().search(
+                    [('name', '=', 'Task 9 input VAT 8%'), ('company_id', '=', company.id)], limit=1).id,
+                'tax_group': env['account.tax.group'].sudo().search(
+                    [('name', '=', 'Task 9 VAT'), ('company_id', '=', company.id)], limit=1).id,
+                'wallet': journals.filtered(lambda journal: journal.code == 'T9CW').id,
+                'journals': journals.ids,
+                'accounts': accounts.ids,
+                'clearing': accounts.filtered(lambda account: account.code == 'T9CCLR').id,
+                'accountant': env['res.users'].sudo().search([('login', '=', 't9c_accountant')], limit=1).id,
+                'manager': env['res.users'].sudo().search([('login', '=', 't9c_manager')], limit=1).id,
+                'invoices': invoices.ids,
+                'uuids': [uuid for uuid in invoices.mapped('settle_job_uuid') if uuid],
+                'fee_move': env['account.move'].sudo().search(
+                    [('company_id', '=', company.id), ('line_ids.name', 'like', 'T9C-%')], limit=1).id,
+            }
+        self._remove(ids)
+
     def _build(self, ids):                                                  # pylint: disable=too-many-statements
+        self._purge_leftovers()                                             # a previous killed run must not collide
         with self._cursor_env() as env:
             vnd = env.ref('base.VND')
             ids['vnd_was_active'] = vnd.active
@@ -594,7 +632,7 @@ class TestInvoiceSettleConcurrency(TransactionCase):
                 if move.state == 'posted':
                     move.button_draft()
                 move.unlink()
-            env['omni.store'].browse(ids.get('store', [])).unlink()
+            unlink_stores_with_actions(env['omni.store'].browse(ids.get('store', [])))
             env['account.journal'].browse(ids.get('journals', [])).unlink()
             env['account.tax'].browse(ids.get('tax', [])).unlink()
             env['account.tax.group'].browse(ids.get('tax_group', [])).unlink()

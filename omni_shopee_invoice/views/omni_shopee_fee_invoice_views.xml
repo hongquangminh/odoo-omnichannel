@@ -11,12 +11,12 @@
                 <field name="period_from"/>
                 <field name="period_to"/>
                 <field name="store_name"/>
-                <field name="store_id" column_invisible="1"/>
+                <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
                 <field name="amount_total" sum="Total"/>
                 <field name="refund_total"/>
                 <field name="variance_total"/>
                 <field name="state"/>
-                <field name="currency_id" column_invisible="1"/>
+                <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
             </list>
         </field>
     </record>
@@ -89,11 +89,11 @@
                         </button>
                     </div>
                     <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
-                    <field name="currency_id" invisible="1"/>
-                    <field name="bill_state" invisible="1"/>
-                    <field name="job_state" invisible="1"/>
-                    <field name="items_digest" invisible="1"/>
-                    <field name="store_id" invisible="1"/>
+                    <field name="currency_id" invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                    <field name="bill_state" invisible="1"><!-- computed for the Cancel/Detach Bill button visibility --></field>
+                    <field name="job_state" invisible="1"><!-- computed for the Back to Billed button visibility --></field>
+                    <field name="items_digest" invisible="1"><!-- technical fingerprint for stale-diagnostic detection --></field>
+                    <field name="store_id" invisible="1"><!-- accountants must not open the store; store_name is the visible field --></field>
                     <div class="alert alert-danger" role="alert" invisible="not bill_problems">
                         <field name="bill_problems" readonly="1" nolabel="1"/>
                     </div>
@@ -136,7 +136,7 @@
                         <page name="lines" string="Invoice Lines">
                             <field name="line_ids">
                                 <list editable="bottom" create="0" delete="0">
-                                    <field name="sequence" column_invisible="1"/>
+                                    <field name="sequence" column_invisible="1"><!-- line ordering is fixed by the XML --></field>
                                     <field name="name" readonly="1"/>
                                     <field name="fee_type" readonly="parent.state != 'draft'"/>
                                     <field name="amount_untaxed" readonly="1" optional="hide"/>
@@ -147,7 +147,7 @@
                                     <field name="refund_amount" readonly="1"/>
                                     <field name="expected_amount" readonly="1"/>
                                     <field name="variance" readonly="1"/>
-                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
                                 </list>
                             </field>
                         </page>
@@ -171,7 +171,7 @@
                                     <field name="writeoff_move_id"/>
                                     <field name="cancelled_at"/>
                                     <field name="cancel_reason"/>
-                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
                                 </list>
                             </field>
                         </page>

@@ -1,0 +1,141 @@
+Shopee Fee Invoices — Odoo 20
+=============================
+
+Settle monthly Shopee fee invoices against the provisional payable account:
+each order has fee lines on ``omni.shopee.escrow.line`` whose linked journal
+items are reconciled against the fee bill, with refunds and variance handled
+according to a decision table. Depends on ``omni_shopee_payment``. Tests never
+call the real Shopee API.
+
+Configuration
+-------------
+
+1. On the store's Shopee page, configure the invoice settings
+   (**Shopee Fee Invoice Settings**):
+
+   * ``shopee_invoice_journal_id`` — a ``purchase`` journal for the fee bill.
+   * ``shopee_invoice_misc_journal_id`` — a ``general`` journal for the refund
+     and variance entries.
+   * ``shopee_invoice_account_{commission,service,transaction,ams}_id`` — one
+     expense account per fee type.
+   * ``shopee_invoice_refund_account_id`` — optional income account for fee
+     refunds; when empty the Shopee adjustment account is used.
+   * ``shopee_invoice_tax_ids`` — the input VAT taxes to match the invoice
+     lines by rate. The e-invoice VAT rate is currently **8%** (assumed valid
+     until 31/12/2026); from 1/2027 it may move to 10%. The accountant checks
+     the rate on each received invoice and keeps both rates configured.
+   * ``shopee_invoice_tolerance`` — rounding tolerance in VND (default 10).
+
+2. The remaining settings come from the Shopee payment configuration of slice
+   2: the vendor partner, the provisional payable account (clearing), the
+   adjustment account and the wallet journal. The invoice module never reads
+   store data under an accountant's rights; it reads only the accounting
+   configuration through the payment and invoice settings helpers.
+
+Checks before running
+---------------------
+
+The company must use **VND** and ``round_per_line`` tax rounding; the clearing
+account must allow reconciliation and be of type ``liability_payable``; the
+Shopee partner needs a tax ID. These are checked again before creating the bill
+and before the settlement job runs.
+
+There is **no cron**: invoices are imported and settled by hand.
+
+Queue and workers
+-----------------
+
+The settlement job runs on the Shopee channel::
+
+    [queue_job]
+    channels = root:4,root.shopee:2
+
+The job function carries a retry pattern ``{1: 10, 5: 30, 10: 60}`` with
+``max_retries=15``, so many workers contending for one store do not exhaust the
+job while another invoice of the same store is being settled or cancelled.
+
+Menus and permissions
+---------------------
+
+Four menu items (a list and an import action, each under **Omnichannel →
+Operations** and under **Accounting**) are for the accounting group
+``account.group_account_user`` (managers are implied by the parent menu).
+Accountants do not need Omnichannel permissions to import or settle a fee
+invoice: the store is chosen through a narrow helper that only lists the Shopee
+stores of the allowed companies and returns their id and name. The list, its
+filter and its grouping use ``store_name``; the store itself is not opened.
+
+Bill accounting date
+--------------------
+
+The bill's accounting date defaults to the invoice issue date (``NLap``). R2
+(letting the chief accountant override it at a later task) is not implemented.
+
+Replacement, adjustment and unsupported invoices
+------------------------------------------------
+
+Replacement and adjustment invoices are refused and must be entered as a
+regular vendor bill. The XML version (``PBan``) must be in the confirmed list
+(``2.1.0``; the ``2.1.1`` status stays refused until the Task 2 confirmation).
+Only VND invoices are supported.
+
+Large monthly invoices
+----------------------
+
+The September 2026 invoice has 18,880 itemised rows. Synthetic benchmark on a
+development machine (fake data, one row per item):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Step
+     - Wall time
+     - SQL queries
+     - Process peak after the step
+   * - Import XML invoice
+     - 4.4 s
+     - 606
+     - 600 MB
+   * - Import itemised file (18,880 rows, 0.6 MB)
+     - 2.9 s
+     - 60
+     - 605 MB
+   * - Recompute expected figures and diagnostics
+     - 1.2 s
+     - 29
+     - 605 MB
+   * - Create the bill
+     - 0.1 s
+     - 115
+     - 605 MB
+   * - Confirm and run the settlement job
+     - 10.9 s
+     - 573
+     - 619 MB
+
+The memory column is the high-water mark of the whole test process (it also holds
+the Odoo registry and the 18,880 fee lines created beforehand; the process used
+231 MB before the test started), so it is an upper bound for one worker. The
+slowest step is the settlement job at about 11 s, so the default
+``limit_time_real`` (120 s) and ``limit_memory_hard`` leave a wide margin; raise
+``limit_time_real`` to 300 s on the queue-job workers only if real data prove
+much slower. The benchmark is the test class ``TestInvoiceLargeBenchmark``. It
+is excluded from every normal run and CI; start it by hand on a separate
+database::
+
+    odoo -d bench -i omni_shopee_invoice --test-enable \
+        --test-tags omni_invoice_bench/omni_shopee_invoice --stop-after-init
+
+It stops (test error) when a step needs more than 300 s or the process more than
+2 GB.
+
+There is no XEDAP-style go-live checklist.
+
+Scope and provenance
+--------------------
+
+OPL-1; Odoo 20 module author: Minh Hong. Ported from ``integration_shopee_invoice``
+at XEDAP commit ``7c945c2``, keeping the settlement behaviour and the 227 source
+tests, plus the per-rate tax and the invoice-refusal rules of spec 3.1/3.2.
+Wallet reconciliation and the monthly escrow flow are in ``omni_shopee_payment``
+(slice 2).

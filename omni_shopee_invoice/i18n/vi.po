@@ -1,0 +1,3006 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_invoice
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-30 07:04+0000\n"
+"PO-Revision-Date: 2026-11-30 07:04+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"%(count)s fees were released in the period for orders outside the itemised "
+"file (%(amount)s)."
+msgstr ""
+"%(count)s khoản phí được giải phóng trong kỳ cho các đơn ngoài bảng kê "
+"(%(amount)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"%(count)s itemised rows (%(amount)s) are missing in Odoo. See escrow and "
+"wallet reconciliation."
+msgstr ""
+"%(count)s dòng bảng kê (%(amount)s) bị thiếu trong Odoo. Xem phần đối soát "
+"escrow / ví."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "%(count)s itemised rows differ from Odoo."
+msgstr "%(count)s dòng bảng kê khác với Odoo."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "%(count)s orders have a refund without an original fee in Odoo."
+msgstr "%(count)s đơn có khoản hoàn phí nhưng không có phí gốc trong Odoo."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"%(fee)s: itemised %(billed)s minus %(refund)s equals %(net)s, invoice "
+"%(xml)s."
+msgstr ""
+"%(fee)s: bảng kê %(billed)s trừ %(refund)s bằng %(net)s, hoá đơn %(xml)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"%(fee)s: itemised %(net)s differs from invoice %(xml)s. Please reload the "
+"itemised file."
+msgstr ""
+"%(fee)s: bảng kê %(net)s khác với hoá đơn %(xml)s. Vui lòng tải lại bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"%(label)s cannot use the provisional payable or Shopee wallet accounts "
+"(%(acc)s)."
+msgstr ""
+"%(label)s không được dùng tài khoản tạm tính phí hoặc tài khoản ví Shopee "
+"(%(acc)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "%(label)s must be an expense or income account (%(acc)s)."
+msgstr "%(label)s phải là tài khoản chi phí hoặc doanh thu (%(acc)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "%(label)s of the bill is %(have)s, the XML invoice is %(want)s."
+msgstr "%(label)s của hoá đơn phí là %(have)s, hoá đơn XML là %(want)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "%(order)s refund of %(fee)s"
+msgstr "Hoàn phí %(fee)s của đơn %(order)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_ui.py:0
+msgid ""
+"%(type)s (%(key)s): invoice %(g)s, itemised %(b)s, refunds %(r)s, Odoo "
+"%(d)s, variance %(v)s"
+msgstr ""
+"%(type)s (%(key)s): hoá đơn %(g)s, bảng kê %(b)s, hoàn phí %(r)s, Odoo "
+"%(d)s, chênh lệch %(v)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: invalid amount."
+msgstr "%(where)s: số tiền không hợp lệ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: invalid date. Use DD/MM/YYYY."
+msgstr "%(where)s: ngày không hợp lệ. Dùng định dạng DD/MM/YYYY."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: missing the item sequence number."
+msgstr "%(where)s: thiếu số thứ tự dòng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: missing the order number."
+msgstr "%(where)s: thiếu mã đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: the amount must be a whole number of dong."
+msgstr "%(where)s: số tiền phải là số nguyên đồng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"%(where)s: the description must identify a fixed commission, service, "
+"transaction or AMS fee."
+msgstr ""
+"%(where)s: mô tả phải xác định được phí hoa hồng cố định, phí dịch vụ, phí "
+"xử lý giao dịch hoặc phí AMS."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_bill_unique
+msgid "A bill can belong to only one Shopee fee invoice."
+msgstr "Một hoá đơn phí chỉ thuộc một hoá đơn phí Shopee."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"A fee type differs by more than the rounding tolerance: tick \"I reviewed "
+"the difference per fee type\" before confirming."
+msgstr ""
+"Một loại phí lệch quá ngưỡng làm tròn: hãy tích \"Tôi đã xem xét chênh lệch "
+"theo từng loại phí\" trước khi xác nhận."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_ams_id
+msgid "AMS Fee Expense Account"
+msgstr "Tài khoản chi phí phí AMS"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Account %(acc)s does not belong to company %(company)s."
+msgstr "Tài khoản %(acc)s không thuộc công ty %(company)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction
+msgid "Action Needed"
+msgstr "Cần xử lý"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_ids
+msgid "Activities"
+msgstr "Hoạt động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Trang trí ngoại lệ hoạt động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Kế hoạch hoạt động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_state
+msgid "Activity State"
+msgstr "Trạng thái hoạt động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Biểu tượng loại hoạt động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__move_line_ids
+msgid "Affected Journal Items"
+msgstr "Các bút toán bị ảnh hưởng"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Affiliate Marketing Fee (AMS)"
+msgstr "Phí tiếp thị liên kết (AMS)"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Amount"
+msgstr "Số tiền"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Amount Mismatch"
+msgstr "Lệch số tiền"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_tax
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_tax
+msgid "Amount Tax"
+msgstr "Tiền thuế"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"An escrow of this invoice is being processed in another transaction. Try "
+"again later."
+msgstr ""
+"Một escrow của hoá đơn này đang được xử lý trong giao dịch khác. Vui lòng "
+"thử lại sau."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Another invoice of this store is being settled or cancelled. Try again "
+"later."
+msgstr ""
+"Một hoá đơn khác của cửa hàng này đang được tất toán hoặc huỷ. Vui lòng thử "
+"lại sau."
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_ir_attachment
+msgid "Attachment"
+msgstr "Tệp đính kèm"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_attachment_count
+msgid "Attachment Count"
+msgstr "Số tệp đính kèm"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_confirm_wizard__mode__auto
+msgid "Automatic"
+msgstr "Tự động"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Back to \"Billed\" (job: %(state)s)."
+msgstr "Về trạng thái \"Đã lập hoá đơn phí\" (job: %(state)s)."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Back to Billed"
+msgstr "Về Đã lập hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__bill_id
+msgid "Bill"
+msgstr "Hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Bill %(bill)s is already posted: the accounting date cannot be changed."
+msgstr "Hoá đơn phí %(bill)s đã được hạch toán: không thể đổi ngày hạch toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Bill %(bill)s is already posted: use \"Detach bill\" and handle the bill "
+"with the standard documents."
+msgstr ""
+"Hoá đơn phí %(bill)s đã được hạch toán: hãy dùng \"Gỡ hoá đơn phí\" và xử lý"
+" hoá đơn phí bằng chứng từ chuẩn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Bill %(bill)s is in state %(state)s."
+msgstr "Hoá đơn phí %(bill)s đang ở trạng thái %(state)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Bill %(bill)s is posted, reconciled or already settled: handle it by hand."
+msgstr ""
+"Hoá đơn phí %(bill)s đã được hạch toán, đối trừ hoặc đã tất toán: hãy xử lý "
+"thủ công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid ""
+"Bill %(bill)s was posted outside the flow and still matches the XML invoice:"
+" the settlement continues."
+msgstr ""
+"Hoá đơn phí %(bill)s được hạch toán ngoài luồng nhưng vẫn khớp hoá đơn XML: "
+"tiếp tục tất toán."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__accounting_date
+msgid "Bill Accounting Date"
+msgstr "Ngày hạch toán hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_problems
+msgid "Bill Problems"
+msgstr "Vấn đề hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_state
+msgid "Bill Status"
+msgstr "Trạng thái hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Bill no longer exists."
+msgstr "Hoá đơn phí không còn tồn tại."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Bill: %s"
+msgstr "Hoá đơn phí: %s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Billed"
+msgstr "Đã lập hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__buyer_name
+msgid "Buyer"
+msgstr "Bên mua"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__buyer_vat
+msgid "Buyer Tax ID"
+msgstr "MST bên mua"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Buyer tax ID on the invoice does not match the store company."
+msgstr "MST bên mua trên hoá đơn không khớp với công ty của cửa hàng."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__type_lines
+msgid "By Fee Type"
+msgstr "Theo loại phí"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_confirm_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_itemised_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_reason_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_store_wizard_form
+msgid "Cancel"
+msgstr "Huỷ"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Cancel Draft Bill"
+msgstr "Huỷ hoá đơn phí nháp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancel_reason
+msgid "Cancel Reason"
+msgstr "Lý do huỷ"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_reason_wizard__kind__cancel_settlement
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Cancel Settlement"
+msgstr "Huỷ tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_reason_wizard
+msgid "Cancel Shopee Fee Invoice Settlement"
+msgstr "Huỷ tất toán hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancelled_at
+msgid "Cancelled At"
+msgstr "Huỷ lúc"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancelled_by
+msgid "Cancelled By"
+msgstr "Người huỷ"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__candidate_digest
+msgid "Candidate Digest"
+msgstr "Dấu vân tay ứng viên"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__blockers
+msgid "Cannot be confirmed because"
+msgstr "Không thể xác nhận vì"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__signer_subject
+msgid "Certificate Subject"
+msgstr "Chủ thể chứng thư"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_store_wizard
+msgid "Change Shopee Fee Invoice Store"
+msgstr "Đổi cửa hàng hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_store_wizard_form
+msgid "Change Store"
+msgstr "Đổi cửa hàng"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check A: line %(line)s has an open balance of the opposite sign."
+msgstr "Kiểm A: dòng %(line)s có số dư mở trái dấu."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check A: the open balance %(total)s differs from -V = %(expected)s."
+msgstr "Kiểm A: số dư mở %(total)s khác với -V = %(expected)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check B: lines are not fully reconciled: %(lines)s."
+msgstr "Kiểm B: các dòng chưa được đối trừ đầy đủ: %(lines)s."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Check Bill"
+msgstr "Kiểm hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_confirm_wizard__mode__choose
+msgid "Choose How to Handle"
+msgstr "Chọn cách xử lý"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Choose a fee type for every invoice line before importing the itemised file."
+msgstr "Chọn loại phí cho từng dòng hoá đơn trước khi tải bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Choose a fee type for every invoice line."
+msgstr "Chọn loại phí cho từng dòng hoá đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Choose a fee type for the line(s): %(lines)s."
+msgstr "Chọn loại phí cho (các) dòng: %(lines)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__store_key
+msgid "Choose a store if the XML does not identify it."
+msgstr "Chọn cửa hàng nếu XML không xác định được."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_import_wizard.py:0
+msgid "Choose an invoice XML file."
+msgstr "Chọn tệp XML hoá đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_itemised_wizard.py:0
+msgid "Choose an itemised file."
+msgstr "Chọn tệp bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Clearing account, partner, currency or posting status differs"
+msgstr "Khác tài khoản tạm tính, đối tác, tiền tệ hoặc trạng thái hạch toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_commission_id
+msgid "Commission Expense Account"
+msgstr "Tài khoản chi phí hoa hồng"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__company_id
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Company %(company)s must round tax per line (round_per_line) to match the "
+"invoice. Changing the rounding method affects all accounting documents."
+msgstr ""
+"Công ty %(company)s phải làm tròn thuế theo từng dòng (round_per_line) để "
+"khớp hoá đơn. Đổi phương pháp làm tròn ảnh hưởng mọi chứng từ kế toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Company %(company)s must use VND."
+msgstr "Công ty %(company)s phải dùng VND."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Configure a Shopee partner for the store."
+msgstr "Cấu hình đối tác Shopee cho cửa hàng."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_reason_wizard_form
+msgid "Confirm"
+msgstr "Xác nhận"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Confirm Settlement"
+msgstr "Xác nhận tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_confirm_wizard
+msgid "Confirm Shopee Fee Invoice Settlement"
+msgstr "Xác nhận tất toán hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_confirm_wizard_form
+msgid "Confirm and Queue the Settlement Job"
+msgstr "Xác nhận và xếp job tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_ack
+msgid "Confirmed Ack"
+msgstr "Đã xác nhận đã xem xét"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_lines_digest
+msgid "Confirmed Lines Digest"
+msgstr "Dấu vân tay các dòng đã xác nhận"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_reason
+msgid "Confirmed Reason"
+msgstr "Lý do đã xác nhận"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_resolution
+msgid "Confirmed Resolution"
+msgstr "Cách xử lý đã xác nhận"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_type_variances
+msgid "Confirmed Type Variances"
+msgstr "Chênh lệch theo loại đã xác nhận"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_variance
+msgid "Confirmed Variance"
+msgstr "Chênh lệch đã xác nhận"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Count"
+msgstr "Số lượng"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Create Draft Bill"
+msgstr "Tạo hoá đơn phí nháp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_ids
+msgid "Created Partial Reconciliations"
+msgstr "Các đối trừ từng phần đã tạo"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__create_uid
+msgid "Created by"
+msgstr "Người tạo"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Created draft bill %(bill)s."
+msgstr "Đã tạo hoá đơn phí nháp %(bill)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Created from Shopee fee invoice %(invoice)s."
+msgstr "Tạo từ hoá đơn phí Shopee %(invoice)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__create_date
+msgid "Created on"
+msgstr "Ngày tạo"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__currency_id
+msgid "Currency"
+msgstr "Tiền tệ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "DOCTYPE declarations are not allowed in invoice XML."
+msgstr "Khai báo DOCTYPE không được phép trong XML hoá đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Data conflict while cancelling (%(error)s). Retrying."
+msgstr "Xung đột dữ liệu khi huỷ (%(error)s). Đang thử lại."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Data conflict while settling (%(error)s). Retrying."
+msgstr "Xung đột dữ liệu khi tất toán (%(error)s). Đang thử lại."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Delete the draft bill and return the invoice to draft?"
+msgstr "Xoá hoá đơn phí nháp và đưa hoá đơn về nháp?"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Detach Bill"
+msgstr "Gỡ hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid ""
+"Detach a bill that was posted outside this flow? Accountants handle the bill"
+" with the standard documents."
+msgstr ""
+"Gỡ một hoá đơn phí đã được hạch toán ngoài luồng? Kế toán xử lý hoá đơn phí "
+"bằng chứng từ chuẩn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Detached bill %(bill)s."
+msgstr "Đã gỡ hoá đơn phí %(bill)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_data
+msgid "Diagnostics Data"
+msgstr "Dữ liệu chẩn đoán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_html
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__diagnostics_html
+msgid "Diagnostics Html"
+msgstr "HTML chẩn đoán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_key
+msgid "Diagnostics Key"
+msgstr "Khoá chẩn đoán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_partial_reconcile__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_ir_attachment__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_invoice_locked__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Document %(move)s belongs to Shopee fee invoice %(invoice)s: %(action)s only"
+" through the invoice actions."
+msgstr ""
+"Chứng từ %(move)s thuộc hoá đơn phí Shopee %(invoice)s: chỉ %(action)s thông"
+" qua các hành động của hoá đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Document %(move)s belongs to Shopee fee invoice %(invoice)s: do not edit "
+"%(fields)s directly."
+msgstr ""
+"Chứng từ %(move)s thuộc hoá đơn phí Shopee %(invoice)s: không sửa trực tiếp "
+"%(fields)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__documents
+msgid "Documents to Cancel"
+msgstr "Chứng từ cần huỷ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Draft"
+msgstr "Nháp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_line_fee_type_unique
+msgid "Each fee type can appear only once on an invoice."
+msgstr "Mỗi loại phí chỉ xuất hiện một lần trên một hoá đơn."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_item_pair_unique
+msgid "Each order and fee type can appear only once per invoice."
+msgstr "Mỗi đơn và loại phí chỉ xuất hiện một lần trên một hoá đơn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Enter a cancellation reason."
+msgstr "Nhập lý do huỷ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Enter a reason to post the difference to the adjustment account."
+msgstr "Nhập lý do để hạch toán chênh lệch vào tài khoản điều chỉnh."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Enter a tax ID for Shopee partner %(partner)s."
+msgstr "Nhập MST cho đối tác Shopee %(partner)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Enter replacement or adjustment invoices manually."
+msgstr "Nhập thủ công hoá đơn thay thế hoặc điều chỉnh."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Enter tax ID %(vat)s on the Shopee partner before importing."
+msgstr "Nhập MST %(vat)s cho đối tác Shopee trước khi nhập."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__escrow_id
+msgid "Escrow"
+msgstr "Escrow"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Escrow and Wallet Reconciliation"
+msgstr "Đối soát escrow / ví"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Escrow and wallet reconciliation is out of date. Recompute to refresh it."
+msgstr "Đối soát escrow / ví đã lỗi thời. Tính lại để cập nhật."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Escrow entries awaiting wallet payment do not have posted fee journal items."
+msgstr "Các escrow chờ thanh toán ví chưa có bút toán phí đã hạch toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow has no line for this fee type"
+msgstr "Escrow không có dòng cho loại phí này"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow needs review"
+msgstr "Escrow cần xem xét"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow pending"
+msgstr "Escrow đang chờ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow ready for reconciliation"
+msgstr "Escrow sẵn sàng đối trừ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow skipped"
+msgstr "Escrow bị bỏ qua"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__move_line_ids
+msgid ""
+"Every journal item a partial of this settlement touches: the ownership of "
+"the settlement (spec §4.4)."
+msgstr ""
+"Mọi bút toán mà một đối trừ từng phần của lần tất toán này chạm tới: quyền "
+"sở hữu của lần tất toán (spec §4.4)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Expense account for %(fee)s"
+msgstr "Tài khoản chi phí cho %(fee)s"
+
+#. module: omni_shopee_invoice
+#: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_accounting
+msgid "Fee Invoices"
+msgstr "Hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__candidate_count
+msgid "Fee Line Count"
+msgstr "Số dòng phí"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Fee Period"
+msgstr "Kỳ phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_to
+msgid "Fee Period End"
+msgstr "Cuối kỳ phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_from
+msgid "Fee Period Start"
+msgstr "Đầu kỳ phí"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Fee Period and Bill"
+msgstr "Kỳ phí và Hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__refund_amount
+msgid "Fee Refunds"
+msgstr "Hoàn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__refund_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__refund_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__refund_amount
+msgid "Fee Refunds (R)"
+msgstr "Hoàn phí (R)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__fee_type
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__fee_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Fee Type"
+msgstr "Loại phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Fee line \"%(line)s\" does not match the bill: XML untaxed %(x_untaxed)s, "
+"tax %(x_tax)s, tax amount %(x_tax_amount)s, total %(x_total)s; bill untaxed "
+"%(b_untaxed)s, tax %(b_tax)s, tax amount %(b_tax_amount)s, total "
+"%(b_total)s."
+msgstr ""
+"Dòng phí \"%(line)s\" không khớp hoá đơn phí: XML chưa thuế %(x_untaxed)s, "
+"thuế %(x_tax)s, tiền thuế %(x_tax_amount)s, tổng %(x_total)s; hoá đơn phí "
+"chưa thuế %(b_untaxed)s, thuế %(b_tax)s, tiền thuế %(b_tax_amount)s, tổng "
+"%(b_total)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Fee line \"%(line)s\" has no matching line in the bill."
+msgstr "Dòng phí \"%(line)s\" không có dòng tương ứng trong hoá đơn phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee line already reconciled"
+msgstr "Dòng phí đã được đối trừ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee line not linked to a journal item"
+msgstr "Dòng phí không liên kết với bút toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Fee refund entry: %s"
+msgstr "Bút toán hoàn phí: %s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Fee types %(types)s are booked on their own account: this invoice cannot be "
+"settled."
+msgstr ""
+"Các loại phí %(types)s được hạch toán vào tài khoản riêng: hoá đơn này không"
+" thể tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee types posted to separate accounts: %(types)s."
+msgstr "Các loại phí hạch toán vào tài khoản riêng: %(types)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fees of the same type for orders outside the itemised file"
+msgstr "Phí cùng loại cho các đơn ngoài bảng kê"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Files"
+msgstr "Tệp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__date_first
+msgid "First Completion Date"
+msgstr "Ngày hoàn thành đầu tiên"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Fixed Commission Fee"
+msgstr "Phí hoa hồng cố định"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_follower_ids
+msgid "Followers"
+msgstr "Người theo dõi"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Người theo dõi (Đối tác)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_from
+msgid ""
+"For display and diagnostics. The itemised file determines which fees are "
+"settled."
+msgstr ""
+"Chỉ để hiển thị và chẩn đoán. Bảng kê quyết định phí nào được tất toán."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__form_code
+msgid "Form Code (KHMSHDon)"
+msgstr "Mẫu hoá đơn (KHMSHDon)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__has_message
+msgid "Has Message"
+msgstr "Có tin nhắn"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__ack
+msgid "I reviewed the difference per fee type"
+msgstr "Tôi đã xem xét chênh lệch theo từng loại phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move_line__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_partial_reconcile__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_ir_attachment__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_invoice_locked__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_icon
+msgid "Icon"
+msgstr "Biểu tượng"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Biểu tượng chỉ hoạt động ngoại lệ."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Nếu được chọn, tin nhắn mới cần bạn chú ý."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Nếu được chọn, một số tin nhắn có lỗi gửi."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+msgid "Import"
+msgstr "Nhập"
+
+#. module: omni_shopee_invoice
+#: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice_import_wizard
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import_accounting
+msgid "Import Fee Invoice"
+msgstr "Nhập hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_import_wizard
+msgid "Import Shopee Fee Invoice"
+msgstr "Nhập hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_itemised_wizard
+msgid "Import Shopee Itemised Fees"
+msgstr "Nhập bảng kê phí Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Imported %(rows)s rows for %(items)s order and fee pairs."
+msgstr "Đã nhập %(rows)s dòng cho %(items)s cặp đơn và loại phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Imported the fee invoice from XML."
+msgstr "Đã nhập hoá đơn phí từ XML."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_tax_ids
+msgid "Input VAT taxes"
+msgstr "Thuế GTGT đầu vào"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid amount in %(tag)s on invoice line %(line)s."
+msgstr "Số tiền không hợp lệ trong %(tag)s ở dòng hoá đơn %(line)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid amount in %(tag)s."
+msgstr "Số tiền không hợp lệ trong %(tag)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid invoice date in NLap."
+msgstr "Ngày hoá đơn không hợp lệ trong NLap."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__invoice_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Invoice"
+msgstr "Hoá đơn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Invoice %(invoice)s has already been imported."
+msgstr "Hoá đơn %(invoice)s đã được nhập."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Invoice %(invoice)s has no draft bill to cancel."
+msgstr "Hoá đơn %(invoice)s không có hoá đơn phí nháp để huỷ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Invoice %(invoice)s is no longer a draft."
+msgstr "Hoá đơn %(invoice)s không còn là nháp."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Invoice %(name)s has %(count)s settlement(s) in force; exactly one is "
+"required."
+msgstr "Hoá đơn %(name)s có %(count)s lần tất toán hiệu lực; cần đúng một."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is being processed. Try again later."
+msgstr "Hoá đơn %(name)s đang được xử lý. Vui lòng thử lại sau."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is not being settled."
+msgstr "Hoá đơn %(name)s không đang được tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is not in the \"Billed\" state."
+msgstr "Hoá đơn %(name)s không ở trạng thái \"Đã lập hoá đơn phí\"."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Invoice %(name)s is not settled."
+msgstr "Hoá đơn %(name)s chưa được tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid ""
+"Invoice %(name)s settled: %(partials)s reconciliations, fees refunded "
+"%(refund)s, variance handling \"%(resolution)s\", open balance %(residual)s."
+msgstr ""
+"Hoá đơn %(name)s đã tất toán: %(partials)s đối trừ, hoàn phí %(refund)s, xử "
+"lý chênh lệch \"%(resolution)s\", số dư mở %(residual)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_total
+msgid "Invoice Amount (G)"
+msgstr "Số tiền hoá đơn (G)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__invoice_date
+msgid "Invoice Date (NLap)"
+msgstr "Ngày hoá đơn (NLap)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__name
+msgid "Invoice Line Description"
+msgstr "Mô tả dòng hoá đơn"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__line_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Invoice Lines"
+msgstr "Dòng hoá đơn"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__number
+msgid "Invoice Number (SHDon)"
+msgstr "Số hoá đơn (SHDon)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__pdf_file
+msgid "Invoice PDF"
+msgstr "PDF hoá đơn"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_tolerance
+msgid "Invoice Rounding Tolerance (VND)"
+msgstr "Ngưỡng làm tròn hoá đơn (VND)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__invoice_total
+msgid "Invoice Total (G)"
+msgstr "Tổng hoá đơn (G)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__xml_file
+msgid "Invoice XML"
+msgstr "XML hoá đơn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Invoice end period"
+msgstr "Kỳ kết thúc hoá đơn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Invoice line %(line)s is for an unsupported service. Enter it as a regular "
+"vendor bill."
+msgstr ""
+"Dòng hoá đơn %(line)s thuộc dịch vụ không hỗ trợ. Hãy nhập như hoá đơn mua "
+"hàng thường."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invoice line %(line)s is missing %(tag)s (TTKhac)."
+msgstr "Dòng hoá đơn %(line)s thiếu %(tag)s (TTKhac)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invoice line %(line)s is missing the %(tag)s tag."
+msgstr "Dòng hoá đơn %(line)s thiếu thẻ %(tag)s."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_is_follower
+msgid "Is Follower"
+msgstr "Là người theo dõi"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__billed_amount
+msgid "Itemised Fees"
+msgstr "Phí bảng kê"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__billed_amount
+msgid "Itemised Fees (B)"
+msgstr "Phí bảng kê (B)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__itemised_attachment_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__itemised_file
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__itemised_file
+msgid "Itemised File"
+msgstr "Bảng kê"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__itemised_filename
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__itemised_filename
+msgid "Itemised Filename"
+msgstr "Tên tệp bảng kê"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__item_count
+msgid "Itemised Row Count"
+msgstr "Số dòng bảng kê"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__item_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Itemised Rows"
+msgstr "Dòng bảng kê"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_ui.py:0
+msgid "Itemised Rows %s"
+msgstr "Dòng bảng kê %s"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__itemised_sha256
+msgid "Itemised Sha256"
+msgstr "SHA256 bảng kê"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Itemised data changed outside the import flow. Please reload the itemised "
+"file."
+msgstr ""
+"Dữ liệu bảng kê đã thay đổi ngoài luồng nhập. Vui lòng tải lại bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Itemised files can only be loaded on draft or billed invoices."
+msgstr ""
+"Bảng kê chỉ được tải lên hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Itemised rows (%(rows)s), the Total row (%(total)s) and the invoice "
+"(%(xml)s) must agree."
+msgstr ""
+"Các dòng bảng kê (%(rows)s), dòng Tổng (%(total)s) và hoá đơn (%(xml)s) phải"
+" khớp nhau."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Itemised rows by reconciliation status"
+msgstr "Dòng bảng kê theo trạng thái đối soát"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__items_digest
+msgid "Items Digest"
+msgstr "Dấu vân tay các mục"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_move
+msgid "Journal Entry"
+msgstr "Bút toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_move_line
+msgid "Journal Item"
+msgstr "Dòng bút toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__kind
+msgid "Kind"
+msgstr "Loại"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__date_last
+msgid "Last Completion Date"
+msgstr "Ngày hoàn thành cuối cùng"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__write_uid
+msgid "Last Updated by"
+msgstr "Người cập nhật"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__write_date
+msgid "Last Updated on"
+msgstr "Ngày cập nhật"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Leave Open on the Provisional Payable Account"
+msgstr "Để mở trên tài khoản tạm tính phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_store__shopee_invoice_refund_account_id
+msgid "Leave empty to use the Shopee adjustment account for fee refunds."
+msgstr "Để trống để dùng tài khoản điều chỉnh Shopee cho hoàn phí."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__line_count
+msgid "Line Count"
+msgstr "Số dòng"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Lines of document %(move)s belong to Shopee fee invoice %(invoice)s, which "
+"is settling or settled: do not edit the lines."
+msgstr ""
+"Các dòng của chứng từ %(move)s thuộc hoá đơn phí Shopee %(invoice)s đang tất"
+" toán hoặc đã tất toán: không sửa các dòng."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Load Itemised File"
+msgstr "Tải bảng kê"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_itemised_wizard_form
+msgid "Load and Reconcile"
+msgstr "Tải và đối soát"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Matched"
+msgstr "Khớp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Biểu tượng Material Symbols, ví dụ checklist"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error
+msgid "Message Delivery error"
+msgstr "Lỗi gửi tin nhắn"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_ids
+msgid "Messages"
+msgstr "Tin nhắn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Missing configuration: %(fields)s."
+msgstr "Thiếu cấu hình: %(fields)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Missing fee details"
+msgstr "Chi tiết phí bị thiếu"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Missing in Odoo"
+msgstr "Thiếu trong Odoo"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__mode
+msgid "Mode"
+msgstr "Chế độ"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Hạn hoạt động của tôi"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__name
+msgid "Name"
+msgstr "Tên"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__needs_ack
+msgid "Needs Ack"
+msgstr "Cần xác nhận đã xem xét"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Needs review (%(count)s): %(reason)s"
+msgstr "Cần xem xét (%(count)s): %(reason)s"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Hạn hoạt động kế tiếp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_summary
+msgid "Next Activity Summary"
+msgstr "Tóm tắt hoạt động kế tiếp"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_id
+msgid "Next Activity Type"
+msgstr "Loại hoạt động kế tiếp"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "No Difference"
+msgstr "Không chênh lệch"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "No Itemised File"
+msgstr "Chưa có bảng kê"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "No configured tax matches the %(rate)s%% rate of line \"%(line)s\"."
+msgstr "Không có thuế cấu hình khớp mức %(rate)s%% của dòng \"%(line)s\"."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "No escrow in Odoo"
+msgstr "Không có escrow trong Odoo"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"No fee line of the itemised list is on the books to offset (%(count)s lines,"
+" total %(total)s). For an invoice of a period before escrow was enabled, "
+"enter it as an ordinary bill."
+msgstr ""
+"Không có dòng phí nào của bảng kê trên sổ để đối trừ (%(count)s dòng, tổng "
+"%(total)s). Với hoá đơn của kỳ trước khi bật escrow, hãy nhập như hoá đơn "
+"mua hàng thường."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Số hành động"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error_counter
+msgid "Number of errors"
+msgstr "Số lỗi"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Số tin nhắn cần xử lý"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Số tin nhắn có lỗi gửi"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__odoo_amount
+msgid "Odoo Amount"
+msgstr "Số tiền Odoo"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__expected_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__expected_amount
+msgid "Odoo Amount (D)"
+msgstr "Số tiền Odoo (D)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__candidates_total
+msgid "Odoo Fee Lines (D)"
+msgstr "Dòng phí Odoo (D)"
+
+#. module: omni_shopee_invoice
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_invoice
+msgid "Omnichannel Shopee Fee Invoices"
+msgstr "Hoá đơn phí Shopee Omnichannel"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_store
+msgid "Omnichannel Store"
+msgstr "Cửa hàng Omnichannel"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Only VND invoices are supported."
+msgstr "Chỉ hỗ trợ hoá đơn VND."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Only accountants can perform this operation."
+msgstr "Chỉ kế toán viên mới được thực hiện thao tác này."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Only accounting managers can perform this operation."
+msgstr "Chỉ kế toán trưởng mới được thực hiện thao tác này."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Only detach a bill that was posted outside the flow; cancel a draft bill "
+"instead."
+msgstr ""
+"Chỉ gỡ hoá đơn phí đã được hạch toán ngoài luồng; hoá đơn phí nháp thì dùng "
+"huỷ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid ""
+"Only draft invoices without a bill or settlement history can be deleted."
+msgstr "Chỉ xoá được hoá đơn nháp không có hoá đơn phí hoặc lịch sử tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Only draft or billed invoices can be recomputed."
+msgstr "Chỉ tính lại được hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Only the payable line may use the provisional payable account."
+msgstr "Chỉ dòng phải trả mới được dùng tài khoản tạm tính phí."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__order_sn
+msgid "Order Number"
+msgstr "Mã đơn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Other fee types"
+msgstr "Loại phí khác"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Part of the settlement reconciliation was changed since the settlement: "
+"manual handling is required."
+msgstr ""
+"Một phần đối trừ của lần tất toán đã bị đổi từ sau khi tất toán: cần xử lý "
+"thủ công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Part of the settlement reconciliation was removed by hand: manual handling "
+"is required."
+msgstr ""
+"Một phần đối trừ của lần tất toán đã bị gỡ thủ công: cần xử lý thủ công."
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_partial_reconcile
+msgid "Partial Reconcile"
+msgstr "Đối trừ từng phần"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_snapshot
+msgid "Partial Snapshot"
+msgstr "Ảnh chụp đối trừ từng phần"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Partially reconciled"
+msgstr "Đã đối trừ một phần"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__pdf_attachment_id
+msgid "Pdf Attachment"
+msgstr "Tệp đính kèm PDF"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__pdf_filename
+msgid "Pdf Filename"
+msgstr "Tên tệp PDF"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Post to the Adjustment Account"
+msgstr "Hạch toán vào tài khoản điều chỉnh"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__posted_at
+msgid "Posted At"
+msgstr "Hạch toán lúc"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__posted_by
+msgid "Posted By"
+msgstr "Người hạch toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Provisional payable account %(acc)s does not belong to company %(company)s."
+msgstr "Tài khoản tạm tính phí %(acc)s không thuộc công ty %(company)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Provisional payable account %(acc)s is no longer active."
+msgstr "Tài khoản tạm tính phí %(acc)s đã ngừng hoạt động."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Provisional payable account %(acc)s must allow reconciliation (reconcile)."
+msgstr "Tài khoản tạm tính phí %(acc)s phải cho phép đối trừ (reconcile)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Provisional payable account %(acc)s must have type liability_payable."
+msgstr "Tài khoản tạm tính phí %(acc)s phải có loại liability_payable."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__reason
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__reason
+msgid "Reason"
+msgstr "Lý do"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__reason
+msgid "Reason (required to post to the adjustment account)"
+msgstr "Lý do (bắt buộc để hạch toán vào tài khoản điều chỉnh)"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Recompute Reconciliation"
+msgstr "Tính lại đối soát"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Reconciliation"
+msgstr "Đối soát"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__status
+msgid "Reconciliation Status"
+msgstr "Trạng thái đối soát"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Refund Only"
+msgstr "Chỉ hoàn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__refund_total
+msgid "Refund Total"
+msgstr "Tổng hoàn phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Released before escrow synchronisation started"
+msgstr "Giải phóng trước khi bắt đầu đồng bộ escrow"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Reload Itemised File"
+msgstr "Tải lại bảng kê"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount
+msgid "Residual Amount"
+msgstr "Số dư còn lại"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__resolution
+msgid "Resolution"
+msgstr "Cách xử lý"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_user_id
+msgid "Responsible User"
+msgstr "Người chịu trách nhiệm"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Rounding"
+msgstr "Làm tròn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Rounding variance of invoice %(name)s"
+msgstr "Chênh lệch làm tròn của hoá đơn %(name)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Row %(row)s"
+msgstr "Dòng %(row)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Row %(row)s (Total)"
+msgstr "Dòng %(row)s (Tổng)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Lỗi gửi SMS"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__seller_name
+msgid "Seller"
+msgstr "Bên bán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__seller_vat
+msgid "Seller Tax ID"
+msgstr "MST bên bán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Seller tax ID on the invoice does not match the Shopee partner."
+msgstr "MST bên bán trên hoá đơn không khớp với đối tác Shopee."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__sequence
+msgid "Sequence"
+msgstr "Thứ tự"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__series
+msgid "Series (KHHDon)"
+msgstr "Ký hiệu (KHHDon)"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Service Fee"
+msgstr "Phí dịch vụ"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_service_id
+msgid "Service Fee Expense Account"
+msgstr "Tài khoản chi phí phí dịch vụ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Set a tax ID for the store company before importing."
+msgstr "Đặt MST cho công ty của cửa hàng trước khi nhập."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Set the bill accounting date."
+msgstr "Đặt ngày hạch toán hoá đơn phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Set the fee period (from date – to date)."
+msgstr "Đặt kỳ phí (từ ngày – đến ngày)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Set the fee period."
+msgstr "Đặt kỳ phí."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settle_error
+msgid "Settle Error"
+msgstr "Lỗi tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settle_job_uuid
+msgid "Settle Job Uuid"
+msgstr "UUID job tất toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Settle Shopee fee invoice %(name)s"
+msgstr "Tất toán hoá đơn phí Shopee %(name)s"
+
+#. module: omni_shopee_invoice
+#: model:ir.module.module,summary:base.module_omni_shopee_invoice
+msgid ""
+"Settle monthly Shopee fee invoices against the provisional payable account"
+msgstr "Tất toán hoá đơn phí tháng của Shopee vào tài khoản tạm tính phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Settled"
+msgstr "Đã tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settlement_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Settlement History"
+msgstr "Lịch sử tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__job_state
+msgid "Settlement Job Status"
+msgstr "Trạng thái job tất toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Settlement cancelled by %(user)s: %(reason)s"
+msgstr "Đã huỷ tất toán bởi %(user)s: %(reason)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Settlement confirmed (%(resolution)s). The job is queued."
+msgstr "Đã xác nhận tất toán (%(resolution)s). Job đã được xếp hàng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Settlement reconciliations to unwind: %s"
+msgstr "Các đối trừ của lần tất toán cần gỡ: %s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Settling"
+msgstr "Đang tất toán"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__shop_username
+msgid "Shop Username"
+msgstr "Tên người bán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Adjustment Account"
+msgstr "Tài khoản điều chỉnh Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_journal_id
+msgid "Shopee Fee Bill Journal"
+msgstr "Sổ nhật ký hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_item
+msgid "Shopee Fee Invoice Itemised Item"
+msgstr "Mục bảng kê hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_line
+msgid "Shopee Fee Invoice Line"
+msgstr "Dòng hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Shopee Fee Invoice Settings"
+msgstr "Cấu hình hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_settlement
+msgid "Shopee Fee Invoice Settlement History"
+msgstr "Lịch sử tất toán hoá đơn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_refund_account_id
+msgid "Shopee Fee Refund Account"
+msgstr "Tài khoản hoàn phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__refund_move_id
+msgid "Shopee Fee Refund Entry"
+msgstr "Bút toán hoàn phí Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_misc_journal_id
+msgid "Shopee Fee Refund and Variance Journal"
+msgstr "Sổ nhật ký hoàn phí và chênh lệch Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_invoice_locked
+msgid "Shopee Invoice Record Managed by Invoice Actions"
+msgstr "Bản ghi hoá đơn Shopee do các hành động hoá đơn quản lý"
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice
+msgid "Shopee Monthly Fee Invoice"
+msgstr "Hoá đơn phí tháng Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Partner"
+msgstr "Đối tác Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Provisional Payable Account"
+msgstr "Tài khoản tạm tính phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__store_key
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__store_key
+msgid "Shopee Store"
+msgstr "Cửa hàng Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Shopee fee refund for invoice %(name)s"
+msgstr "Hoàn phí Shopee cho hoá đơn %(name)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Shopee fee refunds: %(detail)s across %(orders)s orders. %(without)s lack an"
+" original fee in Odoo."
+msgstr ""
+"Hoàn phí Shopee: %(detail)s trên %(orders)s đơn. %(without)s thiếu phí gốc "
+"trong Odoo."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Shopee provisional payable account balance"
+msgstr "Số dư tài khoản tạm tính phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount
+msgid "Signed, equals -V at settlement time; informational."
+msgstr "Có dấu, bằng -V tại thời điểm tất toán; chỉ mang tính tham khảo."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__signing_time
+msgid "Signing Time"
+msgstr "Thời điểm ký"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__state
+msgid "State"
+msgstr "Trạng thái"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Status"
+msgstr "Trạng thái"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+"Trạng thái theo hoạt động\n"
+"Quá hạn: Đã qua ngày hạn\n"
+"Hôm nay: Hoạt động diễn ra hôm nay\n"
+"Kế hoạch: Hoạt động trong tương lai."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__store_name
+msgid "Store Name"
+msgstr "Tên cửa hàng"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__refund_amount
+msgid "Sum of absolute negative amounts, including VAT."
+msgstr "Tổng các số tiền âm tuyệt đối, gồm cả VAT."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__refund_amount
+msgid "Sum of absolute negative itemised amounts for this fee type."
+msgstr "Tổng các số tiền bảng kê âm tuyệt đối cho loại phí này."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__billed_amount
+msgid "Sum of positive itemised lines for this fee type."
+msgstr "Tổng các dòng bảng kê dương cho loại phí này."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__billed_amount
+msgid "Sum of positive rows, including VAT."
+msgstr "Tổng các dòng dương, gồm cả VAT."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Tax"
+msgstr "Thuế"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Tax %(tax)s duplicates another configured input VAT rate."
+msgstr "Thuế %(tax)s trùng với một mức VAT đầu vào đã cấu hình."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Tax %(tax)s must be a price-excluded purchase percentage tax for the store "
+"company."
+msgstr ""
+"Thuế %(tax)s phải là thuế phần trăm mua vào, giá chưa gồm thuế, cho công ty "
+"của cửa hàng."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__tax_rate
+msgid "Tax Rate (%)"
+msgstr "Thuế suất (%)"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "TgTCThue plus TgTThue does not match TgTTTBSo."
+msgstr "TgTCThue cộng TgTThue không khớp TgTTTBSo."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The Shopee adjustment account is not configured."
+msgstr "Tài khoản điều chỉnh Shopee chưa được cấu hình."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid ""
+"The Shopee store could not be identified. Please choose a store manually."
+msgstr "Không xác định được cửa hàng Shopee. Vui lòng chọn cửa hàng thủ công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The XML file is too large (maximum 5 MB)."
+msgstr "Tệp XML quá lớn (tối đa 5 MB)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "The accounting date cannot be changed during or after settlement."
+msgstr "Không thể đổi ngày hạch toán trong hoặc sau khi tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The bill accounting date is missing or differs from the fee invoice "
+"accounting date (%(date)s)."
+msgstr ""
+"Ngày hạch toán hoá đơn phí bị thiếu hoặc khác ngày hạch toán hoá đơn phí "
+"(%(date)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill already has a payment or reconciliation."
+msgstr "Hoá đơn phí đã có thanh toán hoặc đối trừ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill has %(count)s payable lines; exactly one is required."
+msgstr "Hoá đơn phí có %(count)s dòng phải trả; cần đúng một dòng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The bill has an extra line \"%(line)s\" (untaxed %(untaxed)s, tax %(tax)s, "
+"tax amount %(tax_amount)s, total %(total)s)."
+msgstr ""
+"Hoá đơn phí có dòng thừa \"%(line)s\" (chưa thuế %(untaxed)s, thuế %(tax)s, "
+"tiền thuế %(tax_amount)s, tổng %(total)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill invoice date must be %(date)s."
+msgstr "Ngày hoá đơn phí phải là %(date)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill journal must be of type purchase."
+msgstr "Sổ nhật ký hoá đơn phí phải thuộc loại mua hàng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must be a vendor bill (in_invoice)."
+msgstr "Hoá đơn phí phải là hoá đơn mua hàng (in_invoice)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must belong to company %(company)s and use VND."
+msgstr "Hoá đơn phí phải thuộc công ty %(company)s và dùng VND."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must have exactly one payable line (it has %(count)s)."
+msgstr "Hoá đơn phí phải có đúng một dòng phải trả (hiện có %(count)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must not use the Shopee wallet accounts (%(accounts)s)."
+msgstr "Hoá đơn phí không được dùng tài khoản ví Shopee (%(accounts)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The bill of the invoice no longer exists."
+msgstr "Hoá đơn phí của hoá đơn không còn tồn tại."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill partner must be %(partner)s."
+msgstr "Đối tác hoá đơn phí phải là %(partner)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill reference must be %(ref)s."
+msgstr "Tham chiếu hoá đơn phí phải là %(ref)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"The bill, the refund entry, the variance entry or a settlement line was "
+"reconciled with another document (%(lines)s): handle it manually before "
+"cancelling the settlement."
+msgstr ""
+"Hoá đơn phí, bút toán hoàn phí, bút toán chênh lệch hoặc một dòng tất toán "
+"đã được đối trừ với chứng từ khác (%(lines)s): hãy xử lý thủ công trước khi "
+"huỷ tất toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The difference is above the tolerance: choose either to leave it open or to "
+"post it to the adjustment account."
+msgstr ""
+"Chênh lệch vượt ngưỡng: chọn để mở hoặc hạch toán vào tài khoản điều chỉnh."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The difference is within the tolerance: it is handled as \"%(resolution)s\" "
+"and cannot be changed."
+msgstr ""
+"Chênh lệch trong ngưỡng: được xử lý theo \"%(resolution)s\" và không thể "
+"thay đổi."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"The fee bill journal must be a purchase journal for company %(company)s."
+msgstr "Sổ nhật ký hoá đơn phí phải là sổ mua hàng cho công ty %(company)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "The fee period and store can only be changed on a draft invoice."
+msgstr "Kỳ phí và cửa hàng chỉ được đổi trên hoá đơn nháp."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"The fee refund and variance journal must be a miscellaneous journal for "
+"company %(company)s."
+msgstr ""
+"Sổ nhật ký hoàn phí và chênh lệch phải là sổ khác cho công ty %(company)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_line.py:0
+msgid "The fee type can only be changed on a draft invoice."
+msgstr "Loại phí chỉ được đổi trên hoá đơn nháp."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The file is not valid XML."
+msgstr "Tệp không phải XML hợp lệ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The following fee types are booked on their own account and cannot be "
+"settled: %(types)s."
+msgstr ""
+"Các loại phí sau được hạch toán vào tài khoản riêng và không thể tất toán: "
+"%(types)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The header row is missing columns: %(columns)s."
+msgstr "Dòng tiêu đề thiếu cột: %(columns)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice XML root tag must be HDon."
+msgstr "Thẻ gốc XML hoá đơn phải là HDon."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The invoice does not belong to an allowed company."
+msgstr "Hoá đơn không thuộc công ty được phép."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"The invoice has multiple lines of the same fee type. Enter it manually."
+msgstr "Hoá đơn có nhiều dòng cùng loại phí. Hãy nhập thủ công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice has no product or service lines."
+msgstr "Hoá đơn không có dòng sản phẩm hoặc dịch vụ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice is missing the %(tag)s tag."
+msgstr "Hoá đơn thiếu thẻ %(tag)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice version (PBan) is missing. Enter the invoice manually."
+msgstr "Phiên bản hoá đơn (PBan) bị thiếu. Hãy nhập hoá đơn thủ công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is missing the Total row."
+msgstr "Bảng kê thiếu dòng Tổng."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is not a valid Excel .xlsx file."
+msgstr "Bảng kê không phải tệp Excel .xlsx hợp lệ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is too large (maximum 20 MB)."
+msgstr "Bảng kê quá lớn (tối đa 20 MB)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"The itemised billing header row was not found. It must include Order No. and"
+" Amount incl. VAT."
+msgstr ""
+"Không tìm thấy dòng tiêu đề bảng kê. Dòng này phải gồm Mã đơn và Số tiền sau"
+" thuế."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file contains %(fee)s, which is absent from the invoice. Please"
+" reload the itemised file."
+msgstr ""
+"Bảng kê chứa %(fee)s không có trong hoá đơn. Vui lòng tải lại bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file contains an unlisted fee: %(rows)s."
+msgstr "Bảng kê chứa phí không được liệt kê: %(rows)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file does not belong to the invoice. Check: %(fields)s."
+msgstr "Bảng kê không thuộc hoá đơn. Kiểm tra: %(fields)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file does not match the invoice after VAT.\n"
+"%(details)s"
+msgstr ""
+"Bảng kê không khớp hoá đơn sau VAT.\n"
+"%(details)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file has changed since import. Please reload the itemised file."
+msgstr "Bảng kê đã thay đổi từ khi nhập. Vui lòng tải lại bảng kê."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file is too large (maximum 20 MB)."
+msgstr "Bảng kê quá lớn (tối đa 20 MB)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The payable line of the bill must be on the provisional payable account "
+"%(account)s."
+msgstr ""
+"Dòng phải trả của hoá đơn phí phải nằm trên tài khoản tạm tính phí "
+"%(account)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The payable line of the bill must equal -%(total)s (it is %(have)s)."
+msgstr ""
+"Dòng phải trả của hoá đơn phí phải bằng -%(total)s (hiện là %(have)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The period data has changed: confirm again."
+msgstr "Dữ liệu kỳ đã thay đổi: hãy xác nhận lại."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The reconciled lines must belong to one partner, found: %(partners)s."
+msgstr "Các dòng được đối trừ phải thuộc một đối tác, tìm thấy: %(partners)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry %(move)s has the wrong direction or amount."
+msgstr "Bút toán hoàn phí %(move)s sai hướng hoặc số tiền."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry %(move)s has the wrong state or journal."
+msgstr "Bút toán hoàn phí %(move)s sai trạng thái hoặc sổ nhật ký."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry must not use the Shopee wallet accounts."
+msgstr "Bút toán hoàn phí không được dùng tài khoản ví Shopee."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The resolution is \"no variance\" but the variance is %(variance)s."
+msgstr "Cách xử lý là \"không chênh lệch\" nhưng chênh lệch là %(variance)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "The selected Shopee store was not found."
+msgstr "Không tìm thấy cửa hàng Shopee đã chọn."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The settlement could not be done: %(message)s"
+msgstr "Không thể tất toán: %(message)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The settlement job is \"%(state)s\": the invoice goes back to \"Billed\" "
+"only when the job has failed or was cancelled."
+msgstr ""
+"Job tất toán đang \"%(state)s\": hoá đơn chỉ về \"Đã lập hoá đơn phí\" khi "
+"job đã thất bại hoặc bị huỷ."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "The store does not belong to an allowed company."
+msgstr "Cửa hàng không thuộc công ty được phép."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid ""
+"The store was selected manually and does not match the shop ID in the XML."
+msgstr "Cửa hàng được chọn thủ công và không khớp mã shop trong XML."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The sum of line amounts (ThTien) does not match TgTCThue."
+msgstr "Tổng tiền dòng (ThTien) không khớp TgTCThue."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The sum of line taxes does not match TgTThue."
+msgstr "Tổng thuế dòng không khớp TgTThue."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"The sum of the rows (%(sum_rows)s) does not match the Total row (%(total)s)."
+msgstr "Tổng các dòng (%(sum_rows)s) không khớp dòng Tổng (%(total)s)."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry %(move)s has the wrong direction or amount."
+msgstr "Bút toán chênh lệch %(move)s sai hướng hoặc số tiền."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry %(move)s has the wrong structure."
+msgstr "Bút toán chênh lệch %(move)s sai cấu trúc."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry must not use the Shopee wallet accounts."
+msgstr "Bút toán chênh lệch không được dùng tài khoản ví Shopee."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "There is no variance to post."
+msgstr "Không có chênh lệch để hạch toán."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_invoice_key_unique
+msgid "This invoice has already been imported."
+msgstr "Hoá đơn này đã được nhập."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"This reconciliation belongs to the settlement of Shopee fee invoice "
+"%(invoice)s: do not change its amount or items."
+msgstr ""
+"Đối trừ này thuộc lần tất toán của hoá đơn phí Shopee %(invoice)s: không đổi"
+" số tiền hoặc các mục."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"This reconciliation belongs to the settlement of Shopee fee invoice "
+"%(invoice)s: remove it only with \"Cancel settlement\"."
+msgstr ""
+"Đối trừ này thuộc lần tất toán của hoá đơn phí Shopee %(invoice)s: chỉ gỡ "
+"bằng \"Huỷ tất toán\"."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_list
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Total"
+msgstr "Tổng"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Transaction Fee"
+msgstr "Phí xử lý giao dịch"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_transaction_id
+msgid "Transaction Fee Expense Account"
+msgstr "Tài khoản chi phí phí xử lý giao dịch"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__type_variances
+msgid "Type Variances"
+msgstr "Chênh lệch theo loại"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Loại hoạt động ngoại lệ trên bản ghi."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Unavailable fee line"
+msgstr "Dòng phí không khả dụng"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Unreconciled invoice fee journal items"
+msgstr "Các bút toán phí hoá đơn chưa đối trừ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Unsupported invoice version (PBan): %(version)s. Enter the invoice manually."
+msgstr ""
+"Phiên bản hoá đơn (PBan) không hỗ trợ: %(version)s. Hãy nhập hoá đơn thủ "
+"công."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Unsupported tax rate %(rate)s on invoice line %(line)s. Use a percentage "
+"such as 8%%."
+msgstr ""
+"Thuế suất %(rate)s không hỗ trợ ở dòng hoá đơn %(line)s. Dùng phần trăm ví "
+"dụ 8%%."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Untaxed"
+msgstr "Chưa thuế"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_untaxed
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_untaxed
+msgid "Untaxed Amount"
+msgstr "Số tiền chưa thuế"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Upload the itemised file before creating the bill."
+msgstr "Tải bảng kê trước khi tạo hoá đơn phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Upload the itemised file for invoice %(invoice)s."
+msgstr "Tải bảng kê cho hoá đơn %(invoice)s."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_invoice_locked.py:0
+msgid "Use Shopee fee invoice actions to change this data."
+msgstr "Dùng các hành động hoá đơn phí Shopee để đổi dữ liệu này."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Use invoice actions to change these fields: %(fields)s."
+msgstr "Dùng các hành động hoá đơn để đổi các trường này: %(fields)s."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Use the \"Itemised Rows\" button above to filter by status and fee type."
+msgstr "Dùng nút \"Dòng bảng kê\" phía trên để lọc theo trạng thái và loại phí."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Use the XML import to create a Shopee fee invoice."
+msgstr "Dùng nhập XML để tạo hoá đơn phí Shopee."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/ir_attachment.py:0
+msgid "Use the fee invoice import action to replace an itemised file."
+msgstr "Dùng hành động nhập hoá đơn phí để thay bảng kê."
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__variance
+msgid "Variance (B − D)"
+msgstr "Chênh lệch (B − D)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__variance_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__variance
+msgid "Variance (V = G + R − D)"
+msgstr "Chênh lệch (V = G + R − D)"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__writeoff_move_id
+msgid "Variance Entry"
+msgstr "Bút toán chênh lệch"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__resolution
+msgid "Variance Handling"
+msgstr "Xử lý chênh lệch"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__variance_total
+msgid "Variance Total"
+msgstr "Tổng chênh lệch"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Variance entry: %s"
+msgstr "Bút toán chênh lệch: %s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Variance of invoice %(name)s: %(reason)s"
+msgstr "Chênh lệch của hoá đơn %(name)s: %(reason)s"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Wallet adjustments and journal items not linked to escrow"
+msgstr "Điều chỉnh ví và bút toán không liên kết với escrow"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__warnings_text
+msgid "Warnings Text"
+msgstr "Văn bản cảnh báo"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "With Errors"
+msgstr "Có lỗi"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "With Fee Refunds"
+msgstr "Có hoàn phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__pbn
+msgid "XML Version"
+msgstr "Phiên bản XML"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__xml_attachment_id
+msgid "Xml Attachment"
+msgstr "Tệp đính kèm XML"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__xml_filename
+msgid "Xml Filename"
+msgstr "Tên tệp XML"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "adjustment_account"
+msgstr "Tài khoản điều chỉnh"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "amount_mismatch"
+msgstr "Lệch số tiền"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "ams"
+msgstr "AMS"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "billed"
+msgstr "Đã lập hoá đơn phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "cancelling"
+msgstr "huỷ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "carry_over"
+msgstr "Để mở"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "cleaned up"
+msgstr "đã dọn dẹp"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "deleting"
+msgstr "xoá"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "fee_clearing_account"
+msgstr "Tài khoản tạm tính phí"
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_snapshot
+msgid "id, debit line, credit line, amount of every created partial."
+msgstr "id, dòng nợ, dòng có, số tiền của mỗi đối trừ từng phần đã tạo."
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "invoice number"
+msgstr "số hoá đơn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "misc_journal"
+msgstr "Sổ nhật ký khác"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "missing_in_odoo"
+msgstr "Thiếu trong Odoo"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/tests/test_invoice_settle.py:0
+msgid "payable line changed after posting"
+msgstr "dòng phải trả đã thay đổi sau khi hạch toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "posting"
+msgstr "hạch toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "refund_only"
+msgstr "Chỉ hoàn phí"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "resetting to draft"
+msgstr "đưa về nháp"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "reversing"
+msgstr "đảo ngược"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "rounding"
+msgstr "Làm tròn"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "row %(row)s (%(fee)s)"
+msgstr "dòng %(row)s (%(fee)s)"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "series"
+msgstr "ký hiệu"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "service"
+msgstr "Dịch vụ"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "settled"
+msgstr "Đã tất toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "settling"
+msgstr "Đang tất toán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "shop username"
+msgstr "tên người bán"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "taxes"
+msgstr "Thuế"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "transaction"
+msgstr "Giao dịch"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "vendor_partner"
+msgstr "Đối tác Shopee"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "write_off"
+msgstr "Hạch toán vào tài khoản điều chỉnh"

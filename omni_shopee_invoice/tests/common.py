@@ -16,6 +16,16 @@ from ..const import FEE_TYPE_KEYS
 from .invoice_fixtures import build_invoice_xml, vat
 from .itemised_fixtures import build_itemised_xlsx
 
+
+def unlink_stores_with_actions(stores):
+    """Remove committed test stores *and* the server actions of their crons: ``omni.store.unlink`` of omni_core
+    deletes the crons but leaves their ``ir.actions.server`` rows behind (62 of them after a full run, 8 from these
+    tests)."""
+    actions = (stores.inventory_cron_id | stores.receive_orders_cron_id).sudo().ir_actions_server_id
+    stores.unlink()
+    actions.sudo().unlink()
+
+
 BUYER_VAT = '0300000002'
 SELLER_VAT = '0100000001'
 SHOP_ID = '99000001'

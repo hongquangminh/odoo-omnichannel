@@ -16,7 +16,7 @@
                 <field name="date_first" optional="hide"/>
                 <field name="date_last" optional="show"/>
                 <field name="line_count" optional="hide"/>
-                <field name="currency_id" column_invisible="1"/>
+                <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
             </list>
         </field>
     </record>
@@ -42,7 +42,7 @@
                             <field name="date_first"/>
                             <field name="date_last"/>
                             <field name="line_count"/>
-                            <field name="currency_id" invisible="1"/>
+                            <field name="currency_id" invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
                         </group>
                     </group>
                 </sheet>

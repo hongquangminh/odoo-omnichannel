@@ -101,6 +101,10 @@ class ShopeeFeeInvoiceBill(models.Model):
         def amount(value):
             return int(round(currency.round(value)))
 
+        def money(value):
+            # VND amounts in user messages: thousands separators and no trailing ``.0`` (FC Task 6).
+            return currency.format(value)
+
         def signature(untaxed, taxes, tax_amount, total):
             return (amount(untaxed), tuple(sorted(taxes.ids)), amount(tax_amount), amount(total))
 
@@ -136,21 +140,25 @@ class ShopeeFeeInvoiceBill(models.Model):
                         'Fee line "%(line)s" has no matching line in the bill.',
                         line=line.name))
                 else:
+                    # FC Task 6: the mismatch message already names this bill line, so drop it from ``remaining``
+                    # rather than repeating it as an "extra line" (a swapped tax looked like a surplus row).
+                    remaining.remove(closest)
                     problems.append(self.env._(
                         'Fee line "%(line)s" does not match the bill: XML untaxed %(x_untaxed)s, '
                         'tax %(x_tax)s, tax amount %(x_tax_amount)s, total %(x_total)s; '
                         'bill untaxed %(b_untaxed)s, tax %(b_tax)s, tax amount %(b_tax_amount)s, total %(b_total)s.',
-                        line=line.name, x_untaxed=line.amount_untaxed,
+                        line=line.name, x_untaxed=money(line.amount_untaxed),
                         x_tax=tax_names(store._shopee_invoice_tax_for(line.tax_rate)),
-                        x_tax_amount=line.amount_tax, x_total=line.amount_total,
-                        b_untaxed=closest.price_subtotal, b_tax=tax_names(closest.tax_ids),
-                        b_tax_amount=closest.price_total - closest.price_subtotal, b_total=closest.price_total))
+                        x_tax_amount=money(line.amount_tax), x_total=money(line.amount_total),
+                        b_untaxed=money(closest.price_subtotal), b_tax=tax_names(closest.tax_ids),
+                        b_tax_amount=money(closest.price_total - closest.price_subtotal),
+                        b_total=money(closest.price_total)))
             for extra in remaining:
                 problems.append(self.env._(
                     'The bill has an extra line "%(line)s" (untaxed %(untaxed)s, tax %(tax)s, '
                     'tax amount %(tax_amount)s, total %(total)s).',
-                    line=extra.name, untaxed=extra.price_subtotal, tax=tax_names(extra.tax_ids),
-                    tax_amount=extra.price_total - extra.price_subtotal, total=extra.price_total))
+                    line=extra.name, untaxed=money(extra.price_subtotal), tax=tax_names(extra.tax_ids),
+                    tax_amount=money(extra.price_total - extra.price_subtotal), total=money(extra.price_total)))
         return problems
 
     def _bill_problems(self, bill, posted=False):  # pylint: disable=too-many-locals,too-many-branches,unused-argument
@@ -191,7 +199,7 @@ class ShopeeFeeInvoiceBill(models.Model):
             if currency.compare_amounts(have, want):
                 problems.append(self.env._(
                     '%(label)s of the bill is %(have)s, the XML invoice is %(want)s.',
-                    label=label, have=have, want=want))
+                    label=label, have=currency.format(have), want=currency.format(want)))
         problems.extend(self._bill_line_problems(bill, currency))
         payable = bill.line_ids.filtered(lambda line: line.display_type == 'payment_term')
         if len(payable) != 1:
@@ -203,7 +211,8 @@ class ShopeeFeeInvoiceBill(models.Model):
                                            'account %(account)s.', account=clearing.display_name))
             if currency.compare_amounts(payable.balance, -self.amount_total):
                 problems.append(self.env._('The payable line of the bill must equal -%(total)s (it is %(have)s).',
-                                           total=self.amount_total, have=payable.balance))
+                                           total=currency.format(self.amount_total),
+                                           have=currency.format(payable.balance)))
             if payable.matched_debit_ids or payable.matched_credit_ids:
                 problems.append(self.env._('The bill already has a payment or reconciliation.'))
         isolated = store._shopee_invoice_isolated_accounts()

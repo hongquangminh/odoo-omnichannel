@@ -7,11 +7,11 @@
             <form>
                 <group>
                     <field name="xml_file" filename="xml_filename"/>
-                    <field name="xml_filename" invisible="1"/>
+                    <field name="xml_filename" invisible="1"><!-- filename placeholder for the XML upload widget --></field>
                     <field name="pdf_file" filename="pdf_filename"/>
-                    <field name="pdf_filename" invisible="1"/>
+                    <field name="pdf_filename" invisible="1"><!-- filename placeholder for the PDF upload widget --></field>
                     <field name="itemised_file" filename="itemised_filename"/>
-                    <field name="itemised_filename" invisible="1"/>
+                    <field name="itemised_filename" invisible="1"><!-- filename placeholder for the itemised upload widget --></field>
                     <field name="store_key"/>
                 </group>
                 <footer>
@@ -30,7 +30,7 @@
                 <group>
                     <field name="invoice_id" readonly="1"/>
                     <field name="itemised_file" filename="itemised_filename"/>
-                    <field name="itemised_filename" invisible="1"/>
+                    <field name="itemised_filename" invisible="1"><!-- filename placeholder for the itemised upload widget --></field>
                 </group>
                 <footer>
                     <button name="action_import" type="object" string="Load and Reconcile" class="btn-primary"/>
@@ -45,9 +45,9 @@
         <field name="model">omni.shopee.fee.invoice.confirm.wizard</field>
         <field name="arch" type="xml">
             <form>
-                <field name="currency_id" invisible="1"/>
-                <field name="mode" invisible="1"/>
-                <field name="needs_ack" invisible="1"/>
+                <field name="currency_id" invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                <field name="mode" invisible="1"><!-- computed from the decision; drives the resolution field --></field>
+                <field name="needs_ack" invisible="1"><!-- computed from the decision; drives the acknowledgement checkbox --></field>
                 <div class="alert alert-danger" role="alert" invisible="not blockers">
                     <field name="blockers" readonly="1" nolabel="1"/>
                 </div>

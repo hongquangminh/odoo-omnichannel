@@ -5,6 +5,10 @@
             <field name="model_id" ref="model_omni_shopee_fee_invoice"/>
             <field name="method">_shopee_invoice_settle</field>
             <field name="channel_id" ref="omni_shopee.channel_shopee"/>
+            <!-- M3 (SA review): a busy store lock raises a transient error; the function-level pattern spreads the
+                 retries out instead of the fixed 5×30 s, so many workers contending for one store do not exhaust the
+                 job before the lock frees. Max retries 15 with the last tier at 60 s covers ~7 minutes of contention. -->
+            <field name="retry_pattern" eval="{1: 10, 5: 30, 10: 60}"/>
         </record>
     </data>
 </odoo>
