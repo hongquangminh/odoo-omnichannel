@@ -479,8 +479,10 @@ class TestInvoiceSettleConcurrency(TransactionCase):
                         if store else env['omni.shopee.fee.invoice'].sudo().browse())
             journals = env['account.journal'].sudo().search(
                 [('company_id', '=', company.id), ('code', 'in', ('T9CW', 'T9CB', 'T9CM'))])
-            accounts = env['account.account'].sudo().search(
-                [('company_id', '=', company.id), ('code', 'like', 'T9C%')])
+            # Odoo 20: ``company_ids``, and ``code`` is read per company, so the search runs in the company
+            accounts = env['account.account'].sudo().with_company(company).search(
+                [('company_ids', 'in', company.ids), ('code', 'like', 'T9C%')])
+            accounts |= journals.default_account_id                           # the wallet's own, not coded T9C
             ids = {
                 'company': company.id,
                 'company_partner': company.partner_id.id,
@@ -502,6 +504,24 @@ class TestInvoiceSettleConcurrency(TransactionCase):
                     [('company_id', '=', company.id), ('line_ids.name', 'like', 'T9C-%')], limit=1).id,
             }
         self._remove(ids)
+
+    @mute_logger('odoo.sql_db')
+    def test_a_killed_run_leaves_rows_that_the_next_build_removes(self):
+        """QA Task 12: ``_purge_leftovers`` searched ``account.account`` by ``company_id`` (Odoo 20 has
+        ``company_ids``), so with real leftovers it raised and ``_build`` then collided on the company name. Build,
+        skip the removal as a killed run would, then build again: the second build must purge the first."""
+        first, second = {}, {}
+        try:
+            self._build(first)                                              # the "killed" run: nothing removed
+            self._build(second)                                             # purges ``first`` before it builds
+            with self._cursor_env() as env:
+                self.assertFalse(env['res.company'].sudo().browse(first['company']).exists())
+                self.assertFalse(env['account.account'].sudo().browse(first['accounts']).exists())
+                self.assertFalse(env['account.journal'].sudo().browse(first['journals']).exists())
+                self.assertFalse(env['omni.shopee.fee.invoice'].sudo().browse(first['invoices']).exists())
+                self.assertEqual(env['omni.store'].sudo().search_count([('shopee_shop_id', '=', self.SHOP_ID)]), 1)
+        finally:
+            self._purge_leftovers()                                         # takes out whatever is committed
 
     def _build(self, ids):                                                  # pylint: disable=too-many-statements
         self._purge_leftovers()                                             # a previous killed run must not collide

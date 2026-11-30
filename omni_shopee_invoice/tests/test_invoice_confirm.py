@@ -326,8 +326,10 @@ class TestInvoiceConfirm(ShopeeInvoiceCase):
                 raise psycopg2.errors.LockNotAvailable()
             return real_execute(query, params, *args, **kwargs)
 
-        with patch.object(self.env.cr, 'execute', side_effect=fail_on_escrows), self.assertRaises(RetryableJobError):
+        with patch.object(self.env.cr, 'execute', side_effect=fail_on_escrows), \
+                self.assertRaises(RetryableJobError) as busy:
             job.perform()
+        self.assertIsNone(busy.exception.seconds)                           # the retry pattern sets the delay
         self.assertEqual(invoice.state, 'settling')
 
     def test_a_serialization_failure_is_transient(self):

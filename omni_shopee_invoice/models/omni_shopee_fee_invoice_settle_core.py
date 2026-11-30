@@ -202,7 +202,7 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
             created |= inv._reconcile_capturing(participating.filtered(lambda line: not line.reconciled))
         elif resolution == 'none' and not currency.is_zero(variance):
             raise UserError(self.env._('The resolution is "no variance" but the variance is %(variance)s.',
-                                       variance=variance))
+                                       variance=currency.format(variance)))
         # 8. Check B
         inv._assert_check_b(participating, variance, resolution)
         # 9. the settlement record

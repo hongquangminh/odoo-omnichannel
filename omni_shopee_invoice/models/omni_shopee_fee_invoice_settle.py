@@ -89,7 +89,7 @@ class ShopeeFeeInvoiceSettle(models.Model):
 
     def _raise_escrow_busy(self):
         raise_transient_error(self.env, self.env._(
-            'An escrow of this invoice is being processed in another transaction. Try again later.'), seconds=30)
+            'An escrow of this invoice is being processed in another transaction. Try again later.'), seconds=None)
 
     # -- preview, confirmation -------------------------------------------------------------------------
     def _settlement_preview(self):
@@ -101,7 +101,7 @@ class ShopeeFeeInvoiceSettle(models.Model):
             blockers.append(self.env._(
                 'No fee line of the itemised list is on the books to offset (%(count)s lines, total %(total)s). '
                 'For an invoice of a period before escrow was enabled, enter it as an ordinary bill.',
-                count=figures['count'], total=figures['D']))
+                count=figures['count'], total=currency.format(figures['D'])))
         own = self._own_account_types()
         if own:
             blockers.append(self.env._(
@@ -173,7 +173,7 @@ class ShopeeFeeInvoiceSettle(models.Model):
         self.with_context(company_id=self.company_id.id).with_delay(
             identity_key=self._identity_key(),
             description=self.env._('Settle Shopee fee invoice %(name)s', name=self.name),
-            max_retries=15,                                  # M3: matches the retry pattern's last tier (60 s)
+            max_retries=15,                                  # M3: 14 deferrals, 4×10 + 5×30 + 5×60 = 490 s (~8.2 min)
         )._shopee_invoice_settle()
         self._sudo_internal().write({'settle_job_uuid': self._settle_job().uuid})
         self.message_post(body=self.env._('Settlement confirmed (%(resolution)s). The job is queued.',

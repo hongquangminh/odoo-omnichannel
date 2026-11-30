@@ -59,7 +59,9 @@ Menus and permissions
 
 Four menu items (a list and an import action, each under **Omnichannel →
 Operations** and under **Accounting**) are for the accounting group
-``account.group_account_user`` (managers are implied by the parent menu).
+``account.group_account_user`` and the accounting manager group
+``account.group_account_manager`` (in Odoo 20 the manager group does not imply the user group, so both
+are listed on every menu item).
 Accountants do not need Omnichannel permissions to import or settle a fee
 invoice: the store is chosen through a narrow helper that only lists the Shopee
 stores of the allowed companies and returns their id and name. The list, its
@@ -82,8 +84,11 @@ Only VND invoices are supported.
 Large monthly invoices
 ----------------------
 
-The September 2026 invoice has 18,880 itemised rows. Synthetic benchmark on a
-development machine (fake data, one row per item):
+The September 2026 invoice has 18,880 itemised rows. Synthetic benchmark (fake
+data, one row per item), measured on a clean database with the module alone, on
+a 10-core development Mac running Odoo and PostgreSQL in Docker
+(Odoo 20, ``--workers=0``), the machine otherwise idle to moderately busy
+(load average 8 to 14). Two runs, median shown (spread under 0.5 s):
 
 .. list-table::
    :header-rows: 1
@@ -93,15 +98,15 @@ development machine (fake data, one row per item):
      - SQL queries
      - Process peak after the step
    * - Import XML invoice
-     - 4.4 s
+     - 4.5 s
      - 606
      - 600 MB
    * - Import itemised file (18,880 rows, 0.6 MB)
-     - 2.9 s
+     - 3.2 s
      - 60
      - 605 MB
    * - Recompute expected figures and diagnostics
-     - 1.2 s
+     - 1.3 s
      - 29
      - 605 MB
    * - Create the bill
@@ -109,19 +114,29 @@ development machine (fake data, one row per item):
      - 115
      - 605 MB
    * - Confirm and run the settlement job
-     - 10.9 s
+     - 10.8 s
      - 573
-     - 619 MB
+     - 620 MB
 
 The memory column is the high-water mark of the whole test process (it also holds
 the Odoo registry and the 18,880 fee lines created beforehand; the process used
-231 MB before the test started), so it is an upper bound for one worker. The
-slowest step is the settlement job at about 11 s, so the default
-``limit_time_real`` (120 s) and ``limit_memory_hard`` leave a wide margin; raise
-``limit_time_real`` to 300 s on the queue-job workers only if real data prove
-much slower. The benchmark is the test class ``TestInvoiceLargeBenchmark``. It
-is excluded from every normal run and CI; start it by hand on a separate
-database::
+231 MB before the test started), so it is an upper bound for one worker.
+
+*Spread between runs.* The step counts are fixed (606 and 573 queries), so the
+work does not vary; only the wall time does, with how busy the machine is. Six
+benchmarks started at once on the same machine and the same PostgreSQL took 8.2 s
+for the XML import and 20 to 24 s for the confirm-and-settle step (about 2×). A
+QA run on another day measured 17.6 s and 158.8 s for the same two steps. We
+could not reproduce that figure (no setup of ours came above 24 s) and the QA log
+is not available, so its cause is not established: the likely explanation is a
+heavily loaded or swapping host, or a shared database with much more data. Treat
+the QA figure as the pessimistic case: at 158.8 s the settlement job is over the
+default ``limit_time_real`` of 120 s and about half the 300 s ceiling of the
+benchmark. On production hardware set ``limit_time_real`` to 300 s on the
+queue-job workers, and measure the first real September invoice before relying
+on the 11 s figure. The benchmark is the test class
+``TestInvoiceLargeBenchmark``. It is excluded from every normal run and CI; start
+it by hand on a separate database::
 
     odoo -d bench -i omni_shopee_invoice --test-enable \
         --test-tags omni_invoice_bench/omni_shopee_invoice --stop-after-init

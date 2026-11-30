@@ -31,6 +31,10 @@ class TestInvoiceUi(ShopeeInvoiceCase):
                           wizard.candidate_count), (1620000, 100000, 1720000, 0, 3))
         self.assertEqual((wizard.mode, wizard.needs_ack, wizard.blockers), ('auto', False, False))
         self.assertIn('commission', wizard.type_lines)
+        money = invoice.company_id.currency_id.format                      # amounts come with the currency
+        self.assertIn(f'invoice {money(1080000)}, itemised {money(1180000)}, refunds {money(100000)}',
+                      wizard.type_lines)
+        self.assertNotIn('1180000.0', wizard.type_lines)
         action = wizard.action_confirm()
         self.assertEqual(action['res_model'], 'omni.shopee.fee.invoice')
         self.assertEqual((invoice.state, invoice.confirmed_resolution), ('settling', 'none'))
@@ -54,6 +58,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         invoice.with_user(self.accountant).action_create_bill()
         wizard = self._wizard(invoice)
         self.assertIn('No fee line of the itemised list is on the books', wizard.blockers)
+        self.assertIn(f'total {invoice.company_id.currency_id.format(0)})', wizard.blockers)
         with self.assertRaises(UserError):
             wizard.action_confirm()
         self.assertEqual(invoice.state, 'billed')

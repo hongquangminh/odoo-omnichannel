@@ -27,12 +27,14 @@ class ShopeeFeeInvoiceUi(models.Model):
         preview = self._settlement_preview()
         decision = preview['decision']
         labels = dict(INVOICE_FEE_TYPES)
+        money = self.company_id.currency_id.format
         type_lines = '\n'.join(
             self.env._('%(type)s (%(key)s): invoice %(g)s, itemised %(b)s, refunds %(r)s, Odoo %(d)s, variance %(v)s',
-                       type=self.env._(labels[line.fee_type]), key=line.fee_type, g=line.amount_total,
-                       b=preview['billed'].get(line.fee_type, 0.0), r=preview['refunds'].get(line.fee_type, 0.0),
-                       d=preview['expected'].get(line.fee_type, 0.0),
-                       v=preview['type_variances'].get(line.fee_type, 0.0))
+                       type=self.env._(labels[line.fee_type]), key=line.fee_type, g=money(line.amount_total),
+                       b=money(preview['billed'].get(line.fee_type, 0.0)),
+                       r=money(preview['refunds'].get(line.fee_type, 0.0)),
+                       d=money(preview['expected'].get(line.fee_type, 0.0)),
+                       v=money(preview['type_variances'].get(line.fee_type, 0.0)))
             for line in self.line_ids if line.fee_type)
         wizard = self.env['omni.shopee.fee.invoice.confirm.wizard'].create({
             'invoice_id': self.id, 'invoice_total': preview['G'], 'refund_total': preview['R'],
