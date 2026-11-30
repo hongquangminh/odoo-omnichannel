@@ -86,7 +86,7 @@ class ShopeeFeeInvoiceItemised(models.Model):
             if currency.compare_amounts(billed - refund, line.amount_total):
                 problems.append(self.env._(
                     '%(fee)s: itemised %(net)s differs from invoice %(xml)s. Please reload the itemised file.',
-                    fee=labels[fee_type], net=billed - refund, xml=line.amount_total))
+                    fee=labels[fee_type], net=currency.format(billed - refund), xml=currency.format(line.amount_total)))
         if self.line_ids.filtered(lambda line: not line.fee_type):
             problems.append(self.env._('Choose a fee type for every invoice line.'))
         return problems
@@ -143,13 +143,14 @@ class ShopeeFeeInvoiceItemised(models.Model):
             if currency.compare_amounts(billed - refund, line.amount_total):
                 problems.append(self.env._(
                     '%(fee)s: itemised %(billed)s minus %(refund)s equals %(net)s, invoice %(xml)s.',
-                    fee=labels[line.fee_type], billed=billed, refund=refund, net=billed - refund,
-                    xml=line.amount_total))
+                    fee=labels[line.fee_type], billed=currency.format(billed), refund=currency.format(refund),
+                    net=currency.format(billed - refund), xml=currency.format(line.amount_total)))
         grand = sum(row['amount'] for row in data['rows'])
         if any(currency.compare_amounts(amount, self.amount_total) for amount in (grand, data['total'])):
             problems.append(self.env._(
                 'Itemised rows (%(rows)s), the Total row (%(total)s) and the invoice (%(xml)s) must agree.',
-                rows=grand, total=data['total'], xml=self.amount_total))
+                rows=currency.format(grand), total=currency.format(data['total']),
+                xml=currency.format(self.amount_total)))
         if problems:
             raise UserError(self.env._('The itemised file does not match the invoice after VAT.\n%(details)s',
                                        details='\n'.join(problems)))

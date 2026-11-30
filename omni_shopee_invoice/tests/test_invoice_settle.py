@@ -12,7 +12,7 @@ from odoo.fields import Command
 from odoo.sql_db import db_connect
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
-from odoo.tools import mute_logger
+from odoo.tools import html2plaintext, mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
@@ -202,8 +202,11 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
                 self.settle(invoice, resolution=resolution, reason='Shopee charged differently', ack=True)
                 done = invoice.message_ids.filtered(lambda message: 'open balance' in (message.body or ''))
                 self.assertEqual(len(done), 1)
-                self.assertIn(f'open balance {left}', done.body)
-                self.assertNotIn('open balance -116000' if left == '0' else 'open balance 0', done.body)
+                money = invoice.company_id.currency_id.format
+                text = html2plaintext(done.body)
+                self.assertIn(f'open balance {money(int(left))}', text)
+                self.assertNotIn(f'open balance {money(-116000 if left == "0" else 0)}', text)
+                self.assertIn(f'fees refunded {money(0)}', text)
 
     def test_refund_lines_inside_the_escrow_reconcile_with_fees_in_one_pass(self):
         first = self.make_fee('commission', 600, state='ready')

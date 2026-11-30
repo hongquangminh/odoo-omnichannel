@@ -54,11 +54,11 @@
                 <group>
                     <group>
                         <field name="invoice_id" readonly="1"/>
-                        <field name="invoice_total"/>
-                        <field name="refund_total"/>
-                        <field name="candidates_total"/>
-                        <field name="variance"/>
-                        <field name="candidate_count"/>
+                        <field name="invoice_total" readonly="1"/>
+                        <field name="refund_total" readonly="1"/>
+                        <field name="candidates_total" readonly="1"/>
+                        <field name="variance" readonly="1"/>
+                        <field name="candidate_count" readonly="1"/>
                     </group>
                     <group>
                         <field name="resolution" invisible="mode != 'choose'" readonly="mode != 'choose'"/>

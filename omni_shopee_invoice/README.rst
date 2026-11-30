@@ -50,35 +50,99 @@ The settlement job runs on the Shopee channel::
     [queue_job]
     channels = root:4,root.shopee:2
 
-The job function carries a retry pattern ``{1: 10, 5: 30, 10: 60}`` with
-``max_retries=15``, so many workers contending for one store do not exhaust the
-job while another invoice of the same store is being settled or cancelled.
+The retry pattern ``{1: 10, 5: 30, 10: 60}`` is set on the **job function**
+(``_shopee_invoice_settle``, in ``data/queue_job_data.xml``), while ``max_retries=15`` is passed where the job is queued
+(``with_delay``). A job whose store is busy (another invoice of the same store
+being settled or cancelled) is deferred and retried by the pattern: 14 deferrals
+of 10, 30 and 60 seconds, about 8.2 minutes in all, before it is given up.
 
 Menus and permissions
 ---------------------
 
-Four menu items (a list and an import action, each under **Omnichannel →
-Operations** and under **Accounting**) are for the accounting group
-``account.group_account_user`` and the accounting manager group
-``account.group_account_manager`` (in Odoo 20 the manager group does not imply the user group, so both
-are listed on every menu item).
+Four menu items, for the accounting group ``account.group_account_user`` and the
+accounting manager group ``account.group_account_manager`` (in Odoo 20 the
+manager group does not imply the user group, so both are listed on every menu
+item):
+
+* **Omnichannel → Operations → Fee Invoices** (the list) and
+  **Omnichannel → Operations → Import Fee Invoice**;
+* **Accounting → Shopee Escrow → Fee Invoices** and
+  **Accounting → Shopee Escrow → Import Fee Invoice** (same actions).
+
 Accountants do not need Omnichannel permissions to import or settle a fee
 invoice: the store is chosen through a narrow helper that only lists the Shopee
 stores of the allowed companies and returns their id and name. The list, its
 filter and its grouping use ``store_name``; the store itself is not opened.
 
+How an invoice moves
+--------------------
+
+::
+
+    draft → billed → settling → settled
+
+1. **Import Fee Invoice** reads the XML and the itemised list together and
+   creates the invoice in ``draft``. Load or reload the itemised file while the
+   invoice is ``draft`` or ``billed``.
+2. **Create Draft Bill** (``draft`` → ``billed``) creates the vendor bill. The
+   accountant may post it. **Check Bill** compares the bill with the XML invoice
+   again (partner, journal, dates, amounts, lines, payable account) and lists the
+   problems; use it after editing or posting the bill.
+3. **Confirm Settlement** (accounting manager) queues the settlement job and the
+   invoice becomes ``settling``; when the job succeeds it becomes ``settled``.
+4. **Back to Billed** (manager): only when the job has failed or was cancelled,
+   and the bill is still a draft with nothing reconciled or settled. It puts the
+   invoice back in ``billed`` so the settlement can be confirmed again.
+5. **Cancel Draft Bill** (manager): deletes a draft bill and returns the invoice
+   to ``draft``. **Detach Bill** (manager): the bill was posted outside this flow
+   and cannot be deleted; the invoice lets go of it (back to ``draft``) and the
+   accountants handle the bill with the standard documents.
+6. **Cancel Settlement** (manager, on a ``settled`` invoice, with a reason)
+   reverses the reconciliations, cancels the refund and variance entries and the
+   bill, and returns the invoice to ``draft`` (a new bill can then be created).
+   It stops if another document was reconciled with them.
+
+What is checked when the XML is loaded
+--------------------------------------
+
+The seller tax ID (``MST``) of the invoice must match the Shopee partner and
+the buyer tax ID must match the store company (digits only; both must be set
+in Odoo). The same invoice (seller tax ID, form code, series, number) cannot be
+imported twice. The import is refused, with a message, when the file is not valid
+XML, is larger than 5 MB, has a DOCTYPE or a root other than ``HDon``, has a
+missing or unsupported version (``PBan``), is a replacement or adjustment
+invoice, is not in VND, has no lines or two lines of the same fee type, has a
+line for an unsupported service, an unsupported tax rate or an amount that does
+not add up (line sum, tax or total).
+
+Manual entry
+------------
+
+An invoice that cannot be imported (replacement, adjustment, unsupported
+service, another version) is entered by the accountant as an ordinary vendor
+bill. When it must still offset the fees recorded by Odoo, post it on the
+provisional payable account (the clearing account of the Shopee payment
+configuration, the "provisional fee account"); the offset is then reconciled by
+hand against that account.
+
 Bill accounting date
 --------------------
 
-The bill's accounting date defaults to the invoice issue date (``NLap``). R2
-(letting the chief accountant override it at a later task) is not implemented.
+The bill's accounting date (``accounting_date`` on the fee invoice) defaults to
+the invoice issue date (``NLap``). The accountant and the accounting manager can
+change it while the invoice is ``draft`` or ``billed`` (it is read-only once the
+invoice is ``settling`` or ``settled``). A change is copied to the bill while the
+bill is still a draft; once the bill is posted the date cannot be changed. Check
+Bill and the settlement require the bill's date to equal the invoice's
+accounting date, before and after posting (decision D1).
 
 Replacement, adjustment and unsupported invoices
 ------------------------------------------------
 
 Replacement and adjustment invoices are refused and must be entered as a
 regular vendor bill. The XML version (``PBan``) must be in the confirmed list
-(``2.1.0``; the ``2.1.1`` status stays refused until the Task 2 confirmation).
+(``2.1.0``). Version ``2.1.1`` is refused until its layout is confirmed with
+real invoices; enter such an invoice manually.
 Only VND invoices are supported.
 
 Large monthly invoices

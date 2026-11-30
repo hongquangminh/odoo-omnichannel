@@ -78,6 +78,8 @@ class TestInvoiceItemised(ShopeeInvoiceCase):
         with self.assertRaises(UserError) as ctx:
             self.load_itemised(invoice, off)
         self.assertIn('Transaction Fee', str(ctx.exception))
+        money = invoice.currency_id.format                         # amounts read like the rest of the UI
+        self.assertIn(f'itemised {money(216001)} minus {money(0)} equals {money(216001)}, invoice', str(ctx.exception))
         self.assertFalse(invoice.item_ids)
 
     def test_the_total_row_must_equal_the_invoice(self):

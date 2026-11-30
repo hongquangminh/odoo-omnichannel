@@ -220,11 +220,11 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
         inv.write({'state': 'settled', 'settle_error': False})
         # residual_amount stays -V; what is left open is only the carried-over variance
         left_open = -variance if resolution == 'carry_over' else 0
+        label = dict(inv._fields['confirmed_resolution']._description_selection(inv.env))[resolution]
         message = self.env._(
             'Invoice %(name)s settled: %(partials)s reconciliations, fees refunded %(refund)s, variance handling '
             '"%(resolution)s", open balance %(residual)s.', name=inv.name, partials=len(created),
-            refund=figures['R'], resolution=dict(inv._fields['confirmed_resolution']._description_selection(
-                inv.env))[resolution], residual=left_open)
+            refund=currency.format(figures['R']), resolution=label, residual=currency.format(left_open))
         inv.message_post(body=message)
         bill.message_post(body=message)
         return figures
