@@ -12,3 +12,4 @@ from . import test_invoice_bill  # noqa: F401
 from . import test_invoice_guards  # noqa: F401
 from . import test_invoice_confirm  # noqa: F401
 from . import test_invoice_settle  # noqa: F401
+from . import test_invoice_cancel  # noqa: F401

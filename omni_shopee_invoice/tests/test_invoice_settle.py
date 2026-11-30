@@ -386,6 +386,32 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
         self.assertEqual((bill.state, bill.amount_residual), ('posted', 0))
         self.assertTrue(all(fee.move_line_id.reconciled for fee in fees))
 
+    def test_multi_company_manager_settles_in_the_invoices_company(self):
+        # M1: the manager's current company is company_b; the job must run in the invoice's company.
+        invoice, fees = self.billed_case()
+        invoice.with_user(self.manager_ab).with_context(
+            allowed_company_ids=[self.company_b.id, self.company.id]).action_confirm_settle()
+        job = Job.load(self.env, invoice.settle_job_uuid)
+        self.assertEqual(job.env.uid, self.manager_ab.id)
+        self.assertEqual(job.company_id, self.company.id)
+        seen = []
+        real = type(invoice)._settle_atomic
+
+        def spy(this):
+            seen.append((this.env.company.id, this.company_id in this.env.companies, 'company_id' in this.env.context))
+            return real(this)
+
+        with patch.object(type(invoice), '_settle_atomic', spy):
+            job.perform()
+        # the invoice's company, and queue_job's company_id key is dropped (L3)
+        self.assertEqual(seen, [(self.company.id, True, False)])
+        invoice.invalidate_recordset()
+        bill = invoice.bill_id
+        self.assertEqual(invoice.state, 'settled')
+        self.assertFalse(invoice.settle_error)
+        self.assertEqual((bill.state, bill.amount_residual), ('posted', 0))
+        self.assertTrue(all(fee.move_line_id.reconciled for fee in fees))
+
     def test_settlement_documents_keep_their_real_authors_and_company(self):
         invoice, _fees = self.billed_case(transaction=216000 - 5, commission=1180000,
                                           listed=(1180000, 324000, 216000), refunds=((0, 100000),))
@@ -562,7 +588,8 @@ class TestInvoiceSettleConcurrency(TransactionCase):
             escrows._sudo_unfrozen().line_ids.write({'move_line_id': False})
             escrows._sudo_unfrozen().write({'state': 'ready'})               # a posted escrow is frozen
             escrows._sudo_unfrozen().unlink()
-            for move in (bills | moves | env['account.move'].browse(ids.get('fee_move', []))).exists():
+            cancel_bill = env['account.move'].browse(ids.get('cancel_bill') or [])
+            for move in (bills | moves | cancel_bill | env['account.move'].browse(ids.get('fee_move', []))).exists():
                 move.line_ids.remove_move_reconcile()
                 if move.state == 'posted':
                     move.button_draft()
@@ -620,5 +647,75 @@ class TestInvoiceSettleConcurrency(TransactionCase):
                 self.assertEqual(sum(fees.mapped('amount_residual')), 0)
                 self.assertEqual(second.bill_id.state, 'draft')              # the loser's post rolled back
                 self.assertEqual(second.settlement_ids.ids, [])
+        finally:
+            self._remove(ids)
+
+    @mute_logger('odoo.sql_db', 'odoo.addons.queue_job.job')
+    def test_stale_snapshot_is_a_transient_serialization_failure(self):
+        """M2: B's REPEATABLE READ snapshot is taken before A commits, so B's job after A's commit reads stale
+        figures and fails with a serialization failure (transient); on rerun B sees A's settlement and writes
+        nothing new."""
+        ids = {}
+        try:
+            self._build(ids)
+            first_uuid, second_uuid = ids['uuids']
+            with self._cursor_env() as env_a, self._cursor_env() as env_b:
+                Job.load(env_a, first_uuid).perform()        # A holds the store lock, uncommitted
+                env_b.cr.execute('SELECT 1')                 # B's snapshot is now, before A commits
+                env_a.cr.commit()                            # A commits and releases the lock
+                with self.assertRaises(RetryableJobError):
+                    Job.load(env_b, second_uuid).perform()   # stale snapshot → serialization failure
+                env_b.cr.rollback()
+            with self._cursor_env() as env_b:
+                Job.load(env_b, second_uuid).perform()       # fresh snapshot: sees A's settlement
+                env_b.cr.commit()
+            with self._cursor_env() as env:
+                first, second = env['omni.shopee.fee.invoice'].browse(ids['invoices'])
+                self.assertEqual((first.state, second.state), ('settled', 'billed'))
+                self.assertIn('confirm again', second.settle_error)
+                settlements = env['omni.shopee.fee.invoice.settlement'].search([
+                    ('invoice_id', 'in', ids['invoices']), ('cancelled_at', '=', False)])
+                self.assertEqual(settlements.invoice_id, first)
+                fees = env['account.move'].browse(ids['fee_move']).line_ids.filtered(
+                    lambda line: line.account_id.id == ids['clearing'])
+                self.assertEqual(settlements.move_line_ids & fees, fees)
+        finally:
+            self._remove(ids)
+
+    @mute_logger('odoo.sql_db', 'odoo.addons.queue_job.job')
+    def test_cancel_racing_a_settle_on_the_same_store(self):
+        """Cancelling a settled invoice finds the store lock busy while another settlement of the store is in
+        progress: transient, then it succeeds once the lock is free."""
+        ids = {}
+        try:
+            self._build(ids)
+            first_uuid = ids['uuids'][0]
+            with self._cursor_env() as env_a:                 # settle the first invoice, commit it
+                Job.load(env_a, first_uuid).perform()
+                env_a.cr.commit()
+            with self._cursor_env() as env:                   # remember its bill for the cleanup
+                first = env['omni.shopee.fee.invoice'].browse(ids['invoices'][0])
+                ids['cancel_bill'] = first.bill_id.id
+            with self._cursor_env() as env_a, self._cursor_env() as env_b:
+                # A is a settlement of this store in progress: it holds the store lock. (A real second job would
+                # fail on "confirm again" inside its savepoint, which releases the lock, so the lock is taken as
+                # the job does, with the same key.)
+                env_a.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', [ADVISORY_CLASS, ids['store']])
+                invoice_b = env_b['omni.shopee.fee.invoice'].browse(
+                    ids['invoices'][0]).with_user(ids['manager'])
+                cancel = Job(invoice_b.action_cancel_settlement, args=('wrong figures',), channel='root.shopee')
+                cancel.store()
+                with self.assertRaises(RetryableJobError):
+                    cancel.perform()                          # the cancel finds the store lock busy
+                env_b.cr.rollback()
+                env_a.cr.commit()
+            with self._cursor_env() as env_b:                 # the cancel succeeds once the lock is free
+                env_b['omni.shopee.fee.invoice'].browse(ids['invoices'][0]).with_user(
+                    ids['manager']).action_cancel_settlement('wrong figures')
+                env_b.cr.commit()
+            with self._cursor_env() as env:
+                first = env['omni.shopee.fee.invoice'].browse(ids['invoices'][0])
+                self.assertEqual(first.state, 'draft')
+                self.assertTrue(first.settlement_ids.cancelled_at)
         finally:
             self._remove(ids)

@@ -32,6 +32,15 @@ class ShopeeFeeInvoiceSettle(models.Model):
         # before the job can run; with it the job loads and _check_job_actor refuses it.
         return tuple(super()._job_prepare_context_before_enqueue_keys()) + ('company_id',)
 
+    def _job_scoped(self):
+        """M1: run in the invoice's company whatever the caller's current one is. ``company_id`` is queue_job's own
+        key (it fills ``queue.job.company_id`` and cannot be renamed), so it is dropped from the context here
+        (L3): core and OCA code read it as a default and must not see it."""
+        self.ensure_one()
+        context = {key: value for key, value in self.env.context.items() if key != 'company_id'}
+        # pylint: disable-next=context-overridden
+        return self.with_context(context).with_company(self.company_id)  # replaces the context: a key must go
+
     def _check_job_actor(self):
         """The user who runs a settlement job (or a cancellation) must still be an accounting manager of the
         invoice's company with access to the invoice. A refusal is an ``AccessError`` outside any ``try``."""
@@ -73,10 +82,12 @@ class ShopeeFeeInvoiceSettle(models.Model):
                     'SELECT id FROM omni_shopee_escrow WHERE id = ANY(%s) ORDER BY id FOR UPDATE NOWAIT',
                     [sorted(set(escrow_ids))])
         except psycopg2.errors.LockNotAvailable:
-            raise_transient_error(self.env, self.env._(
-                'An escrow of this invoice is being processed in another transaction. Try again later.'),
-                seconds=30)
+            self._raise_escrow_busy()
         self.env['omni.shopee.escrow'].invalidate_model()
+
+    def _raise_escrow_busy(self):
+        raise_transient_error(self.env, self.env._(
+            'An escrow of this invoice is being processed in another transaction. Try again later.'), seconds=30)
 
     # -- preview, confirmation -------------------------------------------------------------------------
     def _settlement_preview(self):
@@ -196,15 +207,16 @@ class ShopeeFeeInvoiceSettle(models.Model):
         nothing else; a busy lock or a serialization failure is transient (the job retries from scratch)."""
         self.ensure_one()
         self._check_job_actor()                      # outside the try: a lost right fails the job, it never settles
+        invoice = self._job_scoped()                 # M1 + L3
         try:
-            with self.env.cr.savepoint():
-                self._settle_atomic()
+            with invoice.env.cr.savepoint():
+                invoice._settle_atomic()
         except (psycopg2.errors.SerializationFailure, psycopg2.errors.DeadlockDetected) as ex:
-            raise_transient_error(self.env, self.env._(
+            raise_transient_error(invoice.env, invoice.env._(
                 'Data conflict while settling (%(error)s). Retrying.', error=type(ex).__name__), seconds=30)
         except BUSINESS_ERRORS as ex:
-            self.env['omni.store']._omni_reraise_if_transient(ex)       # empty recordset: no store read (P6)
-            self._settle_failed(ex.args[0] if ex.args else str(ex))
+            invoice.env['omni.store']._omni_reraise_if_transient(ex)    # empty recordset: no store read (P6)
+            invoice._settle_failed(ex.args[0] if ex.args else str(ex))
 
     def _settle_failed(self, message):
         self._sudo_internal().write(dict(CONFIRMATION_RESET, state='billed', settle_error=message))
@@ -220,6 +232,9 @@ class ShopeeFeeInvoiceSettle(models.Model):
             return None
         self._check_manager()                                    # the job runs as the confirming user
         self._invoice_preflight()
+        # M2: the figures are read before the escrow lock (same as XEDAP). The cursor's REPEATABLE READ snapshot
+        # is taken at its first query, so a concurrent job that read before this one committed will see stale
+        # figures; writing to a journal item this job updated raises SerializationFailure, so the job retries.
         figures = self._settlement_figures()
         self._lock_escrows(figures['lines'].escrow_id.ids)
         if not self.bill_id.exists():
