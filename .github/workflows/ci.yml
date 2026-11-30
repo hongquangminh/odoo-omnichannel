@@ -92,7 +92,7 @@ jobs:
         run: flake8 .
 
       - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp
+        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice
 
       - name: Check Vietnamese catalogs
         run: |
@@ -198,7 +198,7 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice \
             --test-enable --test-tags /omni_shopee --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
@@ -250,8 +250,8 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp \
-            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment,/omni_mrp,/omni_shopee_return_mrp \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice \
+            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice \
             --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
@@ -260,7 +260,7 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:286 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55; do
+          for spec in omni_core:286 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:353; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
           exit "$status"

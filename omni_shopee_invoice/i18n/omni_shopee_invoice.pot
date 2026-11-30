@@ -1,0 +1,2907 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_invoice
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-30 07:04+0000\n"
+"PO-Revision-Date: 2026-11-30 07:04+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"%(count)s fees were released in the period for orders outside the itemised "
+"file (%(amount)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"%(count)s itemised rows (%(amount)s) are missing in Odoo. See escrow and "
+"wallet reconciliation."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "%(count)s itemised rows differ from Odoo."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "%(count)s orders have a refund without an original fee in Odoo."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"%(fee)s: itemised %(billed)s minus %(refund)s equals %(net)s, invoice "
+"%(xml)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"%(fee)s: itemised %(net)s differs from invoice %(xml)s. Please reload the "
+"itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"%(label)s cannot use the provisional payable or Shopee wallet accounts "
+"(%(acc)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "%(label)s must be an expense or income account (%(acc)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "%(label)s of the bill is %(have)s, the XML invoice is %(want)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "%(order)s refund of %(fee)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_ui.py:0
+msgid ""
+"%(type)s (%(key)s): invoice %(g)s, itemised %(b)s, refunds %(r)s, Odoo "
+"%(d)s, variance %(v)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: invalid amount."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: invalid date. Use DD/MM/YYYY."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: missing the item sequence number."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: missing the order number."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "%(where)s: the amount must be a whole number of dong."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"%(where)s: the description must identify a fixed commission, service, "
+"transaction or AMS fee."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_bill_unique
+msgid "A bill can belong to only one Shopee fee invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"A fee type differs by more than the rounding tolerance: tick \"I reviewed "
+"the difference per fee type\" before confirming."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_ams_id
+msgid "AMS Fee Expense Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Account %(acc)s does not belong to company %(company)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction
+msgid "Action Needed"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_ids
+msgid "Activities"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_plans_ids
+msgid "Activity Plans"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_state
+msgid "Activity State"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_icon
+msgid "Activity Type Icon"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__move_line_ids
+msgid "Affected Journal Items"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Affiliate Marketing Fee (AMS)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Amount"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Amount Mismatch"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_tax
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_tax
+msgid "Amount Tax"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"An escrow of this invoice is being processed in another transaction. Try "
+"again later."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Another invoice of this store is being settled or cancelled. Try again "
+"later."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_ir_attachment
+msgid "Attachment"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_attachment_count
+msgid "Attachment Count"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_confirm_wizard__mode__auto
+msgid "Automatic"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Back to \"Billed\" (job: %(state)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Back to Billed"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__bill_id
+msgid "Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Bill %(bill)s is already posted: the accounting date cannot be changed."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Bill %(bill)s is already posted: use \"Detach bill\" and handle the bill "
+"with the standard documents."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Bill %(bill)s is in state %(state)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Bill %(bill)s is posted, reconciled or already settled: handle it by hand."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid ""
+"Bill %(bill)s was posted outside the flow and still matches the XML invoice:"
+" the settlement continues."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__accounting_date
+msgid "Bill Accounting Date"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_problems
+msgid "Bill Problems"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__bill_state
+msgid "Bill Status"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Bill no longer exists."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Bill: %s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Billed"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__buyer_name
+msgid "Buyer"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__buyer_vat
+msgid "Buyer Tax ID"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Buyer tax ID on the invoice does not match the store company."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__type_lines
+msgid "By Fee Type"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_confirm_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_itemised_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_reason_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_store_wizard_form
+msgid "Cancel"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Cancel Draft Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancel_reason
+msgid "Cancel Reason"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_reason_wizard__kind__cancel_settlement
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Cancel Settlement"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_reason_wizard
+msgid "Cancel Shopee Fee Invoice Settlement"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancelled_at
+msgid "Cancelled At"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__cancelled_by
+msgid "Cancelled By"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__candidate_digest
+msgid "Candidate Digest"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__blockers
+msgid "Cannot be confirmed because"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__signer_subject
+msgid "Certificate Subject"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_store_wizard
+msgid "Change Shopee Fee Invoice Store"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_store_wizard_form
+msgid "Change Store"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check A: line %(line)s has an open balance of the opposite sign."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check A: the open balance %(total)s differs from -V = %(expected)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Check B: lines are not fully reconciled: %(lines)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Check Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_confirm_wizard__mode__choose
+msgid "Choose How to Handle"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Choose a fee type for every invoice line before importing the itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Choose a fee type for every invoice line."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Choose a fee type for the line(s): %(lines)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__store_key
+msgid "Choose a store if the XML does not identify it."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_import_wizard.py:0
+msgid "Choose an invoice XML file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_itemised_wizard.py:0
+msgid "Choose an itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Clearing account, partner, currency or posting status differs"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_commission_id
+msgid "Commission Expense Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__company_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__company_id
+msgid "Company"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Company %(company)s must round tax per line (round_per_line) to match the "
+"invoice. Changing the rounding method affects all accounting documents."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Company %(company)s must use VND."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Configure a Shopee partner for the store."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_reason_wizard_form
+msgid "Confirm"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Confirm Settlement"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_confirm_wizard
+msgid "Confirm Shopee Fee Invoice Settlement"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_confirm_wizard_form
+msgid "Confirm and Queue the Settlement Job"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_ack
+msgid "Confirmed Ack"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_lines_digest
+msgid "Confirmed Lines Digest"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_reason
+msgid "Confirmed Reason"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_resolution
+msgid "Confirmed Resolution"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_type_variances
+msgid "Confirmed Type Variances"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__confirmed_variance
+msgid "Confirmed Variance"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Count"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Create Draft Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_ids
+msgid "Created Partial Reconciliations"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__create_uid
+msgid "Created by"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Created draft bill %(bill)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Created from Shopee fee invoice %(invoice)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__create_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__create_date
+msgid "Created on"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__currency_id
+msgid "Currency"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "DOCTYPE declarations are not allowed in invoice XML."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Data conflict while cancelling (%(error)s). Retrying."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Data conflict while settling (%(error)s). Retrying."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Delete the draft bill and return the invoice to draft?"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Detach Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid ""
+"Detach a bill that was posted outside this flow? Accountants handle the bill"
+" with the standard documents."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Detached bill %(bill)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_data
+msgid "Diagnostics Data"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_html
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__diagnostics_html
+msgid "Diagnostics Html"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__diagnostics_key
+msgid "Diagnostics Key"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_partial_reconcile__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_ir_attachment__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_invoice_locked__display_name
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Document %(move)s belongs to Shopee fee invoice %(invoice)s: %(action)s only"
+" through the invoice actions."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Document %(move)s belongs to Shopee fee invoice %(invoice)s: do not edit "
+"%(fields)s directly."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__documents
+msgid "Documents to Cancel"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Draft"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_line_fee_type_unique
+msgid "Each fee type can appear only once on an invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_item_pair_unique
+msgid "Each order and fee type can appear only once per invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Enter a cancellation reason."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Enter a reason to post the difference to the adjustment account."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Enter a tax ID for Shopee partner %(partner)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Enter replacement or adjustment invoices manually."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Enter tax ID %(vat)s on the Shopee partner before importing."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__escrow_id
+msgid "Escrow"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Escrow and Wallet Reconciliation"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Escrow and wallet reconciliation is out of date. Recompute to refresh it."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Escrow entries awaiting wallet payment do not have posted fee journal items."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow has no line for this fee type"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow needs review"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow pending"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow ready for reconciliation"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Escrow skipped"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__move_line_ids
+msgid ""
+"Every journal item a partial of this settlement touches: the ownership of "
+"the settlement (spec §4.4)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Expense account for %(fee)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_accounting
+msgid "Fee Invoices"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__candidate_count
+msgid "Fee Line Count"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Fee Period"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_to
+msgid "Fee Period End"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_from
+msgid "Fee Period Start"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Fee Period and Bill"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__refund_amount
+msgid "Fee Refunds"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__refund_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__refund_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__refund_amount
+msgid "Fee Refunds (R)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__fee_type
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__fee_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Fee Type"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Fee line \"%(line)s\" does not match the bill: XML untaxed %(x_untaxed)s, "
+"tax %(x_tax)s, tax amount %(x_tax_amount)s, total %(x_total)s; bill untaxed "
+"%(b_untaxed)s, tax %(b_tax)s, tax amount %(b_tax_amount)s, total "
+"%(b_total)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Fee line \"%(line)s\" has no matching line in the bill."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee line already reconciled"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee line not linked to a journal item"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Fee refund entry: %s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"Fee types %(types)s are booked on their own account: this invoice cannot be "
+"settled."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fee types posted to separate accounts: %(types)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Fees of the same type for orders outside the itemised file"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Files"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__date_first
+msgid "First Completion Date"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Fixed Commission Fee"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_follower_ids
+msgid "Followers"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_partner_ids
+msgid "Followers (Partners)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__period_from
+msgid ""
+"For display and diagnostics. The itemised file determines which fees are "
+"settled."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__form_code
+msgid "Form Code (KHMSHDon)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__has_message
+msgid "Has Message"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__ack
+msgid "I reviewed the difference per fee type"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_move_line__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_account_partial_reconcile__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_ir_attachment__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_invoice_locked__id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_icon
+msgid "Icon"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+msgid "Import"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice_import_wizard
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import
+#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import_accounting
+msgid "Import Fee Invoice"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_import_wizard
+msgid "Import Shopee Fee Invoice"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_itemised_wizard
+msgid "Import Shopee Itemised Fees"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Imported %(rows)s rows for %(items)s order and fee pairs."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Imported the fee invoice from XML."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_tax_ids
+msgid "Input VAT taxes"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid amount in %(tag)s on invoice line %(line)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid amount in %(tag)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invalid invoice date in NLap."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__invoice_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__invoice_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Invoice"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Invoice %(invoice)s has already been imported."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Invoice %(invoice)s has no draft bill to cancel."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Invoice %(invoice)s is no longer a draft."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Invoice %(name)s has %(count)s settlement(s) in force; exactly one is "
+"required."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is being processed. Try again later."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is not being settled."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Invoice %(name)s is not in the \"Billed\" state."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Invoice %(name)s is not settled."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid ""
+"Invoice %(name)s settled: %(partials)s reconciliations, fees refunded "
+"%(refund)s, variance handling \"%(resolution)s\", open balance %(residual)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_total
+msgid "Invoice Amount (G)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__invoice_date
+msgid "Invoice Date (NLap)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__name
+msgid "Invoice Line Description"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__line_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Invoice Lines"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__number
+msgid "Invoice Number (SHDon)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__pdf_file
+msgid "Invoice PDF"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_tolerance
+msgid "Invoice Rounding Tolerance (VND)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__invoice_total
+msgid "Invoice Total (G)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__xml_file
+msgid "Invoice XML"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Invoice end period"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Invoice line %(line)s is for an unsupported service. Enter it as a regular "
+"vendor bill."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invoice line %(line)s is missing %(tag)s (TTKhac)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Invoice line %(line)s is missing the %(tag)s tag."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_is_follower
+msgid "Is Follower"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__billed_amount
+msgid "Itemised Fees"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__billed_amount
+msgid "Itemised Fees (B)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__itemised_attachment_id
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__itemised_file
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__itemised_file
+msgid "Itemised File"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__itemised_filename
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__itemised_filename
+msgid "Itemised Filename"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__item_count
+msgid "Itemised Row Count"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__item_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Itemised Rows"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_ui.py:0
+msgid "Itemised Rows %s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__itemised_sha256
+msgid "Itemised Sha256"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Itemised data changed outside the import flow. Please reload the itemised "
+"file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Itemised files can only be loaded on draft or billed invoices."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"Itemised rows (%(rows)s), the Total row (%(total)s) and the invoice "
+"(%(xml)s) must agree."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Itemised rows by reconciliation status"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__items_digest
+msgid "Items Digest"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_move
+msgid "Journal Entry"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_move_line
+msgid "Journal Item"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__kind
+msgid "Kind"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__date_last
+msgid "Last Completion Date"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__write_uid
+msgid "Last Updated by"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_itemised_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__write_date
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__write_date
+msgid "Last Updated on"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Leave Open on the Provisional Payable Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_store__shopee_invoice_refund_account_id
+msgid "Leave empty to use the Shopee adjustment account for fee refunds."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__line_count
+msgid "Line Count"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"Lines of document %(move)s belong to Shopee fee invoice %(invoice)s, which "
+"is settling or settled: do not edit the lines."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Load Itemised File"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_itemised_wizard_form
+msgid "Load and Reconcile"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Matched"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error
+msgid "Message Delivery error"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_ids
+msgid "Messages"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Missing configuration: %(fields)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Missing fee details"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Missing in Odoo"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__mode
+msgid "Mode"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__name
+msgid "Name"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__needs_ack
+msgid "Needs Ack"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Needs review (%(count)s): %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_summary
+msgid "Next Activity Summary"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_type_id
+msgid "Next Activity Type"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "No Difference"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "No Itemised File"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "No configured tax matches the %(rate)s%% rate of line \"%(line)s\"."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "No escrow in Odoo"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"No fee line of the itemised list is on the books to offset (%(count)s lines,"
+" total %(total)s). For an invoice of a period before escrow was enabled, "
+"enter it as an ordinary bill."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction_counter
+msgid "Number of Actions"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error_counter
+msgid "Number of errors"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__odoo_amount
+msgid "Odoo Amount"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__expected_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__expected_amount
+msgid "Odoo Amount (D)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__candidates_total
+msgid "Odoo Fee Lines (D)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_invoice
+msgid "Omnichannel Shopee Fee Invoices"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_store
+msgid "Omnichannel Store"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "Only VND invoices are supported."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Only accountants can perform this operation."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Only accounting managers can perform this operation."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"Only detach a bill that was posted outside the flow; cancel a draft bill "
+"instead."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid ""
+"Only draft invoices without a bill or settlement history can be deleted."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Only draft or billed invoices can be recomputed."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Only the payable line may use the provisional payable account."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__order_sn
+msgid "Order Number"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Other fee types"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Part of the settlement reconciliation was changed since the settlement: "
+"manual handling is required."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"Part of the settlement reconciliation was removed by hand: manual handling "
+"is required."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_account_partial_reconcile
+msgid "Partial Reconcile"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_snapshot
+msgid "Partial Snapshot"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Partially reconciled"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__pdf_attachment_id
+msgid "Pdf Attachment"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__pdf_filename
+msgid "Pdf Filename"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Post to the Adjustment Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__posted_at
+msgid "Posted At"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__posted_by
+msgid "Posted By"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Provisional payable account %(acc)s does not belong to company %(company)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Provisional payable account %(acc)s is no longer active."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Provisional payable account %(acc)s must allow reconciliation (reconcile)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Provisional payable account %(acc)s must have type liability_payable."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__reason
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__reason
+msgid "Reason"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__reason
+msgid "Reason (required to post to the adjustment account)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Recompute Reconciliation"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "Reconciliation"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__status
+msgid "Reconciliation Status"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Refund Only"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__refund_total
+msgid "Refund Total"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Released before escrow synchronisation started"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Reload Itemised File"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount
+msgid "Residual Amount"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__resolution
+msgid "Resolution"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_user_id
+msgid "Responsible User"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Rounding"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Rounding variance of invoice %(name)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Row %(row)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "Row %(row)s (Total)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__seller_name
+msgid "Seller"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__seller_vat
+msgid "Seller Tax ID"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Seller tax ID on the invoice does not match the Shopee partner."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__sequence
+msgid "Sequence"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__series
+msgid "Series (KHHDon)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Service Fee"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_service_id
+msgid "Service Fee Expense Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "Set a tax ID for the store company before importing."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Set the bill accounting date."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Set the fee period (from date – to date)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Set the fee period."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settle_error
+msgid "Settle Error"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settle_job_uuid
+msgid "Settle Job Uuid"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Settle Shopee fee invoice %(name)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.module.module,summary:base.module_omni_shopee_invoice
+msgid ""
+"Settle monthly Shopee fee invoices against the provisional payable account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Settled"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__settlement_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Settlement History"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__job_state
+msgid "Settlement Job Status"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid "Settlement cancelled by %(user)s: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "Settlement confirmed (%(resolution)s). The job is queued."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Settlement reconciliations to unwind: %s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Settling"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__shop_username
+msgid "Shop Username"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Adjustment Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_journal_id
+msgid "Shopee Fee Bill Journal"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_item
+msgid "Shopee Fee Invoice Itemised Item"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_line
+msgid "Shopee Fee Invoice Line"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Shopee Fee Invoice Settings"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_settlement
+msgid "Shopee Fee Invoice Settlement History"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_refund_account_id
+msgid "Shopee Fee Refund Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__refund_move_id
+msgid "Shopee Fee Refund Entry"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_misc_journal_id
+msgid "Shopee Fee Refund and Variance Journal"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_invoice_locked
+msgid "Shopee Invoice Record Managed by Invoice Actions"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice
+msgid "Shopee Monthly Fee Invoice"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Partner"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Shopee Provisional Payable Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__store_key
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_store_wizard__store_key
+msgid "Shopee Store"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Shopee fee refund for invoice %(name)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid ""
+"Shopee fee refunds: %(detail)s across %(orders)s orders. %(without)s lack an"
+" original fee in Odoo."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Shopee provisional payable account balance"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount
+msgid "Signed, equals -V at settlement time; informational."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__signing_time
+msgid "Signing Time"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__state
+msgid "State"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Status"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "Store"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__store_name
+msgid "Store Name"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__refund_amount
+msgid "Sum of absolute negative amounts, including VAT."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__refund_amount
+msgid "Sum of absolute negative itemised amounts for this fee type."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__billed_amount
+msgid "Sum of positive itemised lines for this fee type."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__billed_amount
+msgid "Sum of positive rows, including VAT."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Tax"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "Tax %(tax)s duplicates another configured input VAT rate."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"Tax %(tax)s must be a price-excluded purchase percentage tax for the store "
+"company."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__tax_rate
+msgid "Tax Rate (%)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "TgTCThue plus TgTThue does not match TgTTTBSo."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The Shopee adjustment account is not configured."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid ""
+"The Shopee store could not be identified. Please choose a store manually."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The XML file is too large (maximum 5 MB)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "The accounting date cannot be changed during or after settlement."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The bill accounting date is missing or differs from the fee invoice "
+"accounting date (%(date)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill already has a payment or reconciliation."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill has %(count)s payable lines; exactly one is required."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The bill has an extra line \"%(line)s\" (untaxed %(untaxed)s, tax %(tax)s, "
+"tax amount %(tax_amount)s, total %(total)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill invoice date must be %(date)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill journal must be of type purchase."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must be a vendor bill (in_invoice)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must belong to company %(company)s and use VND."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must have exactly one payable line (it has %(count)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill must not use the Shopee wallet accounts (%(accounts)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The bill of the invoice no longer exists."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill partner must be %(partner)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The bill reference must be %(ref)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_cancel.py:0
+msgid ""
+"The bill, the refund entry, the variance entry or a settlement line was "
+"reconciled with another document (%(lines)s): handle it manually before "
+"cancelling the settlement."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The difference is above the tolerance: choose either to leave it open or to "
+"post it to the adjustment account."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The difference is within the tolerance: it is handled as \"%(resolution)s\" "
+"and cannot be changed."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"The fee bill journal must be a purchase journal for company %(company)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "The fee period and store can only be changed on a draft invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid ""
+"The fee refund and variance journal must be a miscellaneous journal for "
+"company %(company)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_line.py:0
+msgid "The fee type can only be changed on a draft invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The file is not valid XML."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The following fee types are booked on their own account and cannot be "
+"settled: %(types)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The header row is missing columns: %(columns)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice XML root tag must be HDon."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The invoice does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"The invoice has multiple lines of the same fee type. Enter it manually."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice has no product or service lines."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice is missing the %(tag)s tag."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The invoice version (PBan) is missing. Enter the invoice manually."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is missing the Total row."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is not a valid Excel .xlsx file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid "The itemised billing file is too large (maximum 20 MB)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"The itemised billing header row was not found. It must include Order No. and"
+" Amount incl. VAT."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file contains %(fee)s, which is absent from the invoice. Please"
+" reload the itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file contains an unlisted fee: %(rows)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file does not belong to the invoice. Check: %(fields)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file does not match the invoice after VAT.\n"
+"%(details)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid ""
+"The itemised file has changed since import. Please reload the itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "The itemised file is too large (maximum 20 MB)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid ""
+"The payable line of the bill must be on the provisional payable account "
+"%(account)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "The payable line of the bill must equal -%(total)s (it is %(have)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The period data has changed: confirm again."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The reconciled lines must belong to one partner, found: %(partners)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry %(move)s has the wrong direction or amount."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry %(move)s has the wrong state or journal."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The refund entry must not use the Shopee wallet accounts."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The resolution is \"no variance\" but the variance is %(variance)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid "The selected Shopee store was not found."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "The settlement could not be done: %(message)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid ""
+"The settlement job is \"%(state)s\": the invoice goes back to \"Billed\" "
+"only when the job has failed or was cancelled."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "The store does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+msgid ""
+"The store was selected manually and does not match the shop ID in the XML."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The sum of line amounts (ThTien) does not match TgTCThue."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid "The sum of line taxes does not match TgTThue."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/itemised_reader.py:0
+msgid ""
+"The sum of the rows (%(sum_rows)s) does not match the Total row (%(total)s)."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry %(move)s has the wrong direction or amount."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry %(move)s has the wrong structure."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "The variance entry must not use the Shopee wallet accounts."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "There is no variance to post."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py:0
+#: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_invoice_key_unique
+msgid "This invoice has already been imported."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"This reconciliation belongs to the settlement of Shopee fee invoice "
+"%(invoice)s: do not change its amount or items."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid ""
+"This reconciliation belongs to the settlement of Shopee fee invoice "
+"%(invoice)s: remove it only with \"Cancel settlement\"."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_list
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Total"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "Transaction Fee"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__shopee_invoice_account_transaction_id
+msgid "Transaction Fee Expense Account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__type_variances
+msgid "Type Variances"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Unavailable fee line"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Unreconciled invoice fee journal items"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Unsupported invoice version (PBan): %(version)s. Enter the invoice manually."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/xml_parser.py:0
+msgid ""
+"Unsupported tax rate %(rate)s on invoice line %(line)s. Use a percentage "
+"such as 8%%."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
+msgid "Untaxed"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__amount_untaxed
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_untaxed
+msgid "Untaxed Amount"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Upload the itemised file before creating the bill."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "Upload the itemised file for invoice %(invoice)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_invoice_locked.py:0
+msgid "Use Shopee fee invoice actions to change this data."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Use invoice actions to change these fields: %(fields)s."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Use the \"Itemised Rows\" button above to filter by status and fee type."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
+msgid "Use the XML import to create a Shopee fee invoice."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/ir_attachment.py:0
+msgid "Use the fee invoice import action to replace an itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__variance
+msgid "Variance (B − D)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__variance_total
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__variance
+msgid "Variance (V = G + R − D)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__writeoff_move_id
+msgid "Variance Entry"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_confirm_wizard__resolution
+msgid "Variance Handling"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__variance_total
+msgid "Variance Total"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/wizard/omni_shopee_fee_invoice_reason_wizard.py:0
+msgid "Variance entry: %s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
+msgid "Variance of invoice %(name)s: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
+msgid "Wallet adjustments and journal items not linked to escrow"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__warnings_text
+msgid "Warnings Text"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_search
+msgid "With Errors"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_item_search
+msgid "With Fee Refunds"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__pbn
+msgid "XML Version"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__xml_attachment_id
+msgid "Xml Attachment"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_import_wizard__xml_filename
+msgid "Xml Filename"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "adjustment_account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "amount_mismatch"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "ams"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "billed"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "cancelling"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "carry_over"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
+msgid "cleaned up"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "deleting"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "fee_clearing_account"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__partial_snapshot
+msgid "id, debit line, credit line, amount of every created partial."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "invoice number"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "misc_journal"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "missing_in_odoo"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/tests/test_invoice_settle.py:0
+msgid "payable line changed after posting"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "posting"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "refund_only"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "resetting to draft"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/account_move.py:0
+msgid "reversing"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "rounding"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "row %(row)s (%(fee)s)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "series"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "service"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "settled"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "settling"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
+msgid "shop username"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "taxes"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "transaction"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
+msgid "vendor_partner"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#. odoo-python
+#: code:addons/omni_shopee_invoice/const.py:0
+msgid "write_off"
+msgstr ""

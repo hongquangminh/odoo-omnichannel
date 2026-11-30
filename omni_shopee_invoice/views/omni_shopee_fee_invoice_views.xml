@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_fee_invoice_list" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.list</field>
+        <field name="model">omni.shopee.fee.invoice</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-info="state == 'billed'" decoration-warning="state == 'settling'"
+                  decoration-success="state == 'settled'">
+                <field name="name"/>
+                <field name="invoice_date"/>
+                <field name="period_from"/>
+                <field name="period_to"/>
+                <field name="store_name"/>
+                <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
+                <field name="amount_total" sum="Total"/>
+                <field name="refund_total"/>
+                <field name="variance_total"/>
+                <field name="state"/>
+                <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_fee_invoice_search" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.search</field>
+        <field name="model">omni.shopee.fee.invoice</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="store_name"/>
+                <field name="shop_username"/>
+                <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                <filter name="billed" string="Billed" domain="[('state', '=', 'billed')]"/>
+                <filter name="settling" string="Settling" domain="[('state', '=', 'settling')]"/>
+                <filter name="settled" string="Settled" domain="[('state', '=', 'settled')]"/>
+                <separator/>
+                <filter name="has_error" string="With Errors"
+                        domain="['|', ('settle_error', '!=', False), ('bill_problems', '!=', False)]"/>
+                <filter name="no_list" string="No Itemised File" domain="[('items_digest', '=', False)]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_store" string="Store" context="{'group_by': 'store_name'}"/>
+                    <filter name="group_period" string="Fee Period" context="{'group_by': 'period_from:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_fee_invoice_form" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.form</field>
+        <field name="model">omni.shopee.fee.invoice</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_open_itemised_wizard" type="object" string="Load Itemised File"
+                            class="btn-primary" invisible="state not in ('draft', 'billed') or items_digest"/>
+                    <button name="action_open_itemised_wizard" type="object" string="Reload Itemised File"
+                            invisible="state not in ('draft', 'billed') or not items_digest"/>
+                    <button name="action_create_bill" type="object" string="Create Draft Bill" class="btn-primary"
+                            invisible="state != 'draft' or not items_digest"/>
+                    <button name="action_open_confirm_wizard" type="object" string="Confirm Settlement"
+                            class="btn-primary" invisible="state != 'billed'" groups="account.group_account_manager"/>
+                    <button name="action_check_bill" type="object" string="Check Bill" invisible="state != 'billed'"/>
+                    <button name="action_recompute" type="object" string="Recompute Reconciliation"
+                            invisible="state not in ('draft', 'billed') or not items_digest"/>
+                    <button name="action_open_store_wizard" type="object" string="Change Store"
+                            invisible="state != 'draft'"/>
+                    <button name="action_requeue" type="object" string="Back to Billed"
+                            invisible="state != 'settling' or (job_state and job_state not in ('failed', 'cancelled'))"
+                            groups="account.group_account_manager"/>
+                    <button name="action_open_reason_wizard" type="object" string="Cancel Settlement"
+                            context="{'reason_action': 'cancel_settlement'}" invisible="state != 'settled'"
+                            groups="account.group_account_manager"/>
+                    <button name="action_cancel_bill" type="object" string="Cancel Draft Bill"
+                            invisible="state != 'billed' or bill_state != 'draft'"
+                            groups="account.group_account_manager"
+                            confirm="Delete the draft bill and return the invoice to draft?"/>
+                    <button name="action_detach_bill" type="object" string="Detach Bill"
+                            invisible="state != 'billed' or not bill_id or bill_state == 'draft'"
+                            groups="account.group_account_manager"
+                            confirm="Detach a bill that was posted outside this flow? Accountants handle the bill with the standard documents."/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,billed,settling,settled"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_items" type="object" class="oe_stat_button" icon="fa-list"
+                                invisible="not item_count">
+                            <field name="item_count" widget="statinfo" string="Itemised Rows"/>
+                        </button>
+                    </div>
+                    <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+                    <field name="currency_id" invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                    <field name="bill_state" invisible="1"><!-- computed for the Cancel/Detach Bill button visibility --></field>
+                    <field name="job_state" invisible="1"><!-- computed for the Back to Billed button visibility --></field>
+                    <field name="items_digest" invisible="1"><!-- technical fingerprint for stale-diagnostic detection --></field>
+                    <field name="store_id" invisible="1"><!-- accountants must not open the store; store_name is the visible field --></field>
+                    <div class="alert alert-danger" role="alert" invisible="not bill_problems">
+                        <field name="bill_problems" readonly="1" nolabel="1"/>
+                    </div>
+                    <div class="alert alert-danger" role="alert" invisible="not settle_error">
+                        <field name="settle_error" readonly="1" nolabel="1"/>
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not warnings_text">
+                        <field name="warnings_text" readonly="1" nolabel="1"/>
+                    </div>
+                    <group>
+                        <group string="Invoice">
+                            <field name="store_name"/>
+                            <field name="seller_name" readonly="1"/>
+                            <field name="seller_vat" readonly="1"/>
+                            <field name="buyer_vat" readonly="1"/>
+                            <field name="shop_username" readonly="1"/>
+                            <field name="invoice_date" readonly="1"/>
+                            <field name="signing_time" readonly="1"/>
+                        </group>
+                        <group string="Fee Period and Bill">
+                            <field name="period_from" readonly="state != 'draft'"/>
+                            <field name="period_to" readonly="state != 'draft'"/>
+                            <field name="accounting_date" readonly="state in ('settling', 'settled')"/>
+                            <field name="bill_id" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Reconciliation">
+                        <group>
+                            <field name="amount_untaxed" readonly="1"/>
+                            <field name="amount_tax" readonly="1"/>
+                            <field name="amount_total" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="refund_total" readonly="1"/>
+                            <field name="expected_total" readonly="1"/>
+                            <field name="variance_total" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="lines" string="Invoice Lines">
+                            <field name="line_ids">
+                                <list editable="bottom" create="0" delete="0">
+                                    <field name="sequence" column_invisible="1"><!-- line ordering is fixed by the XML --></field>
+                                    <field name="name" readonly="1"/>
+                                    <field name="fee_type" readonly="parent.state != 'draft'"/>
+                                    <field name="amount_untaxed" readonly="1" optional="hide"/>
+                                    <field name="tax_rate" readonly="1" optional="hide"/>
+                                    <field name="amount_tax" readonly="1" optional="hide"/>
+                                    <field name="amount_total" readonly="1"/>
+                                    <field name="billed_amount" readonly="1"/>
+                                    <field name="refund_amount" readonly="1"/>
+                                    <field name="expected_amount" readonly="1"/>
+                                    <field name="variance" readonly="1"/>
+                                    <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="items" string="Itemised Rows">
+                            <p class="text-muted">Use the "Itemised Rows" button above to filter by status and fee type.</p>
+                            <field name="item_ids" readonly="1" limit="80"/>
+                        </page>
+                        <page name="diagnostics" string="Escrow and Wallet Reconciliation">
+                            <field name="diagnostics_html" readonly="1"/>
+                        </page>
+                        <page name="settlements" string="Settlement History">
+                            <field name="settlement_ids" readonly="1">
+                                <list>
+                                    <field name="posted_at"/>
+                                    <field name="posted_by"/>
+                                    <field name="resolution"/>
+                                    <field name="refund_total"/>
+                                    <field name="variance_total"/>
+                                    <field name="residual_amount"/>
+                                    <field name="refund_move_id"/>
+                                    <field name="writeoff_move_id"/>
+                                    <field name="cancelled_at"/>
+                                    <field name="cancel_reason"/>
+                                    <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="files" string="Files">
+                            <group>
+                                <field name="xml_attachment_id" readonly="1"/>
+                                <field name="pdf_attachment_id" readonly="1"/>
+                                <field name="itemised_attachment_id" readonly="1"/>
+                                <field name="signer_subject" readonly="1"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_shopee_fee_invoice" model="ir.actions.act_window">
+        <field name="name">Fee Invoices</field>
+        <field name="res_model">omni.shopee.fee.invoice</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>

@@ -181,10 +181,16 @@ class FakeOmniAdapter(OmniAdapter):  # pylint: disable=abstract-method
 class OmniCase(TransactionCase):
     """Shared base test case for Omnichannel test suites."""
 
+    company_currency_xmlid = None
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.company = cls.env.company
+        if cls.company_currency_xmlid is not None:
+            currency = cls.env.ref(cls.company_currency_xmlid)
+            currency.active = True
+            cls.company.currency_id = currency
         cls.company_b = cls.env["res.company"].create({"name": "Company B"})
 
         cls.user_a = cls.env["res.users"].create({

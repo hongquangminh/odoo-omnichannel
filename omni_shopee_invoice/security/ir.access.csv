@@ -1,0 +1,23 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_fee_invoice_user,omni.shopee.fee.invoice user,omni.shopee.fee.invoice,account.group_account_user,cru,
+access_omni_shopee_fee_invoice_manager,omni.shopee.fee.invoice manager,omni.shopee.fee.invoice,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_line_user,omni.shopee.fee.invoice.line user,omni.shopee.fee.invoice.line,account.group_account_user,cru,
+access_omni_shopee_fee_invoice_line_manager,omni.shopee.fee.invoice.line manager,omni.shopee.fee.invoice.line,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_settlement_user,omni.shopee.fee.invoice.settlement user,omni.shopee.fee.invoice.settlement,account.group_account_user,r,
+access_omni_shopee_fee_invoice_settlement_manager,omni.shopee.fee.invoice.settlement manager,omni.shopee.fee.invoice.settlement,account.group_account_manager,r,
+access_omni_shopee_fee_invoice_import_wizard,omni.shopee.fee.invoice.import.wizard,omni.shopee.fee.invoice.import.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_import_wizard_manager,omni.shopee.fee.invoice.import.wizard manager,omni.shopee.fee.invoice.import.wizard,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_item_user,omni.shopee.fee.invoice.item user,omni.shopee.fee.invoice.item,account.group_account_user,r,
+access_omni_shopee_fee_invoice_item_manager,omni.shopee.fee.invoice.item manager,omni.shopee.fee.invoice.item,account.group_account_manager,r,
+omni_shopee_fee_invoice_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_line_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.line,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_item_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.item,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_fee_invoice_settlement_company,Shopee fee invoice allowed companies,omni.shopee.fee.invoice.settlement,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_fee_invoice_itemised_wizard_user,Shopee itemised import wizard user,omni.shopee.fee.invoice.itemised.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_itemised_wizard_manager,Shopee itemised import wizard manager,omni.shopee.fee.invoice.itemised.wizard,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_confirm_wizard_user,Shopee confirm wizard user,omni.shopee.fee.invoice.confirm.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_confirm_wizard_manager,Shopee confirm wizard manager,omni.shopee.fee.invoice.confirm.wizard,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_reason_wizard_user,Shopee cancel reason wizard user,omni.shopee.fee.invoice.reason.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_reason_wizard_manager,Shopee cancel reason wizard manager,omni.shopee.fee.invoice.reason.wizard,account.group_account_manager,crud,
+access_omni_shopee_fee_invoice_store_wizard_user,Shopee change store wizard user,omni.shopee.fee.invoice.store.wizard,account.group_account_user,crud,
+access_omni_shopee_fee_invoice_store_wizard_manager,Shopee change store wizard manager,omni.shopee.fee.invoice.store.wizard,account.group_account_manager,crud,

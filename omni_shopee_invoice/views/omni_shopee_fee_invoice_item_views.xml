@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_fee_invoice_item_list" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.item.list</field>
+        <field name="model">omni.shopee.fee.invoice.item</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="status == 'missing_in_odoo'"
+                  decoration-warning="status == 'amount_mismatch'" decoration-info="status == 'refund_only'">
+                <field name="order_sn"/>
+                <field name="fee_type"/>
+                <field name="billed_amount" sum="Total"/>
+                <field name="refund_amount" sum="Total"/>
+                <field name="odoo_amount" sum="Total"/>
+                <field name="status"/>
+                <field name="escrow_id"/>
+                <field name="date_first" optional="hide"/>
+                <field name="date_last" optional="show"/>
+                <field name="line_count" optional="hide"/>
+                <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_fee_invoice_item_form" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.item.form</field>
+        <field name="model">omni.shopee.fee.invoice.item</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="invoice_id"/>
+                            <field name="order_sn"/>
+                            <field name="fee_type"/>
+                            <field name="status"/>
+                            <field name="escrow_id"/>
+                        </group>
+                        <group>
+                            <field name="billed_amount"/>
+                            <field name="refund_amount"/>
+                            <field name="odoo_amount"/>
+                            <field name="date_first"/>
+                            <field name="date_last"/>
+                            <field name="line_count"/>
+                            <field name="currency_id" invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_fee_invoice_item_search" model="ir.ui.view">
+        <field name="name">omni.shopee.fee.invoice.item.search</field>
+        <field name="model">omni.shopee.fee.invoice.item</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="order_sn"/>
+                <field name="invoice_id"/>
+                <filter name="missing" string="Missing in Odoo" domain="[('status', '=', 'missing_in_odoo')]"/>
+                <filter name="mismatch" string="Amount Mismatch" domain="[('status', '=', 'amount_mismatch')]"/>
+                <filter name="refunds" string="With Fee Refunds" domain="[('refund_amount', '>', 0)]"/>
+                <group>
+                    <filter name="group_status" string="Reconciliation" context="{'group_by': 'status'}"/>
+                    <filter name="group_fee_type" string="Fee Type" context="{'group_by': 'fee_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+</odoo>
