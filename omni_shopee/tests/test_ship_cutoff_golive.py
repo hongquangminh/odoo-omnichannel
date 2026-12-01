@@ -89,7 +89,7 @@ class TestShipCutoffGoLive(ShipCutoffCase):
         result = self.dry_run(cutoff=cutoff_str, mode='empty_production')
         self.assertEqual(result['decisions']['skip:shipped_before_cutoff'], 2)
         self.assertEqual(result['cutoff_utc'], cutoff_str)
-        fixed_str = '2026-11-30 17:00:00'
+        fixed_str = fields.Datetime.to_string(self.cutoff + timedelta(hours=1))
         res_fixed = self.dry_run(cutoff=fixed_str, mode='empty_production')
         self.assertEqual(res_fixed['decisions']['skip:shipped_before_cutoff'], 3)
         self.assertEqual(res_fixed['cutoff_utc'], fixed_str)
