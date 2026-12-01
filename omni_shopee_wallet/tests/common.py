@@ -22,7 +22,72 @@ from odoo.addons.omni_shopee_payment.tests.escrow_fixtures import (  # pylint: d
 
 from ..wallet_normalizer import normalize_wallet_tx
 
-__all__ = ['RELEASE_TS', 'ShopeeWalletCase', 'WalletSyncCase']
+__all__ = ['RELEASE_TS', 'ShopeeWalletCase', 'WalletSyncCase', 'purge_committed']
+
+
+MAIL_MODELS = ('account.move', 'account.payment', 'sale.order', 'omni.shopee.escrow', 'omni.shopee.wallet.transaction',
+               'omni.store')
+
+
+def purge_committed(env, ids):
+    """Remove every row a committed wallet fixture left behind. ``ids`` names what the fixture created outside its
+    company: ``company`` (the fixture's own company, which owns all the business rows), and optionally ``users``,
+    ``partners``, ``journals``, ``accounts``, ``products`` and ``jobs`` (queue job uuids). The caller commits.
+
+    The wallet guards refuse deleting booked transactions and posted documents on purpose, so the business rows
+    are removed with SQL in foreign-key order (one sequence for every committed case); only generic records
+    (store, journal, account, user, partner) go through the ORM."""
+    cr = env.cr
+    company = ids['company']
+
+    def column(sql, *params):
+        cr.execute(sql, params)
+        return [row[0] for row in cr.fetchall()]
+
+    stores = column('SELECT id FROM omni_store WHERE company_id = %s', company)
+    txs = column('SELECT id FROM omni_shopee_wallet_transaction WHERE store_id = ANY(%s)', stores)
+    escrows = column('SELECT id FROM omni_shopee_escrow WHERE store_id = ANY(%s)', stores)
+    found = {
+        'account.move': column('SELECT id FROM account_move WHERE company_id = %s', company),
+        'account.payment': column('SELECT id FROM account_payment WHERE company_id = %s', company),
+        'sale.order': column('SELECT id FROM sale_order WHERE company_id = %s', company),
+        'omni.shopee.escrow': escrows, 'omni.shopee.wallet.transaction': txs, 'omni.store': stores,
+    }
+    for model in MAIL_MODELS:
+        cr.execute('DELETE FROM mail_message WHERE model = %s AND res_id = ANY(%s)', [model, found[model]])
+        cr.execute('DELETE FROM mail_followers WHERE res_model = %s AND res_id = ANY(%s)', [model, found[model]])
+        cr.execute('DELETE FROM mail_activity WHERE res_model = %s AND res_id = ANY(%s)', [model, found[model]])
+    cr.execute('UPDATE omni_shopee_wallet_transaction SET booking_id = NULL, payment_id = NULL, escrow_id = NULL, '
+               'manual_move_id = NULL, related_tx_id = NULL WHERE id = ANY(%s)', [txs])
+    cr.execute('DELETE FROM omni_shopee_wallet_booking WHERE wallet_tx_id = ANY(%s)', [txs])
+    cr.execute('UPDATE omni_shopee_wallet_order_lock SET suspense_tx_id = NULL WHERE store_id = ANY(%s)', [stores])
+    cr.execute('DELETE FROM omni_shopee_wallet_transaction WHERE id = ANY(%s)', [txs])
+    for table in ('order_lock', 'dirty_date', 'account_map', 'sync_state'):
+        cr.execute(f'DELETE FROM omni_shopee_wallet_{table} WHERE store_id = ANY(%s)', [stores])  # noqa: S608
+    cr.execute('UPDATE omni_shopee_escrow SET settlement_id = NULL, payment_id = NULL WHERE id = ANY(%s)', [escrows])
+    cr.execute('DELETE FROM omni_shopee_escrow_settlement WHERE escrow_id = ANY(%s)', [escrows])
+    cr.execute('DELETE FROM omni_shopee_escrow WHERE id = ANY(%s)', [escrows])
+    cr.execute('DELETE FROM account_partial_reconcile WHERE company_id = %s', [company])
+    cr.execute('DELETE FROM account_move_line WHERE company_id = %s', [company])
+    cr.execute('UPDATE account_move SET origin_payment_id = NULL WHERE company_id = %s', [company])
+    cr.execute('DELETE FROM account_payment WHERE company_id = %s', [company])
+    cr.execute('DELETE FROM account_move WHERE company_id = %s', [company])
+    cr.execute('DELETE FROM sale_order WHERE company_id = %s', [company])
+    cr.execute('DELETE FROM omni_external_mapping WHERE store_id = ANY(%s)', [stores])
+    env['product.product'].browse(ids.get('products', [])).exists().unlink()
+    cr.execute('DELETE FROM queue_job WHERE company_id = %s OR uuid = ANY(%s)', [company, list(ids.get('jobs', ()))])
+    stores = env['omni.store'].browse(stores)
+    actions = (stores.inventory_cron_id | stores.receive_orders_cron_id).ir_actions_server_id
+    stores.unlink()
+    actions.unlink()
+    env['account.journal'].browse(ids.get('journals', [])).exists().unlink()
+    env['res.users'].browse(ids.get('users', [])).exists().unlink()
+    cr.execute('UPDATE res_company SET transfer_account_id = NULL WHERE id = %s', [company])
+    cr.execute('UPDATE res_partner SET property_account_receivable_id = NULL, property_account_payable_id = NULL '
+               'WHERE id = ANY(%s)', [ids.get('partners', [])])
+    env['account.account'].browse(ids.get('accounts', [])).exists().unlink()
+    cr.execute('DELETE FROM res_company WHERE id = %s', [company])
+    env['res.partner'].browse(ids.get('partners', [])).exists().unlink()
 
 
 class ShopeeWalletCase(ShopeePaymentCase):
@@ -138,6 +203,15 @@ class ShopeeWalletCase(ShopeePaymentCase):
         escrow = self.sync(order_sn)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         return order, escrow
+
+    def late_refund(self, order_sn):
+        """Escrow posted, then a return credit note posted after it (flagged, still open)."""
+        order, escrow = self.settle_escrow(order_sn)
+        return_so = self.make_return(order, 'RW1', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        refund = return_so.invoice_ids.filtered(lambda move: move.move_type == 'out_refund')
+        self.assertTrue(escrow.post_release_return)
+        return escrow, refund
 
     def init_opening(self, balance=0.0):
         self.wallet_state.sudo().write({

@@ -1,25 +1,34 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=import-error,no-name-in-module,protected-access,abstract-method
+# pylint: disable=import-error,no-name-in-module,protected-access,abstract-method,no-member
 """Wallet transaction ledger: one row per Shopee wallet movement, frozen once matched or booked."""
+import logging
 from contextlib import contextmanager
 from datetime import timedelta
 
 import psycopg2.errors
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import SQL
 
 from odoo.addons.omni_shopee.exceptions import raise_transient_error
 
 from ..const import (
     DIRTY_TRIGGER_FIELDS,
+    ENTRY_TYPES,
+    ESCROW_TYPES,
     FROZEN_FIELDS,
     GRANTS_KEY,
     REVIEW_KINDS,
     SKIP_REASONS,
+    T_RR,
+    T_WD_COMPLETED,
+    T_WD_CREATED,
     WALLET_STATES,
 )
+
+_logger = logging.getLogger(__name__)
+BUSINESS_ERRORS = (UserError, ValidationError, AccessError)
 
 
 class OmniShopeeWalletTransaction(models.Model):
@@ -245,3 +254,111 @@ class OmniShopeeWalletTransaction(models.Model):
             lock = lock._acquire(self.store_id, self.order_sn)
         self._lock_tx()
         return lock
+
+    # -- the job shell -----------------------------------------------------------------------------------
+    @api.model
+    def _job_prepare_context_before_enqueue_keys(self):
+        # Without company_id the stored job reads env.company when it loads, which fails for a revoked company
+        # before the job can run; with it the job loads and _check_job_actor refuses it.
+        return tuple(super()._job_prepare_context_before_enqueue_keys()) + ('company_id',)
+
+    def _job_scoped(self):
+        """Run in the transaction's company whatever the caller's current one is. ``company_id`` is queue_job's own
+        key (it fills ``queue.job.company_id``), so it is dropped from the context: core and OCA code read it as a
+        default and must not see it."""
+        self.ensure_one()
+        context = {key: value for key, value in self.env.context.items() if key != 'company_id'}
+        # pylint: disable-next=context-overridden
+        return self.with_context(context).with_company(self.company_id)  # replaces the context: a key must go
+
+    def _check_job_actor(self):
+        """The user who runs a wallet job must still hold the accounting group and the transactions' companies.
+        A refusal is an ``AccessError`` raised outside any ``try``: the job fails and nothing is booked."""
+        if not self.env.user.has_group('account.group_account_user'):
+            raise AccessError(self.env._('Only accounting users may process Shopee wallet transactions.'))
+        for tx in self:
+            # sudo: only the company is read; a user who lost the company cannot read the transaction itself.
+            if tx.sudo().company_id not in self.env.companies:
+                raise AccessError(self.env._('The wallet transaction does not belong to an allowed company.'))
+        self.check_access('read')
+
+    def _shopee_wallet_process(self):
+        """Job: run the handler of each transaction as the user who queued the job. A busy lock raises
+        ``RetryableJobError`` inside a job, which is not a business error: it propagates and the queue retries."""
+        self._check_job_actor()
+        for tx in self:
+            tx._job_scoped()._process_one()
+
+    def _process_one(self):
+        self.ensure_one()
+        if self.pre_start or self.state != 'new':
+            return
+        if not self.store_id._shopee_wallet_state().opening_set:
+            _logger.info('Shopee wallet %s: opening balance not set yet, transaction kept new', self.transaction_id)
+            return
+        try:
+            with self.env.cr.savepoint():
+                self._dispatch()
+        except BUSINESS_ERRORS as ex:
+            self.env['omni.store']._omni_reraise_if_transient(ex)  # empty recordset: no store read
+            self._lock_tx()
+            if self.state == 'new':
+                self._to_review('other', self.env._('Could not be processed: %s', ex.args[0] if ex.args else ex))
+
+    def _shopee_wallet_rematch(self):
+        """Job: match an escrow transaction left under review ``no_escrow`` to the escrow posted since. Matching
+        only: whatever the escrow looks like now, this path never books suspense (a user decision)."""
+        self._check_job_actor()
+        for tx in self:
+            tx._job_scoped()._rematch_one()
+
+    def _rematch_candidate(self):
+        """Depends on the transaction only: the payment state is judged by ``_match_escrow``, so a cancelled
+        payment ends in ``amount_mismatch`` instead of waiting under ``no_escrow`` forever."""
+        return bool(not self.pre_start and self.state == 'to_review' and self.review_kind == 'no_escrow'
+                    and self.transaction_type in ESCROW_TYPES)
+
+    def _rematch_one(self):
+        self.ensure_one()
+        if not self._rematch_candidate() or not self.store_id._shopee_wallet_state().opening_set:
+            return
+        escrow = self._find_escrow()
+        if not escrow or escrow.state != 'posted' or not escrow.payment_id:
+            return
+        self._lock_chain(escrow)  # same frame as the handler: escrow, order lock, transaction
+        if not self._rematch_candidate() or escrow.state != 'posted' or not escrow.payment_id:
+            return  # changed while we waited for the locks
+        self._match_escrow(escrow)  # matched, or to_review amount_mismatch
+
+    def _wallet_config_problem(self):
+        missing = self.store_id._shopee_wallet_config_missing()
+        return self.env._('Missing configuration: %s', '; '.join(missing)) if missing else False
+
+    def _wallet_handler(self):
+        """Handler of the transaction's type; None: unknown type."""
+        ttype = self.transaction_type
+        if ttype in ESCROW_TYPES:
+            return self._handle_escrow
+        if ttype == T_RR:
+            return self._handle_rr
+        if ttype in ENTRY_TYPES:
+            return self._handle_entry
+        if ttype == T_WD_CREATED:
+            return self._handle_withdrawal_created
+        if ttype == T_WD_COMPLETED:
+            return self._handle_withdrawal_completed
+        return None
+
+    def _dispatch(self):
+        if self.transaction_type != T_WD_COMPLETED and self.currency_id.is_zero(self.amount):
+            self._lock_tx()
+            if self.state == 'new':
+                self._wallet_write({'state': 'skipped', 'skip_reason': 'no_action'})
+            return
+        handler = self._wallet_handler()
+        if handler:
+            handler()
+            return
+        self._lock_tx()
+        if self.state == 'new':
+            self._to_review('unknown_type', self.env._('Unsupported transaction type: %s', self.transaction_type))
