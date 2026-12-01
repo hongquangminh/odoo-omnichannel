@@ -112,3 +112,13 @@ class TestWalletCurrencyUsd(ShopeeWalletCase):
     def test_wallet_currency_is_always_vnd(self):
         self.assertNotEqual(self.company.currency_id, self.env.ref('base.VND'))
         self.assertEqual(self.shopee_store._shopee_wallet_currency(), self.env.ref('base.VND'))
+
+    def test_wallet_is_vnd_whatever_the_company_currency(self):
+        vnd = self.env.ref('base.VND')
+        self.assertEqual(self.shopee_store._shopee_wallet_currency(), vnd)
+        with self.assertRaisesRegex(UserError, 'VND'):
+            self.shopee_store.shopee_wallet_sync_enabled = True
+        self.wallet.currency_id = vnd
+        self.enable_sync()
+        tx = self.make_tx('FSF_COST_PASSING_DEDUCT', -37700)
+        self.assertEqual(tx.currency_id, vnd)

@@ -16,6 +16,8 @@ from odoo.addons.omni_shopee_payment.tests.escrow_fixtures import (  # pylint: d
     ESCROW_FIXTURES,
 )
 
+from ..wallet_normalizer import normalize_wallet_tx
+
 __all__ = ['RELEASE_TS', 'ShopeeWalletCase']
 
 
@@ -49,6 +51,18 @@ class ShopeeWalletCase(ShopeePaymentCase):
             'shopee_wallet_bank_journal_id': cls.bank.id,
         })
         cls.manager_plain = cls.manager
+        cls.billing = new_test_user(
+            cls.env, login='wallet_billing', groups='account.group_account_invoice',
+            company_id=cls.company.id, company_ids=[Command.set(cls.company.ids)],
+        )
+        cls.accountant_b = new_test_user(
+            cls.env, login='wallet_accountant_b', groups='account.group_account_user',
+            company_id=cls.company_b.id, company_ids=[Command.set(cls.company_b.ids)],
+        )
+        cls.acc_manager_b = new_test_user(
+            cls.env, login='wallet_acc_manager_b', groups='account.group_account_manager',
+            company_id=cls.company_b.id, company_ids=[Command.set(cls.company_b.ids)],
+        )
         cls.cron_operator = new_test_user(
             cls.env, login='wallet_cron_operator',
             groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
@@ -93,6 +107,33 @@ class ShopeeWalletCase(ShopeePaymentCase):
 
     def enable_sync(self):
         self.shopee_store.shopee_wallet_sync_enabled = True
+
+    @classmethod
+    def raw_tx(cls, ttype, amount, ts=RELEASE_TS, order_sn='', balance=0.0, **extra):
+        """A raw wallet row shaped like the adapter's output; IDs keep their original integer type."""
+        cls._next_id += 1
+        return {
+            'transaction_id': cls._next_id, 'status': 'COMPLETED', 'wallet_type': 'shopee_pay',
+            'transaction_type': ttype, 'amount': amount, 'current_balance': balance, 'create_time': ts,
+            'order_sn': order_sn, 'reason': extra.pop('reason', ''), 'description': extra.pop('description', ''),
+            'transaction_fee': extra.pop('transaction_fee', 0), 'withdrawal_id': extra.pop('withdrawal_id', 0),
+            **extra,
+        }
+
+    def make_tx(self, ttype, amount, ts=RELEASE_TS, order_sn='', pre_start=False, **extra):
+        """Store one transaction without the API; the opening balance is set first when needed."""
+        if not self.wallet_state.opening_set and not pre_start:
+            self.init_opening()
+        item = normalize_wallet_tx(self.raw_tx(ttype, amount, ts, order_sn, **extra))
+        return self.Tx.sudo().create(self.shopee_store._shopee_wallet_tx_vals(item, pre_start=pre_start))
+
+    def settle_escrow(self, order_sn):
+        """Order, invoice and a posted escrow with its payment, through the real slice 2 flow."""
+        order = self.make_order(order_sn, self.invoice_amount(order_sn))
+        self.invoice(order)
+        escrow = self.sync(order_sn)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        return order, escrow
 
     def init_opening(self, balance=0.0):
         self.wallet_state.sudo().write({

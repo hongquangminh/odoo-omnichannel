@@ -2,10 +2,13 @@
 # pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
 """Wallet accounting settings of a store, read without granting access to store operations."""
 
+from datetime import datetime, timezone
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from ..const import WALLET_CURRENCY
+from ..wallet_normalizer import sequence_key
 
 
 class OmniStoreWallet(models.Model):
@@ -70,6 +73,35 @@ class OmniStoreWallet(models.Model):
         line = self._shopee_wallet_settings()['type_accounts'].filtered(
             lambda mapping: mapping.transaction_type == transaction_type)[:1]
         return line.account_id or self._shopee_payment_settings()['fee_clearing_account']
+
+    def _shopee_wallet_tx_vals(self, item, pre_start=False, chain_note=False):
+        """Ledger values of one normalized wallet item."""
+        self.ensure_one()
+        created = datetime.fromtimestamp(item['create_time'], tz=timezone.utc).replace(tzinfo=None)
+        vals = {
+            'store_id': self.id,
+            'transaction_id': str(item['transaction_id']),
+            'sequence_key': sequence_key(item['transaction_id']),
+            'create_time': created,
+            'local_date': self._shopee_local_date(created),
+            'transaction_type': item['transaction_type'],
+            'status': item['status'],
+            'currency_id': self._shopee_wallet_currency().id,
+            'amount': item['amount'],
+            'current_balance': item['current_balance'],
+            'order_sn': item['order_sn'] or False,
+            'withdrawal_id': item['withdrawal_id'] or False,
+            'reason': item['reason'] or False,
+            'description': item['description'] or False,
+            'transaction_fee': item['transaction_fee'],
+            'raw_data': item['raw_data'],
+            'pre_start': pre_start,
+            'chain_ok': not pre_start,
+            'chain_break_note': chain_note or False,
+        }
+        if pre_start:
+            vals.update(state='skipped', skip_reason='pre_start')
+        return vals
 
     @api.onchange('shopee_wallet_sync_enabled')
     def _onchange_shopee_wallet_sync_enabled(self):

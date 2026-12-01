@@ -3,7 +3,7 @@
 """Wallet sync cursor and opening balance of one store."""
 import psycopg2
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class OmniShopeeWalletSyncState(models.Model):
@@ -12,11 +12,13 @@ class OmniShopeeWalletSyncState(models.Model):
     _name = 'omni.shopee.wallet.sync.state'
     _description = 'Shopee Wallet Sync State'
     _inherit = ['mail.thread', 'mail.activity.mixin']
+    _mail_post_access = 'read'
     _rec_name = 'store_id'
 
     store_id = fields.Many2one('omni.store', required=True, ondelete='cascade', index=True)
     company_id = fields.Many2one(related='store_id.company_id', store=True)
-    store_name = fields.Char(related='store_id.name', string='Store Name')
+    # Stored so accountants, who cannot read stores, still see and search the label; the id tells twins apart.
+    store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
     last_create_time = fields.Datetime(string='Synchronized Up To', readonly=True)
     opening_balance = fields.Float(string='Opening Wallet Balance', readonly=True)
     opening_set = fields.Boolean(string='Opening Balance Set', readonly=True)
@@ -26,6 +28,11 @@ class OmniShopeeWalletSyncState(models.Model):
     break_accepted_note = fields.Text(string='Reason for Accepting the Break', readonly=True)
 
     _store_unique = models.Constraint('unique(store_id)', 'Each store can have only one wallet sync state.')
+
+    @api.depends('store_id.name')
+    def _compute_store_name(self):
+        for state in self:
+            state.store_name = f'{state.store_id.name} (#{state.store_id.id})'
 
     def _lock(self):
         """Row lock for one sync run; ``False`` when another run holds it."""

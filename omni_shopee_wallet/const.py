@@ -3,44 +3,40 @@
 
 import re
 
-from odoo.tools.translate import LazyTranslate
-
-_lt = LazyTranslate(__name__)
-
 WALLET_STATES = [
-    ('new', _lt('New')),
-    ('matched', _lt('Matched')),
-    ('booked', _lt('Booked')),
-    ('to_review', _lt('To Review')),
-    ('skipped', _lt('Skipped')),
+    ('new', 'New'),
+    ('matched', 'Matched'),
+    ('booked', 'Booked'),
+    ('to_review', 'To Review'),
+    ('skipped', 'Skipped'),
 ]
 SKIP_REASONS = [
-    ('manual', _lt('Handled Manually')),
-    ('no_action', _lt('No Accounting Action')),
-    ('pre_start', _lt('Before Opening Date')),
+    ('manual', 'Handled Manually'),
+    ('no_action', 'No Accounting Action'),
+    ('pre_start', 'Before Opening Date'),
 ]
 REVIEW_KINDS = [
-    ('no_escrow', _lt('Escrow Not Available')),
-    ('escrow_review', _lt('Escrow Requires Review')),
-    ('amount_mismatch', _lt('Amount Mismatch')),
-    ('credit_note', _lt('Credit Note')),
-    ('config', _lt('Missing Configuration')),
-    ('unknown_type', _lt('Unsupported Transaction Type')),
-    ('other', _lt('Other')),
+    ('no_escrow', 'Escrow Not Available'),
+    ('escrow_review', 'Escrow Requires Review'),
+    ('amount_mismatch', 'Amount Mismatch'),
+    ('credit_note', 'Credit Note'),
+    ('config', 'Missing Configuration'),
+    ('unknown_type', 'Unsupported Transaction Type'),
+    ('other', 'Other'),
 ]
 SUSPENSE_REVIEW_KINDS = ('no_escrow', 'escrow_review', 'unknown_type')
 BOOKING_KINDS = [
-    ('credit_note', _lt('Close Credit Note')),
-    ('credit_note_diff', _lt('Close Credit Note with Difference')),
-    ('entry', _lt('Wallet Entry')),
-    ('withdrawal', _lt('Withdrawal')),
-    ('suspense', _lt('Suspense Account')),
+    ('credit_note', 'Close Credit Note'),
+    ('credit_note_diff', 'Close Credit Note with Difference'),
+    ('entry', 'Wallet Entry'),
+    ('withdrawal', 'Withdrawal'),
+    ('suspense', 'Suspense Account'),
 ]
 CREDIT_NOTE_KINDS = ('credit_note', 'credit_note_diff')
 BALANCE_STATUSES = [
-    ('ok', _lt('Matched')),
-    ('pending', _lt('Pending')),
-    ('mismatch', _lt('Mismatch')),
+    ('ok', 'Matched'),
+    ('pending', 'Pending'),
+    ('mismatch', 'Mismatch'),
 ]
 
 T_ESCROW_ADD = 'ESCROW_VERIFIED_ADD'
@@ -59,6 +55,8 @@ ENTRY_TYPE_SELECTION = [
     (T_RETURN_COMP, 'Return Compensation'),
 ]
 WALLET_PAYMENT_STATES = ('paid', 'reconciled')
+WALLET_MOVE_IDENTITY_FIELDS = ('partner_id', 'company_id', 'currency_id', 'move_type', 'journal_id')
+GRANTS_KEY = 'omni_shopee_wallet_grants'
 
 FROZEN_FIELDS = frozenset({
     'store_id', 'transaction_id', 'sequence_key', 'create_time', 'local_date', 'transaction_type', 'status',
