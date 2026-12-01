@@ -1,0 +1,413 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
+"""Hourly wallet sync: strict slices, watermark, alerts and the narrow except policy."""
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import psycopg2
+
+from odoo.exceptions import AccessError
+from odoo.tools import mute_logger
+
+from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
+from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
+
+from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, T_ESCROW_ADD, T_FSF
+from .common import WalletSyncCase
+
+DAY = 86400
+CLOCK = 'odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync.time'
+LOGGER = 'odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync'
+MARKER = 'LEAKMARK990101'
+
+
+class TestWalletSync(WalletSyncCase):
+
+    def test_first_sync_pre_start_opening_and_ledger(self):
+        pre = self.raw_tx(T_ESCROW_ADD, 70, ts=self.start_ts - 1, balance=1000, order_sn='990101PRE1')
+        items = [pre] + self.chain(
+            1000,
+            [(10, T_FSF, -30), (20, T_ESCROW_ADD, 100), (30, T_FSF, -5), (40, T_FSF, -1)],
+        )
+        with self.serve(items):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        pre_tx = self.Tx.search([('transaction_id', '=', str(pre['transaction_id']))])
+        self.assertEqual((pre_tx.pre_start, pre_tx.state, pre_tx.skip_reason), (True, 'skipped', 'pre_start'))
+        self.assertEqual(len(self.ledger()), 4)
+        self.assertTrue(all(self.ledger().mapped('chain_ok')))
+        state = self.wallet_state
+        self.assertTrue(state.opening_set)
+        self.assertEqual(state.opening_balance, 1000)
+        self.assertGreater(state.last_create_time, self.ledger()[-1].create_time)
+
+    def test_pre_start_capture_spans_runs_before_start(self):
+        pre = [self.raw_tx(T_ESCROW_ADD, 10, ts=self.start_ts - offset, balance=0, order_sn=f'990101PRE{offset}')
+               for offset in (5 * DAY // 2, 3 * DAY // 2, DAY // 2)]
+        items = pre + self.chain(1000, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        pre_ids = sorted(str(item['transaction_id']) for item in pre)
+
+        def stored_pre():
+            return self.Tx.search([('store_id', '=', self.shopee_store.id), ('pre_start', '=', True)])
+
+        with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: self.start_ts - 2 * DAY)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())  # enabled two days before the start
+        self.assertEqual(stored_pre().mapped('transaction_id'), pre_ids[:1])
+        self.assertFalse(self.wallet_state.opening_set)
+        with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: self.start_ts + DAY)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(sorted(stored_pre().mapped('transaction_id')), pre_ids)  # none lost, none twice
+        self.assertEqual(len(self.ledger()), 2)
+        self.assertEqual((self.wallet_state.opening_set, self.wallet_state.opening_balance), (True, 1000))
+        with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: self.start_ts + 2 * DAY)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())  # opening set: back to the normal window
+        self.assertEqual(len(stored_pre()) + len(self.ledger()), 5)
+
+    def test_resync_with_overlap_adds_nothing(self):
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        with self.serve(items):
+            self.shopee_store._shopee_wallet_sync()
+            self.shopee_store._shopee_wallet_sync()
+        self.assertEqual(len(self.ledger()), 2)
+
+    def test_break_keeps_prefix_and_watermark(self):
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -7), (40, T_FSF, -1)])
+        items[2]['current_balance'] += 3  # Shopee shows a gap before the third transaction
+        with self.serve(items):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(
+            self.ledger().mapped('transaction_id'),
+            [str(items[0]['transaction_id']), str(items[1]['transaction_id'])],
+        )
+        state = self.wallet_state
+        self.assertEqual(state.last_create_time, self.utc(items[1]['create_time']))
+        self.assertEqual((state.break_count, state.break_tx_ref), (1, str(items[2]['transaction_id'])))
+        self.assertIn(str(items[2]['transaction_id']), state.break_info)
+
+    def test_first_slice_break_stores_opening_with_prefix(self):
+        items = self.chain(500, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        items[1]['current_balance'] += 1
+        with self.serve(items):
+            self.shopee_store._shopee_wallet_sync()
+        state = self.wallet_state
+        self.assertEqual((state.opening_set, state.opening_balance), (True, 500))
+        self.assertEqual(len(self.ledger()), 1)
+
+    def test_failure_before_commit_stores_nothing_then_resumes(self):
+        items = self.chain(500, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        Store = type(self.shopee_store)
+        original = Store._shopee_wallet_tx_vals
+        calls = []
+
+        def flaky(store, item, pre_start=False, chain_note=False):
+            calls.append(item['transaction_id'])
+            if len(calls) == 2:
+                raise RuntimeError('crash after the opening balance was computed')
+            return original(store, item, pre_start=pre_start, chain_note=chain_note)
+
+        with self.serve(items), patch.object(Store, '_shopee_wallet_tx_vals', autospec=True, side_effect=flaky):
+            with self.assertRaises(RuntimeError), self.env.cr.savepoint():
+                self.shopee_store._shopee_wallet_sync()
+        self.env.invalidate_all()
+        self.assertFalse(self.wallet_state.opening_set)
+        self.assertFalse(self.ledger())
+        with self.serve(items):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 2)
+        self.assertEqual(self.wallet_state.opening_balance, 500)
+
+    def test_page_error_keeps_watermark(self):
+        first_slice_from = self.start_ts - 3 * DAY
+        second_slice_from = first_slice_from + 14 * DAY
+        items = self.chain(0, [(10, T_FSF, -30), (12 * DAY, T_FSF, -5)])  # second item in the second slice
+        self.failing.add((second_slice_from, 1))
+        with self.serve(items):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 1)
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(second_slice_from))
+        self.failing.clear()
+        with self.serve(items):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 2)
+
+    def test_third_break_alerts_once_for_one_valid_recipient(self):
+        self.set_alert_user()
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        items[1]['current_balance'] += 3
+        with self.serve(items):
+            for _run in range(2):
+                self.shopee_store._shopee_wallet_sync()
+            self.assertFalse(self.alerts(ALERT_BREAK))
+            self.shopee_store._shopee_wallet_sync()
+            self.shopee_store._shopee_wallet_sync()
+        activities = self.alerts(ALERT_BREAK)
+        self.assertEqual(len(activities), 1)
+        self.assertEqual(activities.user_id, self.accountant)
+        self.assertEqual(self.wallet_state.break_count, 4)
+
+    def test_busy_sync_skips(self):
+        State = type(self.wallet_state)
+        with self.serve(self.chain(0, [(10, T_FSF, -30)])), \
+                patch.object(State, '_lock', autospec=True, return_value=False):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.ledger())
+        self.assertFalse(self.requests)
+
+    def test_a_slice_with_too_many_pages_is_split_until_it_fits(self):
+        items = self.chain(1000, [(day * 86400 + 10, T_FSF, -1) for day in range(6)])
+        with patch.object(shopee_const, 'WALLET_LIST_MAX_PAGES', 2):
+            with self.serve(items):
+                self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 6)
+
+    def test_a_reduced_slice_is_kept_for_the_following_slices(self):
+        from ..models.omni_store_wallet_sync import WalletListingIncomplete  # pylint: disable=import-outside-toplevel
+        items = self.chain(1000, [(day * 86400 + 10, T_FSF, -1) for day in range(6)])
+        Model = type(self.shopee_store)
+        original = Model._shopee_wallet_list_window
+        attempts = []
+
+        def window(rec, time_from, time_to):
+            attempts.append(time_to - time_from)
+            if time_to - time_from > 3 * DAY:  # Shopee cannot list a window longer than 3 days in one go
+                raise WalletListingIncomplete('too many pages')
+            return original(rec, time_from, time_to)
+
+        with patch.object(Model, '_shopee_wallet_list_window', window), self.serve(items):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 6)
+        self.assertEqual(attempts.count(shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * DAY), 1)
+
+    def test_a_slice_too_dense_at_one_hour_stops_and_alerts_once(self):
+        self.set_alert_user()
+        items = self.chain(1000, [(10 * k, T_FSF, -1) for k in range(6)])
+        with patch.object(shopee_const, 'WALLET_LIST_MAX_PAGES', 2):
+            with self.serve(items):
+                self.shopee_store._shopee_wallet_sync()
+                result = self.shopee_store._shopee_wallet_sync()
+        self.assertFalse(result)
+        # the empty slices before the dense hour are stored and move the watermark; it must stay before the
+        # unread dense slice, whose items are not stored
+        dense_from = self.utc(min(i['create_time'] for i in items))
+        self.assertLessEqual(self.wallet_state.last_create_time, dense_from)
+        self.assertFalse(self.Tx.search([('transaction_id', 'in', [str(i['transaction_id']) for i in items])]))
+        activities = self.alerts(ALERT_STALLED)
+        self.assertEqual(len(activities), 1)
+        self.assertEqual(activities.summary, 'Shopee wallet sync stopped')
+        self.assertFalse(self.alerts(ALERT_STALLED, self.shopee_store))  # never on the store
+        # an accountant outside Omnichannel is the assignee and can open the alert on the sync state
+        self.assertEqual(activities.user_id, self.accountant)
+        self.assertFalse(self.accountant.has_group('omni_core.group_omni_user'))
+        visible = self.env['mail.activity'].with_user(self.accountant).search([
+            ('res_model', '=', self.wallet_state._name), ('res_id', '=', self.wallet_state.id)])
+        self.assertEqual(visible, activities)
+        self.assertTrue(self.wallet_state.with_user(self.accountant).has_access('read'))
+
+    def test_wallet_transactions_created_in_batch_with_mail_nolog(self):
+        pre = self.raw_tx(T_ESCROW_ADD, 70, ts=self.start_ts - 1, balance=1000, order_sn='990101PRE1')
+        items = [pre] + self.chain(1000, [(10, T_FSF, -30), (20, T_ESCROW_ADD, 100)])
+        created_batches = []
+        original_create = type(self.Tx).create
+
+        def spy_create(records, vals_list):
+            created_batches.append((records.env.context.get('mail_create_nolog'), vals_list))
+            return original_create(records, vals_list)
+
+        with self.serve(items), patch.object(type(self.Tx), 'create', autospec=True, side_effect=spy_create):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+
+        self.assertEqual(len(created_batches), 2)
+        for mail_nolog, vals in created_batches:
+            self.assertTrue(mail_nolog)
+            self.assertIsInstance(vals, list)
+        self.assertEqual(len(created_batches[0][1]), 1)
+        self.assertEqual(len(created_batches[1][1]), 2)
+
+
+class TestWalletSyncStrict(WalletSyncCase):
+    """A slice that was not read or checked whole is dropped whole (spec 5.3)."""
+
+    def first_slice_from(self):
+        return self.start_ts - 3 * DAY
+
+    def test_a_middle_page_without_more_keeps_the_watermark_before_the_slice(self):
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -7)])
+
+        def pages(time_from, _time_to, page_no):
+            if time_from != self.first_slice_from():
+                return {'transaction_list': [], 'more': False}
+            if page_no == 1:
+                return {'transaction_list': items[:2], 'more': True}
+            return {'transaction_list': items[2:], 'more': 'yes'}  # a middle answer without a boolean more
+
+        with self.mock_wallet(pages), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.ledger())
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+        self.assertIn('ShopeeResponseFormatError', ' '.join(logs.output))
+        self.assertIn('field more', ' '.join(logs.output))
+
+    def test_an_empty_object_page_is_a_format_error_and_holds_the_watermark(self):
+        with self.mock_wallet(lambda *_args: {}), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertEqual(self.requests, [(self.first_slice_from(), 1)])  # stopped at the first bad answer
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+        self.assertIn('operation get_wallet_transaction_list', ' '.join(logs.output))
+
+    def test_a_last_page_without_transaction_list_is_a_format_error(self):
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5)])
+
+        def pages(time_from, _time_to, page_no):
+            if time_from != self.first_slice_from():
+                return {'transaction_list': [], 'more': False}
+            if page_no == 1:
+                return {'transaction_list': items, 'more': True}
+            return {'more': False}  # the last page lost its transaction_list
+
+        with self.mock_wallet(pages), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.ledger())
+        self.assertFalse(self.wallet_state.opening_set)
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertIn('field transaction_list', ' '.join(logs.output))
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+
+    def test_a_format_error_in_the_second_slice_keeps_the_first_slice_and_one_alert(self):
+        self.set_alert_user()
+        second_from = self.first_slice_from() + 14 * DAY
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5)])
+
+        def pages(time_from, time_to, _page_no):
+            if time_from > self.start_ts + DAY:  # the second slice, and the same slice of the next run (overlap)
+                return {'transaction_list': [], 'more': 'maybe'}
+            window = [dict(i) for i in items if time_from <= i['create_time'] <= time_to]
+            return {'transaction_list': window, 'more': False}
+
+        with self.mock_wallet(pages):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 2)  # first slice kept
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(second_from))
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)  # two runs, one open activity
+
+    def test_one_invalid_item_drops_the_whole_slice(self):
+        items = self.chain(500, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -1)])
+        del items[1]['amount']
+        with self.serve(items), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))  # not even the valid first item
+        state = self.wallet_state
+        self.assertFalse(state.opening_set)  # the opening is never set from a slice that failed
+        self.assertFalse(state.last_create_time)
+        self.assertIn('WalletFormatError, field amount', ' '.join(logs.output))
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+
+    def test_missing_amount_does_not_become_a_skipped_zero_transaction(self):
+        items = self.chain(0, [(10, T_FSF, -30)])
+        del items[0]['amount']
+        with self.serve(items):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.Tx.search([('transaction_id', '=', str(items[0]['transaction_id']))]))
+        self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))
+
+    def test_alert_and_log_carry_no_payload(self):
+        items = self.chain(500, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        items[0]['reason'] = MARKER
+        items[1]['description'] = MARKER
+        items[1]['amount'] = MARKER  # not a number: the format error names the field, never the value
+        self.set_alert_user()
+        with self.serve(items), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.shopee_store._shopee_wallet_sync()
+        activities = self.alerts(ALERT_FORMAT)
+        self.assertEqual(len(activities), 1)
+        self.assertNotIn(MARKER, activities.note or '')
+        self.assertNotIn(MARKER, activities.summary or '')
+        self.assertNotIn(MARKER, ' '.join(logs.output))
+        self.assertIn('field amount', ' '.join(logs.output))
+        self.assertIn('amount', activities.note)
+        self.assertNotIn(self.shopee_store.name, ' '.join(logs.output))  # the store id, not its name
+
+    def test_api_error_log_has_no_request_id(self):
+        self.failing.add((self.first_slice_from(), 1))
+        with self.serve([]), self.assertLogs(LOGGER, 'WARNING') as logs:
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        text = ' '.join(logs.output)
+        self.assertIn('ShopeeAPIError', text)
+        self.assertIn('get_wallet_transaction_list', text)
+        self.assertNotIn('REQID990101', text)
+        self.assertNotIn('error_server', text)
+        self.assertFalse(self.alerts(ALERT_FORMAT))
+        self.assertFalse(self.wallet_state.last_create_time)
+
+    def test_a_database_error_inside_the_listing_is_not_swallowed(self):
+        Store = type(self.shopee_store)
+        cr = self.env.cr
+
+        def broken(_store, _time_from, _time_to):
+            cr.execute('SELECT 1/0')  # a real PostgreSQL error, not a Shopee one
+            return []
+
+        with patch.object(Store, '_shopee_wallet_list_window', broken), mute_logger('odoo.sql_db'):
+            with self.assertRaises(psycopg2.Error), cr.savepoint():
+                self.shopee_store._shopee_wallet_sync()
+                # reached only when the sync swallowed the error: fail cleanly and roll the savepoint back
+                self.fail('the sync returned instead of letting the PostgreSQL error escape')
+        # the savepoint is rolled back: the aborted transaction is usable again
+        self.env.invalidate_all()
+        self.assertFalse(self.wallet_state.last_create_time)  # the watermark did not move
+        self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))  # nothing half written
+
+    def test_a_retryable_job_error_is_not_swallowed(self):
+        Store = type(self.shopee_store)
+
+        def busy(_store, _time_from, _time_to):
+            raise RetryableJobError('the store is busy, retry the job later')
+
+        with patch.object(Store, '_shopee_wallet_list_window', busy):
+            with self.assertRaises(RetryableJobError):
+                self.shopee_store._shopee_wallet_sync()
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertFalse(self.alerts(ALERT_FORMAT))
+        self.assertFalse(self.alerts(ALERT_STALLED))
+
+    def test_the_sync_resolves_stalled_and_format_alerts_after_a_full_read(self):
+        self.set_alert_user()
+        with self.serve([]):
+            self.failing.add((self.first_slice_from(), 1))
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        state = self.wallet_state
+        alerts = self.env['omni.shopee.wallet.alert']
+        alerts._notify(state, ALERT_FORMAT, 'format', 'note')
+        alerts._notify(state, ALERT_STALLED, 'stalled', 'note')
+        alerts._notify(state, ALERT_BREAK, 'break', 'note')
+        self.failing.clear()
+        with self.serve([]):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.alerts(ALERT_FORMAT))
+        self.assertFalse(self.alerts(ALERT_STALLED))
+        self.assertEqual(len(self.alerts(ALERT_BREAK)), 1)  # only the manager's acceptance (Task 7) closes it
+
+    def test_the_sync_reads_the_ledger_like_superuser_without_sudo(self):
+        """Reads (anchor, duplicate lookup) run with the cron user's rights and see what superuser sees."""
+        items = self.chain(1000, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        with self.serve(items):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            store = self.shopee_store.with_user(self.cron_operator)
+            state = store._shopee_wallet_state()
+            first = {'create_time': items[1]['create_time'], 'transaction_id': str(items[1]['transaction_id'])}
+            as_user = store._shopee_wallet_anchor(state, first)
+            as_root = self.shopee_store._shopee_wallet_anchor(self.wallet_state, first)
+            self.assertEqual(as_user, as_root)
+            self.assertEqual(as_user, 970)
+            self.assertTrue(store._shopee_wallet_sync())  # a second run as the cron user adds nothing
+        self.assertEqual(len(self.ledger()), 2)
+
+    def test_the_sync_as_the_cron_user_writes_through_narrow_grants_only(self):
+        items = self.chain(1000, [(10, T_FSF, -30)])
+        store = self.shopee_store.with_user(self.cron_operator)
+        with self.serve(items):
+            self.assertTrue(store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 1)
+        with self.assertRaises(AccessError):
+            self.wallet_state.with_user(self.cron_operator).write({'break_count': 9})  # the state stays read-only

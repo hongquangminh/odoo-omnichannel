@@ -3,11 +3,15 @@
 """Shared synthetic fixtures for Shopee wallet tests."""
 
 import copy
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError  # pylint: disable=import-error,no-name-in-module
+from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.omni_shopee_payment.tests.common import (  # pylint: disable=import-error,no-name-in-module
     RELEASE_TS,
     ShopeePaymentCase,
@@ -18,7 +22,7 @@ from odoo.addons.omni_shopee_payment.tests.escrow_fixtures import (  # pylint: d
 
 from ..wallet_normalizer import normalize_wallet_tx
 
-__all__ = ['RELEASE_TS', 'ShopeeWalletCase']
+__all__ = ['RELEASE_TS', 'ShopeeWalletCase', 'WalletSyncCase']
 
 
 class ShopeeWalletCase(ShopeePaymentCase):
@@ -149,3 +153,54 @@ class ShopeeWalletCase(ShopeePaymentCase):
     @staticmethod
     def utc(timestamp):
         return datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
+
+
+class WalletSyncCase(ShopeeWalletCase):
+    """A fake Shopee wallet reached through the real client: only the network call is replaced."""
+
+    def setUp(self):
+        super().setUp()
+        self.start_ts = 1788195600  # 2026-09-01 00:00 Asia/Ho_Chi_Minh
+        self.failing = set()  # (window start, page) that raise
+        self.requests = []
+
+    def chain(self, opening, specs):
+        """Raw items with consistent balances: specs = [(offset_seconds, type, amount), ...]."""
+        items, balance = [], opening
+        for offset, ttype, amount in specs:
+            balance += amount
+            items.append(self.raw_tx(ttype, amount, ts=self.start_ts + offset, balance=balance))
+        return items
+
+    @contextmanager
+    def mock_wallet(self, pages):
+        """Replace ``ShopeeAPIClient._shopee_request`` so the client's own response checks still run."""
+        def request(_client, operation, method='GET', params=None, **kwargs):
+            self.assertEqual((operation, method), ('get_wallet_transaction_list', 'GET'))
+            self.assertTrue(kwargs.get('strict_envelope'))
+            self.requests.append((params['create_time_from'], params['page_no']))
+            return pages(params['create_time_from'], params['create_time_to'], params['page_no'])
+        with patch.object(ShopeeAPIClient, '_shopee_request', autospec=True, side_effect=request):
+            yield
+
+    def serve(self, items, page_size=2):
+        """Fake Shopee: items with create_time in [from, to], ``page_size`` per page (paging exercised)."""
+        def pages(time_from, time_to, page_no):
+            if (time_from, page_no) in self.failing:
+                raise ShopeeAPIError('get_wallet_transaction_list', 'error_server', 'boom', request_id='REQID990101')
+            window = [dict(i) for i in items if time_from <= i['create_time'] <= time_to]
+            return {'transaction_list': window[(page_no - 1) * page_size:page_no * page_size],
+                    'more': len(window) > page_no * page_size}
+        return self.mock_wallet(pages)
+
+    def ledger(self):
+        return self.Tx.search([('store_id', '=', self.shopee_store.id), ('pre_start', '=', False)],
+                              order='create_time, sequence_key')
+
+    def alerts(self, key, record=None):
+        record = record or self.wallet_state
+        return self.env['mail.activity'].sudo().search([
+            ('res_model', '=', record._name), ('res_id', '=', record.id), ('omni_alert_key', '=', key)])
+
+    def set_alert_user(self, user=None):
+        self.shopee_store.alert_user_ids = [(6, 0, (user or self.accountant).ids)]
