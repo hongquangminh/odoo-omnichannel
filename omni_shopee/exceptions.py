@@ -12,6 +12,15 @@ from . import const
 _lt = LazyTranslate(__name__, default_lang='en_US')
 
 
+class ShopeeResponseFormatError(Exception):
+    """Raised when a strict Shopee response has an invalid shape."""
+
+    def __init__(self, operation, field):
+        self.operation = operation
+        self.field = field
+        super().__init__(f'[{operation}] {field}')
+
+
 class ShopeeAPIError(Exception):
     """Raised when Shopee API returns a business error code in response payload."""
 

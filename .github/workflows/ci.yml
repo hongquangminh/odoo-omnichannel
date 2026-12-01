@@ -206,7 +206,7 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 772
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 787
 
   other-modules:
     name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
