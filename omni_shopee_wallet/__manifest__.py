@@ -8,5 +8,8 @@
     'author': 'Minh Hong',
     'license': 'OPL-1',
     'depends': ['omni_shopee_payment'],
-    'data': [],
+    'data': [
+        'security/ir.access.csv',
+        'views/omni_store_views.xml',
+    ],
 }

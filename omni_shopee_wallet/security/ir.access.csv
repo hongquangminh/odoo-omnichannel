@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_wallet_state_user,omni.shopee.wallet.sync.state user,omni.shopee.wallet.sync.state,account.group_account_user,r,
+access_omni_shopee_wallet_state_manager,omni.shopee.wallet.sync.state manager,omni.shopee.wallet.sync.state,account.group_account_manager,r,
+access_omni_shopee_wallet_map_user,omni.shopee.wallet.account.map user,omni.shopee.wallet.account.map,account.group_account_user,r,
+access_omni_shopee_wallet_map_manager,omni.shopee.wallet.account.map manager,omni.shopee.wallet.account.map,account.group_account_manager,crud,
+omni_shopee_wallet_state_company,Shopee wallet allowed companies,omni.shopee.wallet.sync.state,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_wallet_map_company,Shopee wallet allowed companies,omni.shopee.wallet.account.map,,crud,"[('company_id', 'in', company_ids)]"

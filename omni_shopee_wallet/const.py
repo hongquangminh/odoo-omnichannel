@@ -54,9 +54,9 @@ T_WD_COMPLETED = 'WITHDRAWAL_COMPLETED'
 ESCROW_TYPES = (T_ESCROW_ADD, T_ESCROW_MINUS)
 ENTRY_TYPES = (T_FSF, T_ADJ_CENTER, T_RETURN_COMP)
 ENTRY_TYPE_SELECTION = [
-    (T_FSF, _lt('Failed Delivery Shipping Fee (FSF)')),
-    (T_ADJ_CENTER, _lt('Shopee Positive Adjustment')),
-    (T_RETURN_COMP, _lt('Return Compensation')),
+    (T_FSF, 'Failed Delivery Shipping Fee (FSF)'),
+    (T_ADJ_CENTER, 'Shopee Positive Adjustment'),
+    (T_RETURN_COMP, 'Return Compensation'),
 ]
 WALLET_PAYMENT_STATES = ('paid', 'reconciled')
 
