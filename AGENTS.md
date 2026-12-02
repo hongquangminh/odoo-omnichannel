@@ -71,9 +71,9 @@ A PR may be merged only when all of the following hold, even with manual approva
 
 **After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, and compare the tree of that merge commit with the expected tree built by applying the reviewed head PR's changes onto the merge commit's first parent (`<merge_commit>^1`). Record both tree SHAs and the comparison result — match or mismatch — and state it if they differ. Then report the CI run on `main` per job.
 
-## Review criteria (all PRs)
+## Code Review Rules
 
-Every review (human or agent) checks the groups below and names the group in each finding. Security is a separate pass that follows `SECURITY.md`.
+Codex and every human reviewer check these groups and name the group in each finding. Security is a separate pass that follows `SECURITY.md`.
 
 | Group | What to check |
 | --- | --- |
