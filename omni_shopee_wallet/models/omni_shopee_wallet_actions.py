@@ -5,7 +5,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from ..const import CREDIT_NOTE_KINDS, SUSPENSE_REVIEW_KINDS, T_RR
+from ..const import CREDIT_NOTE_KINDS, MAX_BULK_RETRY, SUSPENSE_REVIEW_KINDS, T_RR
 from .omni_shopee_wallet_transaction import BUSINESS_ERRORS
 
 
@@ -51,6 +51,10 @@ class OmniShopeeWalletActions(models.Model):
     def action_retry(self):
         self._check_accountant()
         bulk = self.env.context.get('shopee_wallet_bulk_retry')
+        if bulk and len(self) > MAX_BULK_RETRY:
+            raise UserError(self.env._(
+                'At most %(limit)s transactions can be retried at once; %(count)s are selected.',
+                limit=MAX_BULK_RETRY, count=len(self)))
         done, skipped, failed = 0, 0, []
         for tx in self._wallet_action_scope():
             if not bulk:

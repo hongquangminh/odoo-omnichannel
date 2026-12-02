@@ -67,6 +67,7 @@ FROZEN_FIELDS = frozenset({
 })
 DIRTY_TRIGGER_FIELDS = frozenset({'state', 'payment_id', 'booking_id', 'manual_move_id', 'escrow_id'})
 
+MAX_BULK_RETRY = 100
 OVERLAP_SECONDS = 24 * 3600
 PRE_START_SECONDS = 3 * 24 * 3600
 BREAK_ALERT_COUNT = 3

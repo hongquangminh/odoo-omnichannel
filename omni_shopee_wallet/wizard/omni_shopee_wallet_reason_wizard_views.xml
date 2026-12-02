@@ -10,8 +10,9 @@
                     <field name="wallet_tx_id" readonly="1" invisible="not wallet_tx_id"/>
                     <field name="state_id" readonly="1" invisible="not state_id"/>
                     <field name="reason"/>
+                    <field name="wallet_journal_id" invisible="1"/>
                     <field name="manual_move_id" invisible="action != 'manual'"
-                           domain="[('state', '=', 'posted')]"/>
+                           domain="[('state', '=', 'posted'), ('journal_id', '=', wallet_journal_id)]"/>
                 </group>
                 <footer>
                     <button name="action_confirm" type="object" string="Confirm" class="btn-primary"/>

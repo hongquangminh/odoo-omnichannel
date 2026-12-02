@@ -14,5 +14,9 @@
         'data/queue_job_data.xml',
         'data/ir_cron.xml',
         'views/omni_store_views.xml',
+        'views/omni_shopee_wallet_transaction_views.xml',
+        'views/omni_shopee_wallet_balance_check_views.xml',
+        'views/omni_shopee_wallet_sync_state_views.xml',
+        'views/menus.xml',
     ],
 }

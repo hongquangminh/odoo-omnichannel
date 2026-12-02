@@ -15,5 +15,6 @@ from . import test_invoice_settle  # noqa: F401
 from . import test_invoice_cancel  # noqa: F401
 from . import test_invoice_ui  # noqa: F401
 from . import test_invoice_security  # noqa: F401
+from . import test_invoice_phase8  # noqa: F401
 from . import test_i18n  # noqa: F401
 from . import test_bench_large_invoice  # noqa: F401

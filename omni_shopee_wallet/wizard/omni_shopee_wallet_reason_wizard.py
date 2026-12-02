@@ -1,8 +1,8 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method
+# pylint: disable=abstract-method,protected-access
 """Collect a reason for manual wallet actions."""
 
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class OmniShopeeWalletReasonWizard(models.TransientModel):
@@ -19,6 +19,15 @@ class OmniShopeeWalletReasonWizard(models.TransientModel):
     ], required=True)
     reason = fields.Text(required=True)
     manual_move_id = fields.Many2one('account.move', string='Posted Manual Entry')
+    wallet_journal_id = fields.Many2one(
+        'account.journal', compute='_compute_wallet_journal_id',
+        help='Wallet journal of the transaction store: the only journal a manual entry may be posted in.')
+
+    @api.depends('wallet_tx_id.store_id')
+    def _compute_wallet_journal_id(self):
+        for wizard in self:
+            store = wizard.wallet_tx_id.store_id
+            wizard.wallet_journal_id = store._shopee_payment_settings()['wallet_journal'] if store else False
 
     def action_confirm(self):
         """Execute the selected action and close the dialog."""
