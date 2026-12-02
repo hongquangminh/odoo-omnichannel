@@ -5,6 +5,8 @@
 from lxml import etree
 
 from odoo.exceptions import AccessError
+from odoo.fields import Command
+from odoo.tests.common import new_test_user
 
 from .common import ShopeeInvoiceCase
 
@@ -40,3 +42,16 @@ class TestInvoiceStoreOverview(ShopeeInvoiceCase):
         arch, _pages = self._pages(self.manager_a)
         count = len(arch.xpath("//notebook/page[@name='shopee_invoice']//field[not(ancestor::list)]"))
         self.assertLessEqual(count, 15)
+
+    def test_counter_is_seen_by_an_accounting_manager_who_is_also_an_omnichannel_manager(self):
+        """Odoo 20: Accounting Administrator does not imply Accountant, so both groups must open the counter."""
+        self.make_invoice(itemised=False)
+        user = new_test_user(
+            self.env, login='ov_invoice_acc_mgr', groups='account.group_account_manager,omni_core.group_omni_manager',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.assertFalse(user.has_group('account.group_account_user'))
+        store = self.shopee_store.with_user(user)
+        self.assertEqual(store.draft_fee_invoice_count, 1)
+        self.assertEqual(store.action_omni_open_draft_fee_invoices()['res_model'].startswith('omni.shopee'), True)
+        arch = self.env['omni.store'].with_user(user).get_view(view_type='kanban')['arch']
+        self.assertTrue(etree.fromstring(arch).xpath("//a[@name='action_omni_open_draft_fee_invoices']"))

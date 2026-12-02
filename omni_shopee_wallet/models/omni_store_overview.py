@@ -14,7 +14,7 @@ class OmniStore(models.Model):
 
     wallet_review_count = fields.Integer(
         string='Wallet to Review', compute='_compute_wallet_review_count',
-        groups='account.group_account_user')
+        groups='account.group_account_user,account.group_account_manager')
 
     def _compute_wallet_review_count(self):
         counts = self._omni_count_by_store('omni.shopee.wallet.transaction', DOMAIN)

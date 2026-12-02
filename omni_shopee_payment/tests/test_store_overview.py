@@ -5,6 +5,8 @@
 from lxml import etree
 
 from odoo.exceptions import AccessError
+from odoo.fields import Command
+from odoo.tests.common import new_test_user
 
 from .common import ShopeePaymentCase
 
@@ -48,3 +50,18 @@ class TestPaymentStoreOverview(ShopeePaymentCase):
         arch, _pages = self._pages(self.manager_a)
         count = len(arch.xpath("//notebook/page[@name='shopee_payment']//field[not(ancestor::list)]"))
         self.assertLessEqual(count, 20)
+
+    def test_counter_is_seen_by_an_accounting_manager_who_is_also_an_omnichannel_manager(self):
+        """Odoo 20: Accounting Administrator does not imply Accountant, so both groups must open the counter."""
+        self._escrow('OVM1', 'to_review')
+        user = new_test_user(
+            self.env, login='ov_payment_acc_mgr', groups='account.group_account_manager,omni_core.group_omni_manager',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.assertFalse(user.has_group('account.group_account_user'))
+        store = self.shopee_store.with_user(user)
+        self.assertEqual(store.escrow_review_count, 1)
+        self.assertEqual(store.action_omni_open_escrow_review()['res_model'].startswith('omni.shopee'), True)
+        arch = self.env['omni.store'].with_user(user).get_view(view_type='kanban')['arch']
+        self.assertTrue(etree.fromstring(arch).xpath("//a[@name='action_omni_open_escrow_review']"))
+        menu = self.env.ref('omni_shopee_payment.menu_shopee_escrow')
+        self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(user)._visible_menu_ids(False))

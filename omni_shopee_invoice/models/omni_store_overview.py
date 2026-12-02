@@ -14,7 +14,7 @@ class OmniStore(models.Model):
 
     draft_fee_invoice_count = fields.Integer(
         string='Draft Fee Invoices', compute='_compute_draft_fee_invoice_count',
-        groups='account.group_account_user')
+        groups='account.group_account_user,account.group_account_manager')
 
     def _compute_draft_fee_invoice_count(self):
         counts = self._omni_count_by_store('omni.shopee.fee.invoice', DOMAIN)

@@ -51,7 +51,7 @@
         <field name="arch" type="xml">
             <xpath expr="//div[@name='omni_counters']" position="inside">
                 <a type="object" name="action_omni_open_escrow_review" class="badge rounded-pill text-bg-warning"
-                   t-if="record.escrow_review_count.raw_value" groups="account.group_account_user">
+                   t-if="record.escrow_review_count.raw_value" groups="account.group_account_user,account.group_account_manager">
                     <field name="escrow_review_count"/> Escrow to review
                 </a>
             </xpath>
