@@ -112,11 +112,26 @@ def dedupe_sorted(items):
     return sorted(by_id.values(), key=sort_key)
 
 
-def walk_chain(previous_balance, items, accepted_refs=()):
-    """Split sorted items at the first unaccepted balance break."""
+def stored_mismatch(saved, item):
+    """True when a stored transaction's amount or balance differs from its re-read values beyond epsilon."""
+    return (abs(saved['amount'] - item['amount']) > CHAIN_EPSILON
+            or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON)
+
+
+def walk_chain(previous_balance, items, accepted_refs=(), stored=None):
+    """Split sorted items at the first unaccepted balance break or stored-value mismatch.
+
+    ``stored`` maps a transaction id to its stored ``{'amount', 'current_balance'}``. A stored transaction whose
+    re-read values changed (``stored_mismatch``) breaks the chain before any gap check: the immutable ledger is
+    never silently extended past data Shopee has changed.
+    """
     good, accepted = [], {}
     previous = previous_balance
+    stored = stored or {}
     for item in items:
+        saved = stored.get(item['transaction_id'])
+        if saved is not None and stored_mismatch(saved, item):
+            return good, item, accepted
         if previous is not None:
             gap = item['current_balance'] - previous - item['amount']
             if abs(gap) > CHAIN_EPSILON:

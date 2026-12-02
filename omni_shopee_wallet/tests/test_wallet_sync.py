@@ -69,6 +69,31 @@ class TestWalletSync(WalletSyncCase):
             self.shopee_store._shopee_wallet_sync()
         self.assertEqual(len(self.ledger()), 2)
 
+    def test_overlap_re_read_with_changed_stored_values_keeps_the_watermark(self):
+        # A first run stores one transaction and moves the watermark up to the first run's end.
+        first_now = self.start_ts + 3600
+        second_now = self.start_ts + 7200
+        stored = self.chain(1000, [(10, T_FSF, -30)])  # amount -30, balance 970
+        with self.serve(stored), patch(CLOCK, SimpleNamespace(time=lambda: first_now)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(len(self.ledger()), 1)
+        watermark = self.wallet_state.last_create_time
+        self.assertEqual(watermark, self.utc(first_now))
+        # Re-read the overlap: Shopee returns the stored transaction with different amount/balance, plus a new one.
+        changed = dict(stored[0])
+        changed.update(amount=-10.0, current_balance=990.0)
+        new_tx = self.raw_tx(T_FSF, 50, ts=second_now, balance=1040)
+        with self.serve([changed, new_tx]), patch(CLOCK, SimpleNamespace(time=lambda: second_now)):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        state = self.wallet_state
+        # The watermark did not move and the new transaction was not written: the stored chain is preserved.
+        self.assertEqual(state.last_create_time, watermark)
+        self.assertEqual(len(self.ledger()), 1)
+        self.assertEqual(state.break_count, 1)
+        self.assertEqual(state.break_tx_ref, str(stored[0]['transaction_id']))
+        self.assertIn(str(stored[0]['transaction_id']), state.break_info)
+        self.assertIn('stored with amount', state.break_info)  # the re-read mismatch, not a plain balance break
+
     def test_break_keeps_prefix_and_watermark(self):
         items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -7), (40, T_FSF, -1)])
         items[2]['current_balance'] += 3  # Shopee shows a gap before the third transaction

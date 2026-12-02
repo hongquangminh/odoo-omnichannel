@@ -1571,6 +1571,18 @@ msgstr "Giao dịch"
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
 msgid ""
+"Transaction %(tx)s (%(time)s) is already stored with amount "
+"%(stored_amount)s and balance %(stored_balance)s, but Shopee now returns "
+"amount %(amount)s and balance %(balance)s."
+msgstr ""
+"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s và "
+"số dư %(stored_balance)s, nhưng Shopee giờ trả về số tiền %(amount)s và số "
+"dư %(balance)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
 "Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance "
 "%(actual)s, expected %(expected)s."
 msgstr ""

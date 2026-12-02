@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-function-docstring
+# pylint: disable=missing-function-docstring,too-many-public-methods
 """Tests for strict wallet transaction normalization."""
 
 from copy import deepcopy
@@ -12,6 +12,7 @@ from ..wallet_normalizer import (
     extract_order_sn,
     normalize_wallet_tx,
     sequence_key,
+    stored_mismatch,
     walk_chain,
 )
 from .wallet_fixtures import CONSECUTIVE, WALLET_SAMPLES, WITHDRAWAL_PAIR
@@ -90,6 +91,32 @@ class TestWalletNormalizer(TransactionCase):
         items[3]['current_balance'] += 1
         good, broken, accepted = walk_chain(0.0, items, accepted_refs={'2', '3'})
         self.assertEqual((len(good), broken, accepted), (4, None, {'2': 5.0, '3': 1.0}))
+
+    def test_stored_mismatch_bounds(self):
+        saved = {'amount': 100.0, 'current_balance': 1100.0}
+        self.assertTrue(stored_mismatch(saved, {'amount': 120.0, 'current_balance': 1120.0}))
+        self.assertTrue(stored_mismatch(saved, {'amount': 20.0, 'current_balance': 1100.0}))
+        self.assertTrue(stored_mismatch(saved, {'amount': 100.0, 'current_balance': 1101.0}))
+        self.assertFalse(stored_mismatch(saved, {'amount': 100.001, 'current_balance': 1100.001}))
+
+    def test_walk_chain_stored_mismatch_breaks_at_the_changed_item(self):
+        items = [
+            {'transaction_id': str(index), 'create_time': index, 'amount': 10.0, 'current_balance': 10.0 * (index + 1)}
+            for index in range(4)
+        ]
+        items[2].update(amount=12.0, current_balance=32.0)  # re-read values differ from what is stored
+        good, broken, accepted = walk_chain(0.0, items, stored={'2': {'amount': 10.0, 'current_balance': 30.0}})
+        self.assertEqual([item['transaction_id'] for item in good], ['0', '1'])
+        self.assertEqual(broken['transaction_id'], '2')
+        self.assertEqual(accepted, {})
+
+    def test_walk_chain_stored_values_unchanged_chain_on(self):
+        items = [
+            {'transaction_id': str(index), 'create_time': index, 'amount': 10.0, 'current_balance': 10.0 * (index + 1)}
+            for index in range(4)
+        ]
+        good, broken, accepted = walk_chain(0.0, items, stored={'2': {'amount': 10.0, 'current_balance': 30.0}})
+        self.assertEqual((len(good), broken, accepted), (4, None, {}))
 
     def test_extract_order_sn(self):
         first = '990101T0000001'
