@@ -366,6 +366,17 @@ msgid "Escrow Amount After Adjustment"
 msgstr "Số tiền escrow sau điều chỉnh"
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Escrow Sync"
+msgstr "Đồng bộ escrow"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "Escrow discovery is blocked at UTC timestamp %(timestamp)s because the smallest window still exceeds the page limit. Contact technical support to recover the missing releases before advancing the cursor."
+msgstr "Luồng tìm escrow bị chặn tại mốc UTC %(timestamp)s vì cửa sổ nhỏ nhất vẫn vượt giới hạn số trang. Liên hệ hỗ trợ kỹ thuật để khôi phục các khoản giải ngân còn thiếu trước khi tăng mốc đồng bộ."
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Escrow is settled: cancel the settlement first."
@@ -382,6 +393,21 @@ msgstr "Escrow bằng 0 nhưng có phí — xử lý tay."
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Escrow settled (%s)."
 msgstr "Đã đối soát escrow (%s)."
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__escrow_review_count
+msgid "Escrow to Review"
+msgstr "Escrow cần xem xét"
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_kanban_payment
+msgid "Escrow to review"
+msgstr "Escrow cần xem xét"
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Fee Accounts"
+msgstr "Tài khoản phí"
 
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__fee_total
@@ -534,6 +560,11 @@ msgid ""
 msgstr ""
 "Dòng bút toán payment escrow đã hạch toán phí này (ghi khi post, xoá liên "
 "kết khi huỷ đối soát). Giai đoạn 9 đối trừ hoá đơn phí với các dòng này."
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Journals & Partner"
+msgstr "Sổ nhật ký & Đối tác"
 
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__label
@@ -883,6 +914,11 @@ msgid "Retry"
 msgstr "Thử lại"
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Return Accounts"
+msgstr "Tài khoản hoàn hàng"
+
+#. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
 msgid "Return After Settlement"
 msgstr "Hoàn sau đối soát"
@@ -943,6 +979,11 @@ msgid "Rounding Difference"
 msgstr "Chênh lệch làm tròn"
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Rules"
+msgstr "Quy tắc"
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__message_has_sms_error
 msgid "SMS Delivery error"
 msgstr "Lỗi gửi SMS"
@@ -1000,7 +1041,7 @@ msgid "Service Fee Account"
 msgstr "TK phí dịch vụ"
 
 #. module: omni_shopee_payment
-#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow_accounting
+#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow
 msgid "Settle Escrow"
 msgstr "Đối soát escrow"
 
@@ -1060,7 +1101,6 @@ msgstr "TK điều chỉnh Shopee"
 #: model:ir.actions.act_window,name:omni_shopee_payment.action_shopee_escrow
 #: model:ir.model,name:omni_shopee_payment.model_omni_shopee_escrow
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_sale_order__omni_shopee_escrow_ids
-#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow
 msgid "Shopee Escrow"
 msgstr "Shopee Escrow"
 
@@ -1186,8 +1226,8 @@ msgid ""
 "Permissions and differences from XEDAP\n"
 "--------------------------------------\n"
 "\n"
-"**Omnichannel → Operations → Shopee Escrow** and\n"
-"**Accounting → Shopee Escrow → Settle Escrow** are for accountants. Accountants\n"
+"**Omnichannel → Finance → Settle Escrow** and\n"
+"**Accounting → Shopee Marketplace** are for accountants. Accountants\n"
 "do not need Omnichannel permissions to process escrow; the internal helper only\n"
 "reads accounting settings after checking the company, without granting access to\n"
 "the store or its secrets. **Fetch Escrow** on sale orders requires both Omnichannel\n"
@@ -1319,8 +1359,8 @@ msgstr ""
 "Quyền và khác biệt so với XEDAP\n"
 "-------------------------------\n"
 "\n"
-"Menu **Omnichannel → Operations → Shopee Escrow** và\n"
-"**Kế toán → Shopee Escrow → Đối soát escrow** dành cho kế toán.\n"
+"Menu **Omnichannel → Tài chính → Đối soát escrow** và\n"
+"**Kế toán → Sàn Shopee** dành cho kế toán.\n"
 "Kế toán không cần quyền Omnichannel để xử lý escrow; helper nội bộ chỉ đọc\n"
 "cấu hình kế toán sau khi kiểm công ty, không cấp quyền đọc cửa hàng/bí mật.\n"
 "Nút **Lấy escrow** trên đơn bán yêu cầu đồng thời Omnichannel và Accounting,\n"
@@ -1340,6 +1380,11 @@ msgstr ""
 #: model:ir.model,name:omni_shopee_payment.model_omni_shopee_escrow_line
 msgid "Shopee Escrow Fee Line"
 msgstr "Dòng phí escrow Shopee"
+
+#. module: omni_shopee_payment
+#: model:mail.activity.type,name:omni_shopee_payment.activity_type_escrow_posting_error
+msgid "Shopee Escrow Posting Error"
+msgstr "Lỗi hạch toán escrow Shopee"
 
 #. module: omni_shopee_payment
 #. odoo-python
@@ -1370,6 +1415,11 @@ msgid "Shopee Figures"
 msgstr "Số liệu Shopee"
 
 #. module: omni_shopee_payment
+#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_marketplace_accounting
+msgid "Shopee Marketplace"
+msgstr "Sàn Shopee"
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "Shopee Partner"
@@ -1379,11 +1429,6 @@ msgstr "Đối tác Shopee"
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__shopee_vendor_partner_id
 msgid "Shopee Partner (Vendor)"
 msgstr "Đối tác Shopee (nhà cung cấp)"
-
-#. module: omni_shopee_payment
-#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
-msgid "Shopee Payment Settings"
-msgstr "Cấu hình thanh toán Shopee"
 
 #. module: omni_shopee_payment
 #. odoo-python
@@ -1418,6 +1463,12 @@ msgid "Shopee escrow %s is settled."
 msgstr "Escrow Shopee %s đã đối soát."
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "Shopee escrow discovery needs attention"
+msgstr "Cần xử lý luồng tìm escrow Shopee"
+
+#. module: omni_shopee_payment
 #: model:ir.module.module,summary:base.module_omni_shopee_payment
 msgid "Shopee escrow normalization and accounting configuration"
 msgstr "Chuẩn hoá escrow Shopee và cấu hình kế toán"
@@ -1443,6 +1494,11 @@ msgstr ""
 "Shopee thu lại %(amount)s sau ngày trả tiền (hoàn sau khi đơn hoàn tất): "
 "khoản này không thuộc lần trả tiền đã đối soát; credit note đơn hoàn được xử"
 " lý như hoàn sau đối soát (ví Shopee)."
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Shopee – Payments"
+msgstr "Shopee – Thanh toán & Đối soát"
 
 #. module: omni_shopee_payment
 #: model:ir.actions.server,name:omni_shopee_payment.ir_cron_shopee_escrow_ir_actions_server
@@ -1711,20 +1767,3 @@ msgstr "chờ Shopee xác nhận hoàn tiền đơn hoàn %s"
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "waiting for a credit note for return order %s"
 msgstr "chờ credit note đơn hoàn %s"
-
-#. module: omni_shopee_payment
-#: model:mail.activity.type,name:omni_shopee_payment.activity_type_escrow_posting_error
-msgid "Shopee Escrow Posting Error"
-msgstr "Lỗi hạch toán escrow Shopee"
-
-#. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
-msgid "Shopee escrow discovery needs attention"
-msgstr "Cần xử lý luồng tìm escrow Shopee"
-
-#. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
-msgid "Escrow discovery is blocked at UTC timestamp %(timestamp)s because the smallest window still exceeds the page limit. Contact technical support to recover the missing releases before advancing the cursor."
-msgstr "Luồng tìm escrow bị chặn tại mốc UTC %(timestamp)s vì cửa sổ nhỏ nhất vẫn vượt giới hạn số trang. Liên hệ hỗ trợ kỹ thuật để khôi phục các khoản giải ngân còn thiếu trước khi tăng mốc đồng bộ."

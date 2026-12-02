@@ -387,7 +387,6 @@ msgstr "Mã yêu cầu hoàn"
 #. module: omni_shopee_return
 #: model:ir.actions.act_window,name:omni_shopee_return.action_shopee_order_skipped_return
 #: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return
-#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return_accounting
 #: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
 msgid "Return Requests Awaiting Original Order"
 msgstr "Yêu cầu hoàn chờ đơn gốc"
@@ -401,6 +400,11 @@ msgstr "Cấu hình trả hàng"
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_webhook_return
 msgid "Return Webhook"
 msgstr "Webhook trả hàng"
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_kanban_return
+msgid "Return awaiting"
+msgstr "Hoàn chờ đơn gốc"
 
 #. module: omni_shopee_return
 #. odoo-python
@@ -480,6 +484,11 @@ msgid "Returns"
 msgstr "Trả hàng"
 
 #. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__return_awaiting_count
+msgid "Returns Awaiting"
+msgstr "Yêu cầu hoàn đang chờ"
+
+#. module: omni_shopee_return
 #: model:ir.model,name:omni_shopee_return.model_sale_order
 msgid "Sales Order"
 msgstr "Đơn bán hàng"
@@ -503,11 +512,6 @@ msgstr ""
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Shopee Cancellation/Return Mismatch: %s"
 msgstr "Shopee Hủy/Trả Chưa Khớp: %s"
-
-#. module: omni_shopee_return
-#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_accounting
-msgid "Shopee Escrow"
-msgstr "Shopee Escrow"
 
 #. module: omni_shopee_return
 #: model:ir.model,name:omni_shopee_return.model_omni_shopee_order_skipped
@@ -685,7 +689,7 @@ msgid ""
 "Payment-registration flags by order status are not ported: slice 2 has no such\n"
 "flags, and automatic payments go through escrow. **Fetch Escrow** requires both\n"
 "Omnichannel and Accounting permissions and read access to the store. Accountants\n"
-"use **Accounting → Shopee Escrow** without Omnichannel permissions.\n"
+"use **Accounting → Shopee Marketplace** without Omnichannel permissions.\n"
 "\n"
 "License and scope\n"
 "-----------------\n"
@@ -786,7 +790,7 @@ msgstr ""
 "Không chuyển ràng buộc cờ ghi payment theo trạng thái: lát 2 không có các cờ\n"
 "đó; payment tự động đi qua escrow. Nút **Lấy escrow** yêu cầu đồng thời\n"
 "Omnichannel và Accounting, cùng quyền đọc cửa hàng. Kế toán dùng menu\n"
-"**Kế toán → Shopee Escrow** mà không cần được cấp quyền Omnichannel.\n"
+"**Kế toán → Sàn Shopee** mà không cần được cấp quyền Omnichannel.\n"
 "\n"
 "Giấy phép và phạm vi\n"
 "--------------------\n"

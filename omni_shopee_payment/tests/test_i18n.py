@@ -1,6 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,missing-function-docstring,duplicate-code
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
+from lxml import etree
+
 import runpy
 from unittest.mock import patch
 
@@ -141,3 +143,17 @@ class TestVietnamese(TransactionCase):
             self.assertTrue(all("Keep this legacy note" in act.note for act in marked))
         self.assertFalse(unrelated.omni_alert_key)
         self.assertTrue(unrelated.active)
+
+    def _manager_form_pages(self):
+        manager = self.env["res.users"].create({
+            "name": "I18N Overview Manager", "login": "i18n_overview_manager",
+            "group_ids": [(6, 0, [self.env.ref("base.group_user").id, self.env.ref("omni_core.group_omni_manager").id])],
+        })
+        arch = self.env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
+        return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
+
+    def test_vietnamese_payment_tab_menu_and_counter(self):
+        self.assertEqual(self._manager_form_pages()["shopee_payment"], "Shopee – Thanh toán & Đối soát")
+        self.assertEqual(self.env.ref("omni_shopee_payment.menu_shopee_marketplace_accounting").name, "Sàn Shopee")
+        self.assertEqual(self.env["omni.store"].fields_get(["escrow_review_count"])["escrow_review_count"]["string"],
+                         "Escrow cần xem xét")

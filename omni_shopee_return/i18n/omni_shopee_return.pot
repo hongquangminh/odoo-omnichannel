@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-20 03:48+0000\n"
-"PO-Revision-Date: 2026-11-20 03:48+0000\n"
+"POT-Creation-Date: 2026-12-02 10:34+0000\n"
+"PO-Revision-Date: 2026-12-02 10:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -378,7 +378,6 @@ msgstr ""
 #. module: omni_shopee_return
 #: model:ir.actions.act_window,name:omni_shopee_return.action_shopee_order_skipped_return
 #: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return
-#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_order_skipped_return_accounting
 #: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_shopee_order_skipped_return_list
 msgid "Return Requests Awaiting Original Order"
 msgstr ""
@@ -391,6 +390,11 @@ msgstr ""
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__shopee_webhook_return
 msgid "Return Webhook"
+msgstr ""
+
+#. module: omni_shopee_return
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_kanban_return
+msgid "Return awaiting"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -466,6 +470,11 @@ msgid "Returns"
 msgstr ""
 
 #. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__return_awaiting_count
+msgid "Returns Awaiting"
+msgstr ""
+
+#. module: omni_shopee_return
 #: model:ir.model,name:omni_shopee_return.model_sale_order
 msgid "Sales Order"
 msgstr ""
@@ -486,11 +495,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Shopee Cancellation/Return Mismatch: %s"
-msgstr ""
-
-#. module: omni_shopee_return
-#: model:ir.ui.menu,name:omni_shopee_return.menu_shopee_accounting
-msgid "Shopee Escrow"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -669,7 +673,7 @@ msgid ""
 "Payment-registration flags by order status are not ported: slice 2 has no such\n"
 "flags, and automatic payments go through escrow. **Fetch Escrow** requires both\n"
 "Omnichannel and Accounting permissions and read access to the store. Accountants\n"
-"use **Accounting → Shopee Escrow** without Omnichannel permissions.\n"
+"use **Accounting → Shopee Marketplace** without Omnichannel permissions.\n"
 "\n"
 "License and scope\n"
 "-----------------\n"

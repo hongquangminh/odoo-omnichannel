@@ -58,10 +58,10 @@ msgstr "đã có %s đơn bán"
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid ""
 ".\n"
-"                        Renew using \"Connect Shopee\" as the shop owner."
+"                    Renew using \"Connect Shopee\" as the shop owner."
 msgstr ""
 ".\n"
-"                        Gia hạn bằng \"Kết nối Shopee\" với tài khoản chủ shop."
+"                    Gia hạn bằng \"Kết nối Shopee\" với tài khoản chủ shop."
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_dense_window_resolve_form
@@ -661,6 +661,11 @@ msgid "Held Import"
 msgstr "Lần nhập giữ mốc"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_held_count
+msgid "Held Imports"
+msgstr "Lần nhập giữ mốc"
+
+#. module: omni_shopee
 #: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_import_hold
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_list
@@ -671,6 +676,11 @@ msgstr "Nhập đơn giữ mốc"
 #: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_import_hold
 msgid "Held Shopee Order Import"
 msgstr "Nhập đơn Shopee giữ mốc"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
+msgid "Held import"
+msgstr "Nhập giữ mốc"
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__history
@@ -1538,7 +1548,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid "Shopee"
 msgstr "Shopee"
 
@@ -1698,11 +1707,6 @@ msgstr "Shopee thật (Trung Quốc)"
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
 msgid "Shopee Production (Vietnam / Global)"
 msgstr "Shopee thật (Việt Nam / Toàn cầu)"
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Shopee Products"
-msgstr "Sản phẩm Shopee"
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_push_partner_key
@@ -2012,6 +2016,16 @@ msgstr "Lỗi mạng tạm thời Shopee: [%s]"
 #: code:addons/omni_shopee/const.py:0
 msgid "Shopee wallet sync stopped"
 msgstr "Đồng bộ ví Shopee bị dừng"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee – Connection"
+msgstr "Shopee – Kết nối"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee – Orders & Fulfillment"
+msgstr "Shopee – Đơn hàng & Giao nhận"
 
 #. module: omni_shopee
 #. odoo-python
