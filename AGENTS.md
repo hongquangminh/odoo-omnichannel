@@ -65,7 +65,7 @@ A PR may be merged only when all of the following hold, even with manual approva
 
 **Before merging.** Immediately before merging, re-read the head SHA and PR state, the CI status at that head, and every review and blocking comment — a new blocking review can appear even when the head SHA has not changed. The PR must be `OPEN`, not `Draft`, target `main`, and be `MERGEABLE` with `CLEAN` merge status. If the head SHA changed since the review, review again from scratch. Merge with `--match-head-commit <reviewed SHA>` so GitHub rejects a changed head. Never enable GitHub auto-merge: it can merge before the independent QA check and the work log are verified.
 
-**Manual approval is required** when the PR touches `.github/workflows/` or CI/CD permissions or security, deletes more than 500 lines of production code, or carries `manual-merge`, `do-not-merge` or `breaking`. DevOps never auto-merges those.
+**Manual approval is required** when the PR touches `.github/workflows/` or CI/CD permissions or security, touches `AGENTS.md` or `CLAUDE.md` (including this Merge gate section), deletes more than 500 lines of production code, or carries `manual-merge`, `do-not-merge` or `breaking`. DevOps never auto-merges those, even when the PR qualifies as docs-only. Production code means every file outside any `tests/` directory and outside `docs/`, excluding `*.md` files.
 
 **When a blocking item is open**, DevOps comments `BLOCKED: unresolved blocking review item <n>` with the missing evidence and does not merge. Items are numbered and kept stable across reviews; an item without a number gets one plus a link to the original comment.
 
