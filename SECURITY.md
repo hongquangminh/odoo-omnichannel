@@ -13,7 +13,7 @@ Security fixes are provided for the code on the `main` branch (Odoo 20.0 series)
 
 Please **do not open a public issue, pull request or discussion** for a security problem.
 
-- Email **minhhq@arrowhitech.com** with the subject `Security: <module>`. This is the primary channel and always works.
+- Email **minhhq@arrowhitech.com** with the subject `Security: <module>`. This is the primary channel.
 - If GitHub private vulnerability reporting is enabled for this repository, you may also use the **Security** tab and **Report a vulnerability**; treat it as an additional channel, not the only one.
 
 Include what is needed to reproduce: affected module and version, Odoo version, configuration, steps, impact and any proof of concept. Never include real customer data, credentials or personal data.
@@ -29,7 +29,7 @@ Include what is needed to reproduce: affected module and version, Odoo version, 
 - **Webhook verification:** callbacks accepted without a signature check, or signatures compared in a way that can be bypassed.
 - **Customer data in logs:** raw payloads, phone numbers, addresses or payment details written to log lines, error messages or chatter.
 - **Replay attacks:** missing timestamp or nonce checks, reusable one-time tokens.
-- **Dependency vulnerabilities:** known CVEs in libraries this repository ships with or calls.
+- **Dependency use:** a known CVE in a dependency where our pinning, bundling or upgrade path leaves an affected version in use.
 
 ## How we handle a report
 
@@ -42,9 +42,9 @@ We ask for a reasonable window to fix the issue before details are published. We
 
 ## Scope
 
-In scope: the Odoo modules in this repository (`omni_*`), their controllers, RPC endpoints, access rules, record rules and the data they expose.
+In scope: the Odoo modules in this repository (`omni_*`), their controllers, RPC endpoints, access rules, record rules and the data they expose, and the way this repository pins, bundles and upgrades its dependencies.
 
-Out of scope: vulnerabilities in Odoo core or third-party dependencies (report them upstream), issues that require an already-compromised administrator account, missing hardening on unrelated infrastructure, and social engineering.
+Out of scope: defects inside Odoo core or a third-party library that exist independently of how this repository pins, bundles or uses it (report those upstream); issues that require an already-compromised administrator account, missing hardening on unrelated infrastructure, and social engineering.
 
 ## Handling secrets
 
