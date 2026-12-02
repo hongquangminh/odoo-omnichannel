@@ -11,4 +11,5 @@ from . import test_return_credit_note, test_return_refund_settled  # noqa: F401
 from . import test_credit_note_concurrency  # noqa: F401
 from . import test_escrow_cron  # noqa: F401
 from . import test_review_regressions  # noqa: F401
+from . import test_store_overview  # noqa: F401
 from . import test_i18n  # noqa: F401

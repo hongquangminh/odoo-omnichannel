@@ -60,4 +60,26 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_omni_store_kanban_shopee" model="ir.ui.view">
+        <field name="name">omni.store.kanban.shopee</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_core.view_omni_store_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='omni_badges']" position="inside">
+                <t t-if="record.channel.raw_value == 'shopee'">
+                    <field name="shopee_auth_state" widget="badge"
+                           decoration-success="shopee_auth_state == 'ok'"
+                           decoration-warning="shopee_auth_state in ('expiring', 'unknown')"
+                           decoration-danger="shopee_auth_state == 'expired'"/>
+                </t>
+            </xpath>
+            <xpath expr="//div[@name='omni_counters']" position="inside">
+                <a type="object" name="action_omni_open_held_imports" class="badge rounded-pill text-bg-danger"
+                   t-if="record.shopee_held_count.raw_value" groups="omni_core.group_omni_manager">
+                    <field name="shopee_held_count"/> Held import
+                </a>
+            </xpath>
+        </field>
+    </record>
 </odoo>

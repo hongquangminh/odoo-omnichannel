@@ -7,3 +7,4 @@ from . import omni_shopee_escrow_sync_state  # noqa: F401
 from . import omni_store_payment  # noqa: F401
 from . import sale_order  # noqa: F401
 from . import account_move, stock_picking  # noqa: F401
+from . import omni_store_overview  # noqa: F401

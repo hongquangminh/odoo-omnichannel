@@ -32,4 +32,18 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_omni_store_kanban_invoice" model="ir.ui.view">
+        <field name="name">omni.store.kanban.shopee_invoice</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_core.view_omni_store_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='omni_counters']" position="inside">
+                <a type="object" name="action_omni_open_draft_fee_invoices" class="badge rounded-pill text-bg-info"
+                   t-if="record.draft_fee_invoice_count.raw_value" groups="account.group_account_user">
+                    <field name="draft_fee_invoice_count"/> Draft fee invoice
+                </a>
+            </xpath>
+        </field>
+    </record>
 </odoo>

@@ -14,3 +14,4 @@ from . import test_inventory_dispatch  # noqa: F401
 from . import test_i18n  # noqa: F401
 from . import test_webhook_contract  # noqa: F401
 from . import test_inventory_change_log  # noqa: F401
+from . import test_store_overview  # noqa: F401
