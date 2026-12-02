@@ -1,5 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring
+# pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring,invalid-name
+# pylint: disable=c-extension-no-member,expression-not-assigned,import-error,no-name-in-module
 """Overview kanban: the count of fee invoices still in draft."""
 from lxml import etree
 
@@ -24,7 +25,6 @@ class TestInvoiceStoreOverview(ShopeeInvoiceCase):
     def test_counter_is_hidden_from_a_user_without_accounting_rights(self):
         with self.assertRaises(AccessError):
             self.shopee_store.with_user(self.user_a).draft_fee_invoice_count  # pylint: disable=pointless-statement
-
 
     def _pages(self, user):
         arch = etree.fromstring(self.env['omni.store'].with_user(user).get_view(view_type='form')['arch'])

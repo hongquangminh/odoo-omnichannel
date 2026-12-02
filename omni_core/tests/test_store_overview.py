@@ -1,5 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member
+# pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring,invalid-name
+# pylint: disable=c-extension-no-member,expression-not-assigned,import-error,no-name-in-module
 """The Omnichannel menu tree and the Overview kanban (display only, no business rule)."""
 from lxml import etree
 

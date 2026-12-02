@@ -1,5 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,too-many-public-methods
+# pylint: disable=duplicate-code
 # pylint: disable=c-extension-no-member,import-error,no-name-in-module
 """Views, menus, the bulk action and what an accountant without Omnichannel rights sees (Slice 3B Task 9)."""
 

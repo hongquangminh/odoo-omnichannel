@@ -1,4 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,protected-access
 """Helpers for the Overview kanban: per-store counters and the action that opens the matching records."""
 from odoo import api, models
 

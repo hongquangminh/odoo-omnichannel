@@ -1,5 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-function-docstring,protected-access,too-many-public-methods,c-extension-no-member
+# pylint: disable=duplicate-code
 """Access rights, store choice and menus of the Shopee fee invoice, for accountants without Omnichannel rights."""
 
 from lxml import etree
