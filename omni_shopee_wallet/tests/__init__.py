@@ -10,3 +10,5 @@ from . import test_wallet_escrow  # noqa: F401
 from . import test_wallet_credit_note  # noqa: F401
 from . import test_wallet_entries  # noqa: F401
 from . import test_wallet_job  # noqa: F401
+from . import test_wallet_actions  # noqa: F401
+from . import test_wallet_lifecycle  # noqa: F401

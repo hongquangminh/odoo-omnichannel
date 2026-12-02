@@ -16,3 +16,5 @@ omni_shopee_wallet_tx_company,Shopee wallet allowed companies,omni.shopee.wallet
 omni_shopee_wallet_booking_company,Shopee wallet allowed companies,omni.shopee.wallet.booking,,crud,"[('company_id', 'in', company_ids)]"
 omni_shopee_wallet_lock_company,Shopee wallet allowed companies,omni.shopee.wallet.order.lock,,crud,"[('store_id.company_id', 'in', company_ids)]"
 omni_shopee_wallet_dirty_company,Shopee wallet allowed companies,omni.shopee.wallet.dirty.date,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_wallet_reason_wizard_user,omni.shopee.wallet.reason.wizard user,omni.shopee.wallet.reason.wizard,account.group_account_user,crud,
+access_omni_shopee_wallet_reason_wizard_manager,omni.shopee.wallet.reason.wizard manager,omni.shopee.wallet.reason.wizard,account.group_account_manager,crud,

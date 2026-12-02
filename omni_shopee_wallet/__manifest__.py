@@ -10,6 +10,7 @@
     'depends': ['omni_shopee_payment'],
     'data': [
         'security/ir.access.csv',
+        'wizard/omni_shopee_wallet_reason_wizard_views.xml',
         'data/queue_job_data.xml',
         'views/omni_store_views.xml',
     ],

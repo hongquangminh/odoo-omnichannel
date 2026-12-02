@@ -66,7 +66,7 @@ class TestWalletEscrow(ShopeeWalletCase):
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'no_escrow'))
 
     def test_cancelled_empty_books_suspense_at_once(self):
-        self.escrow_record('CXL1', state='skipped', skip_reason='cancelled_empty')
+        escrow = self.escrow_record('CXL1', state='skipped', skip_reason='cancelled_empty')
         tx = self.fresh(T_ESCROW_MINUS, -37700, 'CXL1')
         tx._process_one()
         self.assertEqual((tx.state, tx.suspense, tx.booking_id.kind), ('booked', True, 'suspense'))
@@ -77,6 +77,7 @@ class TestWalletEscrow(ShopeeWalletCase):
         self.assertEqual(wallet_line.balance, -37700)
         self.assertEqual(move.line_ids.filtered(lambda line: line.account_id == self.suspense).balance, 37700)
         self.assertEqual(self.lock_of('CXL1').suspense_tx_id, tx)
+        self.assertEqual(tx.escrow_id, escrow)
 
     def test_no_order_waits_then_suspense(self):
         self.escrow_record('NOORD1', state='skipped', skip_reason='no_order')

@@ -11,8 +11,9 @@ import psycopg2.errors
 from odoo import SUPERUSER_ID, api
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
+from odoo.modules.registry import Registry
 from odoo.sql_db import db_connect
-from odoo.tests.common import new_test_user
+from odoo.tests.common import get_db_name, new_test_user
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.controllers.main import RunJobController
@@ -145,6 +146,13 @@ class CommittedWallet:
 
 class TestWalletJob(ShopeeWalletCase):
 
+    @classmethod
+    def setUpClass(cls):
+        # Independent-cursor cases must see the wallet currency active before the class transaction starts.
+        with Registry(get_db_name()).cursor() as cursor:
+            cursor.execute("UPDATE res_currency SET active = true WHERE name = 'VND'")
+        super().setUpClass()
+
     # -- helpers ------------------------------------------------------------------------------------
     @contextmanager
     def cursor_env(self):
@@ -229,6 +237,16 @@ class TestWalletJob(ShopeeWalletCase):
         self.assertEqual(seen, [(self.cron_operator.id, False, self.company.id)])
         tx.invalidate_recordset()
         self.assertEqual(tx.state, 'booked')
+
+    def test_job_scoped_uses_the_transaction_company_when_the_initial_company_differs(self):
+        self.cron_operator.write({
+            'company_id': self.company_b.id,
+            'company_ids': [Command.set([self.company_b.id, self.company.id])],
+        })
+        tx = self.make_tx(T_FSF, -1500).with_user(self.cron_operator).with_company(self.company_b)
+        scoped = tx._job_scoped()
+        self.assertEqual(scoped.env.company, self.company)
+        self.assertIn(self.company_b, scoped.env.companies)
 
     def test_entries_and_payments_are_created_and_posted_by_the_real_user(self):
         sn = self.escrow_alias(267123)
@@ -421,10 +439,12 @@ class TestWalletJob(ShopeeWalletCase):
         self.assertEqual(self.env['account.payment'].search_count([]), payments)     # matching only
 
     def test_a_reconciled_payment_still_matches_and_a_cancelled_one_is_refused(self):
-        for amount, state, expected in ((267123, 'reconciled', 'matched'), (84333, 'canceled', 'amount_mismatch')):
+        amount = 267123
+        sn = self.escrow_alias(amount)
+        _order, escrow = self.settle_escrow(sn)
+        for state, expected in (
+                ('reconciled', 'matched'), ('in_process', 'amount_mismatch'), ('canceled', 'amount_mismatch')):
             with self.subTest(state=state):
-                sn = self.escrow_alias(amount)
-                _order, escrow = self.settle_escrow(sn)
                 self.env.cr.execute('UPDATE account_payment SET state = %s WHERE id = %s',
                                     [state, escrow.payment_id.id])
                 escrow.payment_id.invalidate_recordset(['state'])
@@ -494,3 +514,27 @@ class TestWalletJob(ShopeeWalletCase):
         self.assertNotEqual(new, old)
         tx._process_one()
         self.assertEqual((tx.state, tx.payment_id), ('matched', new))
+
+    def test_cancel_settlement_locks_the_order_before_the_matched_transaction(self):
+        sn = self.escrow_alias(267123)
+        _order, escrow = self.settle_escrow(sn)
+        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx._process_one()
+        calls = []
+        lock_model = type(self.env['omni.shopee.wallet.order.lock'])
+        tx_model = type(self.Tx)
+        original_acquire = lock_model._acquire
+        original_lock = tx_model._lock_tx
+
+        def acquire(records, *args, **kwargs):
+            calls.append('order')
+            return original_acquire(records, *args, **kwargs)
+
+        def lock(records, *args, **kwargs):
+            calls.append('transaction')
+            return original_lock(records, *args, **kwargs)
+
+        with patch.object(lock_model, '_acquire', autospec=True, side_effect=acquire), \
+                patch.object(tx_model, '_lock_tx', autospec=True, side_effect=lock):
+            escrow.with_user(self.manager).action_cancel_settlement('Wrong settlement')
+        self.assertEqual(calls[:2], ['order', 'transaction'])

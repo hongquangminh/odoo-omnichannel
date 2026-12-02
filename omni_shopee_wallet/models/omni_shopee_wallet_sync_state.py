@@ -1,9 +1,12 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,protected-access
+# pylint: disable=abstract-method,protected-access,no-member
 """Wallet sync cursor and opening balance of one store."""
 import psycopg2
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError
+
+from ..const import ALERT_BREAK
 
 
 class OmniShopeeWalletSyncState(models.Model):
@@ -44,4 +47,45 @@ class OmniShopeeWalletSyncState(models.Model):
         except psycopg2.errors.LockNotAvailable:  # pylint: disable=no-member
             return False
         self.invalidate_recordset()
+        return True
+
+    def _check_manager(self):
+        """Restrict break acceptance to accounting managers."""
+        if not self.env.user.has_group('account.group_account_manager'):
+            raise AccessError(self.env._('Only accounting managers may perform this action.'))
+
+    def action_open_accept_break(self):
+        """Open the reason dialog for the current chain break."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        return {
+            'type': 'ir.actions.act_window', 'res_model': 'omni.shopee.wallet.reason.wizard',
+            'view_mode': 'form', 'target': 'new',
+            'context': {'default_state_id': self.id, 'default_action': 'accept_break'},
+        }
+
+    def action_accept_break(self, reason):
+        """Anchor the chain at its current point and close the keyed alert."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        if not (reason or '').strip():
+            raise UserError(self.env._('A reason is required.'))
+        if not self.break_tx_ref:
+            raise UserError(self.env._('There is no wallet chain break to accept.'))
+        if not self._lock():
+            raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
+        if not self.break_tx_ref:
+            raise UserError(self.env._('There is no wallet chain break to accept.'))
+        # sudo: the state is technical read-only data; all business checks and its row lock are complete.
+        self.sudo().write({'break_accepted_note': reason.strip()})
+        self.message_post(body=self.env._(
+            'Wallet chain break accepted by %(user)s: %(reason)s',
+            user=self.env.user.name, reason=reason))
+        self.env['omni.shopee.wallet.alert']._resolve(self, ALERT_BREAK, feedback=reason)
         return True
