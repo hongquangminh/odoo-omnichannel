@@ -29,7 +29,7 @@
                             <field name="break_count"/>
                             <field name="break_tx_ref" invisible="not break_tx_ref"/>
                             <field name="break_stored_mismatch" invisible="not break_stored_mismatch"/>
-                        <field name="break_unclassified" invisible="not break_unclassified"/>
+                            <field name="break_unclassified" invisible="not break_unclassified"/>
                             <field name="break_accepted_note" invisible="not break_accepted_note"/>
                         </group>
                     </group>

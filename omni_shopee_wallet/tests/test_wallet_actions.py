@@ -261,6 +261,23 @@ class TestZWalletActions(WalletSyncCase):
                 state.with_user(self.manager).action_accept_break('verified')
         self.assert_break_untouched(state, messages)
 
+    def test_unclassified_flag_set_while_the_lock_is_awaited_still_refuses(self):
+        state = self.wallet_state
+        state.sudo().write({'break_count': 1, 'break_tx_ref': '990101000000009903', 'break_info': 'gap'})
+        self.env['omni.shopee.wallet.alert']._notify(state, ALERT_BREAK, 'Break', 'gap')
+        messages = state.message_ids
+        original = type(state)._lock
+
+        def lock_then_mark_unclassified(record):
+            result = original(record)
+            record.sudo().write({'break_unclassified': True})  # the upgrade marked the break meanwhile
+            return result
+
+        with patch.object(type(state), '_lock', lock_then_mark_unclassified):
+            with self.assertRaisesRegex(UserError, 'not been classified yet'):
+                state.with_user(self.manager).action_accept_break('verified')
+        self.assert_break_untouched(state, messages)
+
     def test_balance_gap_on_a_stored_transaction_can_still_be_accepted(self):
         items = self.chain(1000, [(10, T_FSF, -30), (30, T_FSF, -5)])
         t1, t2 = items[0], items[1]
@@ -560,7 +577,7 @@ class TestZWalletActions(WalletSyncCase):
             'currency_id': self.shopee_store._shopee_wallet_currency().id, 'status': 'ok'})
         self.wallet_state.sudo().write({
             'break_count': 2, 'break_tx_ref': '990101BRK', 'break_info': 'x', 'break_accepted_note': 'y',
-            'break_stored_mismatch': True})
+            'break_stored_mismatch': True, 'break_unclassified': True})
         with self.assertRaises(AccessError):
             self.reset(self.accountant)
         self.assertTrue(self.wallet_state.opening_set)
@@ -570,6 +587,7 @@ class TestZWalletActions(WalletSyncCase):
                          (False, 0.0, False, 0))
         self.assertFalse(state.break_tx_ref or state.break_info or state.break_accepted_note)
         self.assertFalse(state.break_stored_mismatch)
+        self.assertFalse(state.break_unclassified)
         self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))
         self.assertFalse(self.env['omni.shopee.wallet.balance.check'].search(
             [('store_id', '=', self.shopee_store.id)]))
