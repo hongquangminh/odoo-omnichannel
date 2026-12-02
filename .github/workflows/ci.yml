@@ -157,7 +157,7 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 286
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 296
 
   omni_shopee:
     name: Tests (omni_shopee, all)
@@ -209,7 +209,7 @@ jobs:
         if: always()
         run: |
           cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 787
+          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 798
 
   other-modules:
     name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
@@ -263,7 +263,7 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:286 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:356 omni_shopee_wallet:330; do
+          for spec in omni_core:296 omni_shopee_return:122 omni_shopee_payment:246 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:364 omni_shopee_wallet:338; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
           python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
