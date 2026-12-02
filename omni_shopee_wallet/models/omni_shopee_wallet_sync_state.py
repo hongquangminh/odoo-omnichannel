@@ -32,6 +32,11 @@ class OmniShopeeWalletSyncState(models.Model):
         string='Stored Data Differs from Shopee', readonly=True,
         help='The break comes from a stored transaction that Shopee now returns with different values. Such a '
              'break cannot be accepted: the sync would stop at the same transaction again.')
+    break_unclassified = fields.Boolean(
+        string='Break Not Classified Yet', readonly=True,
+        help='The break was recorded before the sync told apart a stored transaction that Shopee now returns '
+             'differently from a plain balance gap (set when the module is upgraded). It cannot be accepted until '
+             'the next synchronization classifies it.')
     break_accepted_note = fields.Text(string='Reason for Accepting the Break', readonly=True)
 
     _store_unique = models.Constraint('unique(store_id)', 'Each store can have only one wallet sync state.')
@@ -85,13 +90,21 @@ class OmniShopeeWalletSyncState(models.Model):
         self.sudo().write({
             'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
             'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
-            'break_accepted_note': False})
+            'break_unclassified': False, 'break_accepted_note': False})
         self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
         return True
 
     def _check_break_acceptable(self):
-        """Refuse a break caused by stored data that Shopee now returns differently: accepting it would only
-        anchor a gap check, while the stored-values check runs first and stops the sync at the same transaction."""
+        """Refuse a break that cannot be accepted yet or ever.
+
+        A break recorded before the upgrade is not classified until the next sync reads it again. A break
+        caused by stored data that Shopee now returns differently is never acceptable: accepting it would only
+        anchor a gap check, while the stored-values check runs first and stops the sync at the same transaction.
+        """
+        if self.break_unclassified:
+            raise UserError(self.env._(
+                'This chain break was recorded before the upgrade and has not been classified yet. '
+                'It can be accepted after the next wallet synchronization has checked it again.'))
         if self.break_stored_mismatch:
             raise UserError(self.env._(
                 'This chain break comes from a stored transaction that Shopee now returns with different values. '

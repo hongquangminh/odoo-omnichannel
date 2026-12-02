@@ -255,6 +255,7 @@ class OmniStoreWalletSync(models.Model):
                         break_stored_mismatch=False)
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
+        vals['break_unclassified'] = False  # this read classified the break (or cleared it)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)
         if broken is None:

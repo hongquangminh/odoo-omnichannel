@@ -153,7 +153,11 @@ An accounting manager then, from the **sync state form**:
   same transaction again, so nothing is noted and the alert stays open. Such a
   break clears when Shopee returns the stored values again, when another break
   replaces it, or when the opening balance is reset; an ordinary balance gap,
-  even at a stored transaction, can still be accepted;
+  even at a stored transaction, can still be accepted. A break recorded before
+  the upgrade to 20.0.1.0.1 is *Break Not Classified Yet* (``break_unclassified``)
+  and cannot be accepted either, because the old code did not record its kind:
+  the next wallet synchronization reads it again, classifies it and clears the
+  mark;
 * **Reset Opening Balance** — only while nothing is matched or booked and the
   booking history is empty; it deletes all wallet transactions and balance checks
   of the store and clears the opening balance, so the next synchronization reads

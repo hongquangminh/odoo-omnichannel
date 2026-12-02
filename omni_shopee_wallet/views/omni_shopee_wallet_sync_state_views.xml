@@ -8,7 +8,7 @@
                 <header>
                     <button name="action_open_accept_break" type="object" string="Accept Chain Break"
                             groups="account.group_account_manager"
-                            invisible="not break_tx_ref or break_accepted_note or break_stored_mismatch"/>
+                            invisible="not break_tx_ref or break_accepted_note or break_stored_mismatch or break_unclassified"/>
                     <button name="action_reset_opening" type="object" string="Reset Opening Balance"
                             groups="account.group_account_manager"
                             confirm="The opening balance can only be reset while no wallet transaction is matched or booked and no booking history exists. This deletes all wallet transactions and balance checks of this store and clears the opening balance; the next synchronization reads everything again from the start. Continue?"/>
@@ -29,6 +29,7 @@
                             <field name="break_count"/>
                             <field name="break_tx_ref" invisible="not break_tx_ref"/>
                             <field name="break_stored_mismatch" invisible="not break_stored_mismatch"/>
+                        <field name="break_unclassified" invisible="not break_unclassified"/>
                             <field name="break_accepted_note" invisible="not break_accepted_note"/>
                         </group>
                     </group>

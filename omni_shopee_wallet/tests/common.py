@@ -293,6 +293,15 @@ class WalletSyncCase(ShopeeWalletCase):
         self.assertTrue(self.wallet_state.break_stored_mismatch)
         return stored[0]
 
+    def late_line_between_stored_transactions(self):
+        """Store T1 and T2; Shopee then also returns a line X dated between them, which breaks the chain at T2 whose
+        own values did not change. Returns (T1, X, T2, the raw items of the second read)."""
+        items = self.chain(1000, [(10, T_FSF, -30), (30, T_FSF, -5)])
+        t1, t2 = items[0], items[1]
+        self.assertTrue(self.sync_at([t1, t2], self.start_ts + 3600))
+        late = self.raw_tx(T_FSF, -2, ts=self.start_ts + 20, balance=968)
+        return t1, late, t2, [t1, late, t2]
+
     def ledger(self):
         return self.Tx.search([('store_id', '=', self.shopee_store.id), ('pre_start', '=', False)],
                               order='create_time, sequence_key')

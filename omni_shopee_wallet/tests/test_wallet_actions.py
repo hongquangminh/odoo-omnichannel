@@ -3,7 +3,9 @@
 # pylint: disable=c-extension-no-member
 """Manual wallet actions introduced by Slice 3B Task 7."""
 
+import importlib.util
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 import psycopg2.errors
@@ -279,11 +281,98 @@ class TestZWalletActions(WalletSyncCase):
         form = etree.fromstring(view['arch'])
         button = form.xpath('//button[@name="action_open_accept_break"]')
         self.assertEqual(len(button), 1)
-        self.assertEqual(button[0].get('invisible'), 'not break_tx_ref or break_accepted_note or break_stored_mismatch')
+        self.assertEqual(button[0].get('invisible'), (
+            'not break_tx_ref or break_accepted_note or break_stored_mismatch or break_unclassified'))
         flag = form.xpath('//group[@string="Chain Break"]/field[@name="break_stored_mismatch"]')
         self.assertEqual(len(flag), 1)
         self.assertEqual(flag[0].get('invisible'), 'not break_stored_mismatch')
         self.assertTrue(self.env['omni.shopee.wallet.sync.state']._fields['break_stored_mismatch'].readonly)
+        unclassified = form.xpath('//group[@string="Chain Break"]/field[@name="break_unclassified"]')
+        self.assertEqual(len(unclassified), 1)
+        self.assertEqual(unclassified[0].get('invisible'), 'not break_unclassified')
+        self.assertTrue(self.env['omni.shopee.wallet.sync.state']._fields['break_unclassified'].readonly)
+
+    # -- breaks recorded before the upgrade stay blocked until the next sync classifies them (issue #68) ---
+    def run_upgrade_migration(self):
+        """Run the 20.0.1.0.1 post-migration on the test database, as the module upgrade does."""
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.1' / 'post-unclassified-breaks.py'
+        spec = importlib.util.spec_from_file_location('wallet_post_unclassified_breaks', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.env.flush_all()
+        module.migrate(self.env.cr, '20.0.1.0.0')
+        self.env.invalidate_all()
+
+    def break_before_the_upgrade(self, reread):
+        """A break with an open alert as the old code left it: neither flag exists yet. Returns the sync state."""
+        for run in range(BREAK_ALERT_COUNT):
+            self.assertFalse(self.sync_at(reread, self.start_ts + 7200 + run))
+        state = self.wallet_state
+        self.assertTrue(state.break_tx_ref)
+        self.assertTrue(self.env['omni.shopee.wallet.alert']._open_activities(state, ALERT_BREAK))
+        state.sudo().write({'break_stored_mismatch': False, 'break_unclassified': False})
+        return state
+
+    def assert_accept_refused_until_classified(self, state):
+        messages = state.message_ids
+        manager_state = state.with_user(self.manager)
+        with self.assertRaisesRegex(UserError, 'not been classified yet'):
+            manager_state.action_open_accept_break()
+        with self.assertRaisesRegex(UserError, 'not been classified yet'):
+            manager_state.action_accept_break('Shopee confirmed the data')
+        self.assert_break_untouched(state, messages)
+
+    def test_upgrade_blocks_accepting_an_old_stored_mismatch_break_until_the_sync_classifies_it(self):
+        stored = self.store_then_break_on_changed_values()
+        changed = dict(stored, amount=-10.0, current_balance=990.0)
+        state = self.break_before_the_upgrade([changed])
+        self.assertFalse(state.break_stored_mismatch)  # what the old code stored: no classification at all
+        self.run_upgrade_migration()
+        self.assertTrue(state.break_unclassified)
+        self.assert_accept_refused_until_classified(state)
+        self.assertFalse(self.sync_at([changed], self.start_ts + 9000))  # the first sync classifies it again
+        state = self.wallet_state
+        self.assertEqual((state.break_unclassified, state.break_stored_mismatch), (False, True))
+        messages = state.message_ids
+        with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+            state.with_user(self.manager).action_accept_break('Shopee confirmed the data')
+        self.assert_break_untouched(state, messages)
+
+    def test_upgrade_lets_an_old_balance_gap_break_be_accepted_once_the_sync_classified_it(self):
+        t1, _late, t2, reread = self.late_line_between_stored_transactions()
+        state = self.break_before_the_upgrade(reread)
+        self.run_upgrade_migration()
+        self.assertTrue(state.break_unclassified)
+        self.assert_accept_refused_until_classified(state)
+        self.assertFalse(self.sync_at(reread, self.start_ts + 9000))
+        state = self.wallet_state
+        self.assertEqual((state.break_unclassified, state.break_stored_mismatch, state.break_tx_ref),
+                         (False, False, str(t2['transaction_id'])))
+        self.assertTrue(state.with_user(self.manager).action_open_accept_break())
+        state.with_user(self.manager).action_accept_break('Late line confirmed by Shopee')
+        self.assertEqual(state.break_accepted_note, 'Late line confirmed by Shopee')
+        self.assertFalse(self.env['omni.shopee.wallet.alert']._open_activities(state, ALERT_BREAK))
+        self.assertEqual(self.ledger()[0].transaction_id, str(t1['transaction_id']))
+
+    def test_upgrade_marks_only_the_breaks_that_are_open(self):
+        state = self.wallet_state
+        self.run_upgrade_migration()
+        self.assertFalse(state.break_unclassified)  # no break: nothing to classify
+        state.sudo().write({'break_count': 1, 'break_tx_ref': '990101000000009904', 'break_info': 'gap'})
+        self.run_upgrade_migration()
+        self.assertTrue(state.break_unclassified)
+        state.sudo().write({'break_unclassified': False, 'break_stored_mismatch': True})
+        self.run_upgrade_migration()
+        self.assertFalse(state.break_unclassified)  # already classified by the new code
+
+    def test_a_clean_sync_clears_the_not_classified_mark(self):
+        items = self.chain(1000, [(10, T_FSF, -30)])
+        state = self.wallet_state
+        state.sudo().write({'break_count': 2, 'break_tx_ref': '990101000000009905', 'break_info': 'gap',
+                            'break_unclassified': True})
+        self.assertTrue(self.sync_at(items, self.start_ts + 3600))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_unclassified), (0, False, False))
 
     def test_accepted_breaks_hold_on_overlapping_resyncs(self):
         base = int(time.time()) - 20 * 3600 - self.start_ts
