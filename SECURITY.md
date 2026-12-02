@@ -13,8 +13,11 @@ Security fixes are provided for the code on the `main` branch (Odoo 20.0 series)
 
 Please **do not open a public issue, pull request or discussion** for a security problem.
 
-- Email **minhhq@arrowhitech.com** with the subject `Security: <module>`. This is the primary channel.
+- **Telegram:** message [@hongquangminh](https://t.me/hongquangminh). This reaches the maintainer directly and is the fastest channel for a first contact. Do not send customer data, credentials or full proof-of-concept payloads there.
+- **Email:** **minhhq@arrowhitech.com** with the subject `Security: <module>`. Use it for reports that include customer data, attachments or a full proof of concept.
 - If GitHub private vulnerability reporting is enabled for this repository, you may also use the **Security** tab and **Report a vulnerability**; treat it as an additional channel, not the only one.
+
+Both channels above reach the repository maintainer. If you get no reply inside the acknowledgement window below, resend on the other channel.
 
 Include what is needed to reproduce: affected module and version, Odoo version, configuration, steps, impact and any proof of concept. Never include real customer data, credentials or personal data.
 
