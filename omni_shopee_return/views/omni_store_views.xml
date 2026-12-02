@@ -5,9 +5,11 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
-            <xpath expr="//page[@name='shopee_settings']" position="inside">
-                <group name="shopee_return_settings" string="Return Settings" groups="omni_core.group_omni_manager">
-                    <field name="shopee_webhook_return"/>
+            <xpath expr="//group[@name='shopee_webhooks']" position="inside">
+                <field name="shopee_webhook_return"/>
+            </xpath>
+            <xpath expr="//page[@name='shopee_orders']" position="inside">
+                <group name="shopee_return_settings" string="Return Settings">
                     <field name="shopee_auto_confirm_returns"/>
                     <field name="shopee_return_dest_location_id"/>
                 </group>

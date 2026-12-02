@@ -33,6 +33,7 @@
                             <field name="import_run_count" widget="statinfo" string="Import Runs"/>
                         </button>
                     </div>
+                    <div name="omni_alerts"><!-- channel modules put their alert banners here --></div>
                     <div class="oe_title">
                         <label for="name"/>
                         <h1>
@@ -54,27 +55,13 @@
                         </group>
                     </group>
                     <notebook>
-                        <page string="Defaults &amp; Products" name="products">
-                            <group>
+                        <page string="Products &amp; Defaults" name="products">
+                            <group name="product_defaults">
                                 <field name="fallback_product_id"/>
                                 <field name="discount_product_id"/>
                                 <field name="shipping_product_id"/>
                                 <field name="positive_price_difference_product_id"/>
                                 <field name="negative_price_difference_product_id"/>
-                            </group>
-                        </page>
-                        <page string="Alerts" name="alerts">
-                            <group>
-                                <field name="alert_user_ids" widget="many2many_tags"/>
-                            </group>
-                        </page>
-                        <page string="Sync &amp; Checkpoints" name="checkpoints">
-                            <group>
-                                <field name="import_enabled"/>
-                                <field name="orders_cut_off_datetime"/>
-                                <field name="last_receive_orders_datetime" readonly="1"/>
-                                <field name="last_order_sync_datetime" readonly="1"/>
-                                <field name="receive_orders_cron_id" groups="base.group_no_one"/>
                             </group>
                         </page>
                         <page string="Inventory &amp; Locations" name="inventory">
@@ -92,6 +79,16 @@
                                     <field name="location_ids" widget="many2many_tags"/>
                                 </list>
                             </field>
+                        </page>
+                        <page string="Sync &amp; Alerts" name="checkpoints">
+                            <group>
+                                <field name="import_enabled"/>
+                                <field name="orders_cut_off_datetime"/>
+                                <field name="last_receive_orders_datetime" readonly="1"/>
+                                <field name="last_order_sync_datetime" readonly="1"/>
+                                <field name="receive_orders_cron_id" groups="base.group_no_one"/>
+                                <field name="alert_user_ids" widget="many2many_tags"/>
+                            </group>
                         </page>
                     </notebook>
                 </sheet>
