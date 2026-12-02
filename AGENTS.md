@@ -70,3 +70,20 @@ A PR may be merged only when all of the following hold, even with manual approva
 **When a blocking item is open**, DevOps comments `BLOCKED: unresolved blocking review item <n>` with the missing evidence and does not merge. Items are numbered and kept stable across reviews; an item without a number gets one plus a link to the original comment.
 
 **After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, and compare the tree of that merge commit with the expected tree built by applying the reviewed head PR's changes onto the merge commit's first parent (`<merge_commit>^1`). Record both tree SHAs and the comparison result — match or mismatch — and state it if they differ. Then report the CI run on `main` per job.
+
+## Review criteria (all PRs)
+
+Every review (human or agent) checks the groups below and names the group in each finding. Security is a separate pass that follows `SECURITY.md`.
+
+| Group | What to check |
+| --- | --- |
+| Business logic | Wrong workflow, wrong transaction state, wrong accounting effect |
+| Odoo ORM | N+1 queries, loops over search, wrong API use (`write` vs `sudo`, computed fields, prefetch) |
+| Multi-company | Cross-company leakage, wrong `company_id`, missing company filter |
+| Data integrity | Duplicates, lost writes, partial transactions, missing constraints |
+| API integration | Timeout, retry and backoff, rate limit, idempotency, pagination, error mapping |
+| Concurrency | Race conditions, missing or misordered locks, `NOWAIT` handling |
+| Compatibility | Breaking changes, migrations, version bump, upgrade path |
+| Automated testing | Missing tests for important business rules, tests that only pass with mocks |
+| Architecture | Violates agreed module boundaries and layering, core left untouched |
+| Acceptance criteria | Matches the GitHub issue; when context is missing, say so instead of guessing |

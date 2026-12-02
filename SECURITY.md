@@ -11,27 +11,40 @@ Security fixes are provided for the code on the `main` branch (Odoo 20.0 series)
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue** for a security problem.
+Please **do not open a public issue, pull request or discussion** for a security problem.
 
-1. Use GitHub's private reporting: go to the **Security** tab of this repository and choose **Report a vulnerability**. The report stays private between you and the maintainers.
-2. If that button is not available, contact the maintainer [@hongquangminh](https://github.com/hongquangminh) directly on GitHub and ask for a private channel before sharing details.
+- Email **minhhq@arrowhitech.com** with the subject `Security: <module>`. This is the primary channel and always works.
+- If GitHub private vulnerability reporting is enabled for this repository, you may also use the **Security** tab and **Report a vulnerability**; treat it as an additional channel, not the only one.
 
-Include what you need for us to reproduce it: affected module and version, Odoo version, configuration, steps, impact, and any proof of concept. Do not include real customer data, credentials, or personal data.
+Include what is needed to reproduce: affected module and version, Odoo version, configuration, steps, impact and any proof of concept. Never include real customer data, credentials or personal data.
 
-## What to expect
+## What we treat as a security issue
+
+- **Authentication and authorization:** bypassing login, session or role checks; privilege escalation.
+- **Odoo ACL and record rules:** missing or permissive `ir.model.access`, record rules that do not filter by company or user, groups that expose more than intended.
+- **`sudo()` abuse:** calls without a business check, or calls that widen what the caller can read or write.
+- **Cross-company leakage:** records from another company being visible or writable, missing `company_id` filters.
+- **Injection and web:** SQL injection, unsafe `eval`, XSS in controllers, templates or reports, CSRF exemptions, unrestricted RPC endpoints.
+- **API keys, access tokens and secrets:** committed secrets, tokens written to logs or URLs, tokens that cannot be rotated.
+- **Webhook verification:** callbacks accepted without a signature check, or signatures compared in a way that can be bypassed.
+- **Customer data in logs:** raw payloads, phone numbers, addresses or payment details written to log lines, error messages or chatter.
+- **Replay attacks:** missing timestamp or nonce checks, reusable one-time tokens.
+- **Dependency vulnerabilities:** known CVEs in libraries this repository ships with or calls.
+
+## How we handle a report
 
 - Acknowledgement within **3 business days**.
 - Triage and severity assessment within **7 business days**.
-- A fix or mitigation plan within **30 days** for high and critical issues, and a coordinated disclosure date agreed with you.
+- A fix or mitigation plan within **30 days** for high and critical issues, with a coordinated disclosure date agreed with you.
 - Credit in the advisory or release notes if you want it.
 
-We ask that you give us a reasonable window to fix the issue before publishing details. We will not take legal action against good-faith research that follows this policy, stays within this repository's scope, and does not access, modify or exfiltrate real data.
+We ask for a reasonable window to fix the issue before details are published. We will not take legal action against good-faith research that follows this policy, stays inside the scope below, and does not access, modify or exfiltrate real data.
 
 ## Scope
 
-In scope: the Odoo modules in this repository (`omni_*`), their controllers, RPC endpoints, access rules, record rules, and the data they expose.
+In scope: the Odoo modules in this repository (`omni_*`), their controllers, RPC endpoints, access rules, record rules and the data they expose.
 
-Out of scope: vulnerabilities in Odoo core or third-party dependencies (report them upstream), issues that require an already-compromised administrator account, missing hardening headers on unrelated infrastructure, and social engineering.
+Out of scope: vulnerabilities in Odoo core or third-party dependencies (report them upstream), issues that require an already-compromised administrator account, missing hardening on unrelated infrastructure, and social engineering.
 
 ## Handling secrets
 
