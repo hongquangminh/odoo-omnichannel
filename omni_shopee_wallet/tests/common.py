@@ -5,6 +5,7 @@
 import copy
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from odoo.fields import Command
@@ -20,7 +21,10 @@ from odoo.addons.omni_shopee_payment.tests.escrow_fixtures import (  # pylint: d
     ESCROW_FIXTURES,
 )
 
+from ..const import T_FSF
 from ..wallet_normalizer import normalize_wallet_tx
+
+CLOCK = 'odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync.time'
 
 __all__ = ['RELEASE_TS', 'ShopeeWalletCase', 'WalletSyncCase', 'purge_committed']
 
@@ -272,6 +276,31 @@ class WalletSyncCase(ShopeeWalletCase):
             return {'transaction_list': window[(page_no - 1) * page_size:page_no * page_size],
                     'more': len(window) > page_no * page_size}
         return self.mock_wallet(pages)
+
+    def sync_at(self, items, now):
+        """One wallet sync run served ``items``, with the clock at ``now``; returns whether it read up to now."""
+        with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: now)):
+            return self.shopee_store._shopee_wallet_sync()
+
+    def store_then_break_on_changed_values(self, runs=1, amount=-10.0, balance=990.0):
+        """Store one transaction (balance 970), then re-read it ``runs`` times with other values: every run
+        ends in a stored-mismatch break. Returns the raw transaction as first stored."""
+        stored = self.chain(1000, [(10, T_FSF, -30)])
+        self.assertTrue(self.sync_at(stored, self.start_ts + 3600))
+        changed = dict(stored[0], amount=amount, current_balance=balance)
+        for run in range(runs):
+            self.assertFalse(self.sync_at([changed], self.start_ts + 7200 + run))
+        self.assertTrue(self.wallet_state.break_stored_mismatch)
+        return stored[0]
+
+    def late_line_between_stored_transactions(self):
+        """Store T1 and T2; Shopee then also returns a line X dated between them, which breaks the chain at T2 whose
+        own values did not change. Returns (T1, X, T2, the raw items of the second read)."""
+        items = self.chain(1000, [(10, T_FSF, -30), (30, T_FSF, -5)])
+        t1, t2 = items[0], items[1]
+        self.assertTrue(self.sync_at([t1, t2], self.start_ts + 3600))
+        late = self.raw_tx(T_FSF, -2, ts=self.start_ts + 20, balance=968)
+        return t1, late, t2, [t1, late, t2]
 
     def ledger(self):
         return self.Tx.search([('store_id', '=', self.shopee_store.id), ('pre_start', '=', False)],

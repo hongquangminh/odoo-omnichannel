@@ -13,6 +13,7 @@ from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=imp
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, T_ESCROW_ADD, T_FSF
+from ..wallet_normalizer import normalize_wallet_tx
 from .common import WalletSyncCase
 
 DAY = 86400
@@ -91,8 +92,86 @@ class TestWalletSync(WalletSyncCase):
         self.assertEqual(len(self.ledger()), 1)
         self.assertEqual(state.break_count, 1)
         self.assertEqual(state.break_tx_ref, str(stored[0]['transaction_id']))
-        self.assertIn(str(stored[0]['transaction_id']), state.break_info)
-        self.assertIn('stored with amount', state.break_info)  # the re-read mismatch, not a plain balance break
+        self.assertEqual(state.break_info, (
+            f"Transaction {stored[0]['transaction_id']} ({self.utc(stored[0]['create_time'])}) is already stored "
+            'with amount -30.0 and balance 970.0, but Shopee now returns amount -10.0 and balance 990.0.'))
+        self.assertTrue(state.break_stored_mismatch)  # the re-read mismatch, not a plain balance break
+
+    def test_a_changed_amount_or_balance_is_a_mismatch_in_either_direction(self):
+        # Every case differs from the stored amount -30 / balance 970 by +-20 in one field only (the other
+        # stays equal), so each sign and each field must be caught on its own, not only through the sum.
+        stored = self.chain(1000, [(10, T_FSF, -30)])
+        self.assertTrue(self.sync_at(stored, self.start_ts + 3600))
+        tx_id, created = stored[0]['transaction_id'], self.utc(stored[0]['create_time'])
+        cases = [(-10.0, 970.0), (-50.0, 970.0), (-30.0, 990.0), (-30.0, 950.0)]
+        for run, (amount, balance) in enumerate(cases, start=1):
+            with self.subTest(amount=amount, balance=balance):
+                changed = dict(stored[0], amount=amount, current_balance=balance)
+                self.assertFalse(self.sync_at([changed], self.start_ts + 7200 + run))
+                state = self.wallet_state
+                self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
+                                 (run, str(tx_id), True))
+                self.assertEqual(state.break_info, (
+                    f'Transaction {tx_id} ({created}) is already stored with amount -30.0 and balance 970.0, '
+                    f'but Shopee now returns amount {amount} and balance {balance}.'))
+
+    def test_the_same_transaction_id_in_another_store_is_not_a_stored_transaction(self):
+        twin = self.env['omni.store'].create({
+            'name': 'Wallet twin', 'channel': 'shopee', 'company_id': self.company.id,
+            'shopee_shop_id': 'wallet-twin-sync',
+        })
+        items = self.chain(1000, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        # the twin store already holds the first transaction id with other values
+        other = normalize_wallet_tx(dict(items[0], amount=-99.0, current_balance=1.0))
+        twin_tx = self.Tx.sudo().create(twin._shopee_wallet_tx_vals(other))
+        self.assertTrue(self.sync_at(items, self.start_ts + 3600))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch), (0, False, False))
+        self.assertEqual(self.ledger().mapped('transaction_id'), [str(item['transaction_id']) for item in items])
+        self.assertEqual((twin_tx.amount, twin_tx.current_balance), (-99.0, 1.0))  # the twin row is untouched
+
+    def test_a_gap_at_an_unchanged_stored_transaction_is_a_plain_break_not_a_mismatch(self):
+        t1, late, t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
+                         (1, str(t2['transaction_id']), False))
+        self.assertEqual(state.break_info, (
+            f"Transaction {t2['transaction_id']} ({self.utc(t2['create_time'])}, {T_FSF}, -5.0): "
+            'Shopee balance 965.0, expected 963.0.'))
+        self.assertEqual(self.ledger().mapped('transaction_id'),
+                         [str(item['transaction_id']) for item in (t1, late, t2)])
+
+    def test_a_stored_mismatch_keeps_the_valid_lines_before_it_and_stores_nothing_after_it(self):
+        items = self.chain(1000, [(10, T_FSF, -30), (30, T_FSF, -5)])
+        t1, t3 = items[0], items[1]
+        self.assertTrue(self.sync_at([t1, t3], self.start_ts + 3600))
+        early = self.raw_tx(T_FSF, -2, ts=self.start_ts + 20, balance=968)  # new, chains after T1
+        changed = dict(t3, amount=-3.0)  # stored with -5.0: the chain is still consistent, the values are not
+        after = self.raw_tx(T_FSF, -1, ts=self.start_ts + 40, balance=964)  # new, behind the mismatch
+        self.assertFalse(self.sync_at([t1, early, changed, after], self.start_ts + 7200))
+        state = self.wallet_state
+        self.assertEqual(self.ledger().mapped('transaction_id'),
+                         [str(item['transaction_id']) for item in (t1, early, t3)])  # the valid early line is kept
+        self.assertEqual(state.last_create_time, self.utc(early['create_time']))  # the mark stops at the last good line
+        self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t3['transaction_id']), True))
+        self.assertEqual(self.ledger().filtered(lambda tx: tx.transaction_id == str(t3['transaction_id'])).amount, -5.0)
+        self.assertNotIn(str(after['transaction_id']), self.ledger().mapped('transaction_id'))
+
+    def test_the_stored_mismatch_flag_clears_when_shopee_returns_the_stored_values_again(self):
+        stored = self.store_then_break_on_changed_values()
+        self.assertTrue(self.sync_at([stored], self.start_ts + 7300))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_info, state.break_stored_mismatch),
+                         (0, False, False, False))
+
+    def test_a_later_plain_break_replaces_the_stored_mismatch_flag(self):
+        stored = self.store_then_break_on_changed_values()
+        later = self.raw_tx(T_FSF, -5, ts=self.start_ts + 30, balance=960)  # 970 - 5 = 965 would chain
+        self.assertFalse(self.sync_at([stored, later], self.start_ts + 7300))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
+                         (2, str(later['transaction_id']), False))
 
     def test_break_keeps_prefix_and_watermark(self):
         items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -7), (40, T_FSF, -1)])

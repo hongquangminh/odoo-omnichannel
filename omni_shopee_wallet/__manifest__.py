@@ -2,7 +2,7 @@
 # pylint: disable=missing-module-docstring,manifest-superfluous-key
 {  # noqa: B018
     'name': 'Omnichannel Shopee Wallet',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'category': 'Accounting',
     'summary': 'Synchronize and reconcile Shopee wallet transactions',
     'author': 'Minh Hong',
