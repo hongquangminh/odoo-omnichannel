@@ -56,17 +56,17 @@ SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ en
 
 A PR may be merged only when all of the following hold, even with manual approval:
 
-1. CI is green on **every job that actually runs** for the exact head SHA. A docs-only PR legitimately skips the heavy jobs; skipped jobs are recorded as `N/A (skipped)` and are not treated as failures.
+1. CI is green on all **6/6 required jobs** (`SUCCESS`) for the exact head SHA: `Detect documentation-only change`, `lint`, the three `Tests (...)` jobs and `Upgrade (legacy inventory jobs)`. Any PR that changes code, or whose docs-only status is not proven at that head SHA, must show 6/6. A skipped job never counts as green for such a PR.
 2. An independent QA run PASSed on that same head SHA, unless the PR is docs-only.
 3. Every blocking review item from DevOps / SA / DA is closed with a commit that proves the fix at the current head SHA. CI being green or a manual approval does not substitute for that proof.
 4. No in-flight fix plan covers the same scope.
 
-**Docs-only exception.** When `Detect documentation-only change` reports `docs_only=true` and the PR touches no code and no `.github/workflows/`, only items 1, 3 and 4 apply; the QA line is recorded as `N/A (docs-only)`.
+**Docs-only exception.** Only the four test/upgrade jobs — the three `Tests (...)` jobs and `Upgrade (legacy inventory jobs)` — may be skipped, recorded as `N/A (skipped)`. That requires, at the same head SHA, that `Detect documentation-only change` succeeded with `docs_only=true`, that `lint` succeeded, and that the PR touches no code and no `.github/workflows/`. When all of that holds, items 1 (per this CI docs-only rule), 3 and 4 apply and the QA line is recorded as `N/A (docs-only)`. If any part does not hold, the PR is treated as a code PR and needs 6/6.
 
-**Before merging.** Re-read the head SHA and PR state. If the head SHA changed since the review, review again from scratch. Merge with `--match-head-commit <reviewed SHA>` so GitHub rejects a changed head.
+**Before merging.** Immediately before merging, re-read the head SHA and PR state, the CI status at that head, and every review and blocking comment — a new blocking review can appear even when the head SHA has not changed. The PR must be `OPEN`, not `Draft`, target `main`, and be `MERGEABLE` with `CLEAN` merge status. If the head SHA changed since the review, review again from scratch. Merge with `--match-head-commit <reviewed SHA>` so GitHub rejects a changed head. Never enable GitHub auto-merge: it can merge before the independent QA check and the work log are verified.
 
 **Manual approval is required** when the PR touches `.github/workflows/` or CI/CD permissions or security, deletes more than 500 lines of production code, or carries `manual-merge`, `do-not-merge` or `breaking`. DevOps never auto-merges those.
 
 **When a blocking item is open**, DevOps comments `BLOCKED: unresolved blocking review item <n>` with the missing evidence and does not merge. Items are numbered and kept stable across reviews; an item without a number gets one plus a link to the original comment.
 
-**After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, compare the merged tree with the expected tree (reviewed head applied to its parent) and report the CI run on `main` per job. If the trees differ, say so.
+**After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, and compare the tree of that merge commit with the expected tree built by applying the reviewed head PR's changes onto the merge commit's first parent (`<merge_commit>^1`). Record both tree SHAs and the comparison result — match or mismatch — and state it if they differ. Then report the CI run on `main` per job.
