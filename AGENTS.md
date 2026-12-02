@@ -51,3 +51,22 @@ SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ en
   Không dùng chuỗi dịch làm khoá nghiệp vụ; khi tìm cảnh báo cũ phải xét các ngôn ngữ đang bật.
 - Chạy `.github/scripts/check_i18n.py`, test nghiệm thu `omni_i18n` với `lang=vi_VN`,
   và bộ test module trên DB sạch. Nâng cổng số test theo thống kê thực tế.
+
+## Merge gate (added 2026-12-02)
+
+A PR may be merged only when all of the following hold, even with manual approval:
+
+1. CI is green on **every job that actually runs** for the exact head SHA. A docs-only PR legitimately skips the heavy jobs; skipped jobs are recorded as `N/A (skipped)` and are not treated as failures.
+2. An independent QA run PASSed on that same head SHA, unless the PR is docs-only.
+3. Every blocking review item from DevOps / SA / DA is closed with a commit that proves the fix at the current head SHA. CI being green or a manual approval does not substitute for that proof.
+4. No in-flight fix plan covers the same scope.
+
+**Docs-only exception.** When `Detect documentation-only change` reports `docs_only=true` and the PR touches no code and no `.github/workflows/`, only items 1, 3 and 4 apply; the QA line is recorded as `N/A (docs-only)`.
+
+**Before merging.** Re-read the head SHA and PR state. If the head SHA changed since the review, review again from scratch. Merge with `--match-head-commit <reviewed SHA>` so GitHub rejects a changed head.
+
+**Manual approval is required** when the PR touches `.github/workflows/` or CI/CD permissions or security, deletes more than 500 lines of production code, or carries `manual-merge`, `do-not-merge` or `breaking`. DevOps never auto-merges those.
+
+**When a blocking item is open**, DevOps comments `BLOCKED: unresolved blocking review item <n>` with the missing evidence and does not merge. Items are numbered and kept stable across reviews; an item without a number gets one plus a link to the original comment.
+
+**After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, compare the merged tree with the expected tree (reviewed head applied to its parent) and report the CI run on `main` per job. If the trees differ, say so.
