@@ -27,13 +27,13 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử 6 module trên database mới (CI cài cùng 6 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Lệnh chạy kiểm thử 8 module trên database mới (CI cài cùng 8 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return,omni_mrp,omni_shopee_return_mrp \
-  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return,/omni_mrp,/omni_shopee_return_mrp \
+  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
+  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice,/omni_shopee_wallet \
   --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```
@@ -49,6 +49,15 @@ Webhook chạy với `auth="public"`, không có tham số database trong đư�
 Hai đường dẫn Shopee (cấp store và cấp app) giới hạn body 1 MiB, vượt giới hạn trả `413` trước khi tính HMAC. Với body trong giới hạn, cả hai trả cùng `401` với body `{"error": "Unauthorized"}` cho store/shop lạ, thiếu/sai Authorization, sai HMAC hoặc shop không khớp. Chỉ phân tích JSON sau HMAC hợp lệ và chỉ trả 2xx khi chữ ký thuộc đúng store có `shop_id` khớp. Đường dẫn cấp app phải kiểm mọi store Shopee trước khi đọc shop từ JSON, dùng lại HMAC cho các store chung khoá/URL, nên vẫn có chi phí tăng theo số store; chi tiết và giới hạn giảm chênh lệch thời gian: [B6 / issue #13](docs/WEBHOOK_REVIEW_B6.md).
 
 Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` và push key riêng cho từng môi trường: [hướng dẫn vận hành webhook / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
+
+## Đối soát ví Shopee (lát 3B)
+
+Module `omni_shopee_wallet` đồng bộ ví Shopee của từng cửa hàng, giữ sổ giao dịch ví liền mạch và ghi sổ từng giao dịch vào chứng từ của lát 2 (thanh toán escrow, credit note, bút toán ví, rút tiền), giao dịch không khớp thì chuyển xem xét hoặc ghi vào TK chờ xử lý. Hướng dẫn cấu hình, cron, queue, ngưỡng tự tắt cron của Odoo 20 và cách xử lý đứt chuỗi: [`omni_shopee_wallet/README.rst`](omni_shopee_wallet/README.rst); các bảo đảm và test chứng minh: [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
+
+- **Phân quyền:** kế toán **không cần** quyền Omnichannel. Cài đặt ví nằm ở mục *Shopee Wallet Settings* của cửa hàng (nhóm `omni_core.group_omni_manager`); kế toán chỉ làm việc trên giao dịch ví, kiểm tra số dư và trạng thái đồng bộ, hiển thị theo `store_name`, không đọc bản ghi cửa hàng.
+- **Menu:** ba mục **Wallet Transactions**, **Wallet Balance Checks**, **Wallet Sync**, có ở cả **Omnichannel → Operations** và **Kế toán → Shopee Escrow**, dành cho `account.group_account_user` và `account.group_account_manager` (trong Odoo 20 quản lý kế toán chỉ kéo theo `group_account_invoice`, nên cả hai nhóm được ghi trên từng menu và trên menu cha). Chỉ **quản lý kế toán** được: đóng credit note có chênh lệch, huỷ ghi sổ, mở lại, chấp nhận đứt chuỗi, đặt lại số dư đầu kỳ; kế toán được thử lại, ghi vào TK chờ và đánh dấu đã xử lý thủ công.
+- **Cảnh báo ghi trên bản ghi kế toán đọc được:** hoạt động cảnh báo (đứt chuỗi từ lần thứ ba, đồng bộ dừng, trang sai định dạng, rút tiền trễ) nằm trên giao dịch ví hoặc trạng thái đồng bộ, không bao giờ trên `omni.store`, nên người nhận mở được liên kết mà không cần đọc cửa hàng.
+- **Cron:** đặt `user_id` của `omni_shopee_wallet.ir_cron_shopee_wallet` cho cùng user thường đã dùng cho cron escrow và đơn hoàn; `uid=1` làm cron dừng trước mọi việc. Cần `max_cron_threads` tối thiểu 2.
 
 ## Phân quyền
 

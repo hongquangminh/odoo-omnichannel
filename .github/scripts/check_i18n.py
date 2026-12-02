@@ -8,7 +8,7 @@ import polib
 
 MODULES = (
     'omni_core', 'omni_shopee', 'omni_shopee_return', 'omni_shopee_payment', 'omni_mrp', 'omni_shopee_return_mrp',
-    'omni_shopee_invoice',
+    'omni_shopee_invoice', 'omni_shopee_wallet',
 )
 PLACEHOLDER = re.compile(r'%(?:\([^)]+\))?[#0 +\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]')
 VIETNAMESE = re.compile('[À-ỹ]')

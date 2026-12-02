@@ -1,0 +1,1807 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_wallet
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-02 05:26+0000\n"
+"PO-Revision-Date: 2026-12-02 05:26+0000\n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"%(count)s payments of the wallet journal since %(start)s go through an "
+"account different from the default account (earlier configuration): choose a"
+" start date after the configuration change, or move that balance to the "
+"default account."
+msgstr ""
+"%(count)s khoản thanh toán của sổ nhật ký ví từ %(start)s đang đi qua tài "
+"khoản khác tài khoản mặc định (cấu hình trước đây): hãy chọn ngày bắt đầu "
+"sau lần đổi cấu hình, hoặc chuyển số dư đó về tài khoản mặc định."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "%(done)s transaction(s) retried; %(skipped)s transaction(s) skipped."
+msgstr "Đã thử lại %(done)s giao dịch; bỏ qua %(skipped)s giao dịch."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_booking.py:0
+msgid ""
+"%(move)s is reconciled with %(others)s: remove that reconciliation first, "
+"then cancel the booking."
+msgstr ""
+"%(move)s đã được đối soát với %(others)s: hãy gỡ đối soát đó trước, rồi huỷ "
+"ghi sổ."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "%(note)s (balance difference %(gap)s)"
+msgstr "%(note)s (chênh lệch số dư %(gap)s)"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "%(sn)s: waiting for handling (%(type)s)"
+msgstr "%(sn)s: chờ xử lý (%(type)s)"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "%s difference of a refund after reconciliation"
+msgstr "Chênh lệch %s của khoản hoàn tiền sau đối soát"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "A cancellation reason is required."
+msgstr "Bắt buộc nhập lý do huỷ."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "A matched or booked wallet transaction cannot be deleted."
+msgstr "Không thể xoá giao dịch ví đã khớp hoặc đã ghi sổ."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_booking.py:0
+msgid ""
+"A partial reconciliation of the booking was removed by hand: manual handling"
+" is required."
+msgstr ""
+"Một phần đối soát của bút toán ghi sổ đã bị gỡ thủ công: cần xử lý thủ công."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "A reason is required."
+msgstr "Bắt buộc nhập lý do."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "A wallet credit cannot close a credit note; handle it manually."
+msgstr "Khoản ghi có của ví không thể đóng credit note; hãy xử lý thủ công."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__accept_break
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid "Accept Chain Break"
+msgstr "Chấp nhận đứt chuỗi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__chain_break_note
+msgid "Accepted Break"
+msgstr "Đứt chuỗi đã chấp nhận"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__account_id
+msgid "Account"
+msgstr "Tài khoản"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Account %(acc)s does not belong to company %(co)s."
+msgstr "Tài khoản %(acc)s không thuộc công ty %(co)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_account_map.py:0
+msgid "Account %s does not belong to the store company."
+msgstr "Tài khoản %s không thuộc công ty của cửa hàng."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_account_ids
+msgid "Accounts per Wallet Transaction Type"
+msgstr "Tài khoản theo loại giao dịch ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__action
+msgid "Action"
+msgstr "Hành động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction
+msgid "Action Needed"
+msgstr "Cần xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_ids
+msgid "Activities"
+msgstr "Hoạt động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_decoration
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr "Kiểu hiển thị hoạt động ngoại lệ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_plans_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_plans_ids
+msgid "Activity Plans"
+msgstr "Kế hoạch hoạt động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_state
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_state
+msgid "Activity State"
+msgstr "Trạng thái hoạt động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_icon
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_icon
+msgid "Activity Type Icon"
+msgstr "Biểu tượng loại hoạt động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__amount
+msgid "Amount"
+msgstr "Số tiền"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__amount_mismatch
+msgid "Amount Mismatch"
+msgstr "Lệch số tiền"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"At most %(limit)s transactions can be retried at once; %(count)s are "
+"selected."
+msgstr "Mỗi lần chỉ thử lại tối đa %(limit)s giao dịch; đang chọn %(count)s."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_attachment_count
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_attachment_count
+msgid "Attachment Count"
+msgstr "Số tệp đính kèm"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__chain_ok
+msgid "Balance Chain Checked"
+msgstr "Chuỗi số dư đã kiểm tra"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_bank_journal_id
+msgid "Bank Journal Receiving Withdrawals"
+msgstr "Sổ nhật ký ngân hàng nhận tiền rút"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__pre_start
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__pre_start
+msgid "Before Opening Date"
+msgstr "Trước ngày mở số"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_withdrawal_fee_enabled
+msgid "Book Withdrawal Fee"
+msgstr "Ghi sổ phí rút tiền"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Book to Suspense Account"
+msgstr "Ghi vào TK chờ xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__booked
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Booked"
+msgstr "Đã ghi sổ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__posted_by
+msgid "Booked By"
+msgstr "Người ghi sổ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__suspense
+msgid "Booked to Suspense"
+msgstr "Đã ghi vào TK chờ xử lý"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Booked to suspense by %s."
+msgstr "%s đã ghi vào TK chờ xử lý."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__booking_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Booking History"
+msgstr "Lịch sử ghi sổ"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Booking cancelled by %(user)s: %(reason)s"
+msgstr "%(user)s đã huỷ ghi sổ: %(reason)s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_info
+msgid "Break Details"
+msgstr "Chi tiết đứt chuỗi"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/tests/test_wallet_actions.py:0
+msgid "Broken configuration."
+msgstr "Cấu hình bị lỗi."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_reason_wizard_form
+msgid "Cancel"
+msgstr "Huỷ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__cancel_booking
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Cancel Booking"
+msgstr "Huỷ ghi sổ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancel_reason
+msgid "Cancel Reason"
+msgstr "Lý do huỷ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancelled_at
+msgid "Cancelled At"
+msgstr "Huỷ lúc"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancelled_by
+msgid "Cancelled By"
+msgstr "Người huỷ"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Cannot enable the Shopee wallet sync:\n"
+"- %s"
+msgstr ""
+"Không thể bật đồng bộ ví Shopee:\n"
+"- %s"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+msgid "Chain Break"
+msgstr "Đứt chuỗi"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Choose the wallet reconciliation start date."
+msgstr "Hãy chọn ngày bắt đầu đối soát ví."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Choose the wallet suspense account."
+msgstr "Hãy chọn TK chờ xử lý ví."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note
+msgid "Close Credit Note"
+msgstr "Đóng credit note"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Close Credit Note and Book Difference"
+msgstr "Đóng credit note và ghi sổ chênh lệch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note_diff
+msgid "Close Credit Note with Difference"
+msgstr "Đóng credit note có chênh lệch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__reconciled_move_ids
+msgid "Closed Credit Notes"
+msgstr "Credit note đã đóng"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"Closed credit note %(credit_note)s; difference %(difference)s was booked to "
+"%(account)s by %(user)s."
+msgstr ""
+"Đã đóng credit note %(credit_note)s; %(user)s đã ghi sổ chênh lệch "
+"%(difference)s vào %(account)s."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__company_id
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__computed_at
+msgid "Computed At"
+msgstr "Tính lúc"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_reason_wizard_form
+msgid "Confirm"
+msgstr "Xác nhận"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_count
+msgid "Consecutive Chain Breaks"
+msgstr "Số lần đứt chuỗi liên tiếp"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Could not be processed: %s"
+msgstr "Không xử lý được: %s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_ids
+msgid "Created Partials"
+msgstr "Các phần đối soát đã tạo"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_uid
+msgid "Created by"
+msgstr "Tạo bởi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_date
+msgid "Created on"
+msgstr "Tạo vào"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__credit_note
+msgid "Credit Note"
+msgstr "Credit note"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Credit note %(cn)s has %(res)s %(cc)s open, Shopee deducted %(amt)s %(wc)s: "
+"use \"Close credit note with difference\" if that is right."
+msgstr ""
+"Credit note %(cn)s còn mở %(res)s %(cc)s, Shopee đã trừ %(amt)s %(wc)s: nếu "
+"đúng, hãy dùng \"Đóng credit note có chênh lệch\"."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Credit note %s uses a different currency."
+msgstr "Credit note %s dùng loại tiền khác."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__currency_id
+msgid "Currency"
+msgstr "Tiền tệ"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Currency of journal \"%(journal)s\" (%(jc)s) must be the Shopee wallet "
+"currency (%(wc)s)."
+msgstr ""
+"Tiền tệ của sổ nhật ký \"%(journal)s\" (%(jc)s) phải là tiền tệ của ví "
+"Shopee (%(wc)s)."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__booking_id
+msgid "Current Booking"
+msgstr "Ghi sổ hiện tại"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__local_date
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Date"
+msgstr "Ngày"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__timing_warning
+msgid "Dates More Than 1 Day Apart"
+msgstr "Ngày lệch hơn 1 ngày"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Day Differences"
+msgstr "Chênh lệch theo ngày"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_wait_days
+msgid "Days to Wait for Escrow / Credit Note"
+msgstr "Số ngày chờ escrow / credit note"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__description
+msgid "Description"
+msgstr "Mô tả"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__difference
+msgid "Difference"
+msgstr "Chênh lệch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__timing_amount
+msgid "Difference from Different Days"
+msgstr "Chênh lệch do khác ngày"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__move_id
+msgid "Document"
+msgstr "Chứng từ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_balance_check_store_date_unique
+msgid "Each day has only one balance check."
+msgstr "Mỗi ngày chỉ có một lần kiểm tra số dư."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_order_lock_store_order_unique
+msgid "Each order can have only one wallet lock row."
+msgstr "Mỗi đơn hàng chỉ có một dòng khoá ví."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_sync_state_store_unique
+msgid "Each store can have only one wallet sync state."
+msgstr "Mỗi cửa hàng chỉ có một trạng thái đồng bộ ví."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_account_map_store_type_unique
+msgid "Each transaction type can have only one account."
+msgstr "Mỗi loại giao dịch chỉ có một tài khoản."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_transaction_store_transaction_unique
+msgid "Each wallet transaction can have only one record."
+msgstr "Mỗi giao dịch ví chỉ có một bản ghi."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Errors (%(count)s): %(errors)s"
+msgstr "Lỗi (%(count)s): %(errors)s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__escrow_id
+msgid "Escrow"
+msgstr "Escrow"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_escrow.py:0
+msgid ""
+"Escrow %(sn)s was unreconciled (%(reason)s): the wallet transaction is open "
+"again to be matched."
+msgstr ""
+"Escrow %(sn)s đã bị gỡ đối soát (%(reason)s): giao dịch ví được mở lại để "
+"khớp."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Escrow %s already has a payment: it cannot be booked to suspense."
+msgstr "Escrow %s đã có thanh toán: không thể ghi vào TK chờ xử lý."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__no_escrow
+msgid "Escrow Not Available"
+msgstr "Chưa có escrow"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__payment_id
+msgid "Escrow Payment"
+msgstr "Thanh toán escrow"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__escrow_review
+msgid "Escrow Requires Review"
+msgstr "Escrow cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__payment_id
+msgid "Escrow payment this transaction is matched to (state Matched)."
+msgstr "Thanh toán escrow mà giao dịch này đã khớp (trạng thái Đã khớp)."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"Exactly one open credit note is required (found %s); handle it manually."
+msgstr "Cần đúng một credit note đang mở (tìm thấy %s); hãy xử lý thủ công."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__fsf_cost_passing_deduct
+msgid "Failed Delivery Shipping Fee (FSF)"
+msgstr "Phí vận chuyển giao thất bại (FSF)"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_follower_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_follower_ids
+msgid "Followers"
+msgstr "Người theo dõi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_partner_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_partner_ids
+msgid "Followers (Partners)"
+msgstr "Người theo dõi (đối tác)"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__manual
+msgid "Handled Manually"
+msgstr "Đã xử lý thủ công"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__has_message
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__has_message
+msgid "Has Message"
+msgstr "Có tin nhắn"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_icon
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_icon
+msgid "Icon"
+msgstr "Biểu tượng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_icon
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr "Biểu tượng cho biết hoạt động ngoại lệ."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr "Nếu chọn, tin nhắn mới cần bạn xem."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_sms_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr "Nếu chọn, một số tin nhắn gửi bị lỗi."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "In the Ledger"
+msgstr "Trong sổ cái"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_is_follower
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_is_follower
+msgid "Is Follower"
+msgstr "Là người theo dõi"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Journal \"%(journal)s\" has no %(kind)s payment method line (journal "
+"settings, incoming/outgoing payments tabs): payments cannot be posted."
+msgstr ""
+"Sổ nhật ký \"%(journal)s\" chưa có dòng phương thức thanh toán %(kind)s (cài"
+" đặt sổ nhật ký, tab thanh toán đến/đi): không thể vào sổ thanh toán."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Journal \"%s\" has no default account."
+msgstr "Sổ nhật ký \"%s\" chưa có tài khoản mặc định."
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_move
+msgid "Journal Entry"
+msgstr "Bút toán"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__journal_movement
+msgid "Journal Movement"
+msgstr "Phát sinh sổ nhật ký"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__kind
+msgid "Kind"
+msgstr "Loại"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_uid
+msgid "Last Updated by"
+msgstr "Cập nhật lần cuối bởi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_date
+msgid "Last Updated on"
+msgstr "Cập nhật lần cuối vào"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__manual_move_id
+msgid "Manual Entry"
+msgstr "Bút toán thủ công"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__manual_move_warning
+msgid "Manual Entry Is No Longer Posted"
+msgstr "Bút toán thủ công không còn ở trạng thái đã vào sổ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__manual
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Mark as Handled Manually"
+msgstr "Đánh dấu đã xử lý thủ công"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Marked as handled manually by %(user)s: %(reason)s"
+msgstr "%(user)s đã đánh dấu xử lý thủ công: %(reason)s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__ok
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__matched
+msgid "Matched"
+msgstr "Đã khớp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_icon
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr "Biểu tượng Material Symbols, ví dụ checklist"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error
+msgid "Message Delivery error"
+msgstr "Lỗi gửi tin nhắn"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_ids
+msgid "Messages"
+msgstr "Tin nhắn"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__mismatch
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Mismatch"
+msgstr "Không khớp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__config
+msgid "Missing Configuration"
+msgstr "Thiếu cấu hình"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Missing configuration: %s"
+msgstr "Thiếu cấu hình: %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Missing payment configuration: %s"
+msgstr "Thiếu cấu hình thanh toán: %s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__move_id
+msgid "Move"
+msgstr "Bút toán"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__my_activity_date_deadline
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr "Hạn hoạt động của tôi"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Needs Review"
+msgstr "Cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__new
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "New"
+msgstr "Mới"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_date_deadline
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr "Hạn hoạt động kế tiếp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_summary
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_summary
+msgid "Next Activity Summary"
+msgstr "Tóm tắt hoạt động kế tiếp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_id
+msgid "Next Activity Type"
+msgstr "Loại hoạt động kế tiếp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__no_action
+msgid "No Accounting Action"
+msgstr "Không cần xử lý kế toán"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Not Matched"
+msgstr "Chưa khớp"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction_counter
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction_counter
+msgid "Number of Actions"
+msgstr "Số hành động"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error_counter
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error_counter
+msgid "Number of errors"
+msgstr "Số lỗi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction_counter
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr "Số tin nhắn cần xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error_counter
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr "Số tin nhắn gửi bị lỗi"
+
+#. module: omni_shopee_wallet
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_wallet
+msgid "Omnichannel Shopee Wallet"
+msgstr "Ví Shopee đa kênh"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_store
+msgid "Omnichannel Store"
+msgstr "Cửa hàng đa kênh"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only a refund adjustment awaiting review can use this action."
+msgstr ""
+"Chỉ khoản điều chỉnh hoàn tiền đang chờ xem xét mới dùng được hành động này."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only a transaction handled manually can be reopened."
+msgstr "Chỉ giao dịch đã xử lý thủ công mới mở lại được."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Only accounting managers may perform this action."
+msgstr "Chỉ quản lý kế toán mới được thực hiện hành động này."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only accounting users may perform this action."
+msgstr "Chỉ người dùng kế toán mới được thực hiện hành động này."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Only accounting users may process Shopee wallet transactions."
+msgstr "Chỉ người dùng kế toán mới được xử lý giao dịch ví Shopee."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__opening_gap
+msgid "Opening Balance Gap"
+msgstr "Chênh lệch số dư đầu kỳ"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+msgid "Opening Balance Missing"
+msgstr "Thiếu số dư đầu kỳ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__opening_set
+msgid "Opening Balance Set"
+msgstr "Đã đặt số dư đầu kỳ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__opening_balance
+msgid "Opening Wallet Balance"
+msgstr "Số dư ví đầu kỳ"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Opening balance reset by %s."
+msgstr "%s đã đặt lại số dư đầu kỳ."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__order_id
+msgid "Order"
+msgstr "Đơn hàng"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Order %s has no open credit note yet."
+msgstr "Đơn hàng %s chưa có credit note đang mở."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_order_lock.py:0
+msgid "Order %s is being processed by another transaction; try again later."
+msgstr "Đơn hàng %s đang được một giao dịch khác xử lý; hãy thử lại sau."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__order_sn
+msgid "Order SN"
+msgstr "Mã đơn hàng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__order_sn
+msgid "Order Sn"
+msgstr "Mã đơn hàng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__other
+msgid "Other"
+msgstr "Khác"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_snapshot
+msgid "Partial Snapshot"
+msgstr "Ảnh chụp các phần đối soát"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_snapshot
+msgid "Partials this booking created: id, debit line, credit line, amount."
+msgstr ""
+"Các phần đối soát do lần ghi sổ này tạo ra: id, dòng ghi nợ, dòng ghi có, số"
+" tiền."
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_payment
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__payment_id
+msgid "Payment"
+msgstr "Thanh toán"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Payment methods %(lines)s of journal \"%(journal)s\" must use the journal "
+"default account %(account)s (journal settings, incoming/outgoing payments "
+"tabs)."
+msgstr ""
+"Phương thức thanh toán %(lines)s của sổ nhật ký \"%(journal)s\" phải dùng "
+"tài khoản mặc định của sổ nhật ký %(account)s (cài đặt sổ nhật ký, tab thanh"
+" toán đến/đi)."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__orphan_payment_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Payments without Wallet Transaction"
+msgstr "Thanh toán không có giao dịch ví"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Payments without wallet transaction"
+msgstr "Thanh toán không có giao dịch ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__pending
+msgid "Pending"
+msgstr "Đang chờ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__posted_at
+msgid "Posted At"
+msgstr "Vào sổ lúc"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__manual_move_id
+msgid "Posted Manual Entry"
+msgstr "Bút toán thủ công đã vào sổ"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Processing"
+msgstr "Đang xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__raw_data
+msgid "Raw Data"
+msgstr "Dữ liệu gốc"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__reason
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__reason
+msgid "Reason"
+msgstr "Lý do"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_accepted_note
+msgid "Reason for Accepting the Break"
+msgstr "Lý do chấp nhận đứt chuỗi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_start_date
+msgid "Reconcile Wallet From"
+msgstr "Đối soát ví từ ngày"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__ref_order_sn
+msgid "Reference Order SN"
+msgstr "Mã đơn hàng tham chiếu"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__related_tx_id
+msgid "Related Transaction"
+msgstr "Giao dịch liên quan"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Reopen"
+msgstr "Mở lại"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Reopened by %s."
+msgstr "%s đã mở lại."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid "Reset Opening Balance"
+msgstr "Đặt lại số dư đầu kỳ"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_user_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_user_id
+msgid "Responsible User"
+msgstr "Người phụ trách"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.server,name:omni_shopee_wallet.action_omni_shopee_wallet_transaction_bulk_retry
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Retry"
+msgstr "Thử lại"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Retry Shopee wallet transactions"
+msgstr "Thử lại giao dịch ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__return_compensation_service_add
+msgid "Return Compensation"
+msgstr "Bồi thường hàng hoàn"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__review_kind
+msgid "Review Kind"
+msgstr "Loại cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__review_reason
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Review Reason"
+msgstr "Lý do cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_sms_error
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr "Lỗi gửi SMS"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__sequence_key
+msgid "Sequence Key"
+msgstr "Khoá thứ tự"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Shopee"
+msgstr "Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_escrow
+msgid "Shopee Escrow"
+msgstr "Escrow Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__adjustment_center_add
+msgid "Shopee Positive Adjustment"
+msgstr "Điều chỉnh tăng Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_account_map
+msgid "Shopee Wallet Account per Transaction Type"
+msgstr "Tài khoản ví Shopee theo loại giao dịch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_reason_wizard
+msgid "Shopee Wallet Action Reason"
+msgstr "Lý do thao tác ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_alert
+msgid "Shopee Wallet Alert"
+msgstr "Cảnh báo ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_balance_check
+msgid "Shopee Wallet Balance Checks"
+msgstr "Kiểm tra số dư ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_booking
+msgid "Shopee Wallet Booking"
+msgstr "Ghi sổ ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_balance_check
+msgid "Shopee Wallet Daily Balance Check"
+msgstr "Kiểm tra số dư ví Shopee theo ngày"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_dirty_date
+msgid "Shopee Wallet Dirty Day"
+msgstr "Ngày ví Shopee cần tính lại"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_order_lock
+msgid "Shopee Wallet Order Lock"
+msgstr "Khoá đơn hàng ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
+msgid "Shopee Wallet Settings"
+msgstr "Cài đặt ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_state
+msgid "Shopee Wallet Sync"
+msgstr "Đồng bộ ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_sync_state
+msgid "Shopee Wallet Sync State"
+msgstr "Trạng thái đồng bộ ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_transaction
+msgid "Shopee Wallet Transaction"
+msgstr "Giao dịch ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_transaction
+msgid "Shopee Wallet Transactions"
+msgstr "Giao dịch ví Shopee"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Shopee added money for a refund adjustment: handle it manually."
+msgstr ""
+"Shopee đã cộng tiền cho một khoản điều chỉnh hoàn tiền: hãy xử lý thủ công."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"Shopee returned wallet data in an unexpected format (field %(field)s, "
+"operation %(operation)s). The time slice starting at %(start)s (UTC) was "
+"dropped whole; earlier slices are kept."
+msgstr ""
+"Shopee trả dữ liệu ví sai định dạng (trường %(field)s, thao tác "
+"%(operation)s). Khoảng thời gian bắt đầu lúc %(start)s (UTC) đã bị bỏ toàn "
+"bộ; các khoảng trước đó vẫn được giữ."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee wallet balance chain broken"
+msgstr "Đứt chuỗi số dư ví Shopee"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee wallet data in an unexpected format"
+msgstr "Dữ liệu ví Shopee sai định dạng"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Shopee wallet withdrawal %s"
+msgstr "Rút tiền ví Shopee %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
+msgid "Shopee withdrawal not completed"
+msgstr "Rút tiền Shopee chưa hoàn tất"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
+msgid "Shopee: reconcile wallet"
+msgstr "Shopee: đối soát ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__skip_reason
+msgid "Skip Reason"
+msgstr "Lý do bỏ qua"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__skipped
+msgid "Skipped"
+msgstr "Đã bỏ qua"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__state_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__state
+msgid "State"
+msgstr "Trạng thái"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__status
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__status
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Status"
+msgstr "Trạng thái"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_state
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+"Trạng thái dựa trên hoạt động\n"
+"Quá hạn: Đã quá ngày đến hạn\n"
+"Hôm nay: Ngày hoạt động là hôm nay\n"
+"Đã lên kế hoạch: Các hoạt động trong tương lai."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__store_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__store_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__store_name
+msgid "Store Name"
+msgstr "Tên cửa hàng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__suspense
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Suspense Account"
+msgstr "TK chờ xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__suspense_tx_id
+msgid "Suspense Tx"
+msgstr "GD chờ xử lý"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_sync_enabled
+msgid "Sync Shopee Wallet"
+msgstr "Đồng bộ ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.module.module,summary:base.module_omni_shopee_wallet
+msgid "Synchronize and reconcile Shopee wallet transactions"
+msgstr "Đồng bộ và đối soát giao dịch ví Shopee"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_create_time
+msgid "Synchronized Up To"
+msgstr "Đã đồng bộ đến"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The bank journal receiving withdrawals must belong to company %s."
+msgstr "Sổ nhật ký ngân hàng nhận tiền rút phải thuộc công ty %s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The company has no Liquidity Transfer account (accounting settings)."
+msgstr "Công ty chưa có tài khoản Chuyển tiền thanh khoản (cài đặt kế toán)."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The credit note %s could not be closed completely."
+msgstr "Không thể đóng hoàn toàn credit note %s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The escrow has no usable payment (its amount is zero, or the payment was "
+"cancelled) while the wallet has money."
+msgstr ""
+"Escrow không có thanh toán dùng được (số tiền bằng 0 hoặc thanh toán đã bị "
+"huỷ) trong khi ví có tiền."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow needs review: %s"
+msgstr "Escrow cần xem xét: %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow of order %s is not available yet."
+msgstr "Chưa có escrow của đơn hàng %s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow of order %s is not reconciled yet."
+msgstr "Escrow của đơn hàng %s chưa được đối soát."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid ""
+"The escrow payment and the wallet transaction are more than 1 day apart."
+msgstr "Thanh toán escrow và giao dịch ví cách nhau hơn 1 ngày."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The escrow was marked as handled manually: check whether accounting already "
+"booked this amount before booking it to the suspense account."
+msgstr ""
+"Escrow đã được đánh dấu xử lý thủ công: hãy kiểm tra kế toán đã ghi sổ khoản"
+" này chưa trước khi ghi vào TK chờ xử lý."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "The linked entry must be posted in the Shopee wallet journal."
+msgstr "Bút toán liên kết phải được vào sổ trong sổ nhật ký ví Shopee."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "The manual entry is no longer posted."
+msgstr "Bút toán thủ công không còn ở trạng thái đã vào sổ."
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid ""
+"The opening balance can only be reset while no wallet transaction is matched"
+" or booked and no booking history exists. This deletes all wallet "
+"transactions and balance checks of this store and clears the opening "
+"balance; the next synchronization reads everything again from the start. "
+"Continue?"
+msgstr ""
+"Chỉ có thể đặt lại số dư đầu kỳ khi chưa có giao dịch ví nào đã khớp hoặc đã"
+" ghi sổ và chưa có lịch sử ghi sổ. Thao tác này xoá toàn bộ giao dịch ví và "
+"kiểm tra số dư của cửa hàng này và xoá số dư đầu kỳ; lần đồng bộ tiếp theo "
+"sẽ đọc lại toàn bộ từ đầu. Tiếp tục?"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The order has %(count)s open credit notes (%(names)s): handle them manually."
+msgstr ""
+"Đơn hàng có %(count)s credit note đang mở (%(names)s): hãy xử lý thủ công."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_alert.py:0
+msgid "The record belongs to a company you are not allowed to use."
+msgstr "Bản ghi thuộc một công ty mà bạn không được phép sử dụng."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The store does not belong to an allowed company."
+msgstr "Cửa hàng không thuộc công ty được phép."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"The time slice starting %(start)s (%(tz)s) holds more than %(count)s "
+"transactions within %(minutes)s minutes: Shopee data cannot be read "
+"completely."
+msgstr ""
+"Khoảng thời gian bắt đầu lúc %(start)s (%(tz)s) có hơn %(count)s giao dịch "
+"trong %(minutes)s phút: không thể đọc đầy đủ dữ liệu Shopee."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The transaction that created withdrawal %s was not found."
+msgstr "Không tìm thấy giao dịch đã tạo lệnh rút tiền %s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid ""
+"The wallet already has matched transactions or a booking history: the "
+"opening balance cannot be reset (booking history is kept as evidence)."
+msgstr ""
+"Ví đã có giao dịch đã khớp hoặc lịch sử ghi sổ: không thể đặt lại số dư đầu "
+"kỳ (lịch sử ghi sổ được giữ làm bằng chứng)."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_escrow.py:0
+msgid ""
+"The wallet money of the order is booked to the suspense account (transaction"
+" %s); handle it from the suspense account instead of creating a payment."
+msgstr ""
+"Tiền ví của đơn hàng đã được ghi vào TK chờ xử lý (giao dịch %s); hãy xử lý "
+"từ TK chờ xử lý thay vì tạo thanh toán."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"The wallet opening balance has been set from %s: reset the opening balance "
+"before changing the start date."
+msgstr ""
+"Số dư ví đầu kỳ đã được đặt từ %s: hãy đặt lại số dư đầu kỳ trước khi đổi "
+"ngày bắt đầu."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "The wallet opening balance has not been initialized."
+msgstr "Số dư ví đầu kỳ chưa được khởi tạo."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"The wallet reconciliation start date cannot be earlier than the escrow sync "
+"start date (%s)."
+msgstr ""
+"Ngày bắt đầu đối soát ví không được sớm hơn ngày bắt đầu đồng bộ escrow "
+"(%s)."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "The wallet state does not belong to an allowed company."
+msgstr "Trạng thái ví không thuộc công ty được phép."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "The wallet sync read up to now."
+msgstr "Đồng bộ ví đã đọc đến thời điểm hiện tại."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "The wallet synchronization state is busy; try again later."
+msgstr "Trạng thái đồng bộ ví đang bận; hãy thử lại sau."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "The wallet transaction does not belong to an allowed company."
+msgstr "Giao dịch ví không thuộc công ty được phép."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "There is no wallet chain break to accept."
+msgstr "Không có đứt chuỗi ví nào để chấp nhận."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid ""
+"This document belongs to Shopee wallet transaction %s: change it only "
+"through \"Cancel booking\" on the wallet transaction (or \"Cancel "
+"reconciliation\" of the escrow)."
+msgstr ""
+"Chứng từ này thuộc giao dịch ví Shopee %s: chỉ thay đổi qua \"Huỷ ghi sổ\" "
+"trên giao dịch ví (hoặc \"Huỷ đối soát\" của escrow)."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_time
+msgid "Time"
+msgstr "Thời gian"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__to_review
+msgid "To Review"
+msgstr "Cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_list
+msgid "Total"
+msgstr "Tổng"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__touched_at
+msgid "Touched At"
+msgstr "Chạm lúc"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_id
+msgid "Transaction"
+msgstr "Giao dịch"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"Transaction %(tx)s (%(time)s) is already stored with amount "
+"%(stored_amount)s and balance %(stored_balance)s, but Shopee now returns "
+"amount %(amount)s and balance %(balance)s."
+msgstr ""
+"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s và "
+"số dư %(stored_balance)s, nhưng Shopee giờ trả về số tiền %(amount)s và số "
+"dư %(balance)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance "
+"%(actual)s, expected %(expected)s."
+msgstr ""
+"Giao dịch %(tx)s (%(time)s, %(type)s, %(amount)s): số dư ví Shopee "
+"%(actual)s, dự kiến %(expected)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s cannot currently be booked to suspense."
+msgstr "Giao dịch %s hiện không thể ghi vào TK chờ xử lý."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s has no active booking."
+msgstr "Giao dịch %s không có ghi sổ đang hiệu lực."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s is not awaiting review."
+msgstr "Giao dịch %s không ở trạng thái chờ xem xét."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_fee
+msgid "Transaction Fee"
+msgstr "Phí giao dịch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__transaction_type
+msgid "Transaction Type"
+msgstr "Loại giao dịch"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_tx_ref
+msgid "Transaction at the Break"
+msgstr "Giao dịch tại điểm đứt chuỗi"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Type"
+msgstr "Loại"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_decoration
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr "Loại hoạt động ngoại lệ trên bản ghi."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__residual
+msgid "Unexplained Difference"
+msgstr "Chênh lệch chưa giải thích"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__unprocessed_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Unprocessed"
+msgstr "Chưa xử lý"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Unprocessed transactions up to %s"
+msgstr "Giao dịch chưa xử lý đến %s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__unknown_type
+msgid "Unsupported Transaction Type"
+msgstr "Loại giao dịch không hỗ trợ"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Unsupported transaction type: %s"
+msgstr "Loại giao dịch không hỗ trợ: %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Wallet %(wallet)s %(wc)s, escrow payment %(pay)s %(pc)s."
+msgstr "Ví %(wallet)s %(wc)s, thanh toán escrow %(pay)s %(pc)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Wallet / payment day differences on %s"
+msgstr "Chênh lệch ngày giữa ví / thanh toán trong %s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__wallet_balance
+msgid "Wallet Balance"
+msgstr "Số dư ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__current_balance
+msgid "Wallet Balance After"
+msgstr "Số dư ví sau giao dịch"
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check_accounting
+msgid "Wallet Balance Checks"
+msgstr "Kiểm tra số dư ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__entry
+msgid "Wallet Entry"
+msgstr "Bút toán ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_journal_id
+msgid "Wallet Journal"
+msgstr "Sổ nhật ký ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__wallet_movement
+msgid "Wallet Movement"
+msgstr "Phát sinh ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_suspense_account_id
+msgid "Wallet Suspense Account"
+msgstr "TK chờ xử lý ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state_accounting
+msgid "Wallet Sync"
+msgstr "Đồng bộ ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction_accounting
+msgid "Wallet Transactions"
+msgstr "Giao dịch ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__wallet_tx_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_tx_id
+msgid "Wallet Tx"
+msgstr "GD ví"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Wallet chain break accepted by %(user)s: %(reason)s"
+msgstr "%(user)s đã chấp nhận đứt chuỗi ví: %(reason)s"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_journal_id
+msgid ""
+"Wallet journal of the transaction store: the only journal a manual entry may"
+" be posted in."
+msgstr ""
+"Sổ nhật ký ví của cửa hàng có giao dịch: sổ nhật ký duy nhất được phép vào "
+"sổ bút toán thủ công."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid ""
+"Wallet transaction %(txs)s is matched or booked: %(fields)s cannot be "
+"changed."
+msgstr ""
+"Giao dịch ví %(txs)s đã khớp hoặc đã ghi sổ: không thể thay đổi %(fields)s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Wallet transaction %s is being processed; try again later."
+msgstr "Giao dịch ví %s đang được xử lý; hãy thử lại sau."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__withdrawal_id
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__withdrawal
+msgid "Withdrawal"
+msgstr "Rút tiền"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
+msgid ""
+"Withdrawal %(wid)s created at %(time)s has no WITHDRAWAL_COMPLETED yet."
+msgstr "Lệnh rút tiền %(wid)s tạo lúc %(time)s chưa có WITHDRAWAL_COMPLETED."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__withdrawal_completed
+msgid "Withdrawal Completed"
+msgstr "Rút tiền hoàn tất"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_withdrawal_fee_account_id
+msgid "Withdrawal Fee Account"
+msgstr "TK phí rút tiền"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Withdrawal fee %s"
+msgstr "Phí rút tiền %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Withdrawal fee booking is on but no withdrawal fee account is chosen."
+msgstr "Đang bật ghi sổ phí rút tiền nhưng chưa chọn TK phí rút tiền."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/tests/test_wallet_ui.py:0
+msgid "broken"
+msgstr "lỗi"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "id"
+msgstr "id"

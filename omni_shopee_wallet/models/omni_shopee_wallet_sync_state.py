@@ -1,0 +1,121 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,protected-access,no-member
+"""Wallet sync cursor and opening balance of one store."""
+import psycopg2
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError
+
+from ..const import ALERT_BREAK
+
+
+class OmniShopeeWalletSyncState(models.Model):
+    """Sync state of one store, in its own row so the hourly wallet sync never writes the ``omni.store`` row."""
+
+    _name = 'omni.shopee.wallet.sync.state'
+    _description = 'Shopee Wallet Sync State'
+    _inherit = ['mail.thread', 'mail.activity.mixin']
+    _mail_post_access = 'read'
+    _rec_name = 'store_id'
+
+    store_id = fields.Many2one('omni.store', required=True, ondelete='cascade', index=True)
+    company_id = fields.Many2one(related='store_id.company_id', store=True)
+    # Stored so accountants, who cannot read stores, still see and search the label; the id tells twins apart.
+    store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
+    last_create_time = fields.Datetime(string='Synchronized Up To', readonly=True)
+    opening_balance = fields.Float(string='Opening Wallet Balance', readonly=True)
+    opening_set = fields.Boolean(string='Opening Balance Set', readonly=True)
+    break_count = fields.Integer(string='Consecutive Chain Breaks', readonly=True)
+    break_tx_ref = fields.Char(string='Transaction at the Break', readonly=True)
+    break_info = fields.Text(string='Break Details', readonly=True)
+    break_accepted_note = fields.Text(string='Reason for Accepting the Break', readonly=True)
+
+    _store_unique = models.Constraint('unique(store_id)', 'Each store can have only one wallet sync state.')
+
+    @api.depends('store_id.name')
+    def _compute_store_name(self):
+        for state in self:
+            state.store_name = f'{state.store_id.name} (#{state.store_id.id})'
+
+    def _lock(self):
+        """Row lock for one sync run; ``False`` when another run holds it."""
+        self.ensure_one()
+        try:
+            with self.env.cr.savepoint(flush=False):
+                self.env.cr.execute(
+                    f'SELECT id FROM {self._table} WHERE id = %s FOR UPDATE NOWAIT', [self.id])  # noqa: S608
+        except psycopg2.errors.LockNotAvailable:  # pylint: disable=no-member
+            return False
+        self.invalidate_recordset()
+        return True
+
+    def _check_manager(self):
+        """Restrict break acceptance to accounting managers."""
+        if not self.env.user.has_group('account.group_account_manager'):
+            raise AccessError(self.env._('Only accounting managers may perform this action.'))
+
+    def action_reset_opening(self):
+        """Start the ledger again, only while nothing is matched or booked and no booking history exists
+        (bookings are kept as evidence and reference their transaction)."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        if not self._lock():
+            raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
+        # sudo: the check must see every transaction of the store whoever asks; the company check and the lock
+        # are complete, and only a count is read.
+        transactions = self.env['omni.shopee.wallet.transaction'].sudo()
+        if transactions.search_count([
+                ('store_id', '=', self.store_id.id), '|', ('state', 'in', ('matched', 'booked')),
+                ('booking_ids', '!=', False)]):
+            raise UserError(self.env._(
+                'The wallet already has matched transactions or a booking history: the opening balance cannot be '
+                'reset (booking history is kept as evidence).'))
+        # sudo: the ledger and its checks are technical data users never delete by hand; the manager and company
+        # checks, the row lock and the "nothing booked" check are complete. The booking foreign key
+        # (``ondelete='restrict'``) and ``_unlink_except_booked`` stay as the last barrier.
+        transactions.search([('store_id', '=', self.store_id.id)]).unlink()
+        self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
+        self.sudo().write({
+            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
+            'break_tx_ref': False, 'break_info': False, 'break_accepted_note': False})
+        self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
+        return True
+
+    def action_open_accept_break(self):
+        """Open the reason dialog for the current chain break."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        return {
+            'type': 'ir.actions.act_window', 'res_model': 'omni.shopee.wallet.reason.wizard',
+            'view_mode': 'form', 'target': 'new',
+            'context': {'default_state_id': self.id, 'default_action': 'accept_break'},
+        }
+
+    def action_accept_break(self, reason):
+        """Anchor the chain at its current point and close the keyed alert."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        if not (reason or '').strip():
+            raise UserError(self.env._('A reason is required.'))
+        if not self.break_tx_ref:
+            raise UserError(self.env._('There is no wallet chain break to accept.'))
+        if not self._lock():
+            raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
+        if not self.break_tx_ref:
+            raise UserError(self.env._('There is no wallet chain break to accept.'))
+        # sudo: the state is technical read-only data; all business checks and its row lock are complete.
+        self.sudo().write({'break_accepted_note': reason.strip()})
+        self.message_post(body=self.env._(
+            'Wallet chain break accepted by %(user)s: %(reason)s',
+            user=self.env.user.name, reason=reason))
+        self.env['omni.shopee.wallet.alert']._resolve(self, ALERT_BREAK, feedback=reason)
+        return True

@@ -23,8 +23,8 @@ from odoo.addons.omni_core.adapter import OmniAdapter
 from . import const
 from . import order_sweep
 from .exceptions import (
-    DenseWindowError, ShopeeAPIError, ShopeeAuthError, is_expired_timestamp, is_transient_error,
-    raise_transient_error, reraise_if_transient,
+    DenseWindowError, ShopeeAPIError, ShopeeAuthError, ShopeeResponseFormatError,
+    is_expired_timestamp, is_transient_error, raise_transient_error, reraise_if_transient,
 )
 from .order_parser import ShopeeOrderParser
 from .product_code import build_attribute_value_code, build_product_code, normalize_tiers, split_product_code
@@ -285,7 +285,7 @@ class ShopeeAPIClient(OmniAdapter):
         return f'{portal}/portal/product/{external_product_code}'
 
     def _shopee_request_once(self, operation, method='GET', params=None, body=None, is_file=False,
-                             token_nowait=False):
+                             token_nowait=False, strict_envelope=False):
         self.check_and_refresh_token(nowait=token_nowait)
         base_url = self._get_base_url()
         path = const.API_OPERATIONS_MAPPING[operation]['url_path']
@@ -349,8 +349,22 @@ class ShopeeAPIClient(OmniAdapter):
                 content_type = ct_val
 
         if 'application/json' in content_type or (not is_file and 'application/pdf' not in content_type):
-            data = resp.json()
+            try:
+                data = resp.json()
+            except ValueError:
+                if strict_envelope:
+                    raise ShopeeResponseFormatError(operation, 'envelope') from None
+                raise
+            if strict_envelope and not isinstance(data, dict):
+                raise ShopeeResponseFormatError(operation, 'envelope')
             if data.get('error'):
+                if strict_envelope and (
+                    isinstance(data['error'], bool)
+                    or not isinstance(data['error'], (str, int))
+                    or data.get('message') is not None
+                    and not isinstance(data.get('message'), str)
+                ):
+                    raise ShopeeResponseFormatError(operation, 'envelope')
                 error = ShopeeAPIError(
                     operation=operation,
                     error_code=data.get('error'),
@@ -361,14 +375,22 @@ class ShopeeAPIClient(OmniAdapter):
                 if is_transient_error(error):
                     raise_transient_error(self._bound_env(), str(error), seconds=60)
                 raise error
+            if strict_envelope:
+                response = data.get('response')
+                if not isinstance(response, dict):
+                    raise ShopeeResponseFormatError(operation, 'response')
+                return response
             return data.get('response', data)
         return resp.content
 
     def _shopee_request(self, operation, method='GET', params=None, body=None, is_file=False,
-                        replay_on_auth=True, token_nowait=False):
+                        replay_on_auth=True, token_nowait=False, strict_envelope=False):
+        request_kwargs = {'token_nowait': token_nowait}
+        if strict_envelope:
+            request_kwargs['strict_envelope'] = True
         try:
             return self._shopee_request_once(
-                operation, method, params, body, is_file, token_nowait=token_nowait,
+                operation, method, params, body, is_file, **request_kwargs,
             )
         except ShopeeAPIError as ex:
             if ex.base_code not in const.AUTH_ERROR_CODES:
@@ -386,7 +408,7 @@ class ShopeeAPIClient(OmniAdapter):
             )
             self.check_and_refresh_token(force=True, nowait=token_nowait)
             return self._shopee_request_once(
-                operation, method, params, body, is_file, token_nowait=token_nowait,
+                operation, method, params, body, is_file, **request_kwargs,
             )
 
     def _fetch_order_list(
@@ -474,20 +496,23 @@ class ShopeeAPIClient(OmniAdapter):
     def get_wallet_transaction_list(
         self, create_time_from, create_time_to, page_no=1, page_size=const.WALLET_LIST_PAGE_SIZE
     ):
+        # Empty page: no official Shopee doc; strict default per plan 3B Rev.11 (Minh Hong 30/11/2026), to be confirmed by one real call on staging before enabling the production cron.  # noqa: E501  # pylint: disable=line-too-long
         res = self._shopee_request('get_wallet_transaction_list', method='GET', params={
             'create_time_from': int(create_time_from),
             'create_time_to': int(create_time_to),
             'page_no': page_no,
             'page_size': page_size,
-        })
-        items = []
-        for item in res.get('transaction_list') or []:
-            item = dict(item)
-            for key in ('transaction_id', 'withdrawal_id', 'root_withdrawal_id'):
-                if item.get(key) is not None:
-                    item[key] = str(item[key])
-            items.append(item)
-        return items, bool(res.get('more'))
+        }, strict_envelope=True)
+        if not isinstance(res, dict):
+            raise ShopeeResponseFormatError('get_wallet_transaction_list', 'response')
+        if not isinstance(res.get('more'), bool):
+            raise ShopeeResponseFormatError('get_wallet_transaction_list', 'more')
+        transaction_list = res.get('transaction_list')
+        if not isinstance(transaction_list, list):
+            raise ShopeeResponseFormatError('get_wallet_transaction_list', 'transaction_list')
+        if any(not isinstance(item, dict) for item in transaction_list):
+            raise ShopeeResponseFormatError('get_wallet_transaction_list', 'transaction_list')
+        return [dict(item) for item in transaction_list], res['more']
 
     def get_sale_order_statuses(self):
         return list(const.SHOPEE_ORDER_STATUSES)

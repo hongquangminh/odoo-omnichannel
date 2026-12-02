@@ -1,0 +1,267 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+"""Hourly wallet read of one store: strict slices, a watermark that never passes a slice not fully read."""
+import logging
+import time
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from odoo import api, models
+from odoo.exceptions import UserError
+
+from odoo.addons.omni_shopee import const as shopee_const
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
+
+from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, BREAK_ALERT_COUNT, OVERLAP_SECONDS, PRE_START_SECONDS
+from ..wallet_normalizer import (
+    WalletFormatError, dedupe_sorted, normalize_wallet_tx, sequence_key, stored_mismatch, walk_chain,
+)
+
+_logger = logging.getLogger(__name__)
+
+LIST_OPERATION = 'get_wallet_transaction_list'
+
+
+class WalletListingIncomplete(Exception):
+    """Shopee kept answering more=True up to the page limit inside one slice."""
+
+
+def _ts(naive_utc):
+    return int(naive_utc.replace(tzinfo=timezone.utc).timestamp())
+
+
+def _dt(timestamp):
+    return datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
+
+
+class OmniStoreWalletSync(models.Model):
+    """Wallet transaction listing and storing on ``omni.store``."""
+
+    _inherit = 'omni.store'  # pylint: disable=consider-merging-classes-inherited
+
+    def _shopee_wallet_list_window(self, time_from, time_to):
+        """Every wallet transaction of one slice, page 1 to the last."""
+        self.ensure_one()
+        adapter = self.adapter
+        items, page_no, more = [], 1, True
+        while more:
+            if page_no > shopee_const.WALLET_LIST_MAX_PAGES:
+                raise WalletListingIncomplete(f'more than {shopee_const.WALLET_LIST_MAX_PAGES} pages in one slice')
+            page, more = adapter.get_wallet_transaction_list(time_from, time_to, page_no=page_no)
+            items.extend(page)
+            page_no += 1
+        return items
+
+    def _shopee_wallet_sync(self):
+        """Read the window slice by slice and store only what chains. True: read up to now.
+
+        A slice that was not read or checked completely is dropped whole: the watermark stays before it
+        and the earlier slices are kept.
+        """
+        self.ensure_one()
+        state = self._shopee_wallet_state()
+        if not state._lock():
+            _logger.info('Shopee store %s: wallet sync already running, skipped', self.id)
+            return False
+        start_ts = _ts(self._shopee_wallet_start_utc())
+        pre_start_from = start_ts - PRE_START_SECONDS  # wallet lines just before the cut
+        if not state.last_create_time:
+            window_from = pre_start_from
+        elif not state.opening_set:
+            # enabled before the start date: keep capturing pre-start lines until the opening exists
+            window_from = max(pre_start_from, _ts(state.last_create_time) - OVERLAP_SECONDS)
+        else:
+            window_from = max(start_ts, _ts(state.last_create_time) - OVERLAP_SECONDS)
+        now = int(time.time())
+        step = shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * 86400
+        slice_from = window_from
+        while slice_from < now:
+            slice_to = min(slice_from + step, now)
+            try:
+                items = self._shopee_wallet_normalize_slice(self._shopee_wallet_list_window(slice_from, slice_to))
+            except WalletListingIncomplete:
+                if step > shopee_const.WALLET_LIST_MIN_SLICE_SECONDS:
+                    step = max(step // 2, shopee_const.WALLET_LIST_MIN_SLICE_SECONDS)
+                    continue
+                self._shopee_wallet_alert_stalled(state, slice_from)
+                return False
+            except (ShopeeResponseFormatError, WalletFormatError) as ex:
+                self._shopee_wallet_alert_format(state, slice_from, ex)
+                return False
+            except (ShopeeAPIError, UserError) as ex:
+                # Class name and operation only: str(ex) of a Shopee error carries the request id.
+                _logger.warning('Shopee store %s: wallet sync stopped at %s: %s in %s', self.id, slice_from,
+                                type(ex).__name__, getattr(ex, 'operation', LIST_OPERATION))
+                return False
+            if not self._shopee_wallet_store_slice(state, items, start_ts, slice_to):
+                return False
+            slice_from = slice_to
+        alerts = self.env['omni.shopee.wallet.alert']
+        feedback = self.env._('The wallet sync read up to now.')
+        alerts._resolve(state, ALERT_STALLED, feedback)
+        alerts._resolve(state, ALERT_FORMAT, feedback)
+        return True
+
+    def _shopee_wallet_alert_stalled(self, state, slice_from):
+        _logger.warning('Shopee store %s: wallet sync stopped at %s: slice too dense', self.id, slice_from)
+        start = datetime.fromtimestamp(slice_from, tz=ZoneInfo(self._shopee_payment_settings()['shop_tz']))
+        note = self.env._(
+            'The time slice starting %(start)s (%(tz)s) holds more than %(count)s transactions within '
+            '%(minutes)s minutes: Shopee data cannot be read completely.',
+            start=start.strftime('%d/%m/%Y %H:%M:%S'), tz=start.tzname(),
+            count=shopee_const.WALLET_LIST_MAX_PAGES * shopee_const.WALLET_LIST_PAGE_SIZE,
+            minutes=shopee_const.WALLET_LIST_MIN_SLICE_SECONDS // 60)
+        self.env['omni.shopee.wallet.alert']._notify(
+            state, ALERT_STALLED, self.env._(shopee_const.WALLET_SYNC_STALLED_SUMMARY), note)
+
+    def _shopee_wallet_alert_format(self, state, slice_from, error):
+        operation = error.operation if isinstance(error, ShopeeResponseFormatError) else LIST_OPERATION
+        # Class, field and operation come from this code, never from the data.
+        _logger.warning('Shopee store %s: wallet sync stopped at %s: %s, field %s, operation %s', self.id,
+                        slice_from, type(error).__name__, error.field, operation)
+        note = self.env._(
+            'Shopee returned wallet data in an unexpected format (field %(field)s, operation %(operation)s). '
+            'The time slice starting at %(start)s (UTC) was dropped whole; earlier slices are kept.',
+            field=error.field, operation=operation, start=_dt(slice_from))
+        self.env['omni.shopee.wallet.alert']._notify(
+            state, ALERT_FORMAT, self.env._('Shopee wallet data in an unexpected format'), note)
+
+    def _shopee_wallet_anchor(self, state, first_item):
+        """Balance right before ``first_item``: the stored ledger transaction before it, else the opening."""
+        created = _dt(first_item['create_time'])
+        key = sequence_key(first_item['transaction_id'])
+        previous = self.env['omni.shopee.wallet.transaction'].search([
+            ('store_id', '=', self.id), ('pre_start', '=', False),
+            '|', ('create_time', '<', created), '&', ('create_time', '=', created), ('sequence_key', '<', key),
+        ], order='create_time desc, sequence_key desc', limit=1)
+        if previous:
+            return previous.current_balance
+        return state.opening_balance if state.opening_set else None
+
+    @api.model
+    def _shopee_wallet_normalize_slice(self, raw_items):
+        """Normalize and validate the whole slice: one invalid item raises before anything is written."""
+        return dedupe_sorted([normalize_wallet_tx(raw) for raw in raw_items])
+
+    def _shopee_wallet_stored(self, items):
+        """Transactions of ``items`` already stored for this store."""
+        if not items:
+            return self.env['omni.shopee.wallet.transaction']
+        return self.env['omni.shopee.wallet.transaction'].search([
+            ('store_id', '=', self.id),
+            ('transaction_id', 'in', [item['transaction_id'] for item in items]),
+        ])
+
+    def _shopee_wallet_accepted_anchors(self, state, ledger):
+        """Breaks accepted on earlier runs hold on every re-read of the overlap, plus the one accepted now."""
+        anchors = set()
+        if ledger:
+            anchors = set(self.env['omni.shopee.wallet.transaction'].search([
+                ('store_id', '=', self.id), ('chain_break_note', '!=', False),
+                ('transaction_id', 'in', [item['transaction_id'] for item in ledger]),
+            ]).mapped('transaction_id'))
+        if state.break_accepted_note and state.break_tx_ref:
+            anchors.add(state.break_tx_ref)
+        return anchors
+
+    def _shopee_wallet_break_vals(self, state, broken, good, anchor):
+        """Sync state values after a balance break: where the chain stopped and what was expected."""
+        previous = good[-1]['current_balance'] if good else anchor
+        vals = {'last_create_time': _dt(good[-1]['create_time'])} if good else {}
+        vals.update(
+            break_count=state.break_count + 1,
+            break_tx_ref=broken['transaction_id'],
+            break_info=self.env._(
+                'Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance %(actual)s, '
+                'expected %(expected)s.', tx=broken['transaction_id'], time=_dt(broken['create_time']),
+                type=broken['transaction_type'], amount=broken['amount'], actual=broken['current_balance'],
+                expected=previous + broken['amount'] if previous is not None else '-'),
+        )
+        return vals
+
+    def _shopee_wallet_mismatch_break_vals(self, state, broken, good, saved):
+        """Sync state values after a stored transaction came back with different values on a re-read."""
+        vals = {'last_create_time': _dt(good[-1]['create_time'])} if good else {}
+        vals.update(
+            break_count=state.break_count + 1,
+            break_tx_ref=broken['transaction_id'],
+            break_info=self.env._(
+                'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s and balance '
+                '%(stored_balance)s, but Shopee now returns amount %(amount)s and balance %(balance)s.',
+                tx=broken['transaction_id'], time=_dt(broken['create_time']),
+                stored_amount=saved['amount'], stored_balance=saved['current_balance'],
+                amount=broken['amount'], balance=broken['current_balance']),
+        )
+        return vals
+
+    def _shopee_wallet_break_vals_for(self, state, broken, good, anchor, stored):
+        """Break values: a re-read mismatch when the stored values changed, else a plain balance break."""
+        saved = stored.get(broken['transaction_id'])
+        if saved is not None and stored_mismatch(saved, broken):
+            return self._shopee_wallet_mismatch_break_vals(state, broken, good, saved)
+        return self._shopee_wallet_break_vals(state, broken, good, anchor)
+
+    def _shopee_wallet_good_vals(self, state, good, stored, accepted):
+        """Ledger values of the chained items not stored yet; the break accepted on this run gets its note.
+
+        ``stored`` maps a transaction id to its stored values: an item whose id is a key was already written.
+        """
+        vals = []
+        for item in good:
+            if item['transaction_id'] in stored:
+                continue
+            note = False
+            if item['transaction_id'] in accepted:  # new here: only the break accepted on this run
+                note = self.env._('%(note)s (balance difference %(gap)s)', note=state.break_accepted_note,
+                                  gap=accepted[item['transaction_id']])
+            vals.append(self._shopee_wallet_tx_vals(item, chain_note=note))
+        return vals
+
+    def _shopee_wallet_store_slice(self, state, items, start_ts, slice_to):
+        """Store one fully read and normalized slice; False at a balance break.
+
+        The opening balance is written in the same database transaction as the first ledger rows, so both
+        exist or neither does.
+        """
+        stored = {
+            record.transaction_id: {'amount': record.amount, 'current_balance': record.current_balance}
+            for record in self._shopee_wallet_stored(items)
+        }
+        # sudo: users only read the ledger; the sync alone creates its rows (the company was checked by the settings).
+        writer = self.env['omni.shopee.wallet.transaction'].sudo().with_context(mail_create_nolog=True)
+        pre_start_vals = [
+            self._shopee_wallet_tx_vals(item, pre_start=True)
+            for item in items
+            if item['create_time'] < start_ts and item['transaction_id'] not in stored
+        ]
+        if pre_start_vals:
+            writer.create(pre_start_vals)
+        ledger = [item for item in items if item['create_time'] >= start_ts]
+        anchor = self._shopee_wallet_anchor(state, ledger[0]) if ledger else None
+        good, broken, accepted = walk_chain(
+            anchor, ledger, accepted_refs=self._shopee_wallet_accepted_anchors(state, ledger), stored=stored)
+        vals = {}
+        if good and not state.opening_set:
+            vals.update(opening_balance=good[0]['current_balance'] - good[0]['amount'], opening_set=True)
+        good_vals = self._shopee_wallet_good_vals(state, good, stored, accepted)
+        if good_vals:
+            writer.create(good_vals)
+        if state.break_tx_ref and state.break_tx_ref in accepted:
+            vals['break_accepted_note'] = False
+        if broken is None:
+            vals.update(last_create_time=_dt(slice_to), break_count=0, break_tx_ref=False, break_info=False)
+        else:
+            vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
+        # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
+        state.sudo().write(vals)
+        if broken is None:
+            return True
+        _logger.warning('Shopee store %s: wallet balance chain broken at transaction %s (%s run(s))',
+                        self.id, broken['transaction_id'], state.break_count)
+        if state.break_count >= BREAK_ALERT_COUNT:
+            self.env['omni.shopee.wallet.alert']._notify(
+                state, ALERT_BREAK, self._shopee_wallet_break_summary(), state.break_info)
+        return False
+
+    def _shopee_wallet_break_summary(self):
+        return self.env._('Shopee wallet balance chain broken')

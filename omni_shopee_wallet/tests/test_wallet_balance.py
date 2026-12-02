@@ -1,0 +1,286 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods
+# pylint: disable=invalid-name,import-error,no-name-in-module
+"""Daily wallet / journal balance check, the dirty-day worklist and its access rules (Task 8)."""
+from datetime import date, datetime, timedelta
+from unittest.mock import patch
+
+from odoo import fields
+from odoo.exceptions import AccessError
+from odoo.fields import Command
+
+from ..const import T_ADJ_CENTER, T_ESCROW_ADD, T_FSF
+from .common import ShopeeWalletCase
+
+OCT1 = date(2026, 10, 1)
+OCT2 = date(2026, 10, 2)
+
+
+class TestWalletBalance(ShopeeWalletCase):
+
+    @property
+    def sn(self):
+        return self.escrow_alias(267123)   # its Phase 7 payment falls on 2 October
+
+    def check(self, day, date_from=None):
+        Check = self.env['omni.shopee.wallet.balance.check']
+        Check._recompute(self.shopee_store, date_from or day, day)
+        return Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', day)])
+
+    def manual_entry(self, day, amount):
+        move = self.env['account.move'].create({
+            'move_type': 'entry', 'journal_id': self.wallet.id, 'date': day,
+            'line_ids': [Command.create({'account_id': self.wallet.default_account_id.id, 'balance': amount,
+                                         'name': 'manual'}),
+                         Command.create({'account_id': self.adjust.id, 'balance': -amount, 'name': 'manual'})]})
+        move.action_post()
+        return move
+
+    def test_ok_after_match(self):
+        self.init_opening(1000)
+        self.settle_escrow(self.sn)
+        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn, balance=1000 + 267123)
+        self.assertEqual(self.check(OCT2).status, 'pending')
+        tx._process_one()
+        check = self.check(OCT2)
+        self.assertEqual((check.wallet_movement, check.journal_movement, check.difference, check.status),
+                         (267123, 267123, 0, 'ok'))
+        self.assertEqual(self.check(OCT1).status, 'ok')
+
+    def test_pending_wins_over_a_zero_difference(self):
+        self.init_opening(0)
+        plus = self.make_tx(T_ADJ_CENTER, 100, balance=100)
+        minus = self.make_tx(T_FSF, -100, balance=0)
+        check = self.check(OCT2)
+        self.assertEqual((check.difference, check.unprocessed_count, check.status), (0, 2, 'pending'))
+        plus._process_one()
+        minus._process_one()
+        self.assertEqual(self.check(OCT2).status, 'ok')
+
+    def test_mismatch_when_nothing_explains_it(self):
+        self.init_opening(0)
+        self.manual_entry(OCT2, 50)
+        check = self.check(OCT2)
+        self.assertEqual((check.residual, check.unprocessed_count, check.status), (-50, 0, 'mismatch'))
+
+    def test_payment_before_start_explained(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 16, 59, 59))   # 23:59:59 local: 1 October
+        self.init_opening(1000)
+        tx = self.make_tx(T_ESCROW_ADD, 267123, ts=1790874000, order_sn=self.sn, balance=1000 + 267123)  # 00:00 2 Oct
+        tx._process_one()
+        self.assertEqual((tx.state, tx.local_date, tx.payment_id.date), ('matched', OCT2, OCT1))
+        check = self.check(OCT2)
+        self.assertEqual((check.wallet_movement, check.journal_movement, check.timing_amount, check.status),
+                         (267123, 0, 267123, 'ok'))
+        self.assertEqual(check.opening_gap, 267123 - 1000)
+        self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), tx)
+
+    def test_pre_start_wallet_line_explained(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 17, 0, 0))     # 00:00:00 local: 2 October
+        pre = self.make_tx(T_ESCROW_ADD, 267123, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.assertTrue(pre.pre_start)
+        self.init_opening(1000 + 267123)
+        check = self.check(OCT2)
+        self.assertEqual((check.wallet_movement, check.journal_movement, check.timing_amount, check.status),
+                         (0, 267123, -267123, 'ok'))
+        self.assertEqual(check.unprocessed_count, 0)
+        self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), pre)
+
+    def test_other_company_lines_on_a_shared_account_are_ignored(self):
+        self.init_opening(0)
+        company_b = self.company_b
+        account = self.wallet.default_account_id
+        account.write({'account_type': 'asset_current', 'company_ids': [Command.link(company_b.id)]})
+        other = self.env['account.account'].create({
+            'name': 'B other', 'code': 'SPBOT1', 'account_type': 'expense',
+            'company_ids': [Command.set(company_b.ids)]})
+        journal_b = self.env['account.journal'].create({
+            'name': 'Misc B', 'type': 'general', 'code': 'SPMB1', 'company_id': company_b.id})
+        move = self.env['account.move'].with_company(company_b).create({
+            'move_type': 'entry', 'journal_id': journal_b.id, 'date': OCT2,
+            'line_ids': [Command.create({'account_id': account.id, 'balance': 999, 'name': 'B'}),
+                         Command.create({'account_id': other.id, 'balance': -999, 'name': 'B'})]})
+        move.action_post()
+        check = self.check(OCT2)
+        self.assertEqual((check.journal_movement, check.opening_gap, check.status), (0, 0, 'ok'))
+
+    def test_dirty_old_day_recomputes_all_later_days(self):
+        self.enable_sync()
+        self.init_opening(0)
+        store = self.shopee_store
+        today = store._shopee_local_date(fields.Datetime.now())
+        Check = self.env['omni.shopee.wallet.balance.check']
+        Check._recompute(store, date(2026, 9, 1), today)
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        Dirty.search([]).unlink()
+        self.manual_entry(date(2026, 9, 10), 50)          # posting marks 10 September dirty
+        self.assertTrue(Dirty.search([('date', '=', date(2026, 9, 10))]))
+        store._shopee_wallet_recompute()
+        for day in (date(2026, 9, 10), date(2026, 9, 25), today):
+            check = Check.search([('store_id', '=', store.id), ('date', '=', day)])
+            self.assertEqual((check.journal_movement, check.status), (50, 'mismatch'), day)
+        self.assertEqual(Check.search([('store_id', '=', store.id), ('date', '=', date(2026, 9, 9))]
+                                      ).journal_movement, 0)
+        self.assertFalse(Dirty.search([]))
+
+    def test_draft_and_post_mark_dirty(self):
+        self.enable_sync()
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        move = self.manual_entry(date(2026, 9, 12), 10)
+        Dirty.search([]).unlink()
+        move.button_draft()
+        self.assertEqual(Dirty.search([]).mapped('date'), [date(2026, 9, 12)])
+        move.date = date(2026, 9, 14)
+        move.action_post()
+        self.assertIn(date(2026, 9, 14), Dirty.search([]).mapped('date'))
+
+    def test_direct_state_write_and_cancel_mark_dirty_once(self):
+        self.enable_sync()
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        move = self.manual_entry(date(2026, 9, 12), 10)
+        Dirty.search([]).unlink()
+        move.with_user(self.accountant).write({'state': 'draft'})
+        self.assertEqual(Dirty.search([]).mapped('date'), [date(2026, 9, 12)])
+        move.action_post()
+        Dirty.search([]).unlink()
+        move.button_cancel()
+        self.assertEqual(Dirty.search([]).mapped('date'), [date(2026, 9, 12)])
+
+    def test_direct_write_to_posted_marks_the_day_dirty_once(self):
+        """SA7-M2 / FC6-04: ``write({'state': 'posted'})`` on a draft entry with wallet lines reaches the ledger
+        without ``_post``; it must mark the day, and ``_post`` (itself a write of the state) marks it only once."""
+        self.enable_sync()
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        draft = self.env['account.move'].create({
+            'move_type': 'entry', 'journal_id': self.wallet.id, 'date': date(2026, 9, 12),
+            'line_ids': [Command.create({'account_id': self.wallet.default_account_id.id, 'balance': 10,
+                                         'name': 'manual'}),
+                         Command.create({'account_id': self.adjust.id, 'balance': -10, 'name': 'manual'})]})
+        Dirty.search([]).unlink()
+        self.assertEqual(draft.state, 'draft')
+        draft.write({'state': 'posted'})
+        self.assertEqual((draft.state, Dirty.search([]).mapped('date')), ('posted', [date(2026, 9, 12)]))
+        Dirty.search([]).unlink()
+        draft.write({'state': 'posted'})                       # already posted: nothing entered the ledger
+        self.assertFalse(Dirty.search([]))
+        other = self.env['account.move'].create({
+            'move_type': 'entry', 'journal_id': self.wallet.id, 'date': date(2026, 9, 13),
+            'line_ids': [Command.create({'account_id': self.wallet.default_account_id.id, 'balance': 5,
+                                         'name': 'manual'}),
+                         Command.create({'account_id': self.adjust.id, 'balance': -5, 'name': 'manual'})]})
+        other.action_post()
+        self.assertEqual(Dirty.search([('date', '=', date(2026, 9, 13))]).mapped('date'), [date(2026, 9, 13)])
+
+    def test_marks_added_while_computing_are_kept(self):
+        self.init_opening(0)
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        Dirty.search([]).unlink()
+        Check = type(self.env['omni.shopee.wallet.balance.check'])
+        original = Check._recompute
+
+        def recompute_and_mark(model, store, date_from, date_to):
+            result = original(model, store, date_from, date_to)
+            Dirty.create({'store_id': store.id, 'date': OCT1})
+            return result
+
+        with patch.object(Check, '_recompute', autospec=True, side_effect=recompute_and_mark):
+            self.shopee_store._shopee_wallet_recompute()
+        self.assertEqual(Dirty.search([]).mapped('date'), [OCT1])
+
+    def test_orphan_payment_pending_until_synced_then_mismatch(self):
+        self.init_opening(0)
+        _order, escrow = self.settle_escrow(self.sn)
+        self.wallet_state.last_create_time = escrow.release_time - timedelta(hours=1)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
+        self.wallet_state.last_create_time = escrow.release_time + timedelta(hours=1)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.orphan_payment_count), ('mismatch', 1))
+
+    def test_timing_warning(self):
+        self.settle_escrow(self.sn)                              # payment 2 October
+        tx = self.make_tx(T_ESCROW_ADD, 267123, ts=1790916131 + 4 * 86400, order_sn=self.sn)    # 6 October
+        tx._process_one()
+        self.assertEqual(tx.state, 'matched')
+        self.assertTrue(tx.timing_warning)
+
+    def test_timing_pairs_skip_same_day_pairs(self):
+        self.init_opening(0)
+        self.settle_escrow(self.sn)                              # payment 2 October
+        same_day_tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)           # 2 October
+        same_day_tx._process_one()
+        self.assertEqual((same_day_tx.state, same_day_tx.local_date, same_day_tx.payment_id.date),
+                         ('matched', OCT2, OCT2))
+        sn2 = self.escrow_alias(84333)
+        self.settle_escrow(sn2, release_time=datetime(2026, 10, 2, 17, 0, 0))        # 00:00 local 3 October
+        next_day_tx = self.make_tx(T_ESCROW_ADD, 84333, order_sn=sn2)                # 2 October
+        next_day_tx._process_one()
+        self.assertEqual((next_day_tx.state, next_day_tx.local_date, next_day_tx.payment_id.date),
+                         ('matched', OCT2, date(2026, 10, 3)))
+        pairs = self.env['omni.shopee.wallet.balance.check']._timing_pairs(self.shopee_store)
+        self.assertEqual([pair[0] for pair in pairs], [next_day_tx.id])
+
+    def test_wallet_link_columns_are_indexed(self):
+        targets = [
+            ('omni_shopee_wallet_transaction', 'payment_id'),
+            ('omni_shopee_wallet_transaction', 'manual_move_id'),
+            ('omni_shopee_wallet_booking', 'payment_id'),
+            ('omni_shopee_wallet_booking', 'move_id'),
+        ]
+        for table, column in targets:
+            with self.subTest(table=table, column=column):
+                self.env.cr.execute(
+                    'SELECT 1 FROM pg_indexes WHERE tablename = %s AND indexdef LIKE %s',
+                    [table, '%(' + column + ')%'])
+                self.assertTrue(self.env.cr.fetchone(), f'Expected index on {table}.{column}')
+
+    def test_balance_check_readable_without_omnichannel_group(self):
+        """A pure accountant reads the checks of its own company, with the store label, and none of another."""
+        Check = self.env['omni.shopee.wallet.balance.check']
+        vals = {'currency_id': self.vnd.id, 'date': OCT2, 'status': 'ok'}
+        own = Check.sudo().create({**vals, 'store_id': self.shopee_store.id})
+        foreign = Check.sudo().create({**vals, 'store_id': self.foreign_store.id})
+        self.assertEqual(Check.sudo().search_count([('id', 'in', (own | foreign).ids)]), 2)
+        visible = Check.with_user(self.accountant).search([('id', 'in', (own | foreign).ids)])
+        self.assertEqual(visible, own)
+        self.assertEqual(visible.store_name, f'{self.shopee_store.name} (#{self.shopee_store.id})')
+        self.assertFalse(self.accountant.has_group('omni_core.group_omni_user'))
+        with self.assertRaises(AccessError):
+            foreign.with_user(self.accountant).read(['status'])
+        with self.assertRaises(AccessError):                     # read-only for accountants
+            own.with_user(self.accountant).write({'status': 'mismatch'})
+        with self.assertRaises(AccessError):
+            Check.with_user(self.manager).create({**vals, 'store_id': self.shopee_store.id, 'date': OCT1})
+
+    def test_move_enters_ledger_through_unrelated_journal_is_not_marked(self):
+        """A posting on an account no wallet journal uses leaves the worklist alone."""
+        self.enable_sync()
+        Dirty = self.env['omni.shopee.wallet.dirty.date']
+        Dirty.search([]).unlink()
+        move = self.env['account.move'].create({
+            'move_type': 'entry', 'journal_id': self.bank.id, 'date': OCT1,
+            'line_ids': [Command.create({'account_id': self.bank.default_account_id.id, 'balance': 1, 'name': 'x'}),
+                         Command.create({'account_id': self.adjust.id, 'balance': -1, 'name': 'x'})]})
+        move.write({'state': 'posted'})
+        self.assertFalse(Dirty.search([]))
+
+
+class TestWalletBalanceVnd(ShopeeWalletCase):
+    """The real VND wallet: a VND journal in a non-VND company sums ``amount_currency``."""
+
+    company_currency_xmlid = 'base.USD'
+
+    def test_amount_currency_when_journal_currency_differs(self):
+        vnd = self.env.ref('base.VND')
+        self.assertNotEqual(self.company.currency_id, vnd)
+        self.wallet.currency_id = vnd
+        self.init_opening(0)
+        tx = self.make_tx(T_FSF, -41300, balance=-41300)
+        tx._process_one()
+        self.assertEqual((tx.state, tx.currency_id), ('booked', vnd))
+        Check = self.env['omni.shopee.wallet.balance.check']
+        Check._recompute(self.shopee_store, OCT2, OCT2)
+        check = Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', OCT2)])
+        self.assertEqual((check.journal_movement, check.status), (-41300, 'ok'))

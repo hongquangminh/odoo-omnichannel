@@ -1,0 +1,235 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+"""Wallet accounting settings of a store, read without granting access to store operations."""
+
+from datetime import datetime, timezone
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+from ..const import WALLET_CURRENCY
+from ..wallet_normalizer import sequence_key
+
+
+class OmniStoreWallet(models.Model):
+    """Shopee wallet reconciliation settings on ``omni.store``."""
+
+    _inherit = 'omni.store'
+
+    shopee_wallet_sync_enabled = fields.Boolean(string='Sync Shopee Wallet')
+    shopee_wallet_start_date = fields.Date(string='Reconcile Wallet From')
+    shopee_wallet_wait_days = fields.Integer(string='Days to Wait for Escrow / Credit Note', default=2)
+    shopee_wallet_bank_journal_id = fields.Many2one(
+        'account.journal', string='Bank Journal Receiving Withdrawals', domain=[('type', '=', 'bank')])
+    shopee_wallet_suspense_account_id = fields.Many2one('account.account', string='Wallet Suspense Account')
+    shopee_wallet_withdrawal_fee_enabled = fields.Boolean(string='Book Withdrawal Fee')
+    shopee_wallet_withdrawal_fee_account_id = fields.Many2one('account.account', string='Withdrawal Fee Account')
+    shopee_wallet_account_ids = fields.One2many(
+        'omni.shopee.wallet.account.map', 'store_id', string='Accounts per Wallet Transaction Type')
+
+    def _shopee_wallet_currency(self):
+        """The wallet of a Vietnamese shop is in VND; not a setting: another currency would mis-book the amounts."""
+        return self.env.ref(WALLET_CURRENCY)
+
+    @api.private
+    def _shopee_wallet_settings(self):
+        """Read the wallet configuration without granting access to store operations or secrets."""
+        self.ensure_one()
+        # Accountants cannot read stores: only company_id is read before the company check.
+        store = self.sudo().with_context(prefetch_fields=False)
+        company = store.company_id
+        if company not in self.env.companies:
+            raise AccessError(self.env._('The store does not belong to an allowed company.'))
+        return {
+            'company': company.with_env(self.env),
+            'sync_enabled': store.shopee_wallet_sync_enabled,
+            'start_date': store.shopee_wallet_start_date,
+            'wait_days': store.shopee_wallet_wait_days,
+            'bank_journal': store.shopee_wallet_bank_journal_id.with_env(self.env),
+            'suspense_account': store.shopee_wallet_suspense_account_id.with_env(self.env),
+            'withdrawal_fee_enabled': store.shopee_wallet_withdrawal_fee_enabled,
+            'withdrawal_fee_account': store.shopee_wallet_withdrawal_fee_account_id.with_env(self.env),
+            'type_accounts': store.shopee_wallet_account_ids.with_env(self.env),
+            'transfer_account': company.transfer_account_id.with_env(self.env),
+        }
+
+    def _shopee_wallet_state(self):
+        self.ensure_one()
+        self._shopee_wallet_settings()
+        # The cursor row is internal state: users never write it, so it is created and found after the company check.
+        state_model = self.env['omni.shopee.wallet.sync.state'].sudo()
+        state = state_model.search([('store_id', '=', self.id)], limit=1)
+        if not state:
+            state = state_model.create({'store_id': self.id})
+        return state.with_env(self.env)
+
+    def _shopee_wallet_start_utc(self):
+        """Naive UTC of 00:00 of the start date in the shop timezone: the opening cut."""
+        self.ensure_one()
+        return self._shopee_day_start_utc(self._shopee_wallet_settings()['start_date'])
+
+    def _shopee_wallet_type_account(self, transaction_type):
+        self.ensure_one()
+        line = self._shopee_wallet_settings()['type_accounts'].filtered(
+            lambda mapping: mapping.transaction_type == transaction_type)[:1]
+        return line.account_id or self._shopee_payment_settings()['fee_clearing_account']
+
+    def _shopee_wallet_tx_vals(self, item, pre_start=False, chain_note=False):
+        """Ledger values of one normalized wallet item."""
+        self.ensure_one()
+        created = datetime.fromtimestamp(item['create_time'], tz=timezone.utc).replace(tzinfo=None)
+        vals = {
+            'store_id': self.id,
+            'transaction_id': str(item['transaction_id']),
+            'sequence_key': sequence_key(item['transaction_id']),
+            'create_time': created,
+            'local_date': self._shopee_local_date(created),
+            'transaction_type': item['transaction_type'],
+            'status': item['status'],
+            'currency_id': self._shopee_wallet_currency().id,
+            'amount': item['amount'],
+            'current_balance': item['current_balance'],
+            'order_sn': item['order_sn'] or False,
+            'withdrawal_id': item['withdrawal_id'] or False,
+            'reason': item['reason'] or False,
+            'description': item['description'] or False,
+            'transaction_fee': item['transaction_fee'],
+            'raw_data': item['raw_data'],
+            'pre_start': pre_start,
+            'chain_ok': not pre_start,
+            'chain_break_note': chain_note or False,
+        }
+        if pre_start:
+            vals.update(state='skipped', skip_reason='pre_start')
+        return vals
+
+    @api.onchange('shopee_wallet_sync_enabled')
+    def _onchange_shopee_wallet_sync_enabled(self):
+        if self.shopee_wallet_sync_enabled and not self.shopee_wallet_start_date:
+            self.shopee_wallet_start_date = self.shopee_escrow_start_date
+
+    def _shopee_wallet_journal_problems(self, journal):
+        """Default account and payment method lines of the wallet journal: every payment the wallet posts goes
+        through an incoming or an outgoing line that uses the default account."""
+        self.ensure_one()
+        problems = []
+        default = journal.default_account_id
+        if journal and not default:
+            problems.append(self.env._('Journal "%s" has no default account.', journal.display_name))
+        if journal and default:
+            lines = journal.inbound_payment_method_line_ids | journal.outbound_payment_method_line_ids
+            wrong = lines.filtered(lambda line: line.payment_account_id != default)
+            if wrong:
+                problems.append(self.env._(
+                    'Payment methods %(lines)s of journal "%(journal)s" must use the journal default account '
+                    '%(account)s (journal settings, incoming/outgoing payments tabs).',
+                    lines=', '.join(wrong.mapped('name')), journal=journal.display_name,
+                    account=default.display_name))
+        for kind, method_lines in (('incoming', journal.inbound_payment_method_line_ids),
+                                   ('outgoing', journal.outbound_payment_method_line_ids)):
+            if journal and not method_lines:
+                problems.append(self.env._(
+                    'Journal "%(journal)s" has no %(kind)s payment method line (journal settings, '
+                    'incoming/outgoing payments tabs): payments cannot be posted.',
+                    journal=journal.display_name, kind=kind))
+        return problems
+
+    def _shopee_wallet_config_missing(self):
+        """Preflight, re-run before every booking: editing the journal's payment method lines bypasses the
+        constraint, which lives on this model."""
+        self.ensure_one()
+        problems = []
+        missing = self._shopee_payment_config_missing()
+        if missing:
+            problems.append(self.env._('Missing payment configuration: %s', ', '.join(missing)))
+        settings = self._shopee_wallet_settings()
+        company = settings['company']
+        journal = self._shopee_payment_settings()['wallet_journal']
+        problems += self._shopee_wallet_journal_problems(journal)
+        currency = self._shopee_wallet_currency()
+        if journal and (journal.currency_id or company.currency_id) != currency:
+            problems.append(self.env._(
+                'Currency of journal "%(journal)s" (%(jc)s) must be the Shopee wallet currency (%(wc)s).',
+                journal=journal.display_name, jc=(journal.currency_id or company.currency_id).name,
+                wc=currency.name))
+        if not settings['transfer_account']:
+            problems.append(self.env._('The company has no Liquidity Transfer account (accounting settings).'))
+        if not settings['suspense_account']:
+            problems.append(self.env._('Choose the wallet suspense account.'))
+        if settings['withdrawal_fee_enabled'] and not settings['withdrawal_fee_account']:
+            problems.append(self.env._('Withdrawal fee booking is on but no withdrawal fee account is chosen.'))
+        bank = settings['bank_journal']
+        if bank and company and bank.company_id != company:
+            problems.append(self.env._(
+                'The bank journal receiving withdrawals must belong to company %s.', company.name))
+        accounts = (settings['suspense_account'] | settings['withdrawal_fee_account']
+                    | settings['type_accounts'].account_id)
+        for account in accounts:
+            if company and company not in account.company_ids:
+                problems.append(self.env._(
+                    'Account %(acc)s does not belong to company %(co)s.', acc=account.display_name, co=company.name))
+        return problems
+
+    def _shopee_wallet_legacy_payment_count(self):
+        """Posted payments of the wallet journal from the start date whose liquidity line is not on the journal's
+        default account (payments booked before the wallet used one account)."""
+        self.ensure_one()
+        journal = self._shopee_payment_settings()['wallet_journal']
+        for model in ('account.payment', 'account.move', 'account.move.line'):
+            self.env[model].flush_model()
+        self.env.cr.execute("""
+            SELECT count(*)
+              FROM account_payment p
+              JOIN account_move m ON m.id = p.move_id
+             WHERE p.journal_id = %s AND m.state = 'posted' AND m.date >= %s
+               AND NOT EXISTS (SELECT 1 FROM account_move_line l WHERE l.move_id = m.id AND l.account_id = %s)
+        """, [journal.id, self._shopee_wallet_settings()['start_date'], journal.default_account_id.id])
+        return self.env.cr.fetchone()[0]
+
+    def _shopee_wallet_enable_errors(self):
+        """Everything required before the wallet sync may be switched on."""
+        self.ensure_one()
+        problems = self._shopee_wallet_config_missing()
+        start = self._shopee_wallet_settings()['start_date']
+        payment_settings = self._shopee_payment_settings()
+        escrow_start = payment_settings['escrow_start_date']
+        if not start:
+            problems.append(self.env._('Choose the wallet reconciliation start date.'))
+        elif escrow_start and start < escrow_start:
+            problems.append(self.env._(
+                'The wallet reconciliation start date cannot be earlier than the escrow sync start date (%s).',
+                escrow_start))
+        journal = payment_settings['wallet_journal']
+        if start and journal.default_account_id:
+            legacy = self._shopee_wallet_legacy_payment_count()
+            if legacy:
+                problems.append(self.env._(
+                    '%(count)s payments of the wallet journal since %(start)s go through an account different from '
+                    'the default account (earlier configuration): choose a start date after the configuration '
+                    'change, or move that balance to the default account.', count=legacy, start=start))
+        return problems
+
+    @api.constrains(
+        'shopee_wallet_sync_enabled', 'shopee_wallet_start_date', 'shopee_wallet_suspense_account_id',
+        'shopee_wallet_withdrawal_fee_enabled', 'shopee_wallet_withdrawal_fee_account_id',
+        'shopee_wallet_bank_journal_id', 'shopee_wallet_journal_id', 'shopee_escrow_start_date',
+    )
+    def _check_shopee_wallet_config(self):
+        for store in self.filtered('shopee_wallet_sync_enabled'):
+            problems = store._shopee_wallet_enable_errors()
+            if problems:
+                raise ValidationError(self.env._(
+                    'Cannot enable the Shopee wallet sync:\n- %s', '\n- '.join(problems)))
+
+    def write(self, vals):
+        if 'shopee_wallet_start_date' in vals:
+            new_start = fields.Date.to_date(vals['shopee_wallet_start_date'])
+            # Omnichannel managers may lack access to the sync state: read only whether the opening is set.
+            states = self.env['omni.shopee.wallet.sync.state'].sudo()
+            for store in self:
+                state = states.search([('store_id', '=', store.id)], limit=1)
+                if state.opening_set and new_start != store.shopee_wallet_start_date:
+                    raise UserError(self.env._(
+                        'The wallet opening balance has been set from %s: reset the opening balance before '
+                        'changing the start date.', store.shopee_wallet_start_date))
+        return super().write(vals)

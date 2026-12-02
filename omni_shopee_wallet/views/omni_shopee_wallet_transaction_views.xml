@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_wallet_transaction_list" model="ir.ui.view">
+        <field name="name">omni.shopee.wallet.transaction.list</field>
+        <field name="model">omni.shopee.wallet.transaction</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'"
+                  decoration-success="state in ('matched', 'booked')">
+                <field name="create_time"/>
+                <field name="local_date" optional="hide"/>
+                <field name="store_name" optional="show"/>
+                <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
+                <field name="transaction_type"/>
+                <field name="order_sn"/>
+                <field name="ref_order_sn" optional="hide"/>
+                <field name="amount" sum="Total"/>
+                <field name="current_balance" optional="show"/>
+                <field name="state"/>
+                <field name="review_kind" optional="show"/>
+                <field name="suspense" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_wallet_transaction_search" model="ir.ui.view">
+        <field name="name">omni.shopee.wallet.transaction.search</field>
+        <field name="model">omni.shopee.wallet.transaction</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="transaction_id"/>
+                <field name="order_sn"/>
+                <field name="ref_order_sn"/>
+                <field name="withdrawal_id"/>
+                <field name="store_name"/>
+                <filter name="to_review" string="Needs Review" domain="[('state', '=', 'to_review')]"/>
+                <filter name="new" string="New" domain="[('state', '=', 'new')]"/>
+                <filter name="suspense" string="Suspense Account" domain="[('suspense', '=', True)]"/>
+                <filter name="booked" string="Booked" domain="[('state', '=', 'booked')]"/>
+                <filter name="ledger" string="In the Ledger" domain="[('pre_start', '=', False)]"/>
+                <group>
+                    <filter name="group_store" string="Store" context="{'group_by': 'store_name'}"/>
+                    <filter name="group_type" string="Type" context="{'group_by': 'transaction_type'}"/>
+                    <filter name="group_review" string="Review Reason" context="{'group_by': 'review_kind'}"/>
+                    <filter name="group_day" string="Date" context="{'group_by': 'local_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_wallet_transaction_form" model="ir.ui.view">
+        <field name="name">omni.shopee.wallet.transaction.form</field>
+        <field name="model">omni.shopee.wallet.transaction</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_retry" type="object" string="Retry" class="btn-primary"
+                            invisible="state != 'to_review'"/>
+                    <button name="action_book_suspense" type="object" string="Book to Suspense Account"
+                            invisible="state != 'to_review' or review_kind not in ('no_escrow', 'escrow_review', 'unknown_type')"/>
+                    <button name="action_close_credit_note_with_difference" type="object"
+                            string="Close Credit Note and Book Difference" groups="account.group_account_manager"
+                            invisible="state != 'to_review' or review_kind != 'credit_note'"/>
+                    <button name="action_open_reason_wizard" type="object" string="Mark as Handled Manually"
+                            context="{'reason_action': 'manual'}" invisible="state != 'to_review'"/>
+                    <button name="action_reopen" type="object" string="Reopen" groups="account.group_account_manager"
+                            invisible="state != 'skipped' or skip_reason != 'manual'"/>
+                    <button name="action_open_reason_wizard" type="object" string="Cancel Booking"
+                            context="{'reason_action': 'cancel_booking'}" groups="account.group_account_manager"
+                            invisible="state != 'booked'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="new,matched,booked"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="transaction_id"/></h1></div>
+                    <div class="alert alert-warning" role="alert" invisible="not timing_warning">
+                        The escrow payment and the wallet transaction are more than 1 day apart.
+                    </div>
+                    <div class="alert alert-warning" role="alert" invisible="not manual_move_warning">
+                        The manual entry is no longer posted.
+                    </div>
+                    <group>
+                        <group string="Shopee">
+                            <field name="store_id" invisible="1"><!-- accountants must not open the store; store_name is the visible field --></field>
+                            <field name="store_name"/>
+                            <field name="transaction_type"/>
+                            <field name="create_time"/>
+                            <field name="local_date"/>
+                            <field name="amount"/>
+                            <field name="current_balance"/>
+                            <field name="transaction_fee" invisible="not transaction_fee"/>
+                            <field name="order_sn"/>
+                            <field name="ref_order_sn" invisible="not ref_order_sn"/>
+                            <field name="withdrawal_id" invisible="not withdrawal_id"/>
+                            <field name="reason"/>
+                            <field name="description"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group string="Processing">
+                            <field name="review_kind" invisible="not review_kind"/>
+                            <field name="review_reason" invisible="not review_reason"/>
+                            <field name="skip_reason" invisible="not skip_reason"/>
+                            <field name="escrow_id"/>
+                            <field name="order_id"/>
+                            <field name="payment_id" invisible="not payment_id"/>
+                            <field name="move_id"/>
+                            <field name="reconciled_move_ids" widget="many2many_tags" invisible="not reconciled_move_ids"/>
+                            <field name="manual_move_id" invisible="not manual_move_id"/>
+                            <field name="related_tx_id" invisible="not related_tx_id"/>
+                            <field name="suspense"/>
+                            <field name="withdrawal_completed" invisible="transaction_type != 'WITHDRAWAL_CREATED'"/>
+                            <field name="chain_ok"/>
+                            <field name="chain_break_note" invisible="not chain_break_note"/>
+                            <field name="pre_start" invisible="not pre_start"/>
+                            <field name="timing_warning" invisible="1"/>
+                            <field name="manual_move_warning" invisible="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="bookings" string="Booking History">
+                            <field name="booking_ids">
+                                <list>
+                                    <field name="kind"/>
+                                    <field name="payment_id"/>
+                                    <field name="move_id"/>
+                                    <field name="posted_at"/>
+                                    <field name="posted_by"/>
+                                    <field name="cancelled_at"/>
+                                    <field name="cancelled_by"/>
+                                    <field name="cancel_reason"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_shopee_wallet_transaction" model="ir.actions.act_window">
+        <field name="name">Shopee Wallet Transactions</field>
+        <field name="res_model">omni.shopee.wallet.transaction</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_to_review': 1}</field>
+    </record>
+
+    <record id="action_omni_shopee_wallet_transaction_bulk_retry" model="ir.actions.server">
+        <field name="name">Retry</field>
+        <field name="model_id" ref="model_omni_shopee_wallet_transaction"/>
+        <field name="binding_model_id" ref="model_omni_shopee_wallet_transaction"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids"
+               eval="[Command.link(ref('account.group_account_user')), Command.link(ref('account.group_account_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.with_context(shopee_wallet_bulk_retry=True).action_retry()</field>
+    </record>
+</odoo>

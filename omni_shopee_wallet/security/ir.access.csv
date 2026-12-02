@@ -1,0 +1,24 @@
+id,name,model_id,group_id/id,operation,domain
+access_omni_shopee_wallet_state_user,omni.shopee.wallet.sync.state user,omni.shopee.wallet.sync.state,account.group_account_user,r,
+access_omni_shopee_wallet_state_manager,omni.shopee.wallet.sync.state manager,omni.shopee.wallet.sync.state,account.group_account_manager,r,
+access_omni_shopee_wallet_map_user,omni.shopee.wallet.account.map user,omni.shopee.wallet.account.map,account.group_account_user,r,
+access_omni_shopee_wallet_map_manager,omni.shopee.wallet.account.map manager,omni.shopee.wallet.account.map,account.group_account_manager,crud,
+omni_shopee_wallet_state_company,Shopee wallet allowed companies,omni.shopee.wallet.sync.state,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_wallet_map_company,Shopee wallet allowed companies,omni.shopee.wallet.account.map,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_wallet_tx_user,omni.shopee.wallet.transaction user,omni.shopee.wallet.transaction,account.group_account_user,r,
+access_omni_shopee_wallet_tx_manager,omni.shopee.wallet.transaction manager,omni.shopee.wallet.transaction,account.group_account_manager,r,
+access_omni_shopee_wallet_tx_salesman,omni.shopee.wallet.transaction salesman,omni.shopee.wallet.transaction,sales_team.group_sale_salesman,r,
+access_omni_shopee_wallet_booking_user,omni.shopee.wallet.booking user,omni.shopee.wallet.booking,account.group_account_user,r,
+access_omni_shopee_wallet_booking_manager,omni.shopee.wallet.booking manager,omni.shopee.wallet.booking,account.group_account_manager,r,
+access_omni_shopee_wallet_check_user,omni.shopee.wallet.balance.check user,omni.shopee.wallet.balance.check,account.group_account_user,r,
+access_omni_shopee_wallet_check_manager,omni.shopee.wallet.balance.check manager,omni.shopee.wallet.balance.check,account.group_account_manager,r,
+access_omni_shopee_wallet_lock_manager,omni.shopee.wallet.order.lock manager,omni.shopee.wallet.order.lock,account.group_account_manager,r,
+access_omni_shopee_wallet_dirty_manager,omni.shopee.wallet.dirty.date manager,omni.shopee.wallet.dirty.date,account.group_account_manager,r,
+omni_shopee_wallet_tx_company,Shopee wallet allowed companies,omni.shopee.wallet.transaction,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_wallet_booking_company,Shopee wallet allowed companies,omni.shopee.wallet.booking,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_wallet_check_company,Shopee wallet allowed companies,omni.shopee.wallet.balance.check,,crud,"[('company_id', 'in', company_ids)]"
+omni_shopee_wallet_lock_company,Shopee wallet allowed companies,omni.shopee.wallet.order.lock,,crud,"[('store_id.company_id', 'in', company_ids)]"
+omni_shopee_wallet_dirty_company,Shopee wallet allowed companies,omni.shopee.wallet.dirty.date,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_shopee_wallet_reason_wizard_user,omni.shopee.wallet.reason.wizard user,omni.shopee.wallet.reason.wizard,account.group_account_user,crud,
+access_omni_shopee_wallet_reason_wizard_manager,omni.shopee.wallet.reason.wizard manager,omni.shopee.wallet.reason.wizard,account.group_account_manager,crud,
+omni_shopee_wallet_reason_wizard_owner,Shopee wallet reason wizard of its creator,omni.shopee.wallet.reason.wizard,,crud,"[('create_uid', '=', user.id)]"

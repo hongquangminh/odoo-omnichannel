@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_wallet_reason_wizard_form" model="ir.ui.view">
+        <field name="name">omni.shopee.wallet.reason.wizard.form</field>
+        <field name="model">omni.shopee.wallet.reason.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="action" readonly="1"/>
+                    <field name="wallet_tx_id" readonly="1" invisible="not wallet_tx_id"/>
+                    <field name="state_id" readonly="1" invisible="not state_id"/>
+                    <field name="reason"/>
+                    <field name="wallet_journal_id" invisible="1"/>
+                    <field name="manual_move_id" invisible="action != 'manual'"
+                           domain="[('state', '=', 'posted'), ('journal_id', '=', wallet_journal_id)]"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm" class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
