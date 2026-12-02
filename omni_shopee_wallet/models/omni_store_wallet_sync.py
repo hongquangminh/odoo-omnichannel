@@ -171,6 +171,7 @@ class OmniStoreWalletSync(models.Model):
         vals.update(
             break_count=state.break_count + 1,
             break_tx_ref=broken['transaction_id'],
+            break_stored_mismatch=False,
             break_info=self.env._(
                 'Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance %(actual)s, '
                 'expected %(expected)s.', tx=broken['transaction_id'], time=_dt(broken['create_time']),
@@ -185,6 +186,7 @@ class OmniStoreWalletSync(models.Model):
         vals.update(
             break_count=state.break_count + 1,
             break_tx_ref=broken['transaction_id'],
+            break_stored_mismatch=True,
             break_info=self.env._(
                 'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s and balance '
                 '%(stored_balance)s, but Shopee now returns amount %(amount)s and balance %(balance)s.',
@@ -249,7 +251,8 @@ class OmniStoreWalletSync(models.Model):
         if state.break_tx_ref and state.break_tx_ref in accepted:
             vals['break_accepted_note'] = False
         if broken is None:
-            vals.update(last_create_time=_dt(slice_to), break_count=0, break_tx_ref=False, break_info=False)
+            vals.update(last_create_time=_dt(slice_to), break_count=0, break_tx_ref=False, break_info=False,
+                        break_stored_mismatch=False)
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.

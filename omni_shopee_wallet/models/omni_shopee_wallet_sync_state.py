@@ -28,6 +28,10 @@ class OmniShopeeWalletSyncState(models.Model):
     break_count = fields.Integer(string='Consecutive Chain Breaks', readonly=True)
     break_tx_ref = fields.Char(string='Transaction at the Break', readonly=True)
     break_info = fields.Text(string='Break Details', readonly=True)
+    break_stored_mismatch = fields.Boolean(
+        string='Stored Data Differs from Shopee', readonly=True,
+        help='The break comes from a stored transaction that Shopee now returns with different values. Such a '
+             'break cannot be accepted: the sync would stop at the same transaction again.')
     break_accepted_note = fields.Text(string='Reason for Accepting the Break', readonly=True)
 
     _store_unique = models.Constraint('unique(store_id)', 'Each store can have only one wallet sync state.')
@@ -80,9 +84,18 @@ class OmniShopeeWalletSyncState(models.Model):
         self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
         self.sudo().write({
             'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
-            'break_tx_ref': False, 'break_info': False, 'break_accepted_note': False})
+            'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
+            'break_accepted_note': False})
         self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
         return True
+
+    def _check_break_acceptable(self):
+        """Refuse a break caused by stored data that Shopee now returns differently: accepting it would only
+        anchor a gap check, while the stored-values check runs first and stops the sync at the same transaction."""
+        if self.break_stored_mismatch:
+            raise UserError(self.env._(
+                'This chain break comes from a stored transaction that Shopee now returns with different values. '
+                'It cannot be accepted: the synchronization would stop at the same transaction again.'))
 
     def action_open_accept_break(self):
         """Open the reason dialog for the current chain break."""
@@ -91,6 +104,7 @@ class OmniShopeeWalletSyncState(models.Model):
         self.check_access('read')
         if self.company_id not in self.env.companies:
             raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        self._check_break_acceptable()
         return {
             'type': 'ir.actions.act_window', 'res_model': 'omni.shopee.wallet.reason.wizard',
             'view_mode': 'form', 'target': 'new',
@@ -112,6 +126,7 @@ class OmniShopeeWalletSyncState(models.Model):
             raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
         if not self.break_tx_ref:
             raise UserError(self.env._('There is no wallet chain break to accept.'))
+        self._check_break_acceptable()  # the sync may have recorded a mismatch while the lock was awaited
         # sudo: the state is technical read-only data; all business checks and its row lock are complete.
         self.sudo().write({'break_accepted_note': reason.strip()})
         self.message_post(body=self.env._(

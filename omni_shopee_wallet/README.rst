@@ -145,7 +145,15 @@ sits on the sync state, so opening its link works for an accountant.
 An accounting manager then, from the **sync state form**:
 
 * **Accept Chain Break** — with a mandatory reason; the sync moves on past that
-  transaction and the activity is completed with the reason;
+  transaction and the activity is completed with the reason. It is refused when
+  the break comes from **stored data that Shopee now returns differently** (the
+  sync state shows *Stored Data Differs from Shopee*, ``break_stored_mismatch``,
+  and hides the button): the amount or balance of an already stored transaction
+  changed, the sync checks that before any balance gap and would stop at the
+  same transaction again, so nothing is noted and the alert stays open. Such a
+  break clears when Shopee returns the stored values again, when another break
+  replaces it, or when the opening balance is reset; an ordinary balance gap,
+  even at a stored transaction, can still be accepted;
 * **Reset Opening Balance** — only while nothing is matched or booked and the
   booking history is empty; it deletes all wallet transactions and balance checks
   of the store and clears the opening balance, so the next synchronization reads

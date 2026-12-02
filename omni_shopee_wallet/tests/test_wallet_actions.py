@@ -1,11 +1,13 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods,no-member
+# pylint: disable=c-extension-no-member
 """Manual wallet actions introduced by Slice 3B Task 7."""
 
 import time
 from unittest.mock import patch
 
 import psycopg2.errors
+from lxml import etree
 
 from odoo.fields import Command
 from odoo.exceptions import AccessError, UserError
@@ -14,7 +16,7 @@ from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
-from ..const import ALERT_BREAK, GRANTS_KEY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR
+from ..const import ALERT_BREAK, BREAK_ALERT_COUNT, GRANTS_KEY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR
 from .common import WalletSyncCase
 
 
@@ -204,6 +206,85 @@ class TestZWalletActions(WalletSyncCase):
         state = self.wallet_state
         self.assertEqual((state.break_count, state.break_tx_ref, state.break_accepted_note), (0, False, False))
 
+    # -- accept is refused for a stored-data mismatch (issue #68) ---------------------------------------
+    def mismatch_break_with_alert(self):
+        """A stored-mismatch break that has reached the alert threshold; returns the sync state."""
+        self.store_then_break_on_changed_values(runs=BREAK_ALERT_COUNT)
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_stored_mismatch), (BREAK_ALERT_COUNT, True))
+        self.assertTrue(self.env['omni.shopee.wallet.alert']._open_activities(state, ALERT_BREAK))
+        return state
+
+    def assert_break_untouched(self, state, messages):
+        """A refused accept leaves no note, no chatter post and keeps the alert open."""
+        self.assertFalse(state.break_accepted_note)
+        self.assertEqual(state.message_ids, messages)
+        self.assertTrue(state.break_tx_ref)
+        self.assertTrue(self.env['omni.shopee.wallet.alert']._open_activities(state, ALERT_BREAK))
+
+    def test_stored_mismatch_break_is_neither_opened_nor_accepted(self):
+        state = self.mismatch_break_with_alert()
+        messages = state.message_ids
+        manager_state = state.with_user(self.manager)
+        with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+            manager_state.action_open_accept_break()
+        with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+            manager_state.action_accept_break('Shopee confirmed the data')
+        wizard = self.env['omni.shopee.wallet.reason.wizard'].with_user(self.manager).create({
+            'state_id': state.id, 'action': 'accept_break', 'reason': 'Shopee confirmed the data'})
+        with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+            wizard.action_confirm()
+        self.assert_break_untouched(state, messages)
+
+    def test_stored_mismatch_break_keeps_the_access_check_first(self):
+        state = self.mismatch_break_with_alert()
+        for method, args in (('action_open_accept_break', ()), ('action_accept_break', ('reason',))):
+            with self.assertRaises(AccessError):
+                getattr(state.with_user(self.accountant), method)(*args)
+
+    def test_stored_mismatch_flag_set_while_the_lock_is_awaited_still_refuses(self):
+        state = self.wallet_state
+        state.sudo().write({'break_count': 1, 'break_tx_ref': '990101000000009903', 'break_info': 'gap'})
+        self.env['omni.shopee.wallet.alert']._notify(state, ALERT_BREAK, 'Break', 'gap')
+        messages = state.message_ids
+        original = type(state)._lock
+
+        def lock_then_record_mismatch(record):
+            result = original(record)
+            record.sudo().write({'break_stored_mismatch': True})  # a sync run recorded a mismatch meanwhile
+            return result
+
+        with patch.object(type(state), '_lock', lock_then_record_mismatch):
+            with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+                state.with_user(self.manager).action_accept_break('verified')
+        self.assert_break_untouched(state, messages)
+
+    def test_balance_gap_on_a_stored_transaction_can_still_be_accepted(self):
+        items = self.chain(1000, [(10, T_FSF, -30), (30, T_FSF, -5)])
+        t1, t2 = items[0], items[1]
+        late = self.raw_tx(T_FSF, -2, ts=self.start_ts + 20, balance=968)  # a line dated between T1 and T2
+        self.assertTrue(self.sync_at([t1, t2], self.start_ts + 3600))
+        self.assertFalse(self.sync_at([t1, late, t2], self.start_ts + 7200))
+        state = self.wallet_state
+        self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t2['transaction_id']), False))
+        self.assertTrue(state.with_user(self.manager).action_open_accept_break())
+        state.with_user(self.manager).action_accept_break('Late line confirmed by Shopee')
+        self.assertEqual(state.break_accepted_note, 'Late line confirmed by Shopee')
+        self.assertTrue(self.sync_at([t1, late, t2], self.start_ts + 7300))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch), (0, False, False))
+
+    def test_accept_break_form_hides_the_button_and_shows_the_flag_for_a_stored_mismatch(self):
+        view = self.env['omni.shopee.wallet.sync.state'].with_user(self.manager).get_view(view_type='form')
+        form = etree.fromstring(view['arch'])
+        button = form.xpath('//button[@name="action_open_accept_break"]')
+        self.assertEqual(len(button), 1)
+        self.assertEqual(button[0].get('invisible'), 'not break_tx_ref or break_accepted_note or break_stored_mismatch')
+        flag = form.xpath('//group[@string="Chain Break"]/field[@name="break_stored_mismatch"]')
+        self.assertEqual(len(flag), 1)
+        self.assertEqual(flag[0].get('invisible'), 'not break_stored_mismatch')
+        self.assertTrue(self.env['omni.shopee.wallet.sync.state']._fields['break_stored_mismatch'].readonly)
+
     def test_accepted_breaks_hold_on_overlapping_resyncs(self):
         base = int(time.time()) - 20 * 3600 - self.start_ts
         items = self.chain(0, [(base, T_FSF, -30), (base + 60, T_FSF, -5),
@@ -389,7 +470,8 @@ class TestZWalletActions(WalletSyncCase):
             'store_id': self.shopee_store.id, 'date': '2026-10-02',
             'currency_id': self.shopee_store._shopee_wallet_currency().id, 'status': 'ok'})
         self.wallet_state.sudo().write({
-            'break_count': 2, 'break_tx_ref': '990101BRK', 'break_info': 'x', 'break_accepted_note': 'y'})
+            'break_count': 2, 'break_tx_ref': '990101BRK', 'break_info': 'x', 'break_accepted_note': 'y',
+            'break_stored_mismatch': True})
         with self.assertRaises(AccessError):
             self.reset(self.accountant)
         self.assertTrue(self.wallet_state.opening_set)
@@ -398,6 +480,7 @@ class TestZWalletActions(WalletSyncCase):
         self.assertEqual((state.opening_set, state.opening_balance, state.last_create_time, state.break_count),
                          (False, 0.0, False, 0))
         self.assertFalse(state.break_tx_ref or state.break_info or state.break_accepted_note)
+        self.assertFalse(state.break_stored_mismatch)
         self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))
         self.assertFalse(self.env['omni.shopee.wallet.balance.check'].search(
             [('store_id', '=', self.shopee_store.id)]))

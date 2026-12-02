@@ -1305,6 +1305,11 @@ msgid "Store Name"
 msgstr "Tên cửa hàng"
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_stored_mismatch
+msgid "Stored Data Differs from Shopee"
+msgstr "Dữ liệu đã lưu khác với Shopee"
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__suspense
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
 msgid "Suspense Account"
@@ -1335,6 +1340,17 @@ msgstr "Đã đồng bộ đến"
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
 msgid "The bank journal receiving withdrawals must belong to company %s."
 msgstr "Sổ nhật ký ngân hàng nhận tiền rút phải thuộc công ty %s."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_stored_mismatch
+msgid ""
+"The break comes from a stored transaction that Shopee now returns with "
+"different values. Such a break cannot be accepted: the sync would stop at "
+"the same transaction again."
+msgstr ""
+"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác. "
+"Không thể chấp nhận đứt chuỗi loại này: đồng bộ sẽ lại dừng ở chính giao "
+"dịch đó."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -1530,6 +1546,17 @@ msgstr "Giao dịch ví không thuộc công ty được phép."
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
 msgid "There is no wallet chain break to accept."
 msgstr "Không có đứt chuỗi ví nào để chấp nhận."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid ""
+"This chain break comes from a stored transaction that Shopee now returns "
+"with different values. It cannot be accepted: the synchronization would stop"
+" at the same transaction again."
+msgstr ""
+"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác. "
+"Không thể chấp nhận: quá trình đồng bộ sẽ lại dừng ở chính giao dịch đó."
 
 #. module: omni_shopee_wallet
 #. odoo-python
