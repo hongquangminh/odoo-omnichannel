@@ -39,7 +39,8 @@ class ScanError(Exception):
 
 
 def git(repo, *args):
-    result = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, errors='replace', check=False)
+    result = subprocess.run(
+        ['git', '-C', str(repo), *args], capture_output=True, text=True, errors='replace', check=False)
     if result.returncode:
         raise ScanError(f'git {" ".join(args)} failed in {repo}: {result.stderr.strip()}')
     return result.stdout
@@ -54,7 +55,9 @@ def literals(text):
 
 def reference_text(ref_repo, ref_rev, ref_pattern):
     pattern = re.compile(ref_pattern)
-    names = [name for name in git(ref_repo, 'ls-tree', '-r', '--name-only', ref_rev).split('\n') if pattern.search(name)]
+    names = [
+        name for name in git(ref_repo, 'ls-tree', '-r', '--name-only', ref_rev).split('\n')
+        if pattern.search(name)]
     if not names:
         raise ScanError(f'no file of {ref_repo}@{ref_rev} matches --ref-pattern {ref_pattern!r}')
     return names, '\n'.join(git(ref_repo, 'show', f'{ref_rev}:{name}') for name in names)
