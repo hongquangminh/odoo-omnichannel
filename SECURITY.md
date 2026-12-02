@@ -14,10 +14,10 @@ Security fixes are provided for the code on the `main` branch (Odoo 20.0 series)
 Please **do not open a public issue, pull request or discussion** for a security problem.
 
 - **Telegram:** message [@hongquangminh](https://t.me/hongquangminh). This reaches the maintainer directly and is the fastest channel for a first contact. Keep it to a short summary — module, version and impact — with no data or payloads.
-- **Email:** **minhhong.erp@gmail.com** with the subject `Security: <module>`. Use it when the report needs attachments or a proof-of-concept file, and only after replacing real values with synthetic or anonymized ones.
+- **Email:** **minhhong.erp@gmail.com** with the subject `Security: <module>`. Use it for the full report — with or without attachments — whenever the first contact was only a summary, and for any report that includes a proof-of-concept file, after replacing real values with synthetic or anonymized ones.
 - If GitHub private vulnerability reporting is enabled for this repository, you may also use the **Security** tab and **Report a vulnerability**; treat it as an additional channel, not the only one.
 
-Both channels above reach the repository maintainer. If you get no reply inside the acknowledgement window below, resend on the other channel: a short pointer is enough — module, version, and that the full report is already in the first channel. Do not repeat the attachments or the proof of concept there.
+Both channels above reach the repository maintainer. If you get no reply inside the acknowledgement window below, send the report on the other channel. When the first channel received only a summary, send the full sanitized report by email, reproduction steps included, so the maintainer can act on it. When the full report was already delivered, a short pointer is enough — module, version, and where the full report is; do not repeat the attachments or the payload there.
 
 Include what is needed to reproduce: affected module and version, Odoo version, configuration, steps, impact and any proof of concept. Reproduce with fake or anonymized data: never include real customer data, credentials or personal data on any channel.
 
