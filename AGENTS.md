@@ -73,7 +73,7 @@ A PR may be merged only when all of the following hold, even with manual approva
 
 ## Code Review Rules
 
-Codex and every human reviewer check these groups and name the group in each finding. Security is a separate pass that follows `SECURITY.md`.
+Every reviewer, human or agent, checks these groups and names the group in each finding. Security is a separate pass that follows `SECURITY.md`.
 
 | Group | What to check |
 | --- | --- |
