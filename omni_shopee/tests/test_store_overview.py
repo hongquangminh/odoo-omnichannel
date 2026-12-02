@@ -49,3 +49,29 @@ class TestShopeeStoreOverview(OmniCase):
         self.assertTrue(manager_arch.xpath("//field[@name='shopee_held_count']"))
         self.assertTrue(user_arch.xpath("//field[@name='shopee_auth_state']"))
         self.assertFalse(user_arch.xpath("//field[@name='shopee_held_count']"))
+
+    def _form_pages(self, user):
+        arch = etree.fromstring(self.env['omni.store'].with_user(user).get_view(view_type='form')['arch'])
+        return arch, [page.get('name') for page in arch.xpath('//notebook/page')]
+
+    def test_form_tabs_follow_the_design_order(self):
+        _arch, pages = self._form_pages(self.manager_a)
+        self.assertEqual(pages[:5], ['products', 'inventory', 'checkpoints', 'shopee_connection', 'shopee_orders'])
+
+    def test_credentials_are_only_in_the_connection_tab(self):
+        arch, _pages = self._form_pages(self.manager_a)
+        for name in ('shopee_partner_key', 'shopee_push_partner_key', 'shopee_partner_id'):
+            owners = {page.get('name') for field in arch.xpath(f"//field[@name='{name}']")
+                      for page in field.xpath('ancestor::page')}
+            self.assertEqual(owners, {'shopee_connection'}, name)
+
+    def test_the_orders_tab_is_hidden_from_a_user_who_is_not_a_manager(self):
+        _arch, pages = self._form_pages(self.user_a)
+        self.assertEqual(pages[:4], ['products', 'inventory', 'checkpoints', 'shopee_connection'])
+        self.assertNotIn('shopee_orders', pages)
+
+    def test_no_tab_has_more_than_fifteen_fields(self):
+        arch, _pages = self._form_pages(self.manager_a)
+        for name in ('products', 'inventory', 'checkpoints', 'shopee_connection', 'shopee_orders'):
+            count = len(arch.xpath(f"//notebook/page[@name='{name}']//field[not(ancestor::list)]"))
+            self.assertLessEqual(count, 15, name)
