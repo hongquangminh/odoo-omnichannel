@@ -92,7 +92,7 @@ jobs:
         run: flake8 .
 
       - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice
+        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice omni_shopee_wallet
 
       - name: Check Vietnamese catalogs
         run: |
@@ -103,6 +103,9 @@ jobs:
         run: |
           python3 .github/scripts/test_check_guarantee_refs.py
           python3 .github/scripts/check_guarantee_refs.py
+
+      - name: Check cross-module log gate
+        run: python3 .github/scripts/test_check_cross_module_tests.py
 
   standalone:
     name: Tests (omni_core, standalone)
@@ -198,7 +201,7 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
             --test-enable --test-tags /omni_shopee --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
@@ -250,8 +253,8 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice \
-            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
+            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice,/omni_shopee_wallet \
             --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
@@ -260,9 +263,10 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:286 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:353; do
+          for spec in omni_core:286 omni_shopee_return:116 omni_shopee_payment:238 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:356 omni_shopee_wallet:310; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
+          python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
           exit "$status"
 
   inventory-upgrade:

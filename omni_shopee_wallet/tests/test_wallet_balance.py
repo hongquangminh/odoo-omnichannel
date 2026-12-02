@@ -277,10 +277,10 @@ class TestWalletBalanceVnd(ShopeeWalletCase):
         self.assertNotEqual(self.company.currency_id, vnd)
         self.wallet.currency_id = vnd
         self.init_opening(0)
-        tx = self.make_tx(T_FSF, -37700, balance=-37700)
+        tx = self.make_tx(T_FSF, -41300, balance=-41300)
         tx._process_one()
         self.assertEqual((tx.state, tx.currency_id), ('booked', vnd))
         Check = self.env['omni.shopee.wallet.balance.check']
         Check._recompute(self.shopee_store, OCT2, OCT2)
         check = Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', OCT2)])
-        self.assertEqual((check.journal_movement, check.status), (-37700, 'ok'))
+        self.assertEqual((check.journal_movement, check.status), (-41300, 'ok'))

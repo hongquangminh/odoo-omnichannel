@@ -10,6 +10,7 @@ from lxml import etree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
+from odoo.tests.common import new_test_user
 from odoo.tools.safe_eval import safe_eval
 
 from ..const import ALERT_BREAK, MAX_BULK_RETRY, T_FSF
@@ -199,13 +200,13 @@ class TestWalletUi(ShopeeWalletCase):
         menus = self.env['ir.ui.menu'].with_user(self.accountant)
         visible = menus.search([]).ids
         loaded = menus.load_menus(False)                    # what the web client really receives
-        group = self.env.ref('account.group_account_user')
+        groups = self.env.ref('account.group_account_user') | self.env.ref('account.group_account_manager')
         for xmlid in MENUS:
             with self.subTest(menu=xmlid):
                 menu = self.env.ref(f'{MODULE}.{xmlid}')
                 self.assertIn(menu.id, visible)
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accountant')
-                self.assertEqual(menu.group_ids, group)
+                self.assertEqual(menu.group_ids, groups)
         parents = {self.env.ref(f'{MODULE}.{xmlid}').parent_id for xmlid in MENUS}
         self.assertEqual(parents, {self.env.ref('omni_core.menu_omni_operations'),
                                    self.env.ref('omni_shopee_return.menu_shopee_accounting')})
@@ -218,6 +219,23 @@ class TestWalletUi(ShopeeWalletCase):
         hidden = self.env['ir.ui.menu'].with_user(self.billing).load_menus(False)      # no accounting rights
         for xmlid in MENUS:
             self.assertNotIn(self.env.ref(f'{MODULE}.{xmlid}').id, hidden, f'{xmlid} must stay hidden')
+
+    def test_menus_visible_to_accounting_manager_without_user_and_omnichannel_groups(self):
+        """FC9-01: ``account.group_account_manager`` implies ``group_account_invoice``, not ``group_account_user``.
+        The pure accounting manager is the only group allowed to run the five manager actions, so the six wallet
+        menus and the Shopee accounting parent menu must show for them too."""
+        pure = new_test_user(self.env, login='sw_pure_mgr', groups='account.group_account_manager',
+                             company_id=self.company.id)
+        for xmlid in ('account.group_account_user', 'omni_core.group_omni_user', 'omni_core.group_omni_manager'):
+            self.assertNotIn(self.env.ref(xmlid), pure.group_ids, f'fixture must not carry {xmlid}')
+        menus = self.env['ir.ui.menu'].with_user(pure)
+        loaded = menus.load_menus(False)
+        wanted = {xmlid: self.env.ref(f'{MODULE}.{xmlid}') for xmlid in MENUS}
+        wanted['omni_shopee_return.menu_shopee_accounting'] = self.env.ref('omni_shopee_return.menu_shopee_accounting')
+        for xmlid, menu in wanted.items():
+            with self.subTest(menu=xmlid):
+                self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accounting manager')
+                self.assertIn(menu.id, menus.search([]).ids)
 
     def test_two_stores_with_the_same_name_have_distinct_labels_and_groups(self):
         first = self.env['omni.store'].create({

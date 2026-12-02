@@ -138,5 +138,5 @@ class TestWalletCurrencyUsd(ShopeeWalletCase):
             self.shopee_store.shopee_wallet_sync_enabled = True
         self.wallet.currency_id = vnd
         self.enable_sync()
-        tx = self.make_tx('FSF_COST_PASSING_DEDUCT', -37700)
+        tx = self.make_tx('FSF_COST_PASSING_DEDUCT', -41300)
         self.assertEqual(tx.currency_id, vnd)

@@ -2,20 +2,25 @@
 <odoo>
     <menuitem id="menu_omni_shopee_wallet_transaction" name="Wallet Transactions"
               parent="omni_core.menu_omni_operations" action="action_omni_shopee_wallet_transaction"
-              sequence="50" groups="account.group_account_user"/>
+              sequence="50" groups="account.group_account_user,account.group_account_manager"/>
     <menuitem id="menu_omni_shopee_wallet_balance_check" name="Wallet Balance Checks"
               parent="omni_core.menu_omni_operations" action="action_omni_shopee_wallet_balance_check"
-              sequence="51" groups="account.group_account_user"/>
+              sequence="51" groups="account.group_account_user,account.group_account_manager"/>
     <menuitem id="menu_omni_shopee_wallet_sync_state" name="Wallet Sync"
               parent="omni_core.menu_omni_operations" action="action_omni_shopee_wallet_sync_state"
-              sequence="52" groups="account.group_account_user"/>
+              sequence="52" groups="account.group_account_user,account.group_account_manager"/>
     <menuitem id="menu_omni_shopee_wallet_transaction_accounting" name="Wallet Transactions"
               parent="omni_shopee_return.menu_shopee_accounting" action="action_omni_shopee_wallet_transaction"
-              sequence="30" groups="account.group_account_user"/>
+              sequence="30" groups="account.group_account_user,account.group_account_manager"/>
     <menuitem id="menu_omni_shopee_wallet_balance_check_accounting" name="Wallet Balance Checks"
               parent="omni_shopee_return.menu_shopee_accounting" action="action_omni_shopee_wallet_balance_check"
-              sequence="31" groups="account.group_account_user"/>
+              sequence="31" groups="account.group_account_user,account.group_account_manager"/>
     <menuitem id="menu_omni_shopee_wallet_sync_state_accounting" name="Wallet Sync"
               parent="omni_shopee_return.menu_shopee_accounting" action="action_omni_shopee_wallet_sync_state"
-              sequence="32" groups="account.group_account_user"/>
+              sequence="32" groups="account.group_account_user,account.group_account_manager"/>
+    <!-- group_account_manager implies group_account_invoice, not group_account_user: let the pure accounting manager
+         through the parent menu too (adds a group, replaces none) -->
+    <record id="omni_shopee_return.menu_shopee_accounting" model="ir.ui.menu">
+        <field name="group_ids" eval="[Command.link(ref('account.group_account_manager'))]"/>
+    </record>
 </odoo>

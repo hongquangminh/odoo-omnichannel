@@ -26,7 +26,7 @@ class TestZWalletActions(WalletSyncCase):
         return tx
 
     def suspense_tx(self, order_sn='990101ACTCXL1'):
-        tx = self.make_tx('ADS_TOPUP_DEDUCT', -37700, order_sn=order_sn)
+        tx = self.make_tx('ADS_TOPUP_DEDUCT', -41300, order_sn=order_sn)
         tx._process_one()
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'unknown_type'))
         tx.with_user(self.accountant).action_book_suspense()

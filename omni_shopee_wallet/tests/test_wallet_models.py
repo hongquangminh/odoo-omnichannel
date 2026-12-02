@@ -89,7 +89,7 @@ class TestWalletModels(WalletLedgerCase):
         self.assertGreater(RELEASE_TS, 1788195600)
 
     def test_tx_values(self):
-        tx = self.make_tx(T_FSF, -37700, reason='fake reason')
+        tx = self.make_tx(T_FSF, -41300, reason='fake reason')
         self.assertEqual(tx.local_date, date(2026, 10, 2))  # 04:42 UTC = 11:42 Asia/Ho_Chi_Minh
         self.assertEqual(tx.sequence_key, tx.transaction_id.zfill(20))
         self.assertEqual(tx.currency_id, self.env.ref('base.VND'))
@@ -97,7 +97,7 @@ class TestWalletModels(WalletLedgerCase):
         self.assertTrue(tx.chain_ok)
 
     def test_pre_start_is_skipped(self):
-        tx = self.make_tx(T_FSF, -37700, pre_start=True)
+        tx = self.make_tx(T_FSF, -41300, pre_start=True)
         self.assertEqual((tx.state, tx.skip_reason, tx.chain_ok), ('skipped', 'pre_start', False))
 
     @mute_logger('odoo.sql_db')

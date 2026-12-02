@@ -23,7 +23,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
             'store_id': self.shopee_store.id, 'order_sn': order_sn,
             'state': 'skipped', 'skip_reason': 'cancelled_empty',
         })
-        tx = self.make_tx(T_ESCROW_MINUS, -37700, order_sn=order_sn)
+        tx = self.make_tx(T_ESCROW_MINUS, -41300, order_sn=order_sn)
         tx._process_one()
         self.assertEqual(tx.state, 'booked')
         return tx
@@ -126,8 +126,8 @@ class TestWalletLifecycle(ShopeeWalletCase):
             'move_type': 'entry', 'journal_id': self.env['account.journal'].search([
                 ('type', '=', 'general'), ('company_id', '=', self.env.company.id)], limit=1).id,
             'line_ids': [
-                fields.Command.create({'account_id': self.suspense.id, 'balance': -37700, 'name': 'clear'}),
-                fields.Command.create({'account_id': self.adjust.id, 'balance': 37700, 'name': 'clear'}),
+                fields.Command.create({'account_id': self.suspense.id, 'balance': -41300, 'name': 'clear'}),
+                fields.Command.create({'account_id': self.adjust.id, 'balance': 41300, 'name': 'clear'}),
             ],
         })
         clearing.action_post()

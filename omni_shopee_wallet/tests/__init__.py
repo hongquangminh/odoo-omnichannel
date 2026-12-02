@@ -18,3 +18,4 @@ from . import test_wallet_concurrency  # noqa: F401
 from . import test_wallet_ui  # noqa: F401
 from . import test_wallet_security  # noqa: F401
 from . import test_wallet_kit_return  # noqa: F401
+from . import test_i18n  # noqa: F401

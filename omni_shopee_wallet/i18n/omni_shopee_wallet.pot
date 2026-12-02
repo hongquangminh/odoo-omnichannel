@@ -1,0 +1,1736 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_wallet
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-02 05:26+0000\n"
+"PO-Revision-Date: 2026-12-02 05:26+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"%(count)s payments of the wallet journal since %(start)s go through an "
+"account different from the default account (earlier configuration): choose a"
+" start date after the configuration change, or move that balance to the "
+"default account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "%(done)s transaction(s) retried; %(skipped)s transaction(s) skipped."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_booking.py:0
+msgid ""
+"%(move)s is reconciled with %(others)s: remove that reconciliation first, "
+"then cancel the booking."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "%(note)s (balance difference %(gap)s)"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "%(sn)s: waiting for handling (%(type)s)"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "%s difference of a refund after reconciliation"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "A cancellation reason is required."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "A matched or booked wallet transaction cannot be deleted."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_booking.py:0
+msgid ""
+"A partial reconciliation of the booking was removed by hand: manual handling"
+" is required."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "A reason is required."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "A wallet credit cannot close a credit note; handle it manually."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__accept_break
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid "Accept Chain Break"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__chain_break_note
+msgid "Accepted Break"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__account_id
+msgid "Account"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Account %(acc)s does not belong to company %(co)s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_account_map.py:0
+msgid "Account %s does not belong to the store company."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_account_ids
+msgid "Accounts per Wallet Transaction Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__action
+msgid "Action"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction
+msgid "Action Needed"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_ids
+msgid "Activities"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_decoration
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_decoration
+msgid "Activity Exception Decoration"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_plans_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_plans_ids
+msgid "Activity Plans"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_state
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_state
+msgid "Activity State"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_icon
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_icon
+msgid "Activity Type Icon"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__amount
+msgid "Amount"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__amount_mismatch
+msgid "Amount Mismatch"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"At most %(limit)s transactions can be retried at once; %(count)s are "
+"selected."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_attachment_count
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_attachment_count
+msgid "Attachment Count"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__chain_ok
+msgid "Balance Chain Checked"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_bank_journal_id
+msgid "Bank Journal Receiving Withdrawals"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__pre_start
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__pre_start
+msgid "Before Opening Date"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_withdrawal_fee_enabled
+msgid "Book Withdrawal Fee"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Book to Suspense Account"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__booked
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Booked"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__posted_by
+msgid "Booked By"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__suspense
+msgid "Booked to Suspense"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Booked to suspense by %s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__booking_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Booking History"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Booking cancelled by %(user)s: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_info
+msgid "Break Details"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/tests/test_wallet_actions.py:0
+msgid "Broken configuration."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_reason_wizard_form
+msgid "Cancel"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__cancel_booking
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Cancel Booking"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancel_reason
+msgid "Cancel Reason"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancelled_at
+msgid "Cancelled At"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__cancelled_by
+msgid "Cancelled By"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Cannot enable the Shopee wallet sync:\n"
+"- %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+msgid "Chain Break"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Choose the wallet reconciliation start date."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Choose the wallet suspense account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note
+msgid "Close Credit Note"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Close Credit Note and Book Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note_diff
+msgid "Close Credit Note with Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__reconciled_move_ids
+msgid "Closed Credit Notes"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"Closed credit note %(credit_note)s; difference %(difference)s was booked to "
+"%(account)s by %(user)s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__company_id
+msgid "Company"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__computed_at
+msgid "Computed At"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_reason_wizard_form
+msgid "Confirm"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_count
+msgid "Consecutive Chain Breaks"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Could not be processed: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_ids
+msgid "Created Partials"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_uid
+msgid "Created by"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_date
+msgid "Created on"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__credit_note
+msgid "Credit Note"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Credit note %(cn)s has %(res)s %(cc)s open, Shopee deducted %(amt)s %(wc)s: "
+"use \"Close credit note with difference\" if that is right."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Credit note %s uses a different currency."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__currency_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__currency_id
+msgid "Currency"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Currency of journal \"%(journal)s\" (%(jc)s) must be the Shopee wallet "
+"currency (%(wc)s)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__booking_id
+msgid "Current Booking"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__local_date
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Date"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__timing_warning
+msgid "Dates More Than 1 Day Apart"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Day Differences"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_wait_days
+msgid "Days to Wait for Escrow / Credit Note"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__description
+msgid "Description"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__difference
+msgid "Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__timing_amount
+msgid "Difference from Different Days"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__move_id
+msgid "Document"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_balance_check_store_date_unique
+msgid "Each day has only one balance check."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_order_lock_store_order_unique
+msgid "Each order can have only one wallet lock row."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_sync_state_store_unique
+msgid "Each store can have only one wallet sync state."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_account_map_store_type_unique
+msgid "Each transaction type can have only one account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_transaction_store_transaction_unique
+msgid "Each wallet transaction can have only one record."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Errors (%(count)s): %(errors)s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__escrow_id
+msgid "Escrow"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_escrow.py:0
+msgid ""
+"Escrow %(sn)s was unreconciled (%(reason)s): the wallet transaction is open "
+"again to be matched."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Escrow %s already has a payment: it cannot be booked to suspense."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__no_escrow
+msgid "Escrow Not Available"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__payment_id
+msgid "Escrow Payment"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__escrow_review
+msgid "Escrow Requires Review"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__payment_id
+msgid "Escrow payment this transaction is matched to (state Matched)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid ""
+"Exactly one open credit note is required (found %s); handle it manually."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__fsf_cost_passing_deduct
+msgid "Failed Delivery Shipping Fee (FSF)"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_follower_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_follower_ids
+msgid "Followers"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_partner_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_partner_ids
+msgid "Followers (Partners)"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__manual
+msgid "Handled Manually"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__has_message
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__has_message
+msgid "Has Message"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_icon
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_icon
+msgid "Icon"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_icon
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_icon
+msgid "Icon to indicate an exception activity."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction
+msgid "If checked, new messages require your attention."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_sms_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_sms_error
+msgid "If checked, some messages have a delivery error."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "In the Ledger"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_is_follower
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_is_follower
+msgid "Is Follower"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Journal \"%(journal)s\" has no %(kind)s payment method line (journal "
+"settings, incoming/outgoing payments tabs): payments cannot be posted."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Journal \"%s\" has no default account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_move
+msgid "Journal Entry"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__journal_movement
+msgid "Journal Movement"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__kind
+msgid "Kind"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_uid
+msgid "Last Updated by"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_date
+msgid "Last Updated on"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__manual_move_id
+msgid "Manual Entry"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__manual_move_warning
+msgid "Manual Entry Is No Longer Posted"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_reason_wizard__action__manual
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Mark as Handled Manually"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Marked as handled manually by %(user)s: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__ok
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__matched
+msgid "Matched"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_icon
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_icon
+msgid "Material Symbols icon e.g. checklist"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error
+msgid "Message Delivery error"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_ids
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_ids
+msgid "Messages"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__mismatch
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Mismatch"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__config
+msgid "Missing Configuration"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Missing configuration: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Missing payment configuration: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__move_id
+msgid "Move"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__my_activity_date_deadline
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__my_activity_date_deadline
+msgid "My Activity Deadline"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Needs Review"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__new
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "New"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_date_deadline
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_date_deadline
+msgid "Next Activity Deadline"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_summary
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_summary
+msgid "Next Activity Summary"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_type_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_type_id
+msgid "Next Activity Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__no_action
+msgid "No Accounting Action"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Not Matched"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction_counter
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction_counter
+msgid "Number of Actions"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error_counter
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error_counter
+msgid "Number of errors"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction_counter
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_needaction_counter
+msgid "Number of messages requiring action"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_error_counter
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_error_counter
+msgid "Number of messages with delivery error"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_wallet
+msgid "Omnichannel Shopee Wallet"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_store
+msgid "Omnichannel Store"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only a refund adjustment awaiting review can use this action."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only a transaction handled manually can be reopened."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Only accounting managers may perform this action."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Only accounting users may perform this action."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Only accounting users may process Shopee wallet transactions."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__opening_gap
+msgid "Opening Balance Gap"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+msgid "Opening Balance Missing"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__opening_set
+msgid "Opening Balance Set"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__opening_balance
+msgid "Opening Wallet Balance"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Opening balance reset by %s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__order_id
+msgid "Order"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Order %s has no open credit note yet."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_order_lock.py:0
+msgid "Order %s is being processed by another transaction; try again later."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__order_sn
+msgid "Order SN"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__order_sn
+msgid "Order Sn"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__other
+msgid "Other"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_snapshot
+msgid "Partial Snapshot"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_booking__partial_snapshot
+msgid "Partials this booking created: id, debit line, credit line, amount."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_payment
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__payment_id
+msgid "Payment"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Payment methods %(lines)s of journal \"%(journal)s\" must use the journal "
+"default account %(account)s (journal settings, incoming/outgoing payments "
+"tabs)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__orphan_payment_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Payments without Wallet Transaction"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Payments without wallet transaction"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_balance_check__status__pending
+msgid "Pending"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__posted_at
+msgid "Posted At"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__manual_move_id
+msgid "Posted Manual Entry"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Processing"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__raw_data
+msgid "Raw Data"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__reason
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__reason
+msgid "Reason"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_accepted_note
+msgid "Reason for Accepting the Break"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_start_date
+msgid "Reconcile Wallet From"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__ref_order_sn
+msgid "Reference Order SN"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__related_tx_id
+msgid "Related Transaction"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Reopen"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Reopened by %s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid "Reset Opening Balance"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_user_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_user_id
+msgid "Responsible User"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.server,name:omni_shopee_wallet.action_omni_shopee_wallet_transaction_bulk_retry
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Retry"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Retry Shopee wallet transactions"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__return_compensation_service_add
+msgid "Return Compensation"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__review_kind
+msgid "Review Kind"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__review_reason
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Review Reason"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_has_sms_error
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__message_has_sms_error
+msgid "SMS Delivery error"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__sequence_key
+msgid "Sequence Key"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Shopee"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_escrow
+msgid "Shopee Escrow"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_account_map__transaction_type__adjustment_center_add
+msgid "Shopee Positive Adjustment"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_account_map
+msgid "Shopee Wallet Account per Transaction Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_reason_wizard
+msgid "Shopee Wallet Action Reason"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_alert
+msgid "Shopee Wallet Alert"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_balance_check
+msgid "Shopee Wallet Balance Checks"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_booking
+msgid "Shopee Wallet Booking"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_balance_check
+msgid "Shopee Wallet Daily Balance Check"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_dirty_date
+msgid "Shopee Wallet Dirty Day"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_order_lock
+msgid "Shopee Wallet Order Lock"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
+msgid "Shopee Wallet Settings"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_state
+msgid "Shopee Wallet Sync"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_sync_state
+msgid "Shopee Wallet Sync State"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_transaction
+msgid "Shopee Wallet Transaction"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_transaction
+msgid "Shopee Wallet Transactions"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Shopee added money for a refund adjustment: handle it manually."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"Shopee returned wallet data in an unexpected format (field %(field)s, "
+"operation %(operation)s). The time slice starting at %(start)s (UTC) was "
+"dropped whole; earlier slices are kept."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee wallet balance chain broken"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee wallet data in an unexpected format"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Shopee wallet withdrawal %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
+msgid "Shopee withdrawal not completed"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
+msgid "Shopee: reconcile wallet"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__skip_reason
+msgid "Skip Reason"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__skipped
+msgid "Skipped"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__state_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__state
+msgid "State"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__status
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__status
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Status"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_state
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_state
+msgid ""
+"Status based on activities\n"
+"Overdue: Due date is already passed\n"
+"Today: Activity date is today\n"
+"Planned: Future activities."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_dirty_date__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__store_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Store"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__store_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__store_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__store_name
+msgid "Store Name"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__suspense
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Suspense Account"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__suspense_tx_id
+msgid "Suspense Tx"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_sync_enabled
+msgid "Sync Shopee Wallet"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.module.module,summary:base.module_omni_shopee_wallet
+msgid "Synchronize and reconcile Shopee wallet transactions"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_create_time
+msgid "Synchronized Up To"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The bank journal receiving withdrawals must belong to company %s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The company has no Liquidity Transfer account (accounting settings)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The credit note %s could not be closed completely."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The escrow has no usable payment (its amount is zero, or the payment was "
+"cancelled) while the wallet has money."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow needs review: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow of order %s is not available yet."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The escrow of order %s is not reconciled yet."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid ""
+"The escrow payment and the wallet transaction are more than 1 day apart."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The escrow was marked as handled manually: check whether accounting already "
+"booked this amount before booking it to the suspense account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "The linked entry must be posted in the Shopee wallet journal."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "The manual entry is no longer posted."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_form
+msgid ""
+"The opening balance can only be reset while no wallet transaction is matched"
+" or booked and no booking history exists. This deletes all wallet "
+"transactions and balance checks of this store and clears the opening "
+"balance; the next synchronization reads everything again from the start. "
+"Continue?"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"The order has %(count)s open credit notes (%(names)s): handle them manually."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_alert.py:0
+msgid "The record belongs to a company you are not allowed to use."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "The store does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"The time slice starting %(start)s (%(tz)s) holds more than %(count)s "
+"transactions within %(minutes)s minutes: Shopee data cannot be read "
+"completely."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The transaction that created withdrawal %s was not found."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid ""
+"The wallet already has matched transactions or a booking history: the "
+"opening balance cannot be reset (booking history is kept as evidence)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_escrow.py:0
+msgid ""
+"The wallet money of the order is booked to the suspense account (transaction"
+" %s); handle it from the suspense account instead of creating a payment."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"The wallet opening balance has been set from %s: reset the opening balance "
+"before changing the start date."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "The wallet opening balance has not been initialized."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"The wallet reconciliation start date cannot be earlier than the escrow sync "
+"start date (%s)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "The wallet state does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "The wallet sync read up to now."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "The wallet synchronization state is busy; try again later."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "The wallet transaction does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "There is no wallet chain break to accept."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid ""
+"This document belongs to Shopee wallet transaction %s: change it only "
+"through \"Cancel booking\" on the wallet transaction (or \"Cancel "
+"reconciliation\" of the escrow)."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_time
+msgid "Time"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__to_review
+msgid "To Review"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_list
+msgid "Total"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__touched_at
+msgid "Touched At"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_id
+msgid "Transaction"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid ""
+"Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance "
+"%(actual)s, expected %(expected)s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s cannot currently be booked to suspense."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s has no active booking."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
+msgid "Transaction %s is not awaiting review."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_fee
+msgid "Transaction Fee"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__transaction_type
+msgid "Transaction Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_tx_ref
+msgid "Transaction at the Break"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_exception_decoration
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_exception_decoration
+msgid "Type of the exception activity on record."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__residual
+msgid "Unexplained Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__unprocessed_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
+msgid "Unprocessed"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Unprocessed transactions up to %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__unknown_type
+msgid "Unsupported Transaction Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Unsupported transaction type: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Wallet %(wallet)s %(wc)s, escrow payment %(pay)s %(pc)s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "Wallet / payment day differences on %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__wallet_balance
+msgid "Wallet Balance"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__current_balance
+msgid "Wallet Balance After"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check_accounting
+msgid "Wallet Balance Checks"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__entry
+msgid "Wallet Entry"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_journal_id
+msgid "Wallet Journal"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__wallet_movement
+msgid "Wallet Movement"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_suspense_account_id
+msgid "Wallet Suspense Account"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state_accounting
+msgid "Wallet Sync"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction_accounting
+msgid "Wallet Transactions"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__wallet_tx_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_tx_id
+msgid "Wallet Tx"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid "Wallet chain break accepted by %(user)s: %(reason)s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,help:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_journal_id
+msgid ""
+"Wallet journal of the transaction store: the only journal a manual entry may"
+" be posted in."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid ""
+"Wallet transaction %(txs)s is matched or booked: %(fields)s cannot be "
+"changed."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
+msgid "Wallet transaction %s is being processed; try again later."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__withdrawal_id
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__withdrawal
+msgid "Withdrawal"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
+msgid ""
+"Withdrawal %(wid)s created at %(time)s has no WITHDRAWAL_COMPLETED yet."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__withdrawal_completed
+msgid "Withdrawal Completed"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_withdrawal_fee_account_id
+msgid "Withdrawal Fee Account"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Withdrawal fee %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Withdrawal fee booking is on but no withdrawal fee account is chosen."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/tests/test_wallet_ui.py:0
+msgid "broken"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
+msgid "id"
+msgstr ""
