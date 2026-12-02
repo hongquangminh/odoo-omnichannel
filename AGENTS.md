@@ -51,3 +51,15 @@ SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ en
   Không dùng chuỗi dịch làm khoá nghiệp vụ; khi tìm cảnh báo cũ phải xét các ngôn ngữ đang bật.
 - Chạy `.github/scripts/check_i18n.py`, test nghiệm thu `omni_i18n` với `lang=vi_VN`,
   và bộ test module trên DB sạch. Nâng cổng số test theo thống kê thực tế.
+
+## Merge gate (added 2026-12-02)
+
+A PR may be merged only when all of the following hold, even with manual approval:
+1. CI is green on all 6 jobs for the exact head SHA.
+2. An independent QA run PASSed on that same SHA (report with test count and exit code).
+3. Every blocking review item from DevOps / SA / DA is closed with a commit that proves it.
+4. No in-flight fix plan covers the same scope.
+5. Manual approval is present when the PR touches `.github/workflows/`, deletes more than 500 lines, or carries `manual-merge` / `do-not-merge` / `breaking`.
+6. After merge: CI on `main` is green and the merged tree matches the PR.
+
+DevOps must comment `BLOCKED: unresolved blocking review item <n>` instead of merging when item 3 fails.
