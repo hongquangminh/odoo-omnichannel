@@ -18,9 +18,8 @@ from ..wallet_normalizer import normalize_wallet_tx
 from .common import ShopeeWalletCase
 
 MODULE = 'omni_shopee_wallet'
-MENUS = ('menu_omni_shopee_wallet_transaction', 'menu_omni_shopee_wallet_balance_check',
-         'menu_omni_shopee_wallet_sync_state', 'menu_omni_shopee_wallet_transaction_accounting',
-         'menu_omni_shopee_wallet_balance_check_accounting', 'menu_omni_shopee_wallet_sync_state_accounting')
+MENUS = ('menu_omni_shopee_wallet_transaction', 'menu_omni_shopee_wallet_balance_check')   # Omnichannel > Finance
+TECHNICAL_MENU = 'menu_omni_shopee_wallet_sync_state'                                      # Omnichannel > Technical
 VIEWED = ('omni.shopee.wallet.transaction', 'omni.shopee.wallet.balance.check', 'omni.shopee.wallet.sync.state')
 BULK_ACTION = f'{MODULE}.action_omni_shopee_wallet_transaction_bulk_retry'
 OCT2 = date(2026, 10, 2)
@@ -207,15 +206,18 @@ class TestWalletUi(ShopeeWalletCase):
                 self.assertIn(menu.id, visible)
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accountant')
                 self.assertEqual(menu.group_ids, groups)
-        parents = {self.env.ref(f'{MODULE}.{xmlid}').parent_id for xmlid in MENUS}
-        self.assertEqual(parents, {self.env.ref('omni_core.menu_omni_operations'),
-                                   self.env.ref('omni_shopee_return.menu_shopee_accounting')})
-        for suffix in ('', '_accounting'):
-            for name, action in (('transaction', 'action_omni_shopee_wallet_transaction'),
-                                 ('balance_check', 'action_omni_shopee_wallet_balance_check'),
-                                 ('sync_state', 'action_omni_shopee_wallet_sync_state')):
-                self.assertEqual(self.env.ref(f'{MODULE}.menu_omni_shopee_wallet_{name}{suffix}').action,
-                                 self.env.ref(f'{MODULE}.{action}'))
+        for xmlid in MENUS:
+            self.assertEqual(self.env.ref(f'{MODULE}.{xmlid}').parent_id, self.env.ref('omni_core.menu_omni_finance'))
+        for name, action in (('transaction', 'action_omni_shopee_wallet_transaction'),
+                             ('balance_check', 'action_omni_shopee_wallet_balance_check')):
+            self.assertEqual(self.env.ref(f'{MODULE}.menu_omni_shopee_wallet_{name}').action,
+                             self.env.ref(f'{MODULE}.{action}'))
+        sync_menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        self.assertEqual(sync_menu.parent_id, self.env.ref('omni_core.menu_omni_technical'))
+        self.assertEqual(sync_menu.action, self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_state'))
+        self.assertEqual(sync_menu.group_ids, self.env.ref('base.group_no_one'))
+        self.assertNotIn(sync_menu.id, loaded, 'Wallet Sync is a technical menu: not for the accountant')
+        self.assertEqual(len({self.env.ref(f'{MODULE}.{xmlid}').sequence for xmlid in MENUS}), len(MENUS))
         hidden = self.env['ir.ui.menu'].with_user(self.billing).load_menus(False)      # no accounting rights
         for xmlid in MENUS:
             self.assertNotIn(self.env.ref(f'{MODULE}.{xmlid}').id, hidden, f'{xmlid} must stay hidden')
@@ -231,7 +233,8 @@ class TestWalletUi(ShopeeWalletCase):
         menus = self.env['ir.ui.menu'].with_user(pure)
         loaded = menus.load_menus(False)
         wanted = {xmlid: self.env.ref(f'{MODULE}.{xmlid}') for xmlid in MENUS}
-        wanted['omni_shopee_return.menu_shopee_accounting'] = self.env.ref('omni_shopee_return.menu_shopee_accounting')
+        wanted['omni_core.menu_omni_finance'] = self.env.ref('omni_core.menu_omni_finance')
+        wanted['omni_core.menu_omni_root'] = self.env.ref('omni_core.menu_omni_root')
         for xmlid, menu in wanted.items():
             with self.subTest(menu=xmlid):
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accounting manager')

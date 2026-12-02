@@ -29,7 +29,7 @@ class TestVietnamese(TransactionCase):
     def test_vietnamese_field_and_menu(self):
         label = self.env["omni.store"].fields_get(["shopee_wallet_journal_id"])["shopee_wallet_journal_id"]["string"]
         self.assertEqual(label, "Journal ví Shopee")
-        self.assertEqual(self.env.ref("omni_shopee_payment.menu_shopee_escrow_accounting").name, "Đối soát escrow")
+        self.assertEqual(self.env.ref("omni_shopee_payment.menu_shopee_escrow").name, "Đối soát escrow")
         self.assertEqual(self.env.ref("omni_shopee_payment.activity_type_escrow_posting_error").name,
                          "Lỗi hạch toán escrow Shopee")
 

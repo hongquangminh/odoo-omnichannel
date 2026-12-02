@@ -92,7 +92,7 @@ Approved differences from XEDAP
 Payment-registration flags by order status are not ported: slice 2 has no such
 flags, and automatic payments go through escrow. **Fetch Escrow** requires both
 Omnichannel and Accounting permissions and read access to the store. Accountants
-use **Accounting → Shopee Escrow** without Omnichannel permissions.
+use **Accounting → Shopee Marketplace** without Omnichannel permissions.
 
 License and scope
 -----------------

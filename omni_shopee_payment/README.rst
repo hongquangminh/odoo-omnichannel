@@ -117,8 +117,8 @@ States and manual handling
 Permissions and differences from XEDAP
 --------------------------------------
 
-**Omnichannel → Operations → Shopee Escrow** and
-**Accounting → Shopee Escrow → Settle Escrow** are for accountants. Accountants
+**Omnichannel → Finance → Settle Escrow** and
+**Accounting → Shopee Marketplace** are for accountants. Accountants
 do not need Omnichannel permissions to process escrow; the internal helper only
 reads accounting settings after checking the company, without granting access to
 the store or its secrets. **Fetch Escrow** on sale orders requires both Omnichannel

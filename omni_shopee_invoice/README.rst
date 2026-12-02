@@ -59,15 +59,11 @@ of 10, 30 and 60 seconds, about 8.2 minutes in all, before it is given up.
 Menus and permissions
 ---------------------
 
-Four menu items, for the accounting group ``account.group_account_user`` and the
-accounting manager group ``account.group_account_manager`` (in Odoo 20 the
-manager group does not imply the user group, so both are listed on every menu
-item):
-
-* **Omnichannel → Operations → Fee Invoices** (the list) and
-  **Omnichannel → Operations → Import Fee Invoice**;
-* **Accounting → Shopee Escrow → Fee Invoices** and
-  **Accounting → Shopee Escrow → Import Fee Invoice** (same actions).
+One menu item, **Omnichannel → Finance → Fee Invoices**, for the accounting group
+``account.group_account_user`` and the accounting manager group
+``account.group_account_manager`` (in Odoo 20 the manager group does not imply
+the user group, so both are listed on the menu item). **Import Fee Invoice** is
+a button in the header of that list.
 
 Accountants do not need Omnichannel permissions to import or settle a fee
 invoice: the store is chosen through a narrow helper that only lists the Shopee

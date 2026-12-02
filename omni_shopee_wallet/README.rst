@@ -104,9 +104,10 @@ Three menu items, each in two places, for ``account.group_account_user`` and
 ``group_account_invoice`` but not ``group_account_user``, so both are listed on
 every menu and on the Shopee Escrow parent menu):
 
-* **Wallet Transactions**, **Wallet Balance Checks** and **Wallet Sync** under
-  **Omnichannel → Operations**;
-* the same three under **Accounting → Shopee Escrow**.
+* **Wallet Transactions** and **Wallet Balance Checks** under
+  **Omnichannel → Finance**;
+* **Wallet Sync** under **Omnichannel → Technical** (administrators, debug mode
+  only).
 
 Accountants do **not** need Omnichannel permissions: lists, filters and groups use
 the stored ``store_name`` ("Name (#id)", which also tells two stores with one name

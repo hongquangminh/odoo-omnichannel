@@ -13,8 +13,7 @@ from .common import SELLER_VAT, ShopeeInvoiceCase
 from .invoice_fixtures import build_invoice_xml
 
 WIZARDS = ('import', 'itemised', 'confirm', 'reason', 'store')
-MENUS = ('menu_shopee_fee_invoice', 'menu_shopee_fee_invoice_import',
-         'menu_shopee_fee_invoice_accounting', 'menu_shopee_fee_invoice_import_accounting')
+MENUS = ('menu_shopee_fee_invoice',)
 
 
 class TestInvoiceSecurity(ShopeeInvoiceCase):
@@ -115,26 +114,24 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
         with self.assertRaises(AccessError):
             self.shopee_store.with_user(self.accountant).read(['name'])
 
-    def test_accountant_opens_import_wizard_from_each_menu_picks_store_and_imports(self):
-        number = 2000000
-        for xmlid in ('menu_shopee_fee_invoice_import', 'menu_shopee_fee_invoice_import_accounting'):
-            number += 1
-            with self.subTest(menu=xmlid):
-                menu = self.env.ref(f'omni_shopee_invoice.{xmlid}')
-                self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(self.accountant).search([]).ids)
-                action = menu.action                         # the client loads actions with the server's own rights
-                self.assertEqual((action.res_model, action.target), ('omni.shopee.fee.invoice.import.wizard', 'new'))
-                wizard_model = self.env[action.res_model].with_user(self.accountant)
-                self.assertTrue(wizard_model.get_view(view_type='form')['arch'])
-                selection = wizard_model.fields_get(['store_key'])['store_key']['selection']
-                key = str(self.shopee_store.id)
-                self.assertIn(key, [value for value, _label in selection])
-                invoice_action = wizard_model.create({
-                    'xml_file': BinaryBytes(self._xml(number=str(number))), 'xml_filename': 'a.xml',
-                    'store_key': key}).action_import()
-                invoice = self.env['omni.shopee.fee.invoice'].browse(invoice_action['res_id'])
-                self.assertEqual((invoice_action['res_model'], invoice.state, invoice.store_id),
-                                 ('omni.shopee.fee.invoice', 'draft', self.shopee_store))
+    def test_accountant_opens_import_wizard_from_the_list_header_picks_store_and_imports(self):
+        action = self.env.ref('omni_shopee_invoice.action_shopee_fee_invoice_import_wizard')
+        arch = self.env['omni.shopee.fee.invoice'].with_user(self.accountant).get_view(view_type='list')['arch']
+        buttons = etree.fromstring(arch).xpath('//header/button[@type="action"]')
+        self.assertEqual([(button.get('name'), button.get('display')) for button in buttons],
+                         [(str(action.id), 'always')], 'Import Fee Invoice is the one list-header button')
+        self.assertEqual((action.res_model, action.target), ('omni.shopee.fee.invoice.import.wizard', 'new'))
+        wizard_model = self.env[action.res_model].with_user(self.accountant)
+        self.assertTrue(wizard_model.get_view(view_type='form')['arch'])
+        selection = wizard_model.fields_get(['store_key'])['store_key']['selection']
+        key = str(self.shopee_store.id)
+        self.assertIn(key, [value for value, _label in selection])
+        invoice_action = wizard_model.create({
+            'xml_file': BinaryBytes(self._xml(number='2000001')), 'xml_filename': 'a.xml',
+            'store_key': key}).action_import()
+        invoice = self.env['omni.shopee.fee.invoice'].browse(invoice_action['res_id'])
+        self.assertEqual((invoice_action['res_model'], invoice.state, invoice.store_id),
+                         ('omni.shopee.fee.invoice', 'draft', self.shopee_store))
 
     def test_change_store_wizard_and_back_to_list(self):
         invoice = self.make_invoice(number='3000001', itemised=False)
@@ -263,12 +260,13 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accountant')
                 self.assertEqual(menu.group_ids, self.env.ref('account.group_account_user')
                                  | self.env.ref('account.group_account_manager'))
-        parents = {self.env.ref(f'omni_shopee_invoice.{xmlid}').parent_id for xmlid in MENUS}
-        self.assertEqual(parents, {self.env.ref('omni_core.menu_omni_operations'),
-                                   self.env.ref('omni_shopee_return.menu_shopee_accounting')})
-        for xmlid in ('menu_shopee_fee_invoice', 'menu_shopee_fee_invoice_accounting'):
-            self.assertEqual(self.env.ref(f'omni_shopee_invoice.{xmlid}').action,
-                             self.env.ref('omni_shopee_invoice.action_shopee_fee_invoice'))
+        menu = self.env.ref('omni_shopee_invoice.menu_shopee_fee_invoice')
+        self.assertEqual(menu.parent_id, self.env.ref('omni_core.menu_omni_finance'))
+        self.assertEqual(menu.action, self.env.ref('omni_shopee_invoice.action_shopee_fee_invoice'))
+        for gone in ('menu_shopee_fee_invoice_import', 'menu_shopee_fee_invoice_accounting',
+                     'menu_shopee_fee_invoice_import_accounting'):
+            self.assertFalse(self.env.ref(f'omni_shopee_invoice.{gone}', raise_if_not_found=False),
+                             f'{gone} was removed: the import wizard is a list-header button now')
 
     def test_menus_visible_to_accounting_manager_without_user_and_omnichannel_groups(self):
         """A user with only ``account.group_account_manager`` (which does not imply ``group_account_user``) is
@@ -279,15 +277,15 @@ class TestInvoiceStoreAccess(ShopeeInvoiceCase):
             self.assertNotIn(self.env.ref(xmlid), pure.group_ids, f'fixture must not carry {xmlid}')
         loaded = self.env['ir.ui.menu'].with_user(pure).load_menus(False)
         wanted = {xmlid: self.env.ref(f'omni_shopee_invoice.{xmlid}') for xmlid in MENUS}
-        wanted['omni_shopee_return.menu_shopee_accounting'] = self.env.ref('omni_shopee_return.menu_shopee_accounting')
+        wanted['omni_core.menu_omni_finance'] = self.env.ref('omni_core.menu_omni_finance')
+        wanted['omni_core.menu_omni_root'] = self.env.ref('omni_core.menu_omni_root')
         for xmlid, menu in wanted.items():
             with self.subTest(menu=xmlid):
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accounting manager')
                 self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(pure).search([]).ids)
-        self.assertIn(self.env.ref('account.group_account_manager'),
-                      self.env.ref('omni_shopee_return.menu_shopee_accounting').group_ids)
-        self.assertIn(self.env.ref('account.group_account_user'),
-                      self.env.ref('omni_shopee_return.menu_shopee_accounting').group_ids)
+        for parent in ('omni_core.menu_omni_finance', 'omni_core.menu_omni_root'):
+            self.assertIn(self.env.ref('account.group_account_manager'), self.env.ref(parent).group_ids)
+            self.assertIn(self.env.ref('account.group_account_user'), self.env.ref(parent).group_ids)
 
     def test_renaming_a_store_renames_the_store_column_of_its_invoices(self):
         """``store_name`` is stored: it must follow the store's name, or the list, its filter and its grouping keep

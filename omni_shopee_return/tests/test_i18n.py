@@ -29,7 +29,7 @@ class TestVietnamese(TransactionCase):
     def test_vietnamese_field_and_menu(self):
         label = self.env["omni.shopee.order.skipped.return"].fields_get(["return_sn"])["return_sn"]["string"]
         self.assertEqual(label, "Mã yêu cầu hoàn")
-        self.assertEqual(self.env.ref("omni_shopee_return.menu_shopee_order_skipped_return_accounting").name,
+        self.assertEqual(self.env.ref("omni_shopee_return.menu_shopee_order_skipped_return").name,
                          "Yêu cầu hoàn chờ đơn gốc")
         label = self.env["mail.message"].fields_get(["omni_shopee_refund_key"])["omni_shopee_refund_key"]["string"]
         self.assertEqual(label, "Khoá cảnh báo tiền hoàn Shopee")

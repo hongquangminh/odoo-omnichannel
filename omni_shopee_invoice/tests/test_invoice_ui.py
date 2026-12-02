@@ -294,7 +294,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         self.assertTrue(is_hidden('billed', False))
 
     def test_menu_and_actions_exist(self):
-        for xmlid in ('menu_shopee_fee_invoice', 'menu_shopee_fee_invoice_import', 'action_shopee_fee_invoice',
+        for xmlid in ('menu_shopee_fee_invoice', 'action_shopee_fee_invoice',
                       'action_shopee_fee_invoice_import_wizard'):
             with self.subTest(xmlid=xmlid):
                 self.assertTrue(self.env.ref(f'omni_shopee_invoice.{xmlid}'))

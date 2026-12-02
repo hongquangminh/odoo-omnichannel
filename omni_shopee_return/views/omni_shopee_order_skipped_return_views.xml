@@ -47,8 +47,8 @@
     </record>
 
     <menuitem id="menu_shopee_order_skipped_return" name="Return Requests Awaiting Original Order"
-              parent="omni_core.menu_omni_operations" action="action_shopee_order_skipped_return"
-              sequence="46" groups="account.group_account_user"/>
+              parent="omni_core.menu_omni_exceptions" action="action_shopee_order_skipped_return"
+              sequence="30" groups="account.group_account_user,omni_core.group_omni_manager"/>
 
     <record id="view_shopee_order_skipped_form_returns" model="ir.ui.view">
         <field name="name">omni.shopee.order.skipped.form.returns</field>
@@ -70,10 +70,4 @@
             </xpath>
         </field>
     </record>
-
-    <menuitem id="menu_shopee_accounting" name="Shopee Escrow" parent="account.menu_finance"
-              sequence="90" groups="account.group_account_user"/>
-    <menuitem id="menu_shopee_order_skipped_return_accounting" name="Return Requests Awaiting Original Order"
-              parent="menu_shopee_accounting" action="action_shopee_order_skipped_return"
-              sequence="10" groups="account.group_account_user"/>
 </odoo>

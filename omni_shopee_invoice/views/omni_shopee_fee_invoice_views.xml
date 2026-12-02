@@ -6,6 +6,11 @@
         <field name="arch" type="xml">
             <list create="0" decoration-info="state == 'billed'" decoration-warning="state == 'settling'"
                   decoration-success="state == 'settled'">
+                <header>
+                    <button name="%(action_shopee_fee_invoice_import_wizard)d" type="action" display="always"
+                            string="Import Fee Invoice" class="btn-primary"
+                            groups="account.group_account_user,account.group_account_manager"/>
+                </header>
                 <field name="name"/>
                 <field name="invoice_date"/>
                 <field name="period_from"/>
