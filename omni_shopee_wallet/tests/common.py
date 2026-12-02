@@ -62,7 +62,7 @@ def purge_committed(env, ids):
     cr.execute('DELETE FROM omni_shopee_wallet_booking WHERE wallet_tx_id = ANY(%s)', [txs])
     cr.execute('UPDATE omni_shopee_wallet_order_lock SET suspense_tx_id = NULL WHERE store_id = ANY(%s)', [stores])
     cr.execute('DELETE FROM omni_shopee_wallet_transaction WHERE id = ANY(%s)', [txs])
-    for table in ('order_lock', 'dirty_date', 'account_map', 'sync_state'):
+    for table in ('order_lock', 'dirty_date', 'balance_check', 'account_map', 'sync_state'):
         cr.execute(f'DELETE FROM omni_shopee_wallet_{table} WHERE store_id = ANY(%s)', [stores])  # noqa: S608
     cr.execute('UPDATE omni_shopee_escrow SET settlement_id = NULL, payment_id = NULL WHERE id = ANY(%s)', [escrows])
     cr.execute('DELETE FROM omni_shopee_escrow_settlement WHERE escrow_id = ANY(%s)', [escrows])
@@ -196,11 +196,17 @@ class ShopeeWalletCase(ShopeePaymentCase):
         item = normalize_wallet_tx(self.raw_tx(ttype, amount, ts, order_sn, **extra))
         return self.Tx.sudo().create(self.shopee_store._shopee_wallet_tx_vals(item, pre_start=pre_start))
 
-    def settle_escrow(self, order_sn):
-        """Order, invoice and a posted escrow with its payment, through the real slice 2 flow."""
+    def settle_escrow(self, order_sn, release_time=None):
+        """Order, invoice and a posted escrow with its payment, through the real slice 2 flow. ``release_time``
+        (naive UTC) replaces the default release instant, which decides the payment date."""
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
-        escrow = self.sync(order_sn)
+        if release_time is None:
+            escrow = self.sync(order_sn)
+        else:
+            with self.mock_shopee(order_sn):
+                self.perform_job(self.shopee_store._shopee_sync_escrow, order_sn, release_time=release_time)
+            escrow = self.escrow(order_sn)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         return order, escrow
 

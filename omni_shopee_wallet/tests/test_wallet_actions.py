@@ -1,14 +1,20 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods
+# pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods,no-member
 """Manual wallet actions introduced by Slice 3B Task 7."""
 
 import time
 from unittest.mock import patch
 
+import psycopg2.errors
+
 from odoo.fields import Command
 from odoo.exceptions import AccessError, UserError
 
-from ..const import ALERT_BREAK, GRANTS_KEY, T_ESCROW_ADD, T_FSF, T_RR
+from odoo.tools import mute_logger
+
+from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
+
+from ..const import ALERT_BREAK, GRANTS_KEY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR
 from .common import WalletSyncCase
 
 
@@ -370,3 +376,125 @@ class TestZWalletActions(WalletSyncCase):
         with patch.object(move_model, 'button_draft', autospec=True, side_effect=draft):
             tx.with_user(self.manager).action_cancel_booking('verified')
         self.assertEqual(tx.state, 'to_review')
+
+    # -- Task 8: opening reset, now on the sync state --------------------------------------------------
+    def reset(self, user=None):
+        state = self.wallet_state
+        return (state.with_user(user) if user else state).action_reset_opening()
+
+    def test_reset_opening(self):
+        self.make_tx(T_FSF, -1)
+        self.init_opening(500.0)
+        self.env['omni.shopee.wallet.balance.check'].sudo().create({
+            'store_id': self.shopee_store.id, 'date': '2026-10-02',
+            'currency_id': self.shopee_store._shopee_wallet_currency().id, 'status': 'ok'})
+        self.wallet_state.sudo().write({
+            'break_count': 2, 'break_tx_ref': '990101BRK', 'break_info': 'x', 'break_accepted_note': 'y'})
+        with self.assertRaises(AccessError):
+            self.reset(self.accountant)
+        self.assertTrue(self.wallet_state.opening_set)
+        self.reset(self.manager)
+        state = self.wallet_state
+        self.assertEqual((state.opening_set, state.opening_balance, state.last_create_time, state.break_count),
+                         (False, 0.0, False, 0))
+        self.assertFalse(state.break_tx_ref or state.break_info or state.break_accepted_note)
+        self.assertFalse(self.Tx.search([('store_id', '=', self.shopee_store.id)]))
+        self.assertFalse(self.env['omni.shopee.wallet.balance.check'].search(
+            [('store_id', '=', self.shopee_store.id)]))
+        self.assertIn(self.manager.name, state.message_ids[:1].body)
+        self.shopee_store.shopee_wallet_start_date = '2026-09-15'      # the start date is editable again
+
+    def test_reset_opening_refused_with_bookings(self):
+        tx = self.make_tx(T_FSF, -1)
+        tx._process_one()
+        with self.assertRaises(UserError):                              # booked
+            self.reset(self.manager)
+        tx.with_user(self.manager).action_cancel_booking('reset')
+        with self.assertRaises(UserError):                              # booking history stays attached
+            self.reset(self.manager)
+        self.assertTrue(self.Tx.search([('store_id', '=', self.shopee_store.id)]))
+        self.assertTrue(self.wallet_state.opening_set)
+
+    def test_other_company_user_cannot_act(self):  # X1
+        tx = self.review_tx()
+        self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': '990101ACTCXLB', 'state': 'skipped',
+            'skip_reason': 'cancelled_empty'})
+        booked = self.make_tx(T_ESCROW_MINUS, -10, order_sn='990101ACTCXLB')
+        booked._process_one()
+        user_b = self.acc_manager_b
+        calls = (
+            lambda: tx.with_user(user_b).action_book_suspense(),
+            lambda: tx.with_user(user_b).action_retry(),
+            lambda: tx.with_user(user_b).action_mark_manual('x'),
+            lambda: tx.with_user(user_b).action_close_credit_note_with_difference(),
+            lambda: booked.with_user(user_b).action_cancel_booking('x'),
+            lambda: self.wallet_state.with_user(user_b).action_accept_break('x'),
+            lambda: self.wallet_state.with_user(user_b).action_reset_opening(),
+        )
+        for index, call in enumerate(calls):
+            with self.subTest(call=index), self.assertRaises(AccessError):
+                call()
+        self.assertEqual(booked.state, 'booked')
+        self.assertEqual(tx.state, 'to_review')
+
+    def test_pure_manager_resets_the_opening_balance_when_allowed_ordinary_accountant_and_foreign_user_cannot(self):
+        """N2: only an accounting manager of the store's company; the others are refused before anything is read or
+        deleted, and a busy state lock stops the reset with nothing removed."""
+        tx = self.make_tx(T_FSF, -1)
+        for user in (self.accountant, self.billing, self.accountant_b, self.acc_manager_b):
+            with self.subTest(user=user.login), self.assertRaises(AccessError):
+                self.reset(user)
+            self.assertTrue(self.wallet_state.opening_set)
+            self.assertTrue(tx.exists())
+        # multi-company manager who has not selected the store's company in the switcher
+        with self.assertRaises(AccessError):
+            self.wallet_state.with_user(self.manager).with_context(
+                allowed_company_ids=self.company_b.ids).action_reset_opening()
+        self.assertTrue(tx.exists())
+        state_model = type(self.wallet_state)
+        with patch.object(state_model, '_lock', autospec=True, return_value=False) as lock, \
+                self.assertRaises(UserError):
+            self.reset(self.manager)
+        lock.assert_called_once()
+        self.assertTrue(tx.exists())
+        self.assertTrue(self.wallet_state.opening_set)
+        self.reset(self.manager)
+        self.assertFalse(tx.exists())
+        self.assertFalse(self.wallet_state.opening_set)
+
+    def test_reset_opening_checks_bookings_after_the_lock_and_without_the_callers_rights(self):
+        """SA7 8.2-2: the guard reads with sudo after the lock, so a record rule can never hide a booking from it."""
+        tx = self.make_tx(T_FSF, -1)
+        tx._process_one()
+        order = []
+        state_model = type(self.wallet_state)
+        original_lock = state_model._lock
+        tx_model = type(self.Tx)
+        original_count = tx_model.search_count
+
+        def lock(state):
+            order.append('lock')
+            return original_lock(state)
+
+        def count(model, domain, *args, **kwargs):
+            order.append(('count', model.env.su))
+            return original_count(model, domain, *args, **kwargs)
+
+        with patch.object(state_model, '_lock', autospec=True, side_effect=lock), \
+                patch.object(tx_model, 'search_count', autospec=True, side_effect=count), \
+                self.assertRaises(UserError):
+            self.reset(self.manager)
+        self.assertEqual(order[0], 'lock')
+        self.assertIn(('count', True), order)
+
+    def test_bulk_retry_lets_transient_database_and_queue_errors_through(self):
+        """QA Task 7 gap: only business errors are collected per record; a database or retryable-job error must
+        leave the action (and the whole transaction) instead of being reported as one failed line."""
+        tx = self.review_tx()
+        tx_model = type(self.Tx)
+        for error in (psycopg2.errors.SerializationFailure('serialize'), RetryableJobError('busy')):
+            with self.subTest(error=type(error).__name__):
+                with patch.object(tx_model, '_retry_one', autospec=True, side_effect=error), \
+                        mute_logger('odoo.sql_db'), self.assertRaises(type(error)):
+                    tx.with_user(self.accountant).with_context(shopee_wallet_bulk_retry=True).action_retry()

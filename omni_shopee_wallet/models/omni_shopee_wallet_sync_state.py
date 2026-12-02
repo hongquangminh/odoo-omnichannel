@@ -54,6 +54,36 @@ class OmniShopeeWalletSyncState(models.Model):
         if not self.env.user.has_group('account.group_account_manager'):
             raise AccessError(self.env._('Only accounting managers may perform this action.'))
 
+    def action_reset_opening(self):
+        """Start the ledger again, only while nothing is matched or booked and no booking history exists
+        (bookings are kept as evidence and reference their transaction)."""
+        self.ensure_one()
+        self._check_manager()
+        self.check_access('read')
+        if self.company_id not in self.env.companies:
+            raise AccessError(self.env._('The wallet state does not belong to an allowed company.'))
+        if not self._lock():
+            raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
+        # sudo: the check must see every transaction of the store whoever asks; the company check and the lock
+        # are complete, and only a count is read.
+        transactions = self.env['omni.shopee.wallet.transaction'].sudo()
+        if transactions.search_count([
+                ('store_id', '=', self.store_id.id), '|', ('state', 'in', ('matched', 'booked')),
+                ('booking_ids', '!=', False)]):
+            raise UserError(self.env._(
+                'The wallet already has matched transactions or a booking history: the opening balance cannot be '
+                'reset (booking history is kept as evidence).'))
+        # sudo: the ledger and its checks are technical data users never delete by hand; the manager and company
+        # checks, the row lock and the "nothing booked" check are complete. The booking foreign key
+        # (``ondelete='restrict'``) and ``_unlink_except_booked`` stay as the last barrier.
+        transactions.search([('store_id', '=', self.store_id.id)]).unlink()
+        self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
+        self.sudo().write({
+            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
+            'break_tx_ref': False, 'break_info': False, 'break_accepted_note': False})
+        self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
+        return True
+
     def action_open_accept_break(self):
         """Open the reason dialog for the current chain break."""
         self.ensure_one()

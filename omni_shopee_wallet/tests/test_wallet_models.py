@@ -1,5 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
+# pylint: disable=too-many-public-methods
 """Wallet ledger models: transactions, bookings, order locks, dirty days and the document guards."""
 import calendar
 import warnings
@@ -272,6 +273,22 @@ class TestWalletModels(WalletLedgerCase):
         with self.assertRaisesRegex(UserError, 'removed by hand'):
             booking._check_cancellable()
         self.assertEqual(tx.move_id, move)
+
+    def test_sales_cannot_read_wallet_money_fields_but_the_accountant_can(self):
+        """SA7-M1: Sales may read a transaction to get its alert, never the raw Shopee payload or the balances."""
+        tx = self.make_tx(T_FSF, -1500, balance=-1500)
+        tx.sudo().chain_break_note = 'accepted by hand'
+        hidden = ('raw_data', 'current_balance', 'chain_break_note')
+        for field_name in hidden:
+            self.assertEqual(self.Tx._fields[field_name].groups, 'account.group_account_readonly', field_name)
+        tx.with_user(self.salesman).read(['amount', 'state', 'transaction_id'])
+        for user in (self.salesman, self.billing):
+            for field_name in hidden:
+                with self.subTest(user=user.login, field=field_name), self.assertRaises(AccessError):
+                    tx.with_user(user).read([field_name])
+        values = tx.with_user(self.accountant).read(list(hidden))[0]
+        self.assertEqual((values['current_balance'], values['chain_break_note']), (-1500, 'accepted by hand'))
+        self.assertTrue(values['raw_data'])
 
     def test_ledger_acls_and_company_rules(self):
         tx, _move, booking = self._booked()

@@ -82,7 +82,7 @@ class OmniShopeeWalletActions(models.Model):
         self.ensure_one()
         if not self.store_id._shopee_wallet_state().opening_set:
             raise UserError(self.env._('The wallet opening balance has not been initialized.'))
-        self._lock_tx()
+        self._lock_chain(self._find_escrow())  # the handler's order: escrow, order lock, transaction
         if self.state != 'to_review':
             if skip:
                 return False

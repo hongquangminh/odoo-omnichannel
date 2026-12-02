@@ -35,8 +35,7 @@ class OmniShopeeEscrow(models.Model):
         if matched:
             self.env['omni.shopee.wallet.order.lock']._acquire(self.store_id, self.order_sn)
             matched._lock_tx()
-            payments = matched.payment_id
-            with transactions._wallet_grant(*matched, *payments, *payments.move_id):
+            with transactions._wallet_grant(*matched):  # the transactions only: no payment or move is written here
                 matched._wallet_write({
                     'state': 'new', 'escrow_id': False, 'payment_id': False, 'order_id': False,
                     'review_kind': False, 'review_reason': False})

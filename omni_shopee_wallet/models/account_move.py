@@ -20,6 +20,8 @@ class AccountMove(models.Model):
 
     def _shopee_wallet_mark_dirty(self):
         """A posted or reset entry on a wallet account changes every balance check from its date on."""
+        if not self:
+            return
         # sudo: stores and journals are not readable by accounting users; only account ids are read.
         stores = self.env['omni.store'].sudo().search([('shopee_wallet_sync_enabled', '=', True)])
         by_account = defaultdict(list)
@@ -37,11 +39,6 @@ class AccountMove(models.Model):
             # sudo: insert-only worklist nobody writes by hand.
             self.env['omni.shopee.wallet.dirty.date'].sudo().create(vals)
 
-    def _post(self, soft=True):
-        posted = super()._post(soft)
-        posted._shopee_wallet_mark_dirty()
-        return posted
-
     def write(self, vals):
         """``write({'state': ...})`` over RPC reaches a posted entry without ``button_draft``: every way into or
         out of ``posted`` is checked here, and so are the fields that say whose money the document is (always
@@ -51,10 +48,14 @@ class AccountMove(models.Model):
             self._shopee_wallet_guard()
         posting = 'state' in vals and self.filtered(
             lambda move: move.state != vals['state'] and 'posted' in (move.state, vals['state']))
+        entering = self.browse()
         if posting:
             posting._shopee_wallet_guard()
             posting.filtered(lambda move: move.state == 'posted')._shopee_wallet_mark_dirty()
-        # leaving ``posted`` in this very command already marked the old day above; a repost marks the new one
+            entering = posting.filtered(lambda move: move.state != 'posted')
+        # Leaving ``posted`` marked the old day above. Entering it is marked here, after the write, because Odoo's
+        # own ``_post`` is a ``write({'state': 'posted'})`` (so a direct write cannot be refused, only noticed) and
+        # the date and lines are final only then.
         dated = self.browse()
         if 'date' in vals:
             new_date = fields.Date.to_date(vals['date'])
@@ -63,6 +64,7 @@ class AccountMove(models.Model):
             dated._shopee_wallet_mark_dirty()
         result = super().write(vals)
         dated._shopee_wallet_mark_dirty()
+        entering._shopee_wallet_mark_dirty()
         return result
 
     def button_draft(self):

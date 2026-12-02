@@ -108,17 +108,11 @@ class OmniStoreWallet(models.Model):
         if self.shopee_wallet_sync_enabled and not self.shopee_wallet_start_date:
             self.shopee_wallet_start_date = self.shopee_escrow_start_date
 
-    def _shopee_wallet_config_missing(self):
-        """Preflight, re-run before every booking: editing the journal's payment method lines bypasses the
-        constraint, which lives on this model."""
+    def _shopee_wallet_journal_problems(self, journal):
+        """Default account and payment method lines of the wallet journal: every payment the wallet posts goes
+        through an incoming or an outgoing line that uses the default account."""
         self.ensure_one()
         problems = []
-        missing = self._shopee_payment_config_missing()
-        if missing:
-            problems.append(self.env._('Missing payment configuration: %s', ', '.join(missing)))
-        settings = self._shopee_wallet_settings()
-        company = settings['company']
-        journal = self._shopee_payment_settings()['wallet_journal']
         default = journal.default_account_id
         if journal and not default:
             problems.append(self.env._('Journal "%s" has no default account.', journal.display_name))
@@ -131,6 +125,27 @@ class OmniStoreWallet(models.Model):
                     '%(account)s (journal settings, incoming/outgoing payments tabs).',
                     lines=', '.join(wrong.mapped('name')), journal=journal.display_name,
                     account=default.display_name))
+        for kind, method_lines in (('incoming', journal.inbound_payment_method_line_ids),
+                                   ('outgoing', journal.outbound_payment_method_line_ids)):
+            if journal and not method_lines:
+                problems.append(self.env._(
+                    'Journal "%(journal)s" has no %(kind)s payment method line (journal settings, '
+                    'incoming/outgoing payments tabs): payments cannot be posted.',
+                    journal=journal.display_name, kind=kind))
+        return problems
+
+    def _shopee_wallet_config_missing(self):
+        """Preflight, re-run before every booking: editing the journal's payment method lines bypasses the
+        constraint, which lives on this model."""
+        self.ensure_one()
+        problems = []
+        missing = self._shopee_payment_config_missing()
+        if missing:
+            problems.append(self.env._('Missing payment configuration: %s', ', '.join(missing)))
+        settings = self._shopee_wallet_settings()
+        company = settings['company']
+        journal = self._shopee_payment_settings()['wallet_journal']
+        problems += self._shopee_wallet_journal_problems(journal)
         currency = self._shopee_wallet_currency()
         if journal and (journal.currency_id or company.currency_id) != currency:
             problems.append(self.env._(

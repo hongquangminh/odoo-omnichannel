@@ -144,21 +144,14 @@ class CommittedWallet:
         return order, invoice, escrow
 
 
-class TestWalletJob(ShopeeWalletCase):
+class CommittedCase:
+    """Cases that commit a fixture through independent cursors, purge it and prove it is gone."""
 
-    @classmethod
-    def setUpClass(cls):
-        # Independent-cursor cases must see the wallet currency active before the class transaction starts.
-        with Registry(get_db_name()).cursor() as cursor:
-            cursor.execute("UPDATE res_currency SET active = true WHERE name = 'VND'")
-        super().setUpClass()
-
-    # -- helpers ------------------------------------------------------------------------------------
     @contextmanager
-    def cursor_env(self):
+    def cursor_env(self, uid=SUPERUSER_ID):
         """An independent PostgreSQL transaction; ``close()`` rolls back what the block did not commit."""
         with closing(db_connect(self.env.cr.dbname).cursor()) as cr:
-            yield api.Environment(cr, SUPERUSER_ID, {})
+            yield api.Environment(cr, uid, {})
 
     @contextmanager
     def committed(self, tag):
@@ -195,6 +188,17 @@ class TestWalletJob(ShopeeWalletCase):
             counts[name] = env.cr.fetchone()[0]
         self.assertEqual({key: value for key, value in counts.items() if value}, {}, 'leaked fixture rows')
 
+
+class TestWalletJob(CommittedCase, ShopeeWalletCase):
+
+    @classmethod
+    def setUpClass(cls):
+        # Independent-cursor cases must see the wallet currency active before the class transaction starts.
+        with Registry(get_db_name()).cursor() as cursor:
+            cursor.execute("UPDATE res_currency SET active = true WHERE name = 'VND'")
+        super().setUpClass()
+
+    # -- helpers ------------------------------------------------------------------------------------
     def enqueue(self, txs, method, user=None):
         """Queue the job as ``user`` (default: the cron operator), in the wallet company; returns the UUID."""
         user = user or self.cron_operator

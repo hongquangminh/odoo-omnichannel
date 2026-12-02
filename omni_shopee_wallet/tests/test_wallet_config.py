@@ -55,6 +55,24 @@ class TestWalletConfig(ShopeeWalletCase):
         self.wallet.outbound_payment_method_line_ids[:1].payment_account_id = self.outstanding
         self.assertTrue(self.shopee_store._shopee_wallet_config_missing())
 
+    def test_journal_without_payment_method_lines_is_a_missing_configuration_and_sends_to_config(self):
+        """SA7-L3 / FC6-01: the journal needs an incoming and an outgoing payment method line; removing one after
+        the sync was enabled must put the next booking under review ``config``, not ``other``."""
+        self.enable_sync()
+        self.assertFalse(self.shopee_store._shopee_wallet_config_missing())
+        for kind in ('inbound', 'outbound'):
+            with self.subTest(kind=kind), self.env.cr.savepoint():
+                lines = self.wallet[f'{kind}_payment_method_line_ids']
+                self.assertTrue(lines)
+                lines.unlink()
+                missing = self.shopee_store._shopee_wallet_config_missing()
+                self.assertTrue(any(kind in problem.lower() or 'payment method' in problem.lower()
+                                    for problem in missing), missing)
+                tx = self.make_tx('WITHDRAWAL_CREATED', -1000, withdrawal_id=990101901)
+                tx._process_one()
+                self.assertEqual((tx.state, tx.review_kind), ('to_review', 'config'))
+                self.assertFalse(tx.booking_ids)
+
     def test_start_date_locked_once_opening_set(self):
         self.init_opening(500.0)
         with self.assertRaises(UserError):

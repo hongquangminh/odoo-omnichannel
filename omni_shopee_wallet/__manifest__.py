@@ -12,6 +12,7 @@
         'security/ir.access.csv',
         'wizard/omni_shopee_wallet_reason_wizard_views.xml',
         'data/queue_job_data.xml',
+        'data/ir_cron.xml',
         'views/omni_store_views.xml',
     ],
 }

@@ -9,6 +9,8 @@ from . import omni_shopee_wallet_dirty_date  # noqa: F401
 from . import omni_store_wallet  # noqa: F401
 from . import omni_shopee_wallet_alert  # noqa: F401
 from . import omni_store_wallet_sync  # noqa: F401
+from . import omni_shopee_wallet_balance_check  # noqa: F401
+from . import omni_store_wallet_cron  # noqa: F401
 from . import account_move  # noqa: F401
 from . import omni_shopee_wallet_handlers  # noqa: F401
 from . import omni_shopee_escrow  # noqa: F401

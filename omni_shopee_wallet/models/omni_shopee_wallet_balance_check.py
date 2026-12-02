@@ -1,0 +1,235 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=abstract-method,no-member,protected-access
+"""Daily comparison of the Shopee wallet and its journal."""
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+
+from odoo import api, fields, models
+
+from ..const import BALANCE_STATUSES, ESCROW_TYPES
+
+EPOCH = datetime(1970, 1, 1)
+
+
+class OmniShopeeWalletBalanceCheck(models.Model):
+    """Daily comparison of wallet and journal *movements* since the start date."""
+
+    _name = 'omni.shopee.wallet.balance.check'
+    _description = 'Shopee Wallet Daily Balance Check'
+    _order = 'date desc'
+    _rec_name = 'date'
+
+    store_id = fields.Many2one('omni.store', required=True, ondelete='cascade', index=True)
+    # Stored so accountants, who cannot read stores, still see and search the label; the id tells twins apart.
+    store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
+    company_id = fields.Many2one(related='store_id.company_id', store=True)
+    currency_id = fields.Many2one('res.currency', required=True)
+    date = fields.Date(required=True, index=True)
+    wallet_balance = fields.Monetary()
+    wallet_movement = fields.Monetary()
+    journal_movement = fields.Monetary()
+    timing_amount = fields.Monetary(string='Difference from Different Days')
+    difference = fields.Monetary()
+    residual = fields.Monetary(string='Unexplained Difference')
+    unprocessed_count = fields.Integer(string='Unprocessed')
+    orphan_payment_count = fields.Integer(string='Payments without Wallet Transaction')
+    opening_gap = fields.Monetary(string='Opening Balance Gap')
+    status = fields.Selection(BALANCE_STATUSES, required=True, index=True)
+    computed_at = fields.Datetime()
+
+    _store_date_unique = models.Constraint('unique(store_id, date)', 'Each day has only one balance check.')
+
+    @api.depends('store_id.name')
+    def _compute_store_name(self):
+        for check in self:
+            check.store_name = f'{check.store_id.name} (#{check.store_id.id})'
+
+    @api.model
+    def _collect(self, store, state, date_to):
+        """Per-day aggregates from the start date to ``date_to``, read with SQL."""
+        for model in ('omni.shopee.wallet.transaction', 'account.move', 'account.move.line', 'account.payment',
+                      'omni.shopee.escrow'):
+            self.env[model].flush_model()
+        cr = self.env.cr
+        settings = store._shopee_wallet_settings()
+        start = settings['start_date']
+        company = settings['company']
+        journal = store._shopee_payment_settings()['wallet_journal']
+        account_id = journal.default_account_id.id
+        foreign = bool(journal.currency_id and journal.currency_id != company.currency_id)
+        column = 'amount_currency' if foreign else 'balance'
+        data = {}
+        cr.execute("""
+            SELECT DISTINCT ON (local_date) local_date, current_balance FROM omni_shopee_wallet_transaction
+             WHERE store_id = %s AND NOT pre_start AND local_date <= %s
+             ORDER BY local_date, create_time DESC, sequence_key DESC
+        """, [store.id, date_to])
+        data['wallet_close'] = dict(cr.fetchall())
+        cr.execute("""
+            SELECT local_date, count(*) FROM omni_shopee_wallet_transaction
+             WHERE store_id = %s AND NOT pre_start AND state IN ('new', 'to_review') AND local_date <= %s
+             GROUP BY local_date
+        """, [store.id, date_to])
+        data['unprocessed'] = dict(cr.fetchall())
+        # An account may be shared by several companies: only this company's lines count.
+        cr.execute(f"""
+            SELECT date, sum({column}) FROM account_move_line
+             WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date >= %s AND date <= %s
+             GROUP BY date
+        """, [account_id, company.id, start, date_to])  # noqa: S608
+        data['journal'] = dict(cr.fetchall())
+        cr.execute(f"""
+            SELECT coalesce(sum({column}), 0) FROM account_move_line
+             WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date < %s
+        """, [account_id, company.id, start])  # noqa: S608
+        data['journal_before'] = cr.fetchone()[0]
+        data['pairs'] = self._timing_pairs(store)
+        # Escrow payments whose order has no wallet line at all: released after the watermark means not
+        # synchronized yet (pending), otherwise an orphan.
+        cr.execute("""
+            SELECT m.date, e.release_time > %s
+              FROM omni_shopee_escrow e
+              JOIN account_payment p ON p.id = e.payment_id
+              JOIN account_move m ON m.id = p.move_id
+             WHERE e.store_id = %s AND e.state = 'posted' AND m.state = 'posted'
+               AND m.date >= %s AND m.date <= %s
+               AND NOT EXISTS (SELECT 1 FROM omni_shopee_wallet_transaction t
+                                WHERE t.store_id = e.store_id AND t.order_sn = e.order_sn
+                                  AND t.transaction_type IN %s)
+        """, [state.last_create_time or EPOCH, store.id, start, date_to, ESCROW_TYPES])
+        data['orphans'] = cr.fetchall()
+        return data
+
+    @api.model
+    def _timing_pairs(self, store):
+        """Pairs ``(transaction id, amount, wallet day or None, payment day)`` shared by the check and its
+        "different days" list: matched ledger transactions with their escrow payment, and pre-start escrow
+        lines whose escrow payment falls inside the period (wallet day None: outside the ledger)."""
+        for model in ('omni.shopee.wallet.transaction', 'account.move', 'account.payment', 'omni.shopee.escrow'):
+            self.env[model].flush_model()
+        cr = self.env.cr
+        cr.execute("""
+            SELECT t.id, t.amount, t.local_date, m.date
+              FROM omni_shopee_wallet_transaction t
+              JOIN account_payment p ON p.id = t.payment_id
+              JOIN account_move m ON m.id = p.move_id
+             WHERE t.store_id = %s AND t.state = 'matched' AND m.state = 'posted'
+               AND t.local_date <> m.date
+        """, [store.id])
+        pairs = cr.fetchall()
+        cr.execute("""
+            SELECT t.id, CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END, NULL::date, m.date
+              FROM omni_shopee_wallet_transaction t
+              JOIN omni_shopee_escrow e ON e.store_id = t.store_id AND e.order_sn = t.order_sn
+              JOIN account_payment p ON p.id = e.payment_id
+              JOIN account_move m ON m.id = p.move_id
+             WHERE t.store_id = %s AND t.pre_start AND t.transaction_type IN %s
+               AND e.state = 'posted' AND m.state = 'posted' AND m.date >= %s
+        """, [store.id, ESCROW_TYPES, store._shopee_wallet_settings()['start_date']])
+        return pairs + cr.fetchall()
+
+    @staticmethod
+    def _pair_contributes(start, day, wallet_day, payment_day):
+        """Whether a pair adds to ``timing_amount`` on ``day``:
+        ``[wallet_day <= day] != [start <= payment_day <= day]``."""
+        return bool(wallet_day and wallet_day <= day) != bool(payment_day and start <= payment_day <= day)
+
+    def _tx_action(self, name, domain):
+        """A list of ledger transactions."""
+        return {'type': 'ir.actions.act_window', 'name': name, 'res_model': 'omni.shopee.wallet.transaction',
+                'view_mode': 'list,form', 'domain': domain}
+
+    def action_open_timing(self):
+        """Exactly the pairs whose contribution to this day's ``timing_amount`` is non-zero, including pre-start
+        lines and payments before the start date."""
+        self.ensure_one()
+        start = self.store_id._shopee_wallet_settings()['start_date']
+        ids = [tx_id for tx_id, _amount, wallet_day, payment_day in self._timing_pairs(self.store_id)
+               if self._pair_contributes(start, self.date, wallet_day, payment_day)]
+        return self._tx_action(self.env._('Wallet / payment day differences on %s', self.date), [('id', 'in', ids)])
+
+    def action_open_unprocessed(self):
+        """Transactions still to be processed up to this day."""
+        self.ensure_one()
+        return self._tx_action(self.env._('Unprocessed transactions up to %s', self.date), [
+            ('store_id', '=', self.store_id.id), ('pre_start', '=', False),
+            ('state', 'in', ('new', 'to_review')), ('local_date', '<=', self.date)])
+
+    def action_open_orphans(self):
+        """Escrow payments up to this day whose order has no wallet line in the ledger."""
+        self.ensure_one()
+        start = self.store_id._shopee_wallet_settings()['start_date']
+        escrows = self.env['omni.shopee.escrow'].search([
+            ('store_id', '=', self.store_id.id), ('state', '=', 'posted'),
+            ('payment_id.date', '>=', start), ('payment_id.date', '<=', self.date)])
+        known = set(self.env['omni.shopee.wallet.transaction'].search([
+            ('store_id', '=', self.store_id.id), ('order_sn', 'in', escrows.mapped('order_sn')),
+            ('transaction_type', 'in', ESCROW_TYPES)]).mapped('order_sn'))
+        orphans = escrows.filtered(lambda escrow: escrow.order_sn not in known)
+        return {'type': 'ir.actions.act_window', 'name': self.env._('Payments without wallet transaction'),
+                'res_model': 'omni.shopee.escrow', 'view_mode': 'list,form', 'domain': [('id', 'in', orphans.ids)]}
+
+    @api.model
+    def _recompute(self, store, date_from, date_to):  # pylint: disable=too-many-locals
+        """(Re)write every check from ``date_from`` to ``date_to``; running sums start at the start date."""
+        state = store._shopee_wallet_state()  # company check first
+        start = store._shopee_wallet_settings()['start_date']
+        if not state.opening_set or not start:
+            return self.browse()
+        date_from = max(date_from, start)
+        if date_from > date_to:
+            return self.browse()
+        data = self._collect(store, state, date_to)
+        currency = store._shopee_wallet_currency()
+        wallet_events, journal_events = defaultdict(float), defaultdict(float)
+        for _tx_id, amount, wallet_day, payment_day in data['pairs']:
+            if wallet_day:
+                wallet_events[wallet_day] += amount
+            if payment_day and payment_day >= start:
+                journal_events[payment_day] += amount
+        orphans, orphans_pending = Counter(), Counter()
+        for payment_day, not_synced in data['orphans']:
+            (orphans_pending if not_synced else orphans)[payment_day] += 1
+        # sudo: checks are computed data nobody writes by hand; the store and its company were checked above.
+        checks_model = self.sudo()
+        existing = {check.date: check for check in checks_model.search([
+            ('store_id', '=', store.id), ('date', '>=', date_from), ('date', '<=', date_to)])}
+        opening = state.opening_balance
+        wallet_balance, journal_sum, timing, unprocessed, orphan_sum, pending_sum = opening, 0.0, 0.0, 0, 0, 0
+        now = fields.Datetime.now()
+        checks = self.browse()
+        day = start
+        while day <= date_to:
+            wallet_balance = data['wallet_close'].get(day, wallet_balance)
+            journal_sum += data['journal'].get(day, 0.0)
+            timing += wallet_events.get(day, 0.0) - journal_events.get(day, 0.0)
+            unprocessed += data['unprocessed'].get(day, 0)
+            orphan_sum += orphans.get(day, 0)
+            pending_sum += orphans_pending.get(day, 0)
+            if day >= date_from:
+                difference = (wallet_balance - opening) - journal_sum
+                residual = difference - timing
+                waiting = unprocessed + pending_sum
+                vals = {
+                    'currency_id': currency.id,
+                    'wallet_balance': wallet_balance,
+                    'wallet_movement': wallet_balance - opening,
+                    'journal_movement': journal_sum,
+                    'timing_amount': timing,
+                    'difference': difference,
+                    'residual': residual,
+                    'unprocessed_count': waiting,
+                    'orphan_payment_count': orphan_sum,
+                    'opening_gap': data['journal_before'] - opening,
+                    # Pending first, whatever the difference; then ok / mismatch.
+                    'status': 'pending' if waiting else ('ok' if currency.is_zero(residual) else 'mismatch'),
+                    'computed_at': now,
+                }
+                check = existing.get(day)
+                if check:
+                    check.write(vals)
+                else:
+                    check = checks_model.create({'store_id': store.id, 'date': day, **vals})
+                checks |= check
+            day += timedelta(days=1)
+        return checks

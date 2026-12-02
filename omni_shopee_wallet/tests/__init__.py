@@ -12,3 +12,6 @@ from . import test_wallet_entries  # noqa: F401
 from . import test_wallet_job  # noqa: F401
 from . import test_wallet_actions  # noqa: F401
 from . import test_wallet_lifecycle  # noqa: F401
+from . import test_wallet_balance  # noqa: F401
+from . import test_wallet_cron  # noqa: F401
+from . import test_wallet_concurrency  # noqa: F401
