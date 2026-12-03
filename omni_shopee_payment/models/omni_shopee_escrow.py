@@ -12,7 +12,9 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import raise_transient_error
 
-from ..const import AMOUNT_FIELDS, ESCROW_STATES, FROZEN_FIELDS, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY
+from ..const import (
+    AMOUNT_FIELDS, ESCROW_STATES, FROZEN_FIELDS, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY, _UNFREEZE_GRANT,
+)
 from ..escrow_normalizer import normalize_escrow, post_release_adjustment
 
 
@@ -102,12 +104,13 @@ class ShopeeEscrow(models.Model):
         return self.state == 'posted'
 
     def _unfreeze_allowed(self):
-        # env.su cannot be obtained over RPC; the context key alone (client-controlled) is not enough.
-        return bool(self.env.su and self.env.context.get(UNFREEZE_KEY))
+        # Needs both server-side elevation and the module sentinel: env.su cannot be obtained over RPC, and the
+        # key alone is client-controlled, so any forgeable JSON value (True, '1', ...) is not a grant.
+        return bool(self.env.su and self.env.context.get(UNFREEZE_KEY) is _UNFREEZE_GRANT)
 
     def _sudo_unfrozen(self):
         # Only the internal settlement path may unlock a posted escrow.
-        return self.sudo().with_context(**{UNFREEZE_KEY: True})
+        return self.sudo().with_context(**{UNFREEZE_KEY: _UNFREEZE_GRANT})
 
     @api.model_create_multi
     def create(self, vals_list):

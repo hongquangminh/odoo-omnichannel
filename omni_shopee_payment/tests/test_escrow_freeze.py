@@ -1,9 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
+import json
+
 from odoo.exceptions import UserError
 
-from ..const import UNFREEZE_KEY
+from ..const import UNFREEZE_KEY, _UNFREEZE_GRANT
 from .common import ShopeePaymentCase
 
 
@@ -34,6 +36,54 @@ class TestEscrowFreeze(ShopeePaymentCase):
         escrow = self.posted.with_user(self.manager).with_context(**{UNFREEZE_KEY: True})
         with self.assertRaises(UserError):
             escrow.write({'state': 'to_review'})
+
+    def test_forged_context_through_sudo_is_refused(self):
+        # SEC-53: sudo() keeps the caller context, so a client-forged key plus any server-side sudo() must not unlock.
+        forged = (True, 1, '1', 'true', UNFREEZE_KEY, {'x': 1}, [1], None, object())
+        for value in forged:
+            escrow = self.posted.with_user(self.manager).with_context(**{UNFREEZE_KEY: value}).sudo()
+            with self.subTest(value=value):
+                self.assertFalse(escrow._unfreeze_allowed())
+                with self.assertRaises(UserError):
+                    escrow.write({'state': 'to_review'})
+                with self.assertRaises(UserError):
+                    escrow.line_ids[0].write({'amount': 1})
+                with self.assertRaises(UserError):
+                    escrow.line_ids.create({'escrow_id': escrow.id, 'fee_type': 'other', 'label': 'x', 'amount': 1})
+        self.assertEqual(self.posted.state, 'posted')
+
+    def test_forged_context_survives_an_rpc_round_trip_still_refused(self):
+        # What a client can send is JSON; whatever it forges, the sentinel is not reproducible from it.
+        rpc_context = json.loads(json.dumps({UNFREEZE_KEY: True, 'shopee_escrow_unfreeze': '1'}))
+        escrow = self.posted.with_user(self.manager).with_context(**rpc_context)
+        with self.assertRaises(UserError):
+            escrow.write({'state': 'to_review'})
+        with self.assertRaises(UserError):
+            escrow.sudo().write({'state': 'to_review'})
+        self.assertEqual(self.posted.state, 'posted')
+
+    def test_the_grant_cannot_be_serialized(self):
+        with self.assertRaises(TypeError):
+            json.dumps({UNFREEZE_KEY: _UNFREEZE_GRANT})
+
+    def test_unfreeze_grant_needs_the_sentinel_and_su(self):
+        escrow = self.posted
+        self.assertTrue(escrow.sudo().with_context(**{UNFREEZE_KEY: _UNFREEZE_GRANT})._unfreeze_allowed())
+        # the sentinel alone, without server-side elevation, is not a grant
+        self.assertFalse(escrow.with_user(self.manager).with_context(
+            **{UNFREEZE_KEY: _UNFREEZE_GRANT})._unfreeze_allowed())
+        # su without the key, or with a forgeable value, is not a grant
+        self.assertFalse(escrow.sudo()._unfreeze_allowed())
+        self.assertFalse(escrow.sudo().with_context(**{UNFREEZE_KEY: True})._unfreeze_allowed())
+        self.assertFalse(escrow.sudo().with_context(**{UNFREEZE_KEY: '1'})._unfreeze_allowed())
+
+    def test_internal_grant_reaches_lines_and_survives_a_forged_caller_context(self):
+        # The internal path stays open even when the caller also sent a forged value: the sentinel overwrites it.
+        escrow = self.posted.with_user(self.manager).with_context(**{UNFREEZE_KEY: True})._sudo_unfrozen()
+        self.assertTrue(escrow._unfreeze_allowed())
+        escrow.line_ids[0].write({'amount': 1})
+        escrow.write({'state': 'to_review'})
+        self.assertEqual(self.posted.state, 'to_review')
 
     def test_allowed_fields_on_frozen(self):
         self.posted.with_user(self.accountant).write({'post_release_return': True, 'review_reason': 'x'})

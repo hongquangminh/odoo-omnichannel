@@ -43,6 +43,10 @@ SETTLEMENT_TYPES = [('payment', 'Payment'), ('reconcile', 'Reconciliation Only')
 
 # Freeze (spec §4.1)
 UNFREEZE_KEY = 'shopee_escrow_unfreeze'
+# The grant is a server-side sentinel, never a literal like ``True``: a client can forge any JSON value into the
+# RPC context, but it cannot reproduce this ``object()``. Every site that sets or checks the key must use this
+# exact object (``is _UNFREEZE_GRANT``), so nothing serializes it.
+_UNFREEZE_GRANT = object()
 FROZEN_FIELDS = frozenset(
     {'state', 'raw_data', 'release_time', 'line_ids', 'difference', 'receivable_at_check', 'settlement_type',
      'settlement_id', 'payment_id', 'reconciled_line_ids', 'currency_id', 'order_id', 'order_sn',
