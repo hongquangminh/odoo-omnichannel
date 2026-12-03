@@ -35,6 +35,12 @@ COD_STATUSES = [
     ('cancelled', 'Cancelled'),
 ]
 
+# Server-side guard of omni_cod_status: only the internal paths write it. The grant is this exact object in the
+# context (``is _COD_STATUS_GRANT``) of a superuser environment: an RPC context is JSON, which cannot carry it.
+COD_STATUS_KEY = 'omni_cod_status_write'
+_COD_STATUS_GRANT = object()
+COD_DERIVED_FIELDS = ('omni_cod_status', 'omni_payment_type')
+
 ESCROW_STATES = [
     ('pending', 'Not Released'),
     ('ready', 'Ready'),

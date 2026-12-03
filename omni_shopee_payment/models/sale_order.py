@@ -9,7 +9,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import html2plaintext, plaintext2html
 
-from ..const import COD_STATUSES, SHOPEE_NO_GOODS_LOGISTICS
+from ..const import COD_STATUS_KEY, COD_STATUSES, SHOPEE_NO_GOODS_LOGISTICS, _COD_STATUS_GRANT
 
 _logger = logging.getLogger(__name__)
 BUSINESS_ERRORS = (UserError, ValidationError, AccessError)
@@ -33,13 +33,31 @@ class SaleOrder(models.Model):
         for order in self:
             order.omni_shopee_escrow_count = len(order.omni_shopee_escrow_ids)
 
+    def _omni_cod_status_granted(self):
+        """True on the internal path only: a superuser environment carrying the sentinel object, which neither
+        a client-supplied context (JSON) nor a plain ``True`` can reproduce."""
+        return bool(self.env.su and self.env.context.get(COD_STATUS_KEY) is _COD_STATUS_GRANT)
+
+    def _omni_cod_status_guard(self, vals_list):
+        if self._omni_cod_status_granted():
+            return
+        if any('omni_cod_status' in vals for vals in vals_list) or 'default_omni_cod_status' in self.env.context:
+            raise UserError(self.env._(
+                'The COD status follows the escrow and the wallet and cannot be set by hand.'))
+
+    def _omni_cod_status_internal(self):
+        """These orders, in the environment that may write the COD status (sudo and the sentinel)."""
+        return self.sudo().with_context(**{COD_STATUS_KEY: _COD_STATUS_GRANT, 'tracking_disable': True})
+
     @api.model_create_multi
     def create(self, vals_list):
+        self._omni_cod_status_guard(vals_list)
         orders = super().create(vals_list)
         orders._omni_refresh_cod_status()
         return orders
 
     def write(self, vals):
+        self._omni_cod_status_guard([vals])
         result = super().write(vals)
         if 'state' in vals or 'omni_payment_type' in vals:
             self._omni_refresh_cod_status()
@@ -75,7 +93,7 @@ class SaleOrder(models.Model):
             if order.omni_cod_status != target:
                 by_status[target] = by_status.get(target, self.browse()) | order
         for status, group in by_status.items():
-            group.with_context(tracking_disable=True).write({'omni_cod_status': status})
+            group._omni_cod_status_internal().write({'omni_cod_status': status})
 
     def _omni_set_cod_status(self, value, reason=None):
         """Set the COD status of the COD orders among ``self`` and return them (empty: nothing to track).
@@ -86,7 +104,7 @@ class SaleOrder(models.Model):
             raise ValueError(f'Unknown COD status {value!r}')
         orders = self.sudo().filtered(lambda order: order.omni_payment_type == 'cod')
         changed = orders.filtered(lambda order: order.omni_cod_status != value)
-        changed.with_context(tracking_disable=True).write({'omni_cod_status': value})
+        changed._omni_cod_status_internal().write({'omni_cod_status': value})
         if reason:
             for order in changed:
                 order.message_post(body=reason)

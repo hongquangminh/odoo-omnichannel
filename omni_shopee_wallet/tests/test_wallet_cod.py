@@ -98,6 +98,102 @@ class TestWalletCod(ShopeeWalletCase):
         # and no read access to the store was granted by the change
         self.assertFalse(self.env['omni.store'].with_user(accountant).has_access('read'))
 
+    def late_order(self, payment_type='cod'):
+        """An order synchronized after the wallet booked its FSF: typed at creation, mapped last (as the import)."""
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'omni_store_id': self.shopee_store.id,
+            'warehouse_id': self.warehouse.id, 'omni_payment_type': payment_type,
+            'order_line': [Command.create({
+                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 1000,
+                'tax_ids': [Command.clear()]})],
+        })
+        order.action_confirm()
+        return order
+
+    def fsf_before_the_order(self, order_sn):
+        TestWalletCod.tx_ids += 1
+        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=TestWalletCod.tx_ids)
+        tx._process_one()
+        self.assertEqual((tx.state, tx.order_id, tx.ref_order_sn), ('booked', self.env['sale.order'], order_sn))
+        self.assertFalse(self.alerts(tx))
+        return tx
+
+    def test_fsf_booked_before_the_order_is_applied_when_the_order_arrives(self):  # AC-06
+        sn = '990101LATE0001'
+        tx = self.fsf_before_the_order(sn)
+        order = self.late_order()
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        order._omni_create_mapping(self.shopee_store, sn)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(tx.order_id, order)
+        self.assertEqual(len(self.alerts(tx)), 1)
+        self.assertEqual(self.alerts(tx).summary, f'COD failed delivery: {sn}')
+        # a new synchronization of the same order changes nothing, even after the accountant did the to-do
+        order._omni_create_mapping(self.shopee_store, sn)
+        self.alerts(tx).sudo().action_feedback()
+        order._omni_create_mapping(self.shopee_store, sn)
+        self.assertEqual(self.env['mail.activity'].sudo().search_count([
+            ('res_model', '=', tx._name), ('res_id', '=', tx.id),
+            ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY)]), 0, 'the finished to-do is not raised again')
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+
+    def test_fsf_before_the_order_is_left_alone_for_other_orders(self):  # AC-06
+        for index, payment_type in enumerate(('online', 'unknown', False), start=2):
+            with self.subTest(payment_type=payment_type):
+                sn = f'990101LATE{index:04d}'
+                tx = self.fsf_before_the_order(sn)
+                order = self.late_order(payment_type=payment_type)
+                order._omni_create_mapping(self.shopee_store, sn)
+                self.assertFalse(order.omni_cod_status)
+                self.assertFalse(tx.order_id)
+                self.assertFalse(self.alerts(tx))
+
+    def test_fsf_before_the_order_only_matches_its_own_order(self):  # AC-06
+        tx = self.fsf_before_the_order('990101LATE0010')
+        order = self.late_order()
+        order._omni_create_mapping(self.shopee_store, '990101LATE0011')
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        self.assertFalse(tx.order_id)
+
+    def test_the_order_sync_user_needs_no_wallet_access(self):  # AC-07
+        accountant = new_test_user(
+            self.env, login='cod_late_accountant', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        syncer = new_test_user(
+            self.env, login='cod_late_sync', groups='omni_core.group_omni_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.shopee_store.write({'alert_user_ids': [Command.set(accountant.ids)]})
+        sn = '990101LATE0012'
+        tx = self.fsf_before_the_order(sn)
+        order = self.late_order()
+        self.assertFalse(tx.with_user(syncer).has_access('read'))
+        order.with_user(syncer)._omni_create_mapping(self.shopee_store, sn)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(self.alerts(tx).user_id, accountant)
+
+    def test_late_fsf_is_serialized_with_the_wallet_handler(self):  # AC-06
+        sn = '990101LATE0013'
+        order = self.late_order()
+        locks = type(self.env['omni.shopee.wallet.order.lock'])
+        with patch.object(locks, '_acquire', autospec=True, side_effect=locks._acquire) as lock:
+            order._omni_create_mapping(self.shopee_store, sn)
+        self.assertEqual([call.args[2] for call in lock.call_args_list], [sn])
+
+    def test_migration_links_a_fee_booked_before_its_order(self):  # AC-06
+        spec = importlib.util.spec_from_file_location('wallet_post_failed_delivery_cod_status_late', MIGRATION)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sn = '990101LATE0014'
+        tx = self.fsf_before_the_order(sn)
+        order = self.late_order(payment_type='online')
+        order._omni_create_mapping(self.shopee_store, sn)  # an order imported before COD-01: no hook ran for it
+        order.omni_payment_type = 'cod'  # what the backfill did
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        self.assertEqual(module.link_late_failed_deliveries(self.env, batch=1), 1)
+        self.assertEqual((tx.order_id, order.omni_cod_status), (order, 'failed_loss'))
+        self.assertEqual(module.link_late_failed_deliveries(self.env), 0)
+        self.assertFalse(self.alerts(tx), 'history raises no alert')
+
     def test_user_of_another_company_is_not_alerted(self):  # AC-07
         self.shopee_store.write({'alert_user_ids': [Command.set(self.accountant_b.ids)]})
         _order, tx = self.fsf()
@@ -129,8 +225,7 @@ class TestWalletCod(ShopeeWalletCase):
         spec.loader.exec_module(module)
         order, tx = self.fsf()
         tx._process_one()
-        order.sudo().with_context(tracking_disable=True).write(
-            {'omni_cod_status': 'waiting_release'})  # as before COD-01
+        order._omni_cod_status_internal().write({'omni_cod_status': 'waiting_release'})  # as before COD-01
         before = len(self.alerts(tx))
         self.assertEqual(module.mark_failed_deliveries(self.env, batch=1), 1)
         self.assertEqual(order.omni_cod_status, 'failed_loss')

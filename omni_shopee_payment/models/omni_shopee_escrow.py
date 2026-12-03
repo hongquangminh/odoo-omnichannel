@@ -13,8 +13,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.addons.omni_shopee.exceptions import raise_transient_error
 
 from ..const import (
-    AMOUNT_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY,
-    _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
+    AMOUNT_FIELDS, COD_DERIVED_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES,
+    SKIP_REASONS, UNFREEZE_KEY, _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
 )
 from ..escrow_normalizer import normalize_escrow, post_release_adjustment
 
@@ -121,8 +121,17 @@ class ShopeeEscrow(models.Model):
         # Same two-part grant as _unfreeze_allowed: server-side elevation plus the module sentinel.
         return bool(self.env.su and self.env.context.get(REFUND_EVIDENCE_KEY) is _REFUND_EVIDENCE_GRANT)
 
+    @api.model
+    def _check_cod_fields_not_written(self, vals_list):
+        """The payment type and COD status of an escrow are those of its order, kept by the order's events:
+        no caller writes them here (a stored related field would otherwise take the value and drift)."""
+        if any(name in vals for vals in vals_list for name in COD_DERIVED_FIELDS) or any(
+                f'default_{name}' in self.env.context for name in COD_DERIVED_FIELDS):
+            raise UserError(self.env._('The payment type and COD status of an escrow follow its order.'))
+
     @api.model_create_multi
     def create(self, vals_list):
+        self._check_cod_fields_not_written(vals_list)
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         escrows = super().create(vals_list)
@@ -130,6 +139,7 @@ class ShopeeEscrow(models.Model):
         return escrows
 
     def write(self, vals):
+        self._check_cod_fields_not_written([vals])
         if 'refund_evidence' in vals and not self._refund_evidence_allowed():
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         touched = FROZEN_FIELDS.intersection(vals)

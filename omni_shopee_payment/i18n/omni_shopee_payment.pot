@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 07:02+0000\n"
-"PO-Revision-Date: 2026-12-03 07:02+0000\n"
+"POT-Creation-Date: 2026-12-03 07:34+0000\n"
+"PO-Revision-Date: 2026-12-03 07:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -1462,6 +1462,13 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The COD status follows the escrow and the wallet and cannot be set by hand."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "The Shopee partner must be shared or belong to company %s."
 msgstr ""
@@ -1526,6 +1533,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "The payment entry is missing fee line \"%s\"."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "The payment type and COD status of an escrow follow its order."
 msgstr ""
 
 #. module: omni_shopee_payment

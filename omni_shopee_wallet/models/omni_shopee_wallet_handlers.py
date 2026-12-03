@@ -258,10 +258,11 @@ class OmniShopeeWalletTransaction(models.Model):
         if self.transaction_type == T_FSF and order:
             self._report_cod_failed_delivery(order, ref_sn)
 
-    def _report_cod_failed_delivery(self, order, order_sn):
+    def _report_cod_failed_delivery(self, order, order_sn, sudo_alert=False):
         """A failed-delivery fee on a COD order: its COD is lost. The payment module owns the status (called
         into, never read back); the alert sits on this transaction, which accountants can read, so no store
-        read is needed."""
+        read is needed. ``sudo_alert``: the caller is the order sync, not an accountant: the transaction is
+        judged by the alert's own recipient rules instead of the sync user's rights."""
         self.ensure_one()
         # sudo order: the payment module's public method writes only the status, whoever runs the job.
         cod_orders = order._omni_set_cod_status('failed_loss', reason=self.env._(
@@ -269,9 +270,14 @@ class OmniShopeeWalletTransaction(models.Model):
             'Check the returned goods and the cash on delivery that was not collected.', self.transaction_id))
         if not cod_orders:
             return
+        alerts = self.env['omni.shopee.wallet.alert']
+        tx = self
+        if sudo_alert:
+            # sudo: the order sync user may not read wallet transactions; recipients are validated by the alert.
+            alerts, tx = alerts.sudo(), self.sudo()
         try:
-            self.env['omni.shopee.wallet.alert']._notify(
-                self, ALERT_COD_FAILED_DELIVERY, self.env._('COD failed delivery: %s', order_sn or order.name),
+            alerts._notify(
+                tx, ALERT_COD_FAILED_DELIVERY, self.env._('COD failed delivery: %s', order_sn or order.name),
                 self.env._(
                     'Order %(order)s was a cash on delivery order and Shopee deducted a failed-delivery shipping '
                     'fee of %(amount)s %(currency)s. Check the returned goods and the uncollected COD.',

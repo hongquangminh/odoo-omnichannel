@@ -1841,3 +1841,17 @@ msgid ""
 "orders."
 msgstr ""
 "Tình trạng khoản tiền thu hộ (COD) của đơn hàng này. Chỉ có trên đơn COD."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The COD status follows the escrow and the wallet and cannot be set by hand."
+msgstr ""
+"Trạng thái COD theo escrow và ví Shopee, không thể nhập tay."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "The payment type and COD status of an escrow follow its order."
+msgstr "Loại thanh toán và trạng thái COD của escrow theo đơn hàng của nó."
