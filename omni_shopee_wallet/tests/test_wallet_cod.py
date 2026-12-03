@@ -23,20 +23,28 @@ PAYMENT = WALLET.parent / 'omni_shopee_payment'
 MIGRATION = WALLET / 'migrations' / '20.0.1.0.2' / 'post-failed-delivery-cod-status.py'
 
 
-class TestWalletCod(ShopeeWalletCase):
+class CodWalletCase(ShopeeWalletCase):
+    """What the COD tests share: a wallet transaction from a sample, and the alerts raised on it."""
 
     from_sample = TestWalletEntries.from_sample
     tx_ids = 990101900000000000
+
+    @classmethod
+    def next_tx_id(cls):
+        CodWalletCase.tx_ids += 1
+        return CodWalletCase.tx_ids
 
     def alerts(self, tx):
         return self.env['mail.activity'].sudo().search([
             ('res_model', '=', tx._name), ('res_id', '=', tx.id), ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY)])
 
+
+class TestWalletCod(CodWalletCase):
+
     def fsf(self, payment_type='cod', order_sn=RAW['reason']):
         order = self.make_order(order_sn, 1000)
         order.omni_payment_type = payment_type
-        TestWalletCod.tx_ids += 1
-        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=TestWalletCod.tx_ids)
+        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=self.next_tx_id())
         return order, tx
 
     def test_fsf_on_a_cod_order_is_a_failed_delivery(self):  # AC-06
@@ -98,6 +106,49 @@ class TestWalletCod(ShopeeWalletCase):
         # and no read access to the store was granted by the change
         self.assertFalse(self.env['omni.store'].with_user(accountant).has_access('read'))
 
+    def test_user_of_another_company_is_not_alerted(self):  # AC-07
+        self.shopee_store.write({'alert_user_ids': [Command.set(self.accountant_b.ids)]})
+        _order, tx = self.fsf()
+        tx._process_one()
+        self.assertEqual(tx.state, 'booked')
+        self.assertNotIn(self.accountant_b, self.alerts(tx).user_id)
+
+    def test_wallet_calls_a_public_method_of_payment(self):  # AC-SA2
+        _order, tx = self.fsf()
+        original = SaleOrder._omni_set_cod_status
+        with patch.object(SaleOrder, '_omni_set_cod_status', autospec=True, side_effect=original) as spy:
+            tx._process_one()
+        self.assertEqual(spy.call_count, 1)
+        self.assertEqual(spy.call_args.args[1], 'failed_loss')
+
+    def test_no_reverse_dependency(self):  # AC-SA2
+        manifest = ast.literal_eval((PAYMENT / '__manifest__.py').read_text())
+        self.assertNotIn('omni_shopee_wallet', manifest['depends'])
+        field = self.env['sale.order']._fields['omni_cod_status']
+        self.assertFalse(field.compute)
+        self.assertFalse(field.related)
+        for path in PAYMENT.rglob('*.py'):
+            if 'tests' not in path.parts:
+                self.assertNotIn('omni_shopee_wallet', path.read_text(), path.name)
+
+    def test_migration_marks_existing_failed_deliveries(self):  # AC-06
+        spec = importlib.util.spec_from_file_location('wallet_post_failed_delivery_cod_status', MIGRATION)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        order, tx = self.fsf()
+        tx._process_one()
+        order._omni_cod_status_internal().write({'omni_cod_status': 'waiting_release'})  # as before COD-01
+        before = len(self.alerts(tx))
+        self.assertEqual(module.mark_failed_deliveries(self.env, batch=1), 1)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(len(self.alerts(tx)), before, 'history raises no alert')
+        self.assertEqual(module.mark_failed_deliveries(self.env), 0)
+        module.migrate(self.env.cr, False)
+
+
+class TestWalletCodLateFsf(CodWalletCase):
+    """A failed-delivery fee booked before its order is synchronized (the order import applies it later)."""
+
     def late_order(self, payment_type='cod'):
         """An order synchronized after the wallet booked its FSF: typed at creation, mapped last (as the import)."""
         order = self.env['sale.order'].create({
@@ -112,10 +163,9 @@ class TestWalletCod(ShopeeWalletCase):
 
     def fsf_before_the_order(self, order_sn, text_field='reason'):
         """``text_field``: where Shopee wrote the order SN (the transaction has no ``order_sn`` of its own)."""
-        TestWalletCod.tx_ids += 1
         texts = {'reason': '', 'description': ''}
         texts[text_field] = order_sn
-        tx = self.from_sample(RAW, transaction_id=TestWalletCod.tx_ids, **texts)
+        tx = self.from_sample(RAW, transaction_id=self.next_tx_id(), **texts)
         self.assertFalse(tx.order_sn)
         tx._process_one()
         self.assertEqual((tx.state, tx.order_id, tx.ref_order_sn), ('booked', self.env['sale.order'], order_sn))
@@ -221,42 +271,3 @@ class TestWalletCod(ShopeeWalletCase):
         self.assertEqual((tx.order_id, order.omni_cod_status), (order, 'failed_loss'))
         self.assertEqual(module.link_late_failed_deliveries(self.env), 0)
         self.assertFalse(self.alerts(tx), 'history raises no alert')
-
-    def test_user_of_another_company_is_not_alerted(self):  # AC-07
-        self.shopee_store.write({'alert_user_ids': [Command.set(self.accountant_b.ids)]})
-        _order, tx = self.fsf()
-        tx._process_one()
-        self.assertEqual(tx.state, 'booked')
-        self.assertNotIn(self.accountant_b, self.alerts(tx).user_id)
-
-    def test_wallet_calls_a_public_method_of_payment(self):  # AC-SA2
-        _order, tx = self.fsf()
-        original = SaleOrder._omni_set_cod_status
-        with patch.object(SaleOrder, '_omni_set_cod_status', autospec=True, side_effect=original) as spy:
-            tx._process_one()
-        self.assertEqual(spy.call_count, 1)
-        self.assertEqual(spy.call_args.args[1], 'failed_loss')
-
-    def test_no_reverse_dependency(self):  # AC-SA2
-        manifest = ast.literal_eval((PAYMENT / '__manifest__.py').read_text())
-        self.assertNotIn('omni_shopee_wallet', manifest['depends'])
-        field = self.env['sale.order']._fields['omni_cod_status']
-        self.assertFalse(field.compute)
-        self.assertFalse(field.related)
-        for path in PAYMENT.rglob('*.py'):
-            if 'tests' not in path.parts:
-                self.assertNotIn('omni_shopee_wallet', path.read_text(), path.name)
-
-    def test_migration_marks_existing_failed_deliveries(self):  # AC-06
-        spec = importlib.util.spec_from_file_location('wallet_post_failed_delivery_cod_status', MIGRATION)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        order, tx = self.fsf()
-        tx._process_one()
-        order._omni_cod_status_internal().write({'omni_cod_status': 'waiting_release'})  # as before COD-01
-        before = len(self.alerts(tx))
-        self.assertEqual(module.mark_failed_deliveries(self.env, batch=1), 1)
-        self.assertEqual(order.omni_cod_status, 'failed_loss')
-        self.assertEqual(len(self.alerts(tx)), before, 'history raises no alert')
-        self.assertEqual(module.mark_failed_deliveries(self.env), 0)
-        module.migrate(self.env.cr, False)
