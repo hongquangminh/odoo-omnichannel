@@ -12,6 +12,7 @@ from lxml import etree
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
+from odoo.tools import convert_file
 from odoo.tools.safe_eval import safe_eval
 
 from ..const import ALERT_BREAK, MAX_BULK_RETRY, T_FSF
@@ -222,6 +223,22 @@ class TestWalletUi(ShopeeWalletCase):
         hidden = self.env['ir.ui.menu'].with_user(self.billing).load_menus(False)      # no accounting rights
         for xmlid in MENUS:
             self.assertNotIn(self.env.ref(f'{MODULE}.{xmlid}').id, hidden, f'{xmlid} must stay hidden')
+
+    def test_wallet_sync_menu_upgrade_drops_the_old_accounting_groups(self):
+        """A database upgraded from main still carries the two accounting groups on this menu: reloading the XML the
+        way ``-u`` does must leave base.group_no_one alone, so an accountant who is also an Omnichannel manager no
+        longer sees Wallet Sync with debug off."""
+        menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        accounting = self.env.ref('account.group_account_user') | self.env.ref('account.group_account_manager')
+        menu.group_ids = accounting                                              # the state of the old database
+        self.assertEqual(menu.group_ids, accounting)
+        convert_file(self.env, MODULE, 'views/menus.xml', None, mode='update')
+        menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        self.assertEqual(menu.group_ids, self.env.ref('base.group_no_one'))
+        user = new_test_user(self.env, login='sw_omni_acc_mgr', company_id=self.company.id,
+                             groups='omni_core.group_omni_manager,account.group_account_user')
+        self.assertFalse(user.has_group('base.group_no_one'))
+        self.assertNotIn(menu.id, self.env['ir.ui.menu'].with_user(user).load_menus(False))
 
     def test_menus_visible_to_accounting_manager_without_user_and_omnichannel_groups(self):
         """FC9-01: ``account.group_account_manager`` implies ``group_account_invoice``, not ``group_account_user``.
