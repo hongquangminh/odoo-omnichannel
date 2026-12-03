@@ -8,6 +8,7 @@ from . import test_shopee_return_api  # noqa: F401
 from . import test_shopee_escrow_api  # noqa: F401
 from . import test_shopee_wallet_api  # noqa: F401
 from . import test_shopee_order_parser  # noqa: F401
+from . import test_payment_type  # noqa: F401
 from . import test_order_sweep  # noqa: F401
 from . import test_ship_cutoff_decide  # noqa: F401
 from . import test_ship_cutoff_api  # noqa: F401

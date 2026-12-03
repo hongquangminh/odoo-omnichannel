@@ -55,6 +55,10 @@ class ShopeeEscrow(models.Model):
              'wallet movement, not of this settlement.')
 
     return_order_sn_list = fields.Char()
+    omni_payment_type = fields.Selection(
+        related='order_id.omni_payment_type', store=True, index=True, string='Payment Type')
+    omni_payment_method = fields.Char(related='order_id.omni_payment_method', string='Channel Payment Method')
+    omni_cod_status = fields.Selection(related='order_id.omni_cod_status', store=True, string='COD Status')
     raw_data = fields.Json(groups='account.group_account_user')
     refund_evidence = fields.Json(readonly=True, copy=False,
                                   help="Latest refund evidence fetched after settlement; never changes the booking.")
@@ -121,7 +125,9 @@ class ShopeeEscrow(models.Model):
     def create(self, vals_list):
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
-        return super().create(vals_list)
+        escrows = super().create(vals_list)
+        escrows.sudo().order_id._omni_refresh_cod_status()
+        return escrows
 
     def write(self, vals):
         if 'refund_evidence' in vals and not self._refund_evidence_allowed():
@@ -133,7 +139,12 @@ class ShopeeEscrow(models.Model):
                 raise UserError(self.env._(
                     'Escrow %(sn)s is settled: cannot edit %(fields)s.',
                     sn=', '.join(frozen.mapped('order_sn')), fields=', '.join(sorted(touched))))
-        return super().write(vals)
+        # COD status event: an escrow settled, unsettled or linked to another order moves its order(s) on
+        orders = self.sudo().order_id if {'state', 'order_id'}.intersection(vals) else self.env['sale.order']
+        result = super().write(vals)
+        if orders or 'order_id' in vals:
+            (orders | self.sudo().order_id)._omni_refresh_cod_status()
+        return result
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_settled(self):

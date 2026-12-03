@@ -23,4 +23,49 @@
             </xpath>
         </field>
     </record>
+
+    <record id="view_order_list_omni_cod_status" model="ir.ui.view">
+        <field name="name">sale.order.list.omni.cod.status</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.sale_order_tree"/>
+        <field name="arch" type="xml">
+            <field name="omni_payment_type" position="after">
+                <field name="omni_cod_status" optional="show"
+                       decoration-warning="omni_cod_status == 'waiting_release'"
+                       decoration-danger="omni_cod_status == 'failed_loss'"
+                       decoration-success="omni_cod_status == 'released'"
+                       decoration-muted="omni_cod_status == 'cancelled'"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_order_form_omni_cod_status" model="ir.ui.view">
+        <field name="name">sale.order.form.omni.cod.status</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <field name="omni_payment_type" position="after">
+                <field name="omni_cod_status" readonly="1" invisible="not omni_cod_status"
+                       decoration-danger="omni_cod_status == 'failed_loss'"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_order_search_omni_cod_status" model="ir.ui.view">
+        <field name="name">sale.order.search.omni.cod.status</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <filter name="omni_payment_online" position="after">
+                <filter name="omni_cod_waiting" string="COD Waiting for Release"
+                        domain="[('omni_cod_status', '=', 'waiting_release')]"/>
+                <filter name="omni_cod_failed" string="COD Failed Delivery / Loss"
+                        domain="[('omni_cod_status', '=', 'failed_loss')]"/>
+            </filter>
+            <filter name="omni_group_payment_type" position="after">
+                <filter name="omni_group_cod_status" string="COD Status"
+                        context="{'group_by': 'omni_cod_status'}"/>
+            </filter>
+        </field>
+    </record>
 </odoo>

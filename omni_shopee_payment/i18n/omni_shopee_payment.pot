@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 10:34+0000\n"
-"PO-Revision-Date: 2026-12-02 10:34+0000\n"
+"POT-Creation-Date: 2026-12-03 07:02+0000\n"
+"PO-Revision-Date: 2026-12-03 07:02+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -133,6 +133,29 @@ msgid "Buyer Paid Shipping Fee"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
+msgid "COD"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_search_omni_cod_status
+msgid "COD Failed Delivery / Loss"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__omni_cod_status
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_sale_order__omni_cod_status
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_search_omni_cod_status
+msgid "COD Status"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_search_omni_cod_status
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
+msgid "COD Waiting for Release"
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_reason_wizard_form
 msgid "Cancel"
 msgstr ""
@@ -146,6 +169,11 @@ msgstr ""
 #: model:ir.model.fields.selection,name:omni_shopee_payment.selection__omni_shopee_escrow_reason_wizard__action__cancel
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_form
 msgid "Cancel Settlement"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields.selection,name:omni_shopee_payment.selection__sale_order__omni_cod_status__cancelled
+msgid "Cancelled"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -179,6 +207,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Cannot settle: %s"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__omni_payment_method
+msgid "Channel Payment Method"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -404,6 +437,11 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_kanban_payment
 msgid "Escrow to review"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields.selection,name:omni_shopee_payment.selection__sale_order__omni_cod_status__failed_loss
+msgid "Failed Delivery / Loss"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -707,6 +745,11 @@ msgid "Omnichannel and accounting permissions are required to fetch escrow."
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
+msgid "Online / Prepaid"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Only accounting managers may perform this action."
@@ -773,6 +816,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Payment %s did not generate a posted entry."
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__omni_payment_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
+msgid "Payment Type"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -877,6 +926,11 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__release_time
 msgid "Release Time"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields.selection,name:omni_shopee_payment.selection__sale_order__omni_cod_status__released
+msgid "Released to Wallet"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1553,6 +1607,19 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__voucher_from_shopee
 msgid "Voucher From Shopee"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields.selection,name:omni_shopee_payment.selection__sale_order__omni_cod_status__waiting_release
+msgid "Waiting for Release"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow__omni_cod_status
+#: model:ir.model.fields,help:omni_shopee_payment.field_sale_order__omni_cod_status
+msgid ""
+"Where the cash on delivery collected for this order stands. Only set on COD "
+"orders."
 msgstr ""
 
 #. module: omni_shopee_payment

@@ -12,6 +12,8 @@
                 <field name="fee_total"/>
                 <field name="difference"/>
                 <field name="state"/>
+                <field name="omni_payment_type" optional="show"/>
+                <field name="omni_cod_status" optional="show"/>
                 <field name="skip_reason" optional="hide"/>
                 <field name="currency_id" column_invisible="1"/>
             </list>
@@ -30,8 +32,17 @@
                 <filter name="posted" string="Settled" domain="[('state', '=', 'posted')]"/>
                 <filter name="post_release_return" string="Return After Settlement"
                         domain="[('post_release_return', '=', True)]"/>
+                <separator/>
+                <filter name="omni_payment_cod" string="COD" domain="[('omni_payment_type', '=', 'cod')]"/>
+                <filter name="omni_payment_online" string="Online / Prepaid"
+                        domain="[('omni_payment_type', '=', 'online')]"/>
+                <filter name="omni_cod_waiting" string="COD Waiting for Release"
+                        domain="[('omni_cod_status', '=', 'waiting_release'),
+                                 ('state', 'in', ('pending', 'ready', 'to_review'))]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_payment_type" string="Payment Type"
+                            context="{'group_by': 'omni_payment_type'}"/>
                 </group>
             </search>
         </field>
@@ -61,6 +72,9 @@
                         <group>
                             <field name="store_id" readonly="1"/>
                             <field name="order_id" readonly="1"/>
+                            <field name="omni_payment_type" readonly="1"/>
+                            <field name="omni_payment_method" readonly="1" invisible="not omni_payment_method"/>
+                            <field name="omni_cod_status" readonly="1" invisible="not omni_cod_status"/>
                             <field name="release_time" readonly="1"/>
                             <field name="skip_reason" readonly="1" invisible="state != 'skipped'"/>
                             <field name="review_reason" readonly="1" invisible="not review_reason"/>

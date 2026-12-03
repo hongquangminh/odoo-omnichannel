@@ -9,7 +9,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import html2plaintext, plaintext2html
 
-from ..const import SHOPEE_NO_GOODS_LOGISTICS
+from ..const import COD_STATUSES, SHOPEE_NO_GOODS_LOGISTICS
 
 _logger = logging.getLogger(__name__)
 BUSINESS_ERRORS = (UserError, ValidationError, AccessError)
@@ -22,11 +22,75 @@ class SaleOrder(models.Model):
 
     omni_shopee_escrow_ids = fields.One2many('omni.shopee.escrow', 'order_id', string='Shopee Escrow')
     omni_shopee_escrow_count = fields.Integer(compute='_compute_omni_shopee_escrow_count')
+    # Stored and event-driven, not computed: the wallet module (which depends on this one) reports failed
+    # deliveries through _omni_set_cod_status, so there is no @api.depends across the module boundary.
+    omni_cod_status = fields.Selection(
+        COD_STATUSES, string='COD Status', index=True, copy=False, readonly=True,
+        help='Where the cash on delivery collected for this order stands. Only set on COD orders.')
 
     @api.depends('omni_shopee_escrow_ids')
     def _compute_omni_shopee_escrow_count(self):
         for order in self:
             order.omni_shopee_escrow_count = len(order.omni_shopee_escrow_ids)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        orders = super().create(vals_list)
+        orders._omni_refresh_cod_status()
+        return orders
+
+    def write(self, vals):
+        result = super().write(vals)
+        if 'state' in vals or 'omni_payment_type' in vals:
+            self._omni_refresh_cod_status()
+        return result
+
+    def _omni_cod_status_target(self, released):
+        """The status the order's own facts give; ``released``: an escrow of the order is settled."""
+        self.ensure_one()
+        if self.omni_payment_type != 'cod':
+            return False
+        if self.omni_cod_status == 'failed_loss':
+            return 'failed_loss'  # only an FSF reported by the wallet sets it, and nothing here undoes it
+        if self.state == 'cancel':
+            return 'cancelled'
+        if self.state != 'sale':
+            return False
+        return 'released' if released else 'waiting_release'
+
+    def _omni_refresh_cod_status(self):
+        """Event hook: recompute the COD status of these orders from the order and its settled escrows.
+
+        Called when an order is created, confirmed, cancelled or classified, and when one of its escrows is
+        settled, unsettled or linked. Written with sudo: accountants settle escrows without write access to
+        sale orders, and only this one technical field is touched."""
+        orders = self.sudo().filtered(lambda order: order.omni_payment_type == 'cod' or order.omni_cod_status)
+        if not orders:
+            return
+        settled = {order.id for [order] in self.env['omni.shopee.escrow'].sudo()._read_group(
+            [('order_id', 'in', orders.ids), ('state', '=', 'posted')], ['order_id'])}
+        by_status = {}
+        for order in orders:
+            target = order._omni_cod_status_target(order.id in settled)
+            if order.omni_cod_status != target:
+                by_status[target] = by_status.get(target, self.browse()) | order
+        for status, group in by_status.items():
+            group.with_context(tracking_disable=True).write({'omni_cod_status': status})
+
+    def _omni_set_cod_status(self, value, reason=None):
+        """Set the COD status of the COD orders among ``self`` and return them (empty: nothing to track).
+
+        Public entry for modules built on top of this one (the Shopee wallet reports failed deliveries here).
+        Orders that are not COD keep no status. ``reason`` is noted on the order when the status changes."""
+        if value not in dict(COD_STATUSES):
+            raise ValueError(f'Unknown COD status {value!r}')
+        orders = self.sudo().filtered(lambda order: order.omni_payment_type == 'cod')
+        changed = orders.filtered(lambda order: order.omni_cod_status != value)
+        changed.with_context(tracking_disable=True).write({'omni_cod_status': value})
+        if reason:
+            for order in changed:
+                order.message_post(body=reason)
+        return orders
 
     def _shopee_is_return(self):
         self.ensure_one()

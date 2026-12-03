@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sale_order_list_omni_payment_type" model="ir.ui.view">
+        <field name="name">sale.order.list.omni.payment.type</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.sale_order_tree"/>
+        <field name="arch" type="xml">
+            <field name="state" position="after">
+                <field name="omni_payment_type" optional="show"
+                       decoration-warning="omni_payment_type == 'cod'"
+                       decoration-muted="omni_payment_type == 'unknown'"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_sale_order_form_omni_payment_type" model="ir.ui.view">
+        <field name="name">sale.order.form.omni.payment.type</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <field name="client_order_ref" position="after">
+                <field name="omni_payment_type" readonly="1" invisible="not omni_payment_type"
+                       decoration-warning="omni_payment_type == 'cod'"/>
+                <field name="omni_payment_method" readonly="1" invisible="not omni_payment_method"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_sale_order_search_omni_payment_type" model="ir.ui.view">
+        <field name="name">sale.order.search.omni.payment.type</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='filter_activities_my']" position="before">
+                <filter name="omni_payment_cod" string="COD" domain="[('omni_payment_type', '=', 'cod')]"/>
+                <filter name="omni_payment_online" string="Online / Prepaid"
+                        domain="[('omni_payment_type', '=', 'online')]"/>
+                <separator/>
+            </xpath>
+            <xpath expr="//group" position="inside">
+                <filter name="omni_group_payment_type" string="Payment Type"
+                        context="{'group_by': 'omni_payment_type'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

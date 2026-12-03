@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Core",
     "summary": "Core framework for omnichannel e-commerce integration",
-    "version": "20.0.1.1.0",
+    "version": "20.0.1.2.0",
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",
@@ -24,6 +24,7 @@
         "views/omni_store_location_views.xml",
         "views/omni_input_record_views.xml",
         "views/omni_order_state_views.xml",
+        "views/sale_order_views.xml",
         "views/menus.xml",
     ],
     "application": True,

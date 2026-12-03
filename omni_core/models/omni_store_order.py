@@ -3,6 +3,8 @@
 # pylint: disable=too-many-locals,too-many-branches,too-many-statements,consider-merging-classes-inherited
 """Order builder implementation from normalized order dictionary contract."""
 from datetime import datetime
+import logging
+
 from dateutil import parser
 import pytz
 
@@ -11,6 +13,9 @@ from odoo.fields import Command
 from odoo.tools.float_utils import float_round
 
 from ..exceptions import OmniError, OmniProductNotFound
+from .sale_order import OMNI_PAYMENT_TYPES
+
+_logger = logging.getLogger(__name__)
 
 
 class OmniStore(models.Model):
@@ -116,6 +121,15 @@ class OmniStore(models.Model):
             })
         return carrier
 
+    def _omni_payment_type_from(self, data: dict):
+        """The payment type a channel parser classified, or False when absent or not a known value."""
+        payment_type = data.get("payment_type")
+        if payment_type in dict(OMNI_PAYMENT_TYPES):
+            return payment_type
+        if payment_type:
+            _logger.warning("Order %s: ignoring unknown payment_type %r.", data.get("id"), payment_type)
+        return False
+
     def _omni_prepare_order_vals(self, data: dict) -> dict:
         """Prepare values dictionary for creating sale.order."""
         self.ensure_one()
@@ -151,6 +165,7 @@ class OmniStore(models.Model):
             "omni_external_ref": ref,
             "client_order_ref": ref,
             "omni_payment_method": str(data.get("payment_method") or "") if data.get("payment_method") else False,
+            "omni_payment_type": self._omni_payment_type_from(data),
         }
 
         if self.warehouse_id:

@@ -81,6 +81,7 @@ An order dictionary conforming to this contract contains the following keys:
   ],
   "amount_total": 460000.0,
   "payment_method": "ShopeePay",
+  "payment_type": "online",
   "status": "READY_TO_SHIP",
   "status_time": "2026-11-04 10:35:00",
   "is_cancelled": false,
@@ -111,6 +112,7 @@ An order dictionary conforming to this contract contains the following keys:
 | `discounts` | `list[dict]` | No | Order-level discount lines (e.g. seller-funded vouchers). |
 | `amount_total` | `float` | Yes | Final order total amount charged to the buyer. |
 | `payment_method` | `str` | No | Payment method label (e.g. `"COD"`, `"ShopeePay"`). |
+| `payment_type` | `str` | No | Classification assigned by the channel parser: `"cod"`, `"online"` or `"unknown"`. Absent or any other value leaves `sale.order.omni_payment_type` empty (not classified). |
 | `status` | `str` | Yes | Channel status code (e.g. `"READY_TO_SHIP"`, `"CANCELLED"`). |
 | `status_time` | `datetime` or `str` or `None` | No | UTC naive timestamp when external status was updated. |
 | `is_cancelled` | `bool` | Yes | `True` if order has been cancelled on the external channel. |

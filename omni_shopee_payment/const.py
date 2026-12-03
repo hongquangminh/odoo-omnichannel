@@ -27,6 +27,14 @@ AMOUNT_FIELDS = (
     'voucher_from_seller', 'voucher_from_shopee', 'coins', 'buyer_paid_shipping_fee', 'seller_return_refund',
 )
 
+# COD collection tracking on sale.order (COD-01). Event-driven: see SaleOrder._omni_refresh_cod_status.
+COD_STATUSES = [
+    ('waiting_release', 'Waiting for Release'),
+    ('released', 'Released to Wallet'),
+    ('failed_loss', 'Failed Delivery / Loss'),
+    ('cancelled', 'Cancelled'),
+]
+
 ESCROW_STATES = [
     ('pending', 'Not Released'),
     ('ready', 'Ready'),

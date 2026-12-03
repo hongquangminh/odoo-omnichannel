@@ -1,0 +1,139 @@
+# License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name,line-too-long
+"""COD-01: a failed-delivery fee (FSF) on a COD order marks its COD lost and alerts the accountants."""
+import ast
+import importlib.util
+from pathlib import Path
+from unittest.mock import patch
+
+from odoo.addons.omni_shopee_payment.models.sale_order import (  # pylint: disable=import-error,no-name-in-module
+    SaleOrder,
+)
+from odoo.fields import Command
+from odoo.tests.common import new_test_user
+
+from ..const import ALERT_COD_FAILED_DELIVERY, T_FSF
+from .common import ShopeeWalletCase
+from .test_wallet_entries import TestWalletEntries
+from .wallet_fixtures import WALLET_SAMPLES
+
+RAW = WALLET_SAMPLES[T_FSF][0]
+WALLET = Path(__file__).resolve().parents[1]
+PAYMENT = WALLET.parent / 'omni_shopee_payment'
+MIGRATION = WALLET / 'migrations' / '20.0.1.0.2' / 'post-failed-delivery-cod-status.py'
+
+
+class TestWalletCod(ShopeeWalletCase):
+
+    from_sample = TestWalletEntries.from_sample
+    tx_ids = 990101900000000000
+
+    def alerts(self, tx):
+        return self.env['mail.activity'].sudo().search([
+            ('res_model', '=', tx._name), ('res_id', '=', tx.id), ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY)])
+
+    def fsf(self, payment_type='cod', order_sn=RAW['reason']):
+        order = self.make_order(order_sn, 1000)
+        order.omni_payment_type = payment_type
+        TestWalletCod.tx_ids += 1
+        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=TestWalletCod.tx_ids)
+        return order, tx
+
+    def test_fsf_on_a_cod_order_is_a_failed_delivery(self):  # AC-06
+        order, tx = self.fsf()
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        tx._process_one()
+        self.assertEqual(tx.state, 'booked')
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        alert = self.alerts(tx)
+        self.assertEqual(len(alert), 1)
+        self.assertTrue(any('Failed delivery' in (body or '') for body in order.message_ids.mapped('body')))
+
+    def test_reprocessing_does_not_alert_twice(self):  # AC-06
+        order, tx = self.fsf()
+        tx._process_one()
+        tx._process_one()
+        self.assertEqual(len(self.alerts(tx)), 1)
+        # the handler reporting twice (a retry after a crash) still leaves one open activity
+        tx._report_cod_failed_delivery(order, RAW['reason'])
+        self.assertEqual(len(self.alerts(tx)), 1)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+
+    def test_online_and_unclassified_orders_are_left_alone(self):  # AC-06
+        for index, payment_type in enumerate(('online', 'unknown', False), start=1):
+            with self.subTest(payment_type=payment_type):
+                order, tx = self.fsf(payment_type=payment_type, order_sn=f'990101NOCOD{index:03d}')
+                tx._process_one()
+                self.assertEqual((tx.state, tx.order_id), ('booked', order))
+                self.assertFalse(order.omni_cod_status)
+                self.assertFalse(self.alerts(tx))
+
+    def test_fsf_without_a_known_order_books_as_before(self):  # AC-06
+        tx = self.from_sample(RAW, description='')
+        tx._process_one()
+        self.assertEqual((tx.state, bool(tx.order_id)), ('booked', False))
+        self.assertFalse(self.alerts(tx))
+
+    def test_other_transaction_types_do_not_touch_the_status(self):  # AC-06
+        order = self.make_order(RAW['reason'], 1000)
+        order.omni_payment_type = 'cod'
+        tx = self.from_sample(RAW, description='')
+        tx.transaction_type = 'ADJUSTMENT_CENTER_ADD'
+        tx._process_one()
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+
+    def test_accountant_without_store_access_receives_the_alert(self):  # AC-07
+        accountant = new_test_user(
+            self.env, login='cod_alert_accountant', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.shopee_store.write({'alert_user_ids': [Command.set(accountant.ids)]})
+        order, tx = self.fsf()
+        self.assertFalse(self.env['omni.store'].with_user(accountant).has_access('read'))
+        # the accountant runs the processing: no AccessError on the order or on the store
+        tx.with_user(accountant)._process_one()
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        alert = self.alerts(tx)
+        self.assertEqual(alert.user_id, accountant)
+        self.assertTrue(tx.with_user(accountant).has_access('read'))
+        # and no read access to the store was granted by the change
+        self.assertFalse(self.env['omni.store'].with_user(accountant).has_access('read'))
+
+    def test_user_of_another_company_is_not_alerted(self):  # AC-07
+        self.shopee_store.write({'alert_user_ids': [Command.set(self.accountant_b.ids)]})
+        _order, tx = self.fsf()
+        tx._process_one()
+        self.assertEqual(tx.state, 'booked')
+        self.assertNotIn(self.accountant_b, self.alerts(tx).user_id)
+
+    def test_wallet_calls_a_public_method_of_payment(self):  # AC-SA2
+        _order, tx = self.fsf()
+        original = SaleOrder._omni_set_cod_status
+        with patch.object(SaleOrder, '_omni_set_cod_status', autospec=True, side_effect=original) as spy:
+            tx._process_one()
+        self.assertEqual(spy.call_count, 1)
+        self.assertEqual(spy.call_args.args[1], 'failed_loss')
+
+    def test_no_reverse_dependency(self):  # AC-SA2
+        manifest = ast.literal_eval((PAYMENT / '__manifest__.py').read_text())
+        self.assertNotIn('omni_shopee_wallet', manifest['depends'])
+        field = self.env['sale.order']._fields['omni_cod_status']
+        self.assertFalse(field.compute)
+        self.assertFalse(field.related)
+        for path in PAYMENT.rglob('*.py'):
+            if 'tests' not in path.parts:
+                self.assertNotIn('omni_shopee_wallet', path.read_text(), path.name)
+
+    def test_migration_marks_existing_failed_deliveries(self):  # AC-06
+        spec = importlib.util.spec_from_file_location('wallet_post_failed_delivery_cod_status', MIGRATION)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        order, tx = self.fsf()
+        tx._process_one()
+        order.sudo().with_context(tracking_disable=True).write(
+            {'omni_cod_status': 'waiting_release'})  # as before COD-01
+        before = len(self.alerts(tx))
+        self.assertEqual(module.mark_failed_deliveries(self.env, batch=1), 1)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(len(self.alerts(tx)), before, 'history raises no alert')
+        self.assertEqual(module.mark_failed_deliveries(self.env), 0)
+        module.migrate(self.env.cr, False)

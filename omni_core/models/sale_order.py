@@ -3,6 +3,12 @@
 """Omnichannel extensions for sale.order and sale.order.line."""
 from odoo import fields, models
 
+OMNI_PAYMENT_TYPES = [
+    ("cod", "COD"),
+    ("online", "Online / Prepaid"),
+    ("unknown", "Unknown"),
+]
+
 
 class SaleOrder(models.Model):
     """Extend sale.order with omnichannel store, external ref, and error tracking."""
@@ -24,6 +30,14 @@ class SaleOrder(models.Model):
     )
     omni_payment_method = fields.Char(
         string="Channel Payment Method",
+        copy=False,
+    )
+    # No default on purpose: False is "not classified" (non-omnichannel order, or not parsed/backfilled yet),
+    # while "unknown" is a classification a channel parser assigns explicitly.
+    omni_payment_type = fields.Selection(
+        OMNI_PAYMENT_TYPES,
+        string="Payment Type",
+        index=True,
         copy=False,
     )
     omni_state_error = fields.Text(
