@@ -13,3 +13,4 @@ from . import test_escrow_cron  # noqa: F401
 from . import test_review_regressions  # noqa: F401
 from . import test_store_overview  # noqa: F401
 from . import test_i18n  # noqa: F401
+from . import test_refund_evidence_grant  # noqa: F401
