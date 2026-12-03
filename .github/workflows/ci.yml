@@ -263,7 +263,7 @@ jobs:
         run: |
           cat /tmp/odoo.log
           status=0
-          for spec in omni_core:296 omni_shopee_return:122 omni_shopee_payment:247 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:365 omni_shopee_wallet:340; do
+          for spec in omni_core:296 omni_shopee_return:122 omni_shopee_payment:263 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:365 omni_shopee_wallet:340; do
             bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
           done
           python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1

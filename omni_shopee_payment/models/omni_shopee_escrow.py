@@ -13,7 +13,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.addons.omni_shopee.exceptions import raise_transient_error
 
 from ..const import (
-    AMOUNT_FIELDS, ESCROW_STATES, FROZEN_FIELDS, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY, _UNFREEZE_GRANT,
+    AMOUNT_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY,
+    _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
 )
 from ..escrow_normalizer import normalize_escrow, post_release_adjustment
 
@@ -112,6 +113,10 @@ class ShopeeEscrow(models.Model):
         # Only the internal settlement path may unlock a posted escrow.
         return self.sudo().with_context(**{UNFREEZE_KEY: _UNFREEZE_GRANT})
 
+    def _refund_evidence_allowed(self):
+        # Same two-part grant as _unfreeze_allowed: server-side elevation plus the module sentinel.
+        return bool(self.env.su and self.env.context.get(REFUND_EVIDENCE_KEY) is _REFUND_EVIDENCE_GRANT)
+
     @api.model_create_multi
     def create(self, vals_list):
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
@@ -119,8 +124,7 @@ class ShopeeEscrow(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        if 'refund_evidence' in vals and not (
-                self.env.su and self.env.context.get('shopee_refund_evidence_update')):
+        if 'refund_evidence' in vals and not self._refund_evidence_allowed():
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         touched = FROZEN_FIELDS.intersection(vals)
         if touched and not self._unfreeze_allowed():
@@ -216,7 +220,7 @@ class ShopeeEscrow(models.Model):
         self._lock_row()
         if self.state == 'posted' and detail.get('order_sn') == self.order_sn:
             # Only sync writes fresh refund evidence; booking stays frozen.
-            self.sudo().with_context(shopee_refund_evidence_update=True).write({'refund_evidence': detail})
+            self.sudo().with_context(**{REFUND_EVIDENCE_KEY: _REFUND_EVIDENCE_GRANT}).write({'refund_evidence': detail})
 
     def _proves_listed_refunds(self, return_sns, refunded, kind):
         self.ensure_one()

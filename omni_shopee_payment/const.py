@@ -47,6 +47,9 @@ UNFREEZE_KEY = 'shopee_escrow_unfreeze'
 # RPC context, but it cannot reproduce this ``object()``. Every site that sets or checks the key must use this
 # exact object (``is _UNFREEZE_GRANT``), so nothing serializes it.
 _UNFREEZE_GRANT = object()
+# Same rule for the refund evidence the Shopee sync refreshes on a posted escrow (``_refresh_refund_evidence``).
+REFUND_EVIDENCE_KEY = 'shopee_refund_evidence_update'
+_REFUND_EVIDENCE_GRANT = object()
 FROZEN_FIELDS = frozenset(
     {'state', 'raw_data', 'release_time', 'line_ids', 'difference', 'receivable_at_check', 'settlement_type',
      'settlement_id', 'payment_id', 'reconciled_line_ids', 'currency_id', 'order_id', 'order_sn',
