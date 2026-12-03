@@ -1,0 +1,22 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-xml
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+
+  - repo: https://github.com/pycqa/flake8
+    rev: 7.3.0
+    hooks:
+      - id: flake8
+        args: ['--select=E9,F63,F7,F82']
+        exclude: /migrations/
+
+  - repo: local
+    hooks:
+      - id: odoo-manifest
+        name: Check Odoo manifests
+        entry: python3 .github/scripts/check_manifest.py
+        language: system
+        files: (^|/)__manifest__\.py$

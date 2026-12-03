@@ -24,9 +24,11 @@ Lazy về giải pháp, không lazy về việc đọc hiểu: phải đọc cod
 
 Logic có rẽ nhánh, vòng lặp, liên quan tiền hoặc bảo mật: để lại ít nhất 1 test nhỏ, viết test fail trước khi sửa và pass sau khi sửa (không tự chỉnh số kỳ vọng cho khớp kết quả — gặp sai lệch thì dừng và báo cáo).
 
-Khi thêm test Odoo, phải chạy trên DB sạch, đọc số thực tế ở `odoo.tests.stats` và nâng `min_tests` tương ứng trong `.github/workflows/ci.yml` (kể cả job cài riêng `omni_core`). Không hạ cổng log để che test bị mất hoặc không chạy. Thống kê Odoo 20 tính cả `setUpClass` và `tearDownClass`.
+Khi thêm test Odoo, phải chạy trên DB sạch, đọc số thực tế ở `odoo.tests.stats` và nâng `min_tests` tương ứng trong `.github/min_tests.json` (ngưỡng `omni_core` dùng chung cho job cài riêng và job liên module). Không hạ cổng log để che test bị mất hoặc không chạy. Thống kê Odoo 20 tính cả `setUpClass` và `tearDownClass`.
 
 Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, rủi ro nào người đọc cần biết.
+
+Dùng `pre-commit install` để chạy tự động các kiểm tra nhanh XML, manifest, khoảng trắng và flake8 khi commit.
 
 ## Checklist review (QA từng task, SA toàn branch)
 

@@ -8,6 +8,7 @@ by method name, never by class name alone, on the two line shapes of Odoo 20::
     ... INFO <db> odoo.addons.<module>.tests.<file>: Starting <Class>.<method> ...
     ... INFO <db> odoo.addons.<module>.tests.<file>: skipped <Class>.<method> : <reason>
 """
+import os
 from pathlib import Path
 import re
 import sys
@@ -43,7 +44,18 @@ def main(argv):
     if not path.is_file():
         print(f'Error: log file {path} not found', file=sys.stderr)
         return 2
-    problems = check_log(path.read_text(errors='replace'))
+    text = path.read_text(errors='replace')
+    problems = []
+    rows = ['| Required test | Result |', '| --- | --- |']
+    for name in CROSS_MODULE_TESTS:
+        diagnostics = check_log(text, (name,))
+        problems.extend(diagnostics)
+        result = diagnostics[0].split(':', 1)[0] if diagnostics else 'PASS'
+        rows.append(f'| {name} | {result} |')
+
+    if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+        with Path(summary).open('a') as stream:
+            stream.write('### Required cross-module tests\n\n' + '\n'.join(rows) + '\n\n')
     if problems:
         print('Cross-module tests did not run:\n' + '\n'.join(problems), file=sys.stderr)
         return 1

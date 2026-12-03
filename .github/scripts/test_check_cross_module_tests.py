@@ -1,4 +1,5 @@
 """Exercise the cross-module log gate without loading Odoo."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -61,6 +62,23 @@ class TestCrossModuleLogGate(unittest.TestCase):
         name = CROSS_MODULE_TESTS[0]
         result = self.run_checker(self.full_log().replace(f'Starting {name} ...', f'Starting {name}_v2 ...'))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_summary_distinguishes_passed_missing_and_skipped(self):
+        passed, missing, skip = CROSS_MODULE_TESTS
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / 'odoo.log'
+            log.write_text(started(passed) + started(skip) + skipped(skip))
+            summary = Path(directory) / 'summary'
+            result = subprocess.run(
+                [sys.executable, str(CHECKER), str(log)],
+                env={**os.environ, 'GITHUB_STEP_SUMMARY': str(summary)},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            report = summary.read_text()
+            self.assertIn(f'| {passed} | PASS |', report)
+            self.assertIn(f'| {missing} | MISSING |', report)
+            self.assertIn(f'| {skip} | SKIPPED |', report)
 
     def test_a_missing_log_file_is_an_error(self):
         result = subprocess.run(
