@@ -71,6 +71,29 @@ A PR may be merged only when all of the following hold, even with manual approva
 
 **After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, and compare the tree of that merge commit with the expected tree built by applying the reviewed head PR's changes onto the merge commit's first parent (`<merge_commit>^1`). Record both tree SHAs and the comparison result — match or mismatch — and state it if they differ. Then report the CI run on `main` per job.
 
+## Cổng quét dữ liệu thật (GATE-01)
+
+Mọi PR thêm test, fixture, tài liệu hoặc bản dịch phải chạy `.github/scripts/scan_real_data.py` trước khi báo "đã quét". Script so **chỉ các dòng thêm vào** của diff với literal của codebase tham chiếu riêng tư (hệ thống thật mà module được port từ đó), theo hai tập:
+
+- **Tập A (định danh):** chuỗi dạng định danh (từ 12 ký tự `[A-Za-z0-9_-]`, có ít nhất một chữ số) có trong cả diff và nguồn; mọi số từ 15 chữ số không bắt đầu bằng tiền tố giả lập `990101` (mã đơn, mã giao dịch). Tên shop không tự bắt được: đưa vào `--deny-file`.
+- **Tập B (số liệu ví):** số từ 4 chữ số (trừ danh sách tầm thường) có trong cả diff và nguồn (số tiền, số dư, mã tham chiếu nội bộ), cộng mọi giá trị trong `--deny-file`.
+
+Cách chạy (nguồn tham chiếu nằm ngoài repo, không bao giờ commit):
+
+```bash
+export OMNI_REAL_DATA_REPO=<đường dẫn repo nguồn> OMNI_REAL_DATA_REV=<commit>
+export OMNI_REAL_DATA_PATTERN='(^|/)integration_shopee_(wallet|invoice|payment)/.*\.py$'   # file nguồn cần đọc
+python3 .github/scripts/scan_real_data.py --base origin/main            # diff base...HEAD
+python3 .github/scripts/scan_real_data.py --worktree                    # thay đổi chưa commit
+```
+
+Tuỳ chọn: `--deny-file` (giá trị thật cấm, đặt ngoài repo), `--allow-file` (false positive đã duyệt), `--all-identifiers` (bỏ điều kiện có chữ số, dùng cho diff sửa nhỏ), `--show-values` (chỉ trên terminal máy mình).
+
+- Exit `0` sạch; `1` có dữ liệu thật; `2` **không chạy được** (thiếu nguồn, base sai) — không bao giờ coi `2` là sạch.
+- Đầu ra che giá trị (2 ký tự đầu, độ dài, sha1) vì kết quả được dán vào PR. Không dán giá trị thật vào PR, issue hay báo cáo (xem `SECURITY.md`).
+- Báo cáo ghi: base, commit nguồn, số dòng đã quét, số hit từng tập. Bản quét hẹp hơn (tự viết lại, bỏ tập A hoặc B) không thay được script này; muốn đổi phạm vi thì sửa script trong PR có duyệt, đừng xoá.
+- Test của script: `python3 .github/scripts/test_scan_real_data.py`.
+
 ## Code Review Rules
 
 Every reviewer, human or agent, checks these groups and names the group in each finding. Security is a separate pass that follows `SECURITY.md`.
