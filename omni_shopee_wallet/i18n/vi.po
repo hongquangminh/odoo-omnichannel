@@ -1353,8 +1353,8 @@ msgid ""
 "different values. Such a break cannot be accepted: the sync would stop at "
 "the same transaction again."
 msgstr ""
-"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác. "
-"Không thể chấp nhận đứt chuỗi loại này: đồng bộ sẽ lại dừng ở chính giao "
+"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác."
+" Không thể chấp nhận đứt chuỗi loại này: đồng bộ sẽ lại dừng ở chính giao "
 "dịch đó."
 
 #. module: omni_shopee_wallet
@@ -1364,7 +1364,11 @@ msgid ""
 "Shopee now returns differently from a plain balance gap (set when the module"
 " is upgraded). It cannot be accepted until the next synchronization "
 "classifies it."
-msgstr "Đứt chuỗi được ghi nhận trước khi đồng bộ phân biệt giao dịch đã lưu mà Shopee nay trả về khác với đứt chuỗi số dư thông thường (được bật khi nâng cấp module). Chưa thể chấp nhận cho đến khi lần đồng bộ kế tiếp phân loại nó."
+msgstr ""
+"Đứt chuỗi được ghi nhận trước khi đồng bộ phân biệt giao dịch đã lưu mà "
+"Shopee nay trả về khác với đứt chuỗi số dư thông thường (được bật khi nâng "
+"cấp module). Chưa thể chấp nhận cho đến khi lần đồng bộ kế tiếp phân loại "
+"nó."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -1569,8 +1573,8 @@ msgid ""
 "with different values. It cannot be accepted: the synchronization would stop"
 " at the same transaction again."
 msgstr ""
-"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác. "
-"Không thể chấp nhận: quá trình đồng bộ sẽ lại dừng ở chính giao dịch đó."
+"Đứt chuỗi này do một giao dịch đã lưu mà Shopee giờ trả về với giá trị khác."
+" Không thể chấp nhận: quá trình đồng bộ sẽ lại dừng ở chính giao dịch đó."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -1579,7 +1583,9 @@ msgid ""
 "This chain break was recorded before the upgrade and has not been classified"
 " yet. It can be accepted after the next wallet synchronization has checked "
 "it again."
-msgstr "Đứt chuỗi này được ghi nhận trước khi nâng cấp và chưa được phân loại. Có thể chấp nhận sau khi lần đồng bộ ví kế tiếp kiểm tra lại."
+msgstr ""
+"Đứt chuỗi này được ghi nhận trước khi nâng cấp và chưa được phân loại. Có "
+"thể chấp nhận sau khi lần đồng bộ ví kế tiếp kiểm tra lại."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -1625,9 +1631,9 @@ msgid ""
 "%(stored_amount)s and balance %(stored_balance)s, but Shopee now returns "
 "amount %(amount)s and balance %(balance)s."
 msgstr ""
-"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s và "
-"số dư %(stored_balance)s, nhưng Shopee giờ trả về số tiền %(amount)s và số "
-"dư %(balance)s."
+"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s và số "
+"dư %(stored_balance)s, nhưng Shopee giờ trả về số tiền %(amount)s và số dư "
+"%(balance)s."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -1862,3 +1868,32 @@ msgstr "lỗi"
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
 msgid "id"
 msgstr "id"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "COD failed delivery: %s"
+msgstr "COD giao thất bại: %s"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Failed delivery: Shopee deducted a failed-delivery shipping fee (wallet "
+"transaction %s). Check the returned goods and the cash on delivery that was "
+"not collected."
+msgstr ""
+"Giao thất bại: Shopee đã trừ phí vận chuyển giao hàng không thành công (giao"
+" dịch ví %s). Hãy kiểm tra hàng hoàn về và khoản COD chưa thu được."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Order %(order)s was a cash on delivery order and Shopee deducted a failed-"
+"delivery shipping fee of %(amount)s %(currency)s. Check the returned goods "
+"and the uncollected COD."
+msgstr ""
+"Đơn %(order)s là đơn thu hộ (COD) và Shopee đã trừ phí vận chuyển giao hàng "
+"không thành công %(amount)s %(currency)s. Hãy kiểm tra hàng hoàn về và khoản"
+" COD chưa thu được."

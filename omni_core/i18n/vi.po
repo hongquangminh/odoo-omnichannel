@@ -1750,3 +1750,26 @@ msgstr "Thao tác quy trình"
 #: code:addons/omni_core/models/res_partner.py:0
 msgid "company_id"
 msgstr "company_id"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__cod
+#: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_search_omni_payment_type
+msgid "COD"
+msgstr "COD (Thu hộ)"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__online
+#: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_search_omni_payment_type
+msgid "Online / Prepaid"
+msgstr "Trực tuyến / Đã thanh toán trước"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_payment_type
+#: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_search_omni_payment_type
+msgid "Payment Type"
+msgstr "Loại thanh toán"
+
+#. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__unknown
+msgid "Unknown"
+msgstr "Không xác định"

@@ -16,3 +16,4 @@ from . import omni_shopee_wallet_handlers  # noqa: F401
 from . import omni_shopee_escrow  # noqa: F401
 from . import omni_shopee_wallet_actions  # noqa: F401
 from . import omni_store_overview  # noqa: F401
+from . import sale_order  # noqa: F401

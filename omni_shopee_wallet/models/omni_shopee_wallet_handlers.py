@@ -4,12 +4,17 @@
 """What each wallet transaction type does. Every document is created, posted and reconciled with the rights of the
 user who runs the job: only the booking record and the transaction itself (read-only for users) are written by the
 wallet's own narrow ``sudo()``."""
+import logging
+
 from odoo import models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 
-from ..const import T_WD_CREATED, WALLET_PAYMENT_STATES
+from ..const import ALERT_COD_FAILED_DELIVERY, T_FSF, T_WD_CREATED, WALLET_PAYMENT_STATES
 from ..wallet_normalizer import extract_order_sn
+
+
+_logger = logging.getLogger(__name__)
 
 
 class OmniShopeeWalletTransaction(models.Model):
@@ -232,15 +237,16 @@ class OmniShopeeWalletTransaction(models.Model):
     def _handle_entry(self):
         """FSF, positive adjustment and return compensation: an entry on the type's account (clearing by default).
         The order SN from Shopee's free text is a reference only: a missing or ambiguous code never stops the
-        booking."""
-        self._lock_chain()
+        booking. The code is resolved before the order lock is taken, so the lock is on the code the order lookup
+        (and the order import, ``_omni_create_mapping``) uses, also when it comes from the free text only."""
+        ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
+        self._lock_chain(order_sn=ref_sn)
         if self.state != 'new':
             return
         problem = self._wallet_config_problem()
         if problem:
             self._to_review('config', problem)
             return
-        ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
         order = self.env['sale.order']
         if ref_sn:
             # sudo: accountants may not read sale orders; only the id of the mapped order is kept.
@@ -250,6 +256,37 @@ class OmniShopeeWalletTransaction(models.Model):
         move = self._post_wallet_entry(
             [(self.store_id._shopee_wallet_type_account(self.transaction_type), -self.amount, label)])
         self._book('entry', move=move, extra={'ref_order_sn': ref_sn or False, 'order_id': order.id or False})
+        if self.transaction_type == T_FSF and order:
+            self._report_cod_failed_delivery(order, ref_sn)
+
+    def _report_cod_failed_delivery(self, order, order_sn, sudo_alert=False):
+        """A failed-delivery fee on a COD order: its COD is lost. The payment module owns the status (called
+        into, never read back); the alert sits on this transaction, which accountants can read, so no store
+        read is needed. ``sudo_alert``: the caller is the order sync, not an accountant: the transaction is
+        judged by the alert's own recipient rules instead of the sync user's rights."""
+        self.ensure_one()
+        # sudo order: the payment module's public method writes only the status, whoever runs the job.
+        cod_orders = order._omni_set_cod_status('failed_loss', reason=self.env._(
+            'Failed delivery: Shopee deducted a failed-delivery shipping fee (wallet transaction %s). '
+            'Check the returned goods and the cash on delivery that was not collected.', self.transaction_id))
+        if not cod_orders:
+            return
+        alerts = self.env['omni.shopee.wallet.alert']
+        tx = self
+        if sudo_alert:
+            # sudo: the order sync user may not read wallet transactions; recipients are validated by the alert.
+            alerts, tx = alerts.sudo(), self.sudo()
+        try:
+            alerts._notify(
+                tx, ALERT_COD_FAILED_DELIVERY, self.env._('COD failed delivery: %s', order_sn or order.name),
+                self.env._(
+                    'Order %(order)s was a cash on delivery order and Shopee deducted a failed-delivery shipping '
+                    'fee of %(amount)s %(currency)s. Check the returned goods and the uncollected COD.',
+                    order=order_sn or order.name, amount=abs(self.amount), currency=self.currency_id.name))
+        except AccessError:
+            # The booking stands; an actor outside the company of the record cannot raise its alert.
+            _logger.warning('COD failed-delivery alert not raised for wallet transaction %s: access refused',
+                            self.id)
 
     # -- withdrawals -------------------------------------------------------------------------------------
     def _handle_withdrawal_created(self):

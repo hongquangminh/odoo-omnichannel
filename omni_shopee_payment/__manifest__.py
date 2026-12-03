@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Shopee Payments",
     "summary": "Shopee escrow normalization and accounting configuration",
-    "version": "20.0.1.0.2",
+    "version": "20.0.1.1.0",
     "category": "Accounting",
     "author": "Minh Hong",
     "license": "OPL-1",

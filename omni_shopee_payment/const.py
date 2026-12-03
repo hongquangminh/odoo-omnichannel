@@ -27,6 +27,20 @@ AMOUNT_FIELDS = (
     'voucher_from_seller', 'voucher_from_shopee', 'coins', 'buyer_paid_shipping_fee', 'seller_return_refund',
 )
 
+# COD collection tracking on sale.order (COD-01). Event-driven: see SaleOrder._omni_refresh_cod_status.
+COD_STATUSES = [
+    ('waiting_release', 'Waiting for Release'),
+    ('released', 'Released to Wallet'),
+    ('failed_loss', 'Failed Delivery / Loss'),
+    ('cancelled', 'Cancelled'),
+]
+
+# Server-side guard of omni_cod_status: only the internal paths write it. The grant is this exact object in the
+# context (``is _COD_STATUS_GRANT``) of a superuser environment: an RPC context is JSON, which cannot carry it.
+COD_STATUS_KEY = 'omni_cod_status_write'
+_COD_STATUS_GRANT = object()
+COD_DERIVED_FIELDS = ('omni_cod_status', 'omni_payment_type')
+
 ESCROW_STATES = [
     ('pending', 'Not Released'),
     ('ready', 'Ready'),

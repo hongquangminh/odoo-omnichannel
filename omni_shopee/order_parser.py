@@ -5,6 +5,7 @@
 from datetime import datetime, timezone
 import logging
 import math
+import unicodedata
 
 from odoo.exceptions import ValidationError
 from odoo.tools import LazyTranslate
@@ -21,6 +22,24 @@ def _unmask(value):
     if isinstance(value, str) and value.strip() and not value.strip().strip('*'):
         return ''
     return value
+
+
+_COD_LABELS = frozenset({'cash on delivery', 'cod', 'thanh toán khi nhận hàng'})
+# Label the parser itself stores when Shopee returned no payment_method: nothing is known about the payment.
+_FALLBACK_LABEL = 'Shopee'
+
+
+def payment_type_of(payment_method):
+    """Classify a Shopee payment label as ``cod``, ``online`` or ``unknown``.
+
+    Case-insensitive, trimmed, Unicode-normalised. Empty labels and the parser's own fallback label are
+    ``unknown``; every other label is ``online``. Also used to backfill orders imported before the
+    classification existed, so it reads the stored label only (never calls the Shopee API).
+    """
+    label = ' '.join(unicodedata.normalize('NFC', str(payment_method or '')).split()).casefold()
+    if not label or label == _FALLBACK_LABEL.casefold():
+        return 'unknown'
+    return 'cod' if label in _COD_LABELS else 'online'
 
 
 def _amount(data, key):
@@ -118,7 +137,7 @@ class ShopeeOrderParser:
         payment_method = self.raw_data.get('payment_method')
         if not payment_method:
             _logger.warning('Shopee order %s has no payment_method; using "Shopee".', order_sn)
-            payment_method = 'Shopee'
+            payment_method = _FALLBACK_LABEL
 
         shopee, third_party, charges = order_total_adjustments(
             self.raw_data.get('order_income'), self.raw_data.get('buyer_payment_info')
@@ -137,6 +156,7 @@ class ShopeeOrderParser:
             'amount_total': total_amount,
             'currency': currency,
             'payment_method': payment_method,
+            'payment_type': payment_type_of(payment_method),
             'payment_methods': [payment_method],
             'status': order_status,
             'status_time': status_time,
