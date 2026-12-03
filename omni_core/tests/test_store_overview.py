@@ -1,0 +1,75 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+# pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring,invalid-name
+# pylint: disable=c-extension-no-member,expression-not-assigned,import-error,no-name-in-module
+"""The Omnichannel menu tree and the Overview kanban (display only, no business rule)."""
+from lxml import etree
+
+from odoo.tests.common import tagged
+
+from .common import OmniCase
+
+
+@tagged("post_install", "-at_install")
+class TestStoreOverview(OmniCase):
+    """Menu order, the Overview entry point and the helpers behind the kanban counters."""
+
+    def test_01_root_children_are_the_six_sections_in_order(self):
+        """Overview, Operations, Exceptions, Finance, Configuration, Technical, in that order."""
+        root = self.env.ref("omni_core.menu_omni_root")
+        expected = [
+            "omni_core.menu_omni_overview", "omni_core.menu_omni_operations", "omni_core.menu_omni_exceptions",
+            "omni_core.menu_omni_finance", "omni_core.menu_omni_config", "omni_core.menu_omni_technical",
+        ]
+        children = root.child_id.sorted(lambda menu: (menu.sequence, menu.id))
+        self.assertEqual(children.ids, [self.env.ref(xmlid).id for xmlid in expected])
+
+    def test_02_no_two_siblings_share_a_sequence(self):
+        """Sequences are unique inside every parent of the Omnichannel tree."""
+        root = self.env.ref("omni_core.menu_omni_root")
+        pending = root
+        while pending:
+            for parent in pending:
+                sequences = parent.child_id.mapped("sequence")
+                self.assertEqual(len(sequences), len(set(sequences)), parent.complete_name)
+            pending = pending.child_id
+
+    def test_03_overview_opens_the_kanban_first(self):
+        """The first menu opens the Stores kanban; the Configuration entry stays a plain list."""
+        overview = self.env.ref("omni_core.menu_omni_overview")
+        self.assertEqual(overview.action.view_mode.split(",")[0], "kanban")
+        self.assertEqual(self.env.ref("omni_core.action_omni_store").view_mode, "list,form")
+
+    def test_04_technical_menu_is_for_managers_in_debug_mode_only(self):
+        """Technical shows for a manager who also has technical features and queue-job rights, in debug mode only."""
+        technical = self.env.ref("omni_core.menu_omni_technical")
+        overview = self.env.ref("omni_core.menu_omni_overview")
+        menus = self.env["ir.ui.menu"]
+        extra = self.env.ref("base.group_no_one") | self.env.ref("queue_job.group_queue_job_manager")
+        for group in extra:
+            (self.manager_a | self.user_a).write({"group_ids": [(4, group.id)]})
+        self.assertIn(technical.id, menus.with_user(self.manager_a)._visible_menu_ids(True))
+        self.assertNotIn(technical.id, menus.with_user(self.manager_a)._visible_menu_ids(False))
+        self.assertNotIn(technical.id, menus.with_user(self.user_a)._visible_menu_ids(True))
+        self.assertIn(overview.id, menus.with_user(self.user_a)._visible_menu_ids(False))
+
+    def test_05_kanban_has_the_slots_the_modules_fill(self):
+        """The kanban offers the badge and counter slots and shows the last sync."""
+        arch = etree.fromstring(self.env["omni.store"].with_user(self.manager_a).get_view(view_type="kanban")["arch"])
+        self.assertTrue(arch.xpath("//div[@name='omni_badges']"))
+        self.assertTrue(arch.xpath("//div[@name='omni_counters']"))
+        self.assertTrue(arch.xpath("//field[@name='last_order_sync_datetime']"))
+
+    def test_06_count_by_store_returns_zero_for_a_store_without_records(self):
+        """Every store has an entry, also when nothing matches; no store reads another store's records."""
+        other = self.env["omni.store"].create({"name": "Overview Other", "channel": "none",
+                                               "company_id": self.company.id})
+        counts = (self.store | other)._omni_count_by_store("omni.input.record", [])
+        self.assertEqual(counts, {self.store.id: 0, other.id: 0})
+        self.assertEqual(self.env["omni.store"]._omni_count_by_store("omni.input.record", []), {})
+
+    def test_07_open_counter_limits_the_action_to_the_store(self):
+        """The action a counter opens shows the same records the counter counted, nothing else."""
+        action = self.store._omni_open_counter("omni_core.action_omni_input_record", [("name", "=", "x")])
+        self.assertEqual(action["domain"], [("store_id", "=", self.store.id), ("name", "=", "x")])
+        self.assertEqual(action["res_model"], "omni.input.record")
+        self.assertEqual(action["context"], {})

@@ -89,8 +89,8 @@
     </record>
 
     <menuitem id="menu_omni_shopee_order_import_hold" name="Held Order Import"
-              parent="omni_core.menu_omni_operations"
+              parent="omni_core.menu_omni_exceptions"
               action="action_omni_shopee_order_import_hold"
-              sequence="46" groups="omni_core.group_omni_manager"/>
+              sequence="10" groups="omni_core.group_omni_manager"/>
 
 </odoo>

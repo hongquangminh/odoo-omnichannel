@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-20 03:48+0000\n"
-"PO-Revision-Date: 2026-11-20 03:48+0000\n"
+"POT-Creation-Date: 2026-12-02 10:34+0000\n"
+"PO-Revision-Date: 2026-12-02 10:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -53,7 +53,7 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid ""
 ".\n"
-"                        Renew using \"Connect Shopee\" as the shop owner."
+"                    Renew using \"Connect Shopee\" as the shop owner."
 msgstr ""
 
 #. module: omni_shopee
@@ -635,6 +635,11 @@ msgid "Held Import"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_held_count
+msgid "Held Imports"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_import_hold
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_list
@@ -644,6 +649,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_order_import_hold
 msgid "Held Shopee Order Import"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
+msgid "Held import"
 msgstr ""
 
 #. module: omni_shopee
@@ -1477,7 +1487,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid "Shopee"
 msgstr ""
 
@@ -1636,11 +1645,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
 msgid "Shopee Production (Vietnam / Global)"
-msgstr ""
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Shopee Products"
 msgstr ""
 
 #. module: omni_shopee
@@ -1935,6 +1939,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/const.py:0
 msgid "Shopee wallet sync stopped"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee – Connection"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Shopee – Orders & Fulfillment"
 msgstr ""
 
 #. module: omni_shopee

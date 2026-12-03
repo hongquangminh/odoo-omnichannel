@@ -112,8 +112,8 @@
         <field name="search_view_id" ref="view_omni_shopee_order_skipped_search"/>
     </record>
 
-    <menuitem id="menu_omni_shopee_order_skipped" name="Skipped Shopee Orders" parent="omni_core.menu_omni_operations"
-              action="action_omni_shopee_order_skipped" sequence="45"
+    <menuitem id="menu_omni_shopee_order_skipped" name="Skipped Shopee Orders" parent="omni_core.menu_omni_exceptions"
+              action="action_omni_shopee_order_skipped" sequence="20"
               groups="account.group_account_user,omni_core.group_omni_user,omni_core.group_omni_manager"/>
 
 </odoo>

@@ -1,8 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,missing-function-docstring,duplicate-code
+# pylint: disable=c-extension-no-member
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
 import runpy
 from unittest.mock import Mock, patch
+
+from lxml import etree
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
@@ -188,3 +191,19 @@ class TestVietnamese(TransactionCase):
             self.assertTrue(all("Keep this legacy note" in act.note for act in marked))
         self.assertFalse(unrelated.omni_alert_key)
         self.assertTrue(unrelated.active)
+
+    def _manager_form_pages(self):
+        manager = self.env["res.users"].create({
+            "name": "I18N Overview Manager", "login": "i18n_overview_manager",
+            "group_ids": [(6, 0, [
+                self.env.ref("base.group_user").id, self.env.ref("omni_core.group_omni_manager").id])],
+        })
+        arch = self.env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
+        return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
+
+    def test_vietnamese_shopee_tabs_and_counter(self):
+        pages = self._manager_form_pages()
+        self.assertEqual(pages["shopee_connection"], "Shopee – Kết nối")
+        self.assertEqual(pages["shopee_orders"], "Shopee – Đơn hàng & Giao nhận")
+        self.assertEqual(self.env["omni.store"].fields_get(["shopee_held_count"])["shopee_held_count"]["string"],
+                         "Lần nhập giữ mốc")

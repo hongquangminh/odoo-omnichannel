@@ -1,20 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Menu tree (sequence ranges are owned per module so that no two entries share a sequence):
+         Overview 1 | Operations 10 | Exceptions 20 | Finance 30 | Configuration 100 | Technical 200.
+         A parent with no visible child is hidden by Odoo, so the empty areas of a partial install stay out of sight. -->
     <menuitem id="menu_omni_root"
               name="Omnichannel"
               sequence="25"
+              groups="group_omni_user,group_omni_manager,account.group_account_user,account.group_account_manager"
               web_icon="omni_core,static/description/icon.png"/>
+
+    <menuitem id="menu_omni_overview"
+              name="Overview"
+              parent="menu_omni_root"
+              action="action_omni_overview"
+              sequence="1"
+              groups="group_omni_user,group_omni_manager"/>
 
     <menuitem id="menu_omni_operations"
               name="Operations"
               parent="menu_omni_root"
-              sequence="10"/>
+              sequence="10"
+              groups="group_omni_user,group_omni_manager"/>
 
     <menuitem id="menu_omni_input_record"
               name="Input Records"
               parent="menu_omni_operations"
               action="action_omni_input_record"
               sequence="10"/>
+
+    <menuitem id="menu_omni_import_run"
+              name="Import Runs"
+              parent="menu_omni_operations"
+              action="action_omni_import_run"
+              sequence="20"/>
+
+    <menuitem id="menu_omni_exceptions"
+              name="Exceptions"
+              parent="menu_omni_root"
+              sequence="20"/>
+
+    <menuitem id="menu_omni_finance"
+              name="Finance"
+              parent="menu_omni_root"
+              sequence="30"
+              groups="account.group_account_user,account.group_account_manager,group_omni_manager"/>
 
     <menuitem id="menu_omni_config"
               name="Configuration"
@@ -33,4 +62,24 @@
               parent="menu_omni_config"
               action="action_omni_order_state"
               sequence="20"/>
+
+    <menuitem id="menu_omni_store_location"
+              name="Store Locations"
+              parent="menu_omni_config"
+              action="action_omni_store_location"
+              sequence="30"/>
+
+    <!-- Technical: administrators only, and only while the debug mode is on (leaves carry base.group_no_one). -->
+    <menuitem id="menu_omni_technical"
+              name="Technical"
+              parent="menu_omni_root"
+              sequence="200"
+              groups="group_omni_manager"/>
+
+    <menuitem id="menu_omni_queue_job"
+              name="Queue Jobs"
+              parent="menu_omni_technical"
+              action="queue_job.action_queue_job"
+              sequence="20"
+              groups="base.group_no_one"/>
 </odoo>

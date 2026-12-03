@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 09:01+0000\n"
-"PO-Revision-Date: 2026-12-02 09:01+0000\n"
+"POT-Creation-Date: 2026-12-02 10:34+0000\n"
+"PO-Revision-Date: 2026-12-02 10:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -1155,11 +1155,6 @@ msgid "Shopee Wallet Order Lock"
 msgstr ""
 
 #. module: omni_shopee_wallet
-#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
-msgid "Shopee Wallet Settings"
-msgstr ""
-
-#. module: omni_shopee_wallet
 #: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_state
 msgid "Shopee Wallet Sync"
 msgstr ""
@@ -1216,6 +1211,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
 msgid "Shopee withdrawal not completed"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
+msgid "Shopee – Wallet"
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1673,7 +1673,6 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check_accounting
 msgid "Wallet Balance Checks"
 msgstr ""
 
@@ -1699,13 +1698,11 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state_accounting
 msgid "Wallet Sync"
 msgstr ""
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction_accounting
 msgid "Wallet Transactions"
 msgstr ""
 
@@ -1726,6 +1723,16 @@ msgstr ""
 msgid ""
 "Wallet journal of the transaction store: the only journal a manual entry may"
 " be posted in."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__wallet_review_count
+msgid "Wallet to Review"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_kanban_wallet
+msgid "Wallet to review"
 msgstr ""
 
 #. module: omni_shopee_wallet

@@ -1180,11 +1180,6 @@ msgid "Shopee Wallet Order Lock"
 msgstr "Khoá đơn hàng ví Shopee"
 
 #. module: omni_shopee_wallet
-#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
-msgid "Shopee Wallet Settings"
-msgstr "Cài đặt ví Shopee"
-
-#. module: omni_shopee_wallet
 #: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_state
 msgid "Shopee Wallet Sync"
 msgstr "Đồng bộ ví Shopee"
@@ -1246,6 +1241,11 @@ msgstr "Rút tiền ví Shopee %s"
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet_cron.py:0
 msgid "Shopee withdrawal not completed"
 msgstr "Rút tiền Shopee chưa hoàn tất"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
+msgid "Shopee – Wallet"
+msgstr "Shopee – Ví Shopee"
 
 #. module: omni_shopee_wallet
 #: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
@@ -1737,7 +1737,6 @@ msgstr "Số dư ví sau giao dịch"
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_balance_check_accounting
 msgid "Wallet Balance Checks"
 msgstr "Kiểm tra số dư ví"
 
@@ -1763,13 +1762,11 @@ msgstr "TK chờ xử lý ví"
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state_accounting
 msgid "Wallet Sync"
 msgstr "Đồng bộ ví"
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction
-#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction_accounting
 msgid "Wallet Transactions"
 msgstr "Giao dịch ví"
 
@@ -1793,6 +1790,16 @@ msgid ""
 msgstr ""
 "Sổ nhật ký ví của cửa hàng có giao dịch: sổ nhật ký duy nhất được phép vào "
 "sổ bút toán thủ công."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__wallet_review_count
+msgid "Wallet to Review"
+msgstr "Ví cần xem xét"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_kanban_wallet
+msgid "Wallet to review"
+msgstr "Ví cần xem xét"
 
 #. module: omni_shopee_wallet
 #. odoo-python

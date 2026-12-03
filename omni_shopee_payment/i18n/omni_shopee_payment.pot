@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-17 02:45+0000\n"
-"PO-Revision-Date: 2026-11-17 02:45+0000\n"
+"POT-Creation-Date: 2026-12-02 10:34+0000\n"
+"PO-Revision-Date: 2026-12-02 10:34+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -365,6 +365,11 @@ msgid "Escrow Amount After Adjustment"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Escrow Sync"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid ""
@@ -389,6 +394,21 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Escrow settled (%s)."
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__escrow_review_count
+msgid "Escrow to Review"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_kanban_payment
+msgid "Escrow to review"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Fee Accounts"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -532,6 +552,11 @@ msgid ""
 "Journal item of the escrow payment that booked this fee (written at posting,"
 " cleared when the settlement is cancelled). Phase 9 settles the fee invoice "
 "against these items."
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Journals & Partner"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -876,6 +901,11 @@ msgid "Retry"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Return Accounts"
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
 msgid "Return After Settlement"
 msgstr ""
@@ -931,6 +961,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Rounding Difference"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Rules"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -991,7 +1026,7 @@ msgid "Service Fee Account"
 msgstr ""
 
 #. module: omni_shopee_payment
-#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow_accounting
+#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow
 msgid "Settle Escrow"
 msgstr ""
 
@@ -1051,7 +1086,6 @@ msgstr ""
 #: model:ir.actions.act_window,name:omni_shopee_payment.action_shopee_escrow
 #: model:ir.model,name:omni_shopee_payment.model_omni_shopee_escrow
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_sale_order__omni_shopee_escrow_ids
-#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow
 msgid "Shopee Escrow"
 msgstr ""
 
@@ -1177,8 +1211,8 @@ msgid ""
 "Permissions and differences from XEDAP\n"
 "--------------------------------------\n"
 "\n"
-"**Omnichannel → Operations → Shopee Escrow** and\n"
-"**Accounting → Shopee Escrow → Settle Escrow** are for accountants. Accountants\n"
+"**Omnichannel → Finance → Settle Escrow** and\n"
+"**Accounting → Shopee Marketplace** are for accountants. Accountants\n"
 "do not need Omnichannel permissions to process escrow; the internal helper only\n"
 "reads accounting settings after checking the company, without granting access to\n"
 "the store or its secrets. **Fetch Escrow** on sale orders requires both Omnichannel\n"
@@ -1236,6 +1270,11 @@ msgid "Shopee Figures"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_marketplace_accounting
+msgid "Shopee Marketplace"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "Shopee Partner"
@@ -1244,11 +1283,6 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__shopee_vendor_partner_id
 msgid "Shopee Partner (Vendor)"
-msgstr ""
-
-#. module: omni_shopee_payment
-#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
-msgid "Shopee Payment Settings"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1309,6 +1343,11 @@ msgid ""
 "Shopee reclaimed %(amount)s after the release date (return after order "
 "completion): this amount is outside the settled release; the return credit "
 "note is handled as a return after settlement (Shopee wallet)."
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Shopee – Payments"
 msgstr ""
 
 #. module: omni_shopee_payment

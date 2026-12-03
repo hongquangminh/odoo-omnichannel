@@ -1,5 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,too-many-public-methods
+# pylint: disable=duplicate-code
 # pylint: disable=c-extension-no-member,import-error,no-name-in-module
 """Views, menus, the bulk action and what an accountant without Omnichannel rights sees (Slice 3B Task 9)."""
 
@@ -11,6 +12,7 @@ from lxml import etree
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
+from odoo.tools import convert_file
 from odoo.tools.safe_eval import safe_eval
 
 from ..const import ALERT_BREAK, MAX_BULK_RETRY, T_FSF
@@ -18,9 +20,8 @@ from ..wallet_normalizer import normalize_wallet_tx
 from .common import ShopeeWalletCase
 
 MODULE = 'omni_shopee_wallet'
-MENUS = ('menu_omni_shopee_wallet_transaction', 'menu_omni_shopee_wallet_balance_check',
-         'menu_omni_shopee_wallet_sync_state', 'menu_omni_shopee_wallet_transaction_accounting',
-         'menu_omni_shopee_wallet_balance_check_accounting', 'menu_omni_shopee_wallet_sync_state_accounting')
+MENUS = ('menu_omni_shopee_wallet_transaction', 'menu_omni_shopee_wallet_balance_check')   # Omnichannel > Finance
+TECHNICAL_MENU = 'menu_omni_shopee_wallet_sync_state'                                      # Omnichannel > Technical
 VIEWED = ('omni.shopee.wallet.transaction', 'omni.shopee.wallet.balance.check', 'omni.shopee.wallet.sync.state')
 BULK_ACTION = f'{MODULE}.action_omni_shopee_wallet_transaction_bulk_retry'
 OCT2 = date(2026, 10, 2)
@@ -207,18 +208,37 @@ class TestWalletUi(ShopeeWalletCase):
                 self.assertIn(menu.id, visible)
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accountant')
                 self.assertEqual(menu.group_ids, groups)
-        parents = {self.env.ref(f'{MODULE}.{xmlid}').parent_id for xmlid in MENUS}
-        self.assertEqual(parents, {self.env.ref('omni_core.menu_omni_operations'),
-                                   self.env.ref('omni_shopee_return.menu_shopee_accounting')})
-        for suffix in ('', '_accounting'):
-            for name, action in (('transaction', 'action_omni_shopee_wallet_transaction'),
-                                 ('balance_check', 'action_omni_shopee_wallet_balance_check'),
-                                 ('sync_state', 'action_omni_shopee_wallet_sync_state')):
-                self.assertEqual(self.env.ref(f'{MODULE}.menu_omni_shopee_wallet_{name}{suffix}').action,
-                                 self.env.ref(f'{MODULE}.{action}'))
+        for xmlid in MENUS:
+            self.assertEqual(self.env.ref(f'{MODULE}.{xmlid}').parent_id, self.env.ref('omni_core.menu_omni_finance'))
+        for name, action in (('transaction', 'action_omni_shopee_wallet_transaction'),
+                             ('balance_check', 'action_omni_shopee_wallet_balance_check')):
+            self.assertEqual(self.env.ref(f'{MODULE}.menu_omni_shopee_wallet_{name}').action,
+                             self.env.ref(f'{MODULE}.{action}'))
+        sync_menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        self.assertEqual(sync_menu.parent_id, self.env.ref('omni_core.menu_omni_technical'))
+        self.assertEqual(sync_menu.action, self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_state'))
+        self.assertEqual(sync_menu.group_ids, self.env.ref('base.group_no_one'))
+        self.assertNotIn(sync_menu.id, loaded, 'Wallet Sync is a technical menu: not for the accountant')
+        self.assertEqual(len({self.env.ref(f'{MODULE}.{xmlid}').sequence for xmlid in MENUS}), len(MENUS))
         hidden = self.env['ir.ui.menu'].with_user(self.billing).load_menus(False)      # no accounting rights
         for xmlid in MENUS:
             self.assertNotIn(self.env.ref(f'{MODULE}.{xmlid}').id, hidden, f'{xmlid} must stay hidden')
+
+    def test_wallet_sync_menu_upgrade_drops_the_old_accounting_groups(self):
+        """A database upgraded from main still carries the two accounting groups on this menu: reloading the XML the
+        way ``-u`` does must leave base.group_no_one alone, so an accountant who is also an Omnichannel manager no
+        longer sees Wallet Sync with debug off."""
+        menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        accounting = self.env.ref('account.group_account_user') | self.env.ref('account.group_account_manager')
+        menu.group_ids = accounting                                              # the state of the old database
+        self.assertEqual(menu.group_ids, accounting)
+        convert_file(self.env, MODULE, 'views/menus.xml', None, mode='update')
+        menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
+        self.assertEqual(menu.group_ids, self.env.ref('base.group_no_one'))
+        user = new_test_user(self.env, login='sw_omni_acc_mgr', company_id=self.company.id,
+                             groups='omni_core.group_omni_manager,account.group_account_user')
+        self.assertFalse(user.has_group('base.group_no_one'))
+        self.assertNotIn(menu.id, self.env['ir.ui.menu'].with_user(user).load_menus(False))
 
     def test_menus_visible_to_accounting_manager_without_user_and_omnichannel_groups(self):
         """FC9-01: ``account.group_account_manager`` implies ``group_account_invoice``, not ``group_account_user``.
@@ -231,7 +251,8 @@ class TestWalletUi(ShopeeWalletCase):
         menus = self.env['ir.ui.menu'].with_user(pure)
         loaded = menus.load_menus(False)
         wanted = {xmlid: self.env.ref(f'{MODULE}.{xmlid}') for xmlid in MENUS}
-        wanted['omni_shopee_return.menu_shopee_accounting'] = self.env.ref('omni_shopee_return.menu_shopee_accounting')
+        wanted['omni_core.menu_omni_finance'] = self.env.ref('omni_core.menu_omni_finance')
+        wanted['omni_core.menu_omni_root'] = self.env.ref('omni_core.menu_omni_root')
         for xmlid, menu in wanted.items():
             with self.subTest(menu=xmlid):
                 self.assertIn(menu.id, loaded, f'{xmlid} is not in load_menus for the accounting manager')

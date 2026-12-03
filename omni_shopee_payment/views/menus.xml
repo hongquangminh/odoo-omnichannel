@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_shopee_escrow" name="Shopee Escrow"
-              parent="omni_core.menu_omni_operations" action="action_shopee_escrow"
-              sequence="40" groups="account.group_account_user"/>
-    <menuitem id="menu_shopee_escrow_accounting" name="Settle Escrow"
-              parent="omni_shopee_return.menu_shopee_accounting" action="action_shopee_escrow"
-              sequence="5" groups="account.group_account_user"/>
+    <!-- Omnichannel > Finance (payment owns sequences 10-19) -->
+    <menuitem id="menu_shopee_escrow" name="Settle Escrow"
+              parent="omni_core.menu_omni_finance" action="action_shopee_escrow"
+              sequence="10" groups="account.group_account_user,account.group_account_manager"/>
+    <!-- The one shortcut kept in Accounting: it opens the same escrow list as Finance, so accountants need not leave
+         their app. A menu cannot point at another menu, hence the shared action instead of a copy of every entry. -->
+    <menuitem id="menu_shopee_marketplace_accounting" name="Shopee Marketplace"
+              parent="account.menu_finance" action="action_shopee_escrow"
+              sequence="90" groups="account.group_account_user,account.group_account_manager"/>
 </odoo>

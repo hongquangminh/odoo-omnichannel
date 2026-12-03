@@ -171,6 +171,11 @@ msgid "Account %(acc)s does not belong to company %(company)s."
 msgstr "Tài khoản %(acc)s không thuộc công ty %(company)s."
 
 #. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Accounts"
+msgstr "Tài khoản"
+
+#. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__message_needaction
 msgid "Action Needed"
 msgstr "Cần xử lý"
@@ -767,6 +772,16 @@ msgid "Draft"
 msgstr "Nháp"
 
 #. module: omni_shopee_invoice
+#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_store__draft_fee_invoice_count
+msgid "Draft Fee Invoices"
+msgstr "Hoá đơn phí nháp"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_kanban_invoice
+msgid "Draft fee invoice"
+msgstr "Hoá đơn phí nháp"
+
+#. module: omni_shopee_invoice
 #: model:ir.model.constraint,message:omni_shopee_invoice.constraint_omni_shopee_fee_invoice_line_fee_type_unique
 msgid "Each fee type can appear only once on an invoice."
 msgstr "Mỗi loại phí chỉ xuất hiện một lần trên một hoá đơn."
@@ -878,7 +893,6 @@ msgstr "Tài khoản chi phí cho %(fee)s"
 #. module: omni_shopee_invoice
 #: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice
 #: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice
-#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_accounting
 msgid "Fee Invoices"
 msgstr "Hoá đơn phí"
 
@@ -1078,8 +1092,7 @@ msgstr "Nhập"
 
 #. module: omni_shopee_invoice
 #: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice_import_wizard
-#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import
-#: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice_import_accounting
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
 msgid "Import Fee Invoice"
 msgstr "Nhập hoá đơn phí"
 
@@ -1370,6 +1383,11 @@ msgstr "Bút toán"
 #: model:ir.model,name:omni_shopee_invoice.model_account_move_line
 msgid "Journal Item"
 msgstr "Dòng bút toán"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Journals"
+msgstr "Sổ nhật ký"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__kind
@@ -1996,11 +2014,6 @@ msgid "Shopee Fee Invoice Line"
 msgstr "Dòng hoá đơn phí Shopee"
 
 #. module: omni_shopee_invoice
-#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
-msgid "Shopee Fee Invoice Settings"
-msgstr "Cấu hình hoá đơn phí Shopee"
-
-#. module: omni_shopee_invoice
 #: model:ir.model,name:omni_shopee_invoice.model_omni_shopee_fee_invoice_settlement
 msgid "Shopee Fee Invoice Settlement History"
 msgstr "Lịch sử tất toán hoá đơn phí Shopee"
@@ -2071,6 +2084,11 @@ msgstr ""
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
 msgid "Shopee provisional payable account balance"
 msgstr "Số dư tài khoản tạm tính phí Shopee"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Shopee – Fee Invoices"
+msgstr "Shopee – Hoá đơn phí"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount
@@ -2157,6 +2175,11 @@ msgid ""
 msgstr ""
 "Thuế %(tax)s phải là thuế phần trăm mua vào, giá chưa gồm thuế, cho công ty "
 "của cửa hàng."
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Tax & Tolerance"
+msgstr "Thuế & Dung sai"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__tax_rate

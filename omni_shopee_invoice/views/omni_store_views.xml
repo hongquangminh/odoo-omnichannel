@@ -5,21 +5,44 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
-            <xpath expr="//page[@name='shopee_settings']" position="inside">
-                <group name="shopee_invoice_settings" string="Shopee Fee Invoice Settings"
-                       groups="omni_core.group_omni_manager">
-                    <field name="shopee_invoice_journal_id"/>
-                    <field name="shopee_invoice_misc_journal_id"/>
-                    <field name="shopee_invoice_account_commission_id"/>
-                    <field name="shopee_invoice_account_service_id"/>
-                    <field name="shopee_invoice_account_transaction_id"/>
-                    <field name="shopee_invoice_account_ams_id"/>
-                    <field name="shopee_invoice_refund_account_id"/>
-                    <field name="shopee_invoice_tax_ids" widget="many2many_tags"
-                           domain="[('type_tax_use', '=', 'purchase'), ('amount_type', '=', 'percent'),
-                                    ('price_include', '=', False), ('company_id', '=', company_id)]"/>
-                    <field name="shopee_invoice_tolerance"/>
-                </group>
+            <!-- Anchored on the payment tab (the module depends on omni_shopee_payment): Fee Invoices follows Payments -->
+            <xpath expr="//page[@name='shopee_payment']" position="after">
+                <page name="shopee_invoice" string="Shopee – Fee Invoices" invisible="channel != 'shopee'"
+                      groups="omni_core.group_omni_manager">
+                    <group name="shopee_invoice_settings">
+                        <group name="shopee_invoice_journals" string="Journals">
+                            <field name="shopee_invoice_journal_id"/>
+                            <field name="shopee_invoice_misc_journal_id"/>
+                        </group>
+                        <group name="shopee_invoice_accounts" string="Accounts">
+                            <field name="shopee_invoice_account_commission_id"/>
+                            <field name="shopee_invoice_account_service_id"/>
+                            <field name="shopee_invoice_account_transaction_id"/>
+                            <field name="shopee_invoice_account_ams_id"/>
+                            <field name="shopee_invoice_refund_account_id"/>
+                        </group>
+                        <group name="shopee_invoice_tax" string="Tax &amp; Tolerance">
+                            <field name="shopee_invoice_tax_ids" widget="many2many_tags"
+                                   domain="[('type_tax_use', '=', 'purchase'), ('amount_type', '=', 'percent'),
+                                            ('price_include', '=', False), ('company_id', '=', company_id)]"/>
+                            <field name="shopee_invoice_tolerance"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_omni_store_kanban_invoice" model="ir.ui.view">
+        <field name="name">omni.store.kanban.shopee_invoice</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_core.view_omni_store_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='omni_counters']" position="inside">
+                <a type="object" name="action_omni_open_draft_fee_invoices" class="badge rounded-pill text-bg-info"
+                   t-if="record.draft_fee_invoice_count.raw_value" groups="account.group_account_user,account.group_account_manager">
+                    <field name="draft_fee_invoice_count"/> Draft fee invoice
+                </a>
             </xpath>
         </field>
     </record>

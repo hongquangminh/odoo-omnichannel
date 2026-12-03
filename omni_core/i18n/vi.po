@@ -99,11 +99,6 @@ msgid "Alert Users"
 msgstr "Người nhận cảnh báo"
 
 #. module: omni_core
-#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
-msgid "Alerts"
-msgstr "Cảnh báo"
-
-#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_res_uniq
 msgid "An Odoo record can only be mapped once per store."
 msgstr "Mỗi bản ghi Odoo chỉ được ánh xạ một lần trên mỗi cửa hàng."
@@ -291,11 +286,6 @@ msgid "Deactivate"
 msgstr "Vô hiệu"
 
 #. module: omni_core
-#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
-msgid "Defaults & Products"
-msgstr "Mặc định & Sản phẩm"
-
-#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_order_state
 msgid "Define omnichannel order status workflow mappings."
 msgstr "Định nghĩa ánh xạ quy trình trạng thái đơn hàng đa kênh."
@@ -349,6 +339,11 @@ msgstr "Nháp"
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__ended_at
 msgid "Ended At"
 msgstr "Kết thúc lúc"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_exceptions
+msgid "Exceptions"
+msgstr "Ngoại lệ"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
@@ -470,6 +465,11 @@ msgstr ""
 "context."
 
 #. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_finance
+msgid "Finance"
+msgstr "Tài chính"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__first_seen
 msgid "First Seen"
 msgstr "Ghi nhận lần đầu"
@@ -587,6 +587,7 @@ msgstr "Số lần nhập đơn"
 #. module: omni_core
 #: model:ir.actions.act_window,name:omni_core.action_omni_import_run
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__import_run_ids
+#: model:ir.ui.menu,name:omni_core.menu_omni_import_run
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Import Runs"
@@ -757,6 +758,11 @@ msgstr "Cập nhật lần cuối vào"
 #: code:addons/omni_core/models/omni_store_inventory.py:0
 msgid "Last error: %(error)s"
 msgstr "Lỗi gần nhất: %(error)s"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Last order sync:"
+msgstr "Đồng bộ đơn gần nhất:"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
@@ -1310,6 +1316,12 @@ msgid "Orders Seen"
 msgstr "Số đơn đã thấy"
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_overview
+#: model:ir.ui.menu,name:omni_core.menu_omni_overview
+msgid "Overview"
+msgstr "Tổng quan"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__parent_id
 msgid "Parent Mapping"
 msgstr "Ánh xạ cha"
@@ -1420,9 +1432,19 @@ msgstr ""
 "ngoài khác."
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Products & Defaults"
+msgstr "Sản phẩm & Mặc định"
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_stock_quant
 msgid "Quant"
 msgstr "Quant"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_queue_job
+msgid "Queue Jobs"
+msgstr "Tác vụ hàng đợi"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__raw_data
@@ -1639,6 +1661,7 @@ msgstr "Vị trí cửa hàng"
 
 #. module: omni_core
 #: model:ir.actions.act_window,name:omni_core.action_omni_store_location
+#: model:ir.ui.menu,name:omni_core.menu_omni_store_location
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_list
 msgid "Store Locations"
 msgstr "Vị trí cửa hàng"
@@ -1656,6 +1679,7 @@ msgstr "Múi giờ cửa hàng"
 #. module: omni_core
 #: model:ir.actions.act_window,name:omni_core.action_omni_store
 #: model:ir.ui.menu,name:omni_core.menu_omni_store
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_list
 msgid "Stores"
 msgstr "Cửa hàng"
@@ -1667,13 +1691,18 @@ msgstr "Được thay thế"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
-msgid "Sync & Checkpoints"
-msgstr "Đồng bộ & Mốc"
+msgid "Sync & Alerts"
+msgstr "Đồng bộ & Cảnh báo"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__team_id
 msgid "Team"
 msgstr "Đội ngũ"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_technical
+msgid "Technical"
+msgstr "Kỹ thuật"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
