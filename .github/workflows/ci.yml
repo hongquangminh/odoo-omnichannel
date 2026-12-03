@@ -8,6 +8,9 @@ on:
     - cron: '0 18 * * *'  # 01:00 Vietnam time; runs on the default branch.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -20,55 +23,43 @@ jobs:
       docs_only: ${{ steps.detect.outputs.docs_only }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Detect documentation-only change
         id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           # Documentation-only means every changed path matches *.md or docs/**,
           # and docs/GUARANTEES.md is untouched (test references must be re-checked).
           # Every other event or an unresolvable diff falls back to running all jobs.
-          docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            git fetch --no-tags --depth=1 origin "$BASE_REF"
-            changed="$(git diff --name-only FETCH_HEAD HEAD)" || {
-              echo "docs_only=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            }
+            # Checkout uses GitHub's PR merge commit. Its first parent is the base.
+            base="$(git rev-parse --verify HEAD^1)" || base=
+            git rev-parse --verify HEAD^2 >/dev/null 2>&1 || base=
           elif [ "$EVENT_NAME" = "push" ]; then
-            if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] \
-              || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-              echo "docs_only=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            changed="$(git diff --name-only "$BEFORE_SHA" HEAD)" || {
-              echo "docs_only=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            }
+            base="$BEFORE_SHA"
           else
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            base=
           fi
 
-          if [ -z "$changed" ]; then
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          changed="$(mktemp)"
+          docs_only=false
+          if [ -n "$base" ] && git diff --no-renames --name-only -z "$base" HEAD -- > "$changed" && [ -s "$changed" ]; then
+            docs_only=true
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/GUARANTEES.md) docs_only=false; break ;;
+                *.md|docs/*) ;;
+                *) docs_only=false; break ;;
+              esac
+            done < "$changed"
           fi
-
-          docs_only=true
-          while IFS= read -r path; do
-            case "$path" in
-              docs/GUARANTEES.md) docs_only=false; break ;;
-              *.md|docs/*) ;;
-              *) docs_only=false; break ;;
-            esac
-          done <<< "$changed"
+          rm -f "$changed"
 
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
 
@@ -83,7 +74,9 @@ jobs:
       options: --user root
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install lint dependencies
         run: pip3 install --break-system-packages flake8==7.5.0 pylint==4.0.10 pylint-odoo==10.0.12
@@ -104,8 +97,10 @@ jobs:
           python3 .github/scripts/test_check_guarantee_refs.py
           python3 .github/scripts/check_guarantee_refs.py
 
-      - name: Check cross-module log gate
-        run: python3 .github/scripts/test_check_cross_module_tests.py
+      - name: Check Odoo log gates
+        run: |
+          python3 .github/scripts/test_check_odoo_log.py
+          python3 .github/scripts/test_check_cross_module_tests.py
 
   standalone:
     name: Tests (omni_core, standalone)
@@ -131,19 +126,21 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: odoo-omnichannel
 
       - name: Checkout OCA queue
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: OCA/queue
           ref: 8ef39564c5
           path: oca-queue
 
       - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib
+        run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
         run: |
@@ -156,8 +153,8 @@ jobs:
       - name: Inspect and verify Odoo test log
         if: always()
         run: |
-          cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_core 305
+          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
+          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_core
 
   omni_shopee:
     name: Tests (omni_shopee, all)
@@ -183,19 +180,21 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: odoo-omnichannel
 
       - name: Checkout OCA queue
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: OCA/queue
           ref: 8ef39564c5
           path: oca-queue
 
       - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib
+        run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
         run: |
@@ -208,15 +207,27 @@ jobs:
       - name: Inspect and verify Odoo test log
         if: always()
         run: |
-          cat /tmp/odoo.log
-          bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log omni_shopee 815
+          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
+          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_shopee
 
-  other-modules:
-    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
+  cross-module-tests:
+    name: Cross-module tests (${{ matrix.group }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Keep the install set identical in both clean databases for post-install tests.
+          - group: Core, returns, payment and MRP
+            modules: omni_core,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp
+            cross_module_gate: 'false'
+          - group: Invoice and wallet
+            modules: omni_shopee_invoice,omni_shopee_wallet
+            cross_module_gate: 'true'
     runs-on: ubuntu-latest
     env:
+      TEST_MODULES: ${{ matrix.modules }}
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
       image: odoo:20.0-20261102
@@ -235,39 +246,66 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: odoo-omnichannel
 
       - name: Checkout OCA queue
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: OCA/queue
           ref: 8ef39564c5
           path: oca-queue
 
       - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib
+        run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
         run: |
+          tags="/$(printf '%s' "$TEST_MODULES" | sed 's|,|,/|g')"
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
             -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
-            --test-enable --test-tags /omni_core,/omni_shopee_return,/omni_shopee_payment,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice,/omni_shopee_wallet \
+            --test-enable --test-tags "$tags" \
             --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
         if: always()
+        shell: bash
+        env:
+          CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
         run: |
-          cat /tmp/odoo.log
+          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
+          IFS=, read -r -a modules <<< "$TEST_MODULES"
           status=0
-          for spec in omni_core:305 omni_shopee_return:122 omni_shopee_payment:295 omni_mrp:47 omni_shopee_return_mrp:55 omni_shopee_invoice:365 omni_shopee_wallet:378; do
-            bash odoo-omnichannel/.github/scripts/check_odoo_log.sh /tmp/odoo.log "${spec%%:*}" "${spec##*:}" || status=1
-          done
-          python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
+          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log "${modules[@]}" || status=1
+          if [ "$CROSS_MODULE_GATE" = "true" ]; then
+            python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
+          fi
           exit "$status"
+
+  other-modules:
+    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
+    needs: [changes, cross-module-tests]
+    if: always() && needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both test groups to pass
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          TEST_RESULT: ${{ needs.cross-module-tests.result }}
+        run: |
+          {
+            echo '### Cross-module test groups'
+            echo '| Check | Result |'
+            echo '| --- | --- |'
+            echo "| Documentation detection | $CHANGES_RESULT |"
+            echo "| Combined result of both groups | $TEST_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$CHANGES_RESULT" = success && test "$TEST_RESULT" = success
 
   inventory-upgrade:
     name: Upgrade (legacy inventory jobs)
@@ -291,31 +329,35 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout current modules
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           path: odoo-omnichannel
 
       - name: Checkout last version before the inventory dispatcher
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           ref: 3bc8f0fb5965a6f5cb356554273a3a016523bc11
           path: legacy
 
       - name: Checkout last version before COD-01
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           ref: e5886cd5a09724349134e4026f3b88a38f6c77e7
           path: pre-cod
 
       - name: Checkout OCA queue
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           repository: OCA/queue
           ref: 8ef39564c5
           path: oca-queue
 
       - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib
+        run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Install, queue legacy jobs, and upgrade the same database
         run: |
