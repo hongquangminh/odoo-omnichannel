@@ -12,7 +12,7 @@ from odoo.addons.omni_shopee_payment.models.sale_order import (  # pylint: disab
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
-from ..const import ALERT_COD_FAILED_DELIVERY, T_FSF
+from ..const import ALERT_COD_FAILED_DELIVERY, T_ADJ_CENTER, T_FSF
 from .common import ShopeeWalletCase
 from .test_wallet_entries import TestWalletEntries
 from .wallet_fixtures import WALLET_SAMPLES
@@ -271,3 +271,81 @@ class TestWalletCodLateFsf(CodWalletCase):
         self.assertEqual((tx.order_id, order.omni_cod_status), (order, 'failed_loss'))
         self.assertEqual(module.link_late_failed_deliveries(self.env), 0)
         self.assertFalse(self.alerts(tx), 'history raises no alert')
+
+
+class TestWalletCodReclassified(CodWalletCase):
+    """A failed-delivery fee booked while the order was not COD (``unknown``): applied once it becomes COD."""
+
+    def booked_fsf(self, order_sn, payment_type='unknown'):
+        """An order of the given type that already has its FSF booked and linked (the wallet found the order)."""
+        order = self.make_order(order_sn, 1000)
+        order.omni_payment_type = payment_type
+        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=self.next_tx_id())
+        tx._process_one()
+        self.assertEqual((tx.state, tx.order_id), ('booked', order))
+        self.assertFalse(order.omni_cod_status)
+        self.assertFalse(self.alerts(tx), 'the order was not COD: nothing to report yet')
+        return order, tx
+
+    def test_order_reclassified_as_cod_after_its_fsf_is_failed_loss(self):  # AC-05, AC-06
+        order, tx = self.booked_fsf('990101RECL0001')
+        order.omni_payment_type = 'cod'
+        self.assertEqual(order.omni_cod_status, 'failed_loss', 'not waiting for a release that will not come')
+        self.assertEqual(len(self.alerts(tx)), 1)
+        self.assertEqual(self.alerts(tx).summary, 'COD failed delivery: 990101RECL0001')
+
+    def test_reclassifying_or_synchronizing_again_raises_nothing_more(self):  # AC-06
+        order, tx = self.booked_fsf('990101RECL0002')
+        order.omni_payment_type = 'cod'
+        order.omni_payment_type = 'cod'
+        order._omni_create_mapping(self.shopee_store, '990101RECL0002')
+        order.write({'omni_payment_type': 'cod', 'note': 'synchronized again'})
+        self.assertEqual(len(self.alerts(tx)), 1)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.alerts(tx).sudo().action_feedback()
+        order.omni_payment_type = 'cod'
+        self.assertFalse(self.alerts(tx), 'the finished to-do is not raised again')
+
+    def test_other_orders_keep_their_status(self):  # AC-06
+        order, tx = self.booked_fsf('990101RECL0003')
+        order.omni_payment_type = 'online'
+        self.assertFalse(order.omni_cod_status)
+        self.assertFalse(self.alerts(tx))
+        no_fee = self.make_order('990101RECL0004', 1000)
+        no_fee.omni_payment_type = 'unknown'
+        no_fee.omni_payment_type = 'cod'
+        self.assertEqual(no_fee.omni_cod_status, 'waiting_release')
+        self.assertFalse(self.env['mail.activity'].sudo().search([
+            ('res_model', '=', tx._name), ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY),
+            ('res_id', '!=', tx.id)]))
+
+    def test_other_transaction_types_do_not_count(self):  # AC-06
+        order = self.make_order('990101RECL0005', 1000)
+        order.omni_payment_type = 'unknown'
+        tx = self.from_sample(WALLET_SAMPLES[T_ADJ_CENTER][0], reason='990101RECL0005', description='',
+                              transaction_id=self.next_tx_id())
+        tx._process_one()
+        self.assertEqual((tx.state, tx.order_id), ('booked', order))
+        order.omni_payment_type = 'cod'
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+
+    def test_reclassifying_takes_the_order_lock_of_the_wallet(self):  # AC-06
+        order, _tx = self.booked_fsf('990101RECL0006')
+        locks = type(self.env['omni.shopee.wallet.order.lock'])
+        with patch.object(locks, '_acquire', autospec=True, side_effect=locks._acquire) as lock:
+            order.omni_payment_type = 'cod'
+        self.assertEqual([call.args[2] for call in lock.call_args_list], ['990101RECL0006'])
+
+    def test_the_user_classifying_the_order_needs_no_store_access(self):  # AC-07
+        accountant = new_test_user(
+            self.env, login='cod_recl_accountant', groups='account.group_account_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        salesman = new_test_user(
+            self.env, login='cod_recl_salesman', groups='sales_team.group_sale_salesman_all_leads',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.shopee_store.write({'alert_user_ids': [Command.set(accountant.ids)]})
+        order, tx = self.booked_fsf('990101RECL0007')
+        self.assertFalse(self.shopee_store.with_user(salesman).has_access('read'))
+        order.with_user(salesman).write({'omni_payment_type': 'cod'})
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(self.alerts(tx).user_id, accountant)

@@ -1,6 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
-"""A failed-delivery fee (FSF) can reach the wallet before the order it is about is synchronized."""
+"""A failed-delivery fee (FSF) can reach the wallet before the order is synchronized or classified as COD."""
 from odoo import models
 
 from ..const import T_FSF
@@ -10,6 +10,16 @@ class SaleOrder(models.Model):
     """When a COD order becomes findable by its marketplace code, the FSF already booked for it is applied."""
 
     _inherit = 'sale.order'
+
+    def write(self, vals):
+        reclassified = self.browse()
+        if vals.get('omni_payment_type') == 'cod':
+            # sudo: the user classifying the order may not read stores; only the channel is looked at.
+            reclassified = self.filtered(
+                lambda order: order.omni_payment_type != 'cod' and order.sudo().omni_store_id.channel == 'shopee')
+        result = super().write(vals)
+        reclassified._omni_apply_booked_failed_deliveries()
+        return result
 
     def _omni_create_mapping(self, store, code, name=None, reference=None, parent=None):
         mapping = super()._omni_create_mapping(store, code, name=name, reference=reference, parent=parent)
@@ -40,3 +50,19 @@ class SaleOrder(models.Model):
         for transaction in transactions:
             transaction._report_cod_failed_delivery(self, order_sn, sudo_alert=True)
         return transactions
+
+    def _omni_apply_booked_failed_deliveries(self):
+        """Orders that just became COD: an FSF booked while they were ``unknown`` is already linked to them (the
+        wallet found the order) but reported nothing, as the order was not COD. Report it now, once: the status
+        is set to ``failed_loss`` and the alert rule of the wallet does not open a second to-do."""
+        transactions_model = self.env['omni.shopee.wallet.transaction'].sudo()
+        for order in self.sudo():
+            store = order.omni_store_id
+            order_sn = order._omni_to_external(store) if store else False
+            if not order_sn:
+                continue  # not mapped yet: _omni_create_mapping applies the fees once it is
+            # Same lock as the wallet handler: either it sees this order as COD, or this call sees its booking.
+            self.env['omni.shopee.wallet.order.lock']._acquire(store, order_sn)
+            for transaction in transactions_model.search([
+                    ('order_id', '=', order.id), ('transaction_type', '=', T_FSF), ('state', '=', 'booked')]):
+                transaction._report_cod_failed_delivery(order, order_sn, sudo_alert=True)
