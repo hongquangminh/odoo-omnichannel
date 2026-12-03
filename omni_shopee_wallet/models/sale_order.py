@@ -18,7 +18,11 @@ class SaleOrder(models.Model):
             reclassified = self.filtered(
                 lambda order: order.omni_payment_type != 'cod' and order.sudo().omni_store_id.channel == 'shopee')
         result = super().write(vals)
-        reclassified._omni_apply_booked_failed_deliveries()
+        for order in reclassified.sudo():
+            store = order.omni_store_id
+            order_sn = order._omni_to_external(store)
+            if order_sn:  # not mapped yet: _omni_create_mapping applies the fees once it is
+                order._omni_apply_late_failed_deliveries(store, order_sn, include_linked=True)
         return result
 
     def _omni_create_mapping(self, store, code, name=None, reference=None, parent=None):
@@ -27,42 +31,30 @@ class SaleOrder(models.Model):
             self._omni_apply_late_failed_deliveries(store, str(code))
         return mapping
 
-    def _omni_late_failed_deliveries(self, store, order_sn):
-        """Booked FSF transactions of this store that name ``order_sn`` but were booked before the order was
-        known (no order on them yet). Once linked they are no longer candidates: that is what makes it run once."""
+    def _omni_late_failed_deliveries(self, store, order_sn, include_linked=False):
+        """Booked FSF transactions of this store that name ``order_sn`` and have no order yet (booked before the
+        order was known). Once linked they are no longer candidates: that is what makes the mapping run once.
+        ``include_linked``: also those the wallet already linked to this order while it was not COD (it reported
+        nothing then); only for an order that has just become COD."""
+        order_ids = [False, self.id] if include_linked else [False]
         # sudo: the order sync user is not necessarily an accountant; only these transactions' order link is set.
         return self.env['omni.shopee.wallet.transaction'].sudo().search([
             ('store_id', '=', store.id), ('transaction_type', '=', T_FSF), ('state', '=', 'booked'),
-            ('order_id', '=', False), ('ref_order_sn', '=', order_sn)])
+            ('ref_order_sn', '=', order_sn), ('order_id', 'in', order_ids)])
 
-    def _omni_apply_late_failed_deliveries(self, store, order_sn):
-        """Link the FSF booked before this COD order existed, mark the order ``failed_loss`` and open one alert
-        per transaction. Returns the transactions handled."""
+    def _omni_apply_late_failed_deliveries(self, store, order_sn, include_linked=False):
+        """Link the FSF booked before this order was COD (or known), mark the order ``failed_loss`` and open one
+        alert per transaction (the alert rule opens no second one). The one path of the order import and of the
+        reclassification as COD. Returns the transactions handled."""
         self.ensure_one()
         # Same lock as the wallet handler (store, order SN): either the handler sees this order, or this call
         # sees the transaction the handler booked, never neither.
         self.env['omni.shopee.wallet.order.lock']._acquire(store, order_sn)
-        transactions = self._omni_late_failed_deliveries(store, order_sn)
-        if not transactions:
-            return transactions
-        with transactions._wallet_grant(*transactions):  # order_id is frozen once booked: this link is the exception
-            transactions._wallet_write({'order_id': self.id})
+        transactions = self._omni_late_failed_deliveries(store, order_sn, include_linked)
+        unlinked = transactions.filtered(lambda transaction: not transaction.order_id)
+        if unlinked:
+            with unlinked._wallet_grant(*unlinked):  # order_id is frozen once booked: this link is the exception
+                unlinked._wallet_write({'order_id': self.id})
         for transaction in transactions:
             transaction._report_cod_failed_delivery(self, order_sn, sudo_alert=True)
         return transactions
-
-    def _omni_apply_booked_failed_deliveries(self):
-        """Orders that just became COD: an FSF booked while they were ``unknown`` is already linked to them (the
-        wallet found the order) but reported nothing, as the order was not COD. Report it now, once: the status
-        is set to ``failed_loss`` and the alert rule of the wallet does not open a second to-do."""
-        transactions_model = self.env['omni.shopee.wallet.transaction'].sudo()
-        for order in self.sudo():
-            store = order.omni_store_id
-            order_sn = order._omni_to_external(store) if store else False
-            if not order_sn:
-                continue  # not mapped yet: _omni_create_mapping applies the fees once it is
-            # Same lock as the wallet handler: either it sees this order as COD, or this call sees its booking.
-            self.env['omni.shopee.wallet.order.lock']._acquire(store, order_sn)
-            for transaction in transactions_model.search([
-                    ('order_id', '=', order.id), ('transaction_type', '=', T_FSF), ('state', '=', 'booked')]):
-                transaction._report_cod_failed_delivery(order, order_sn, sudo_alert=True)

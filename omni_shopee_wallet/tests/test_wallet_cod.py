@@ -38,6 +38,29 @@ class CodWalletCase(ShopeeWalletCase):
         return self.env['mail.activity'].sudo().search([
             ('res_model', '=', tx._name), ('res_id', '=', tx.id), ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY)])
 
+    def late_order(self, payment_type='cod'):
+        """An order synchronized after the wallet booked its FSF: typed at creation, mapped last (as the import)."""
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'omni_store_id': self.shopee_store.id,
+            'warehouse_id': self.warehouse.id, 'omni_payment_type': payment_type,
+            'order_line': [Command.create({
+                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 1000,
+                'tax_ids': [Command.clear()]})],
+        })
+        order.action_confirm()
+        return order
+
+    def fsf_before_the_order(self, order_sn, text_field='reason'):
+        """``text_field``: where Shopee wrote the order SN (the transaction has no ``order_sn`` of its own)."""
+        texts = {'reason': '', 'description': ''}
+        texts[text_field] = order_sn
+        tx = self.from_sample(RAW, transaction_id=self.next_tx_id(), **texts)
+        self.assertFalse(tx.order_sn)
+        tx._process_one()
+        self.assertEqual((tx.state, tx.order_id, tx.ref_order_sn), ('booked', self.env['sale.order'], order_sn))
+        self.assertFalse(self.alerts(tx))
+        return tx
+
 
 class TestWalletCod(CodWalletCase):
 
@@ -149,29 +172,6 @@ class TestWalletCod(CodWalletCase):
 class TestWalletCodLateFsf(CodWalletCase):
     """A failed-delivery fee booked before its order is synchronized (the order import applies it later)."""
 
-    def late_order(self, payment_type='cod'):
-        """An order synchronized after the wallet booked its FSF: typed at creation, mapped last (as the import)."""
-        order = self.env['sale.order'].create({
-            'partner_id': self.partner.id, 'company_id': self.company.id, 'omni_store_id': self.shopee_store.id,
-            'warehouse_id': self.warehouse.id, 'omni_payment_type': payment_type,
-            'order_line': [Command.create({
-                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 1000,
-                'tax_ids': [Command.clear()]})],
-        })
-        order.action_confirm()
-        return order
-
-    def fsf_before_the_order(self, order_sn, text_field='reason'):
-        """``text_field``: where Shopee wrote the order SN (the transaction has no ``order_sn`` of its own)."""
-        texts = {'reason': '', 'description': ''}
-        texts[text_field] = order_sn
-        tx = self.from_sample(RAW, transaction_id=self.next_tx_id(), **texts)
-        self.assertFalse(tx.order_sn)
-        tx._process_one()
-        self.assertEqual((tx.state, tx.order_id, tx.ref_order_sn), ('booked', self.env['sale.order'], order_sn))
-        self.assertFalse(self.alerts(tx))
-        return tx
-
     def test_fsf_booked_before_the_order_is_applied_when_the_order_arrives(self):  # AC-06
         sn = '990101LATE0001'
         tx = self.fsf_before_the_order(sn)
@@ -265,7 +265,10 @@ class TestWalletCodLateFsf(CodWalletCase):
         tx = self.fsf_before_the_order(sn)
         order = self.late_order(payment_type='online')
         order._omni_create_mapping(self.shopee_store, sn)  # an order imported before COD-01: no hook ran for it
-        order.omni_payment_type = 'cod'  # what the backfill did
+        # what the backfill did, before this module's hook existed (the hook now reports on a write)
+        self.env.cr.execute('UPDATE sale_order SET omni_payment_type = %s WHERE id = %s', ('cod', order.id))
+        order.invalidate_recordset(['omni_payment_type'])
+        order._omni_refresh_cod_status()
         self.assertEqual(order.omni_cod_status, 'waiting_release')
         self.assertEqual(module.link_late_failed_deliveries(self.env, batch=1), 1)
         self.assertEqual((tx.order_id, order.omni_cod_status), (order, 'failed_loss'))
@@ -349,3 +352,100 @@ class TestWalletCodReclassified(CodWalletCase):
         order.with_user(salesman).write({'omni_payment_type': 'cod'})
         self.assertEqual(order.omni_cod_status, 'failed_loss')
         self.assertEqual(self.alerts(tx).user_id, accountant)
+
+
+class TestWalletCodMatrix(CodWalletCase):
+    """Every way an order ends up COD with a failed-delivery fee: the fee booked before / after the order is
+    mapped, the order first ``unknown`` / ``online`` / not classified / already ``cod``, then classified COD."""
+
+    sn_counter = 0
+
+    def next_sn(self):
+        TestWalletCodMatrix.sn_counter += 1
+        return f'990101MTX{TestWalletCodMatrix.sn_counter:05d}'
+
+    def route(self, initial, fee_first, sn=None):
+        """Run the events (fee, order import, in this order or the other) and return (order, tx); the order is
+        mapped, typed ``initial`` and not yet reclassified."""
+        sn = sn or self.next_sn()
+        tx = self.fsf_before_the_order(sn) if fee_first else None
+        order = self.late_order(payment_type=initial)
+        order._omni_create_mapping(self.shopee_store, sn)
+        if not fee_first:
+            tx = self.from_sample(RAW, reason=sn, description='', transaction_id=self.next_tx_id())
+            tx._process_one()
+            self.assertEqual((tx.state, tx.order_id), ('booked', order))
+        return order, tx
+
+    def assert_failed_loss_once(self, order, tx):
+        self.assertEqual((order.omni_cod_status, tx.order_id), ('failed_loss', order))
+        self.assertEqual(len(self.alerts(tx)), 1)
+
+    def test_every_route_to_a_cod_order_with_a_fee_ends_failed_loss(self):  # AC-05, AC-06
+        for fee_first in (True, False):
+            for initial in ('unknown', 'online', False, 'cod'):
+                with self.subTest(fee_first=fee_first, initial=initial):
+                    order, tx = self.route(initial, fee_first)
+                    if initial != 'cod':
+                        self.assertFalse(self.alerts(tx), 'not COD yet: nothing to report')
+                        self.assertFalse(order.omni_cod_status)
+                        order.omni_payment_type = 'cod'
+                    self.assert_failed_loss_once(order, tx)
+                    # a new classification or synchronization raises nothing more
+                    order.omni_payment_type = 'cod'
+                    order._omni_create_mapping(self.shopee_store, tx.ref_order_sn)
+                    order.write({'omni_payment_type': 'cod', 'note': 'synchronized again'})
+                    self.assert_failed_loss_once(order, tx)
+
+    def test_fee_before_an_unknown_order_that_becomes_cod_is_failed_loss(self):  # AC-05, AC-06
+        """The three events: the wallet books the fee (no order), the order arrives ``unknown`` (the mapping
+        hook skips it, the fee stays unlinked), then it is classified COD."""
+        order, tx = self.route('unknown', fee_first=True)
+        self.assertFalse(tx.order_id, 'the mapping of a non-COD order links nothing')
+        self.assertFalse(self.alerts(tx))
+        order.omni_payment_type = 'cod'
+        self.assert_failed_loss_once(order, tx)
+        self.assertEqual(self.alerts(tx).summary, f'COD failed delivery: {tx.ref_order_sn}')
+
+    def test_routes_that_do_not_end_cod_change_nothing(self):  # AC-06
+        for fee_first in (True, False):
+            for initial in ('unknown', 'online', False):
+                with self.subTest(fee_first=fee_first, initial=initial, final='online'):
+                    order, tx = self.route(initial, fee_first)
+                    order.omni_payment_type = 'online'
+                    self.assertFalse(order.omni_cod_status)
+                    self.assertFalse(self.alerts(tx))
+                with self.subTest(fee_first=fee_first, initial=initial, final='unknown'):
+                    order, tx = self.route(initial, fee_first)
+                    order.omni_payment_type = 'unknown'
+                    self.assertFalse(order.omni_cod_status)
+                    self.assertFalse(self.alerts(tx))
+
+    def test_cod_order_without_a_fee_keeps_waiting_for_the_release(self):  # AC-06
+        for initial in ('unknown', 'online', False, 'cod'):
+            with self.subTest(initial=initial):
+                sn = self.next_sn()
+                order = self.late_order(payment_type=initial)
+                order._omni_create_mapping(self.shopee_store, sn)
+                order.omni_payment_type = 'cod'
+                self.assertEqual(order.omni_cod_status, 'waiting_release')
+                self.assertFalse(self.env['mail.activity'].sudo().search([
+                    ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY), ('summary', 'like', sn)]))
+
+    def test_the_fee_of_another_order_is_not_applied(self):  # AC-06
+        order = self.late_order(payment_type='unknown')
+        order._omni_create_mapping(self.shopee_store, self.next_sn())
+        other = self.fsf_before_the_order(self.next_sn())
+        order.omni_payment_type = 'cod'
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        self.assertFalse(other.order_id)
+        self.assertFalse(self.alerts(other))
+
+    def test_reclassifying_before_the_order_is_mapped_waits_for_the_mapping(self):  # AC-06
+        sn = self.next_sn()
+        tx = self.fsf_before_the_order(sn)
+        order = self.late_order(payment_type='unknown')
+        order.omni_payment_type = 'cod'  # not mapped yet: nothing to look for
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        order._omni_create_mapping(self.shopee_store, sn)
+        self.assert_failed_loss_once(order, tx)
