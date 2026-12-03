@@ -237,15 +237,16 @@ class OmniShopeeWalletTransaction(models.Model):
     def _handle_entry(self):
         """FSF, positive adjustment and return compensation: an entry on the type's account (clearing by default).
         The order SN from Shopee's free text is a reference only: a missing or ambiguous code never stops the
-        booking."""
-        self._lock_chain()
+        booking. The code is resolved before the order lock is taken, so the lock is on the code the order lookup
+        (and the order import, ``_omni_create_mapping``) uses, also when it comes from the free text only."""
+        ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
+        self._lock_chain(order_sn=ref_sn)
         if self.state != 'new':
             return
         problem = self._wallet_config_problem()
         if problem:
             self._to_review('config', problem)
             return
-        ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
         order = self.env['sale.order']
         if ref_sn:
             # sudo: accountants may not read sale orders; only the id of the mapped order is kept.

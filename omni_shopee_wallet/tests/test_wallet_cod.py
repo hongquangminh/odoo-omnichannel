@@ -110,9 +110,13 @@ class TestWalletCod(ShopeeWalletCase):
         order.action_confirm()
         return order
 
-    def fsf_before_the_order(self, order_sn):
+    def fsf_before_the_order(self, order_sn, text_field='reason'):
+        """``text_field``: where Shopee wrote the order SN (the transaction has no ``order_sn`` of its own)."""
         TestWalletCod.tx_ids += 1
-        tx = self.from_sample(RAW, reason=order_sn, description='', transaction_id=TestWalletCod.tx_ids)
+        texts = {'reason': '', 'description': ''}
+        texts[text_field] = order_sn
+        tx = self.from_sample(RAW, transaction_id=TestWalletCod.tx_ids, **texts)
+        self.assertFalse(tx.order_sn)
         tx._process_one()
         self.assertEqual((tx.state, tx.order_id, tx.ref_order_sn), ('booked', self.env['sale.order'], order_sn))
         self.assertFalse(self.alerts(tx))
@@ -178,6 +182,30 @@ class TestWalletCod(ShopeeWalletCase):
         with patch.object(locks, '_acquire', autospec=True, side_effect=locks._acquire) as lock:
             order._omni_create_mapping(self.shopee_store, sn)
         self.assertEqual([call.args[2] for call in lock.call_args_list], [sn])
+
+    def test_wallet_locks_the_order_read_from_the_free_text(self):  # AC-06
+        """No ``order_sn`` on the transaction: the lock is taken on the code resolved from reason/description,
+        before the order lookup, so the order import (same lock) and the wallet never run side by side."""
+        locks = type(self.env['omni.shopee.wallet.order.lock'])
+        for index, text_field in enumerate(('reason', 'description'), start=20):
+            with self.subTest(text_field=text_field):
+                sn = f'990101LATE{index:04d}'
+                with patch.object(locks, '_acquire', autospec=True, side_effect=locks._acquire) as lock:
+                    tx = self.fsf_before_the_order(sn, text_field)
+                self.assertEqual([call.args[2] for call in lock.call_args_list], [sn])
+                self.assertEqual(tx.ref_order_sn, sn)
+
+    def test_fsf_with_the_code_in_the_free_text_is_applied_when_the_order_arrives(self):  # AC-06
+        for index, text_field in enumerate(('reason', 'description'), start=22):
+            with self.subTest(text_field=text_field):
+                sn = f'990101LATE{index:04d}'
+                tx = self.fsf_before_the_order(sn, text_field)
+                order = self.late_order()
+                order._omni_create_mapping(self.shopee_store, sn)
+                self.assertEqual((order.omni_cod_status, tx.order_id), ('failed_loss', order))
+                self.assertEqual(len(self.alerts(tx)), 1)
+                order._omni_create_mapping(self.shopee_store, sn)
+                self.assertEqual(len(self.alerts(tx)), 1, 'a new synchronization raises nothing more')
 
     def test_migration_links_a_fee_booked_before_its_order(self):  # AC-06
         spec = importlib.util.spec_from_file_location('wallet_post_failed_delivery_cod_status_late', MIGRATION)

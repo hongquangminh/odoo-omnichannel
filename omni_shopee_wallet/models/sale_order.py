@@ -25,9 +25,9 @@ class SaleOrder(models.Model):
             ('store_id', '=', store.id), ('transaction_type', '=', T_FSF), ('state', '=', 'booked'),
             ('order_id', '=', False), ('ref_order_sn', '=', order_sn)])
 
-    def _omni_apply_late_failed_deliveries(self, store, order_sn, alert=True):
-        """Link the FSF booked before this COD order existed, mark the order ``failed_loss`` and (``alert``) open
-        one alert per transaction. Returns the transactions handled. ``alert=False``: history, status only."""
+    def _omni_apply_late_failed_deliveries(self, store, order_sn):
+        """Link the FSF booked before this COD order existed, mark the order ``failed_loss`` and open one alert
+        per transaction. Returns the transactions handled."""
         self.ensure_one()
         # Same lock as the wallet handler (store, order SN): either the handler sees this order, or this call
         # sees the transaction the handler booked, never neither.
@@ -38,8 +38,5 @@ class SaleOrder(models.Model):
         with transactions._wallet_grant(*transactions):  # order_id is frozen once booked: this link is the exception
             transactions._wallet_write({'order_id': self.id})
         for transaction in transactions:
-            if alert:
-                transaction._report_cod_failed_delivery(self, order_sn, sudo_alert=True)
-            else:
-                self._omni_set_cod_status('failed_loss')
+            transaction._report_cod_failed_delivery(self, order_sn, sudo_alert=True)
         return transactions

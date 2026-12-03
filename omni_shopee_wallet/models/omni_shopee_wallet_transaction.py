@@ -243,15 +243,18 @@ class OmniShopeeWalletTransaction(models.Model):
         return self.env['omni.shopee.escrow'].search(
             [('store_id', '=', self.store_id.id), ('order_sn', '=', self.order_sn)], limit=1)
 
-    def _lock_chain(self, escrow=None):
+    def _lock_chain(self, escrow=None, order_sn=None):
         """Locks in the fixed order escrow, order lock, transaction; all NOWAIT. Returns the order lock (empty
-        when the transaction has no order SN)."""
+        when there is no order SN). ``order_sn``: the code the caller resolved (the transaction's own, or the one
+        read from Shopee's free text); it must be resolved before the lock so that the lock is on the code the
+        order lookup uses. Defaults to the transaction's order SN."""
         self.ensure_one()
         if escrow:
             escrow._lock_row()
         lock = self.env['omni.shopee.wallet.order.lock']
-        if self.order_sn:
-            lock = lock._acquire(self.store_id, self.order_sn)
+        order_sn = order_sn or self.order_sn
+        if order_sn:
+            lock = lock._acquire(self.store_id, order_sn)
         self._lock_tx()
         return lock
 
