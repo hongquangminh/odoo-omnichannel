@@ -320,11 +320,6 @@ msgid "Released to Wallet"
 msgstr "Đã giải ngân vào ví"
 
 #. module: omni_shopee_report
-#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_reports
-msgid "Reports"
-msgstr "Báo cáo"
-
-#. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_return_shipping
 msgid "Return Shipping Fee"
 msgstr "Phí vận chuyển hoàn hàng"

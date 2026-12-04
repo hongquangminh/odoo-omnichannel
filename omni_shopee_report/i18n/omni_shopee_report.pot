@@ -311,11 +311,6 @@ msgid "Released to Wallet"
 msgstr ""
 
 #. module: omni_shopee_report
-#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_reports
-msgid "Reports"
-msgstr ""
-
-#. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_return_shipping
 msgid "Return Shipping Fee"
 msgstr ""
