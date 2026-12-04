@@ -20,3 +20,5 @@ omni_import_run_comp_rule,Omni Import Run multi-company,omni.import.run,,crud,"[
 access_omni_inventory_change_system,omni.inventory.change system,omni.inventory.change,base.group_system,r,
 access_omni_inventory_queue_manager,omni.inventory.queue manager,omni.inventory.queue,omni_core.group_omni_manager,r,
 omni_inventory_queue_comp_rule,Omni Inventory Queue multi-company,omni.inventory.queue,,crud,"[('store_id.company_id', 'in', company_ids)]"
+access_omni_channel_account_manager,Omni Channel Account administrator,omni.channel.account,omni_core.group_omni_manager,crud,
+omni_channel_account_comp_rule,Omni Channel Account multi-company,omni.channel.account,,crud,"[('company_id', 'in', company_ids)]"

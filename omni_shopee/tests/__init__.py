@@ -45,3 +45,5 @@ from . import test_webhook_limits  # noqa: F401
 from . import test_store_overview  # noqa: F401
 from . import test_i18n  # noqa: F401
 from . import test_dual_shopee_sync  # noqa: F401
+
+from . import test_channel_account  # noqa: F401

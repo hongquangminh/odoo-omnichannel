@@ -41,6 +41,12 @@ msgid "A product can only be queued once per store."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__api_endpoint
+msgid "API Endpoint"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_needaction
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction
 msgid "Action Needed"
 msgstr ""
@@ -51,11 +57,13 @@ msgid "Activate"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__active
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__active
 msgid "Active"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_ids
 msgid "Activities"
 msgstr ""
@@ -66,21 +74,25 @@ msgid "Activity"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_exception_decoration
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_exception_decoration
 msgid "Activity Exception Decoration"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_plans_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_plans_ids
 msgid "Activity Plans"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_state
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_state
 msgid "Activity State"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_type_icon
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_type_icon
 msgid "Activity Type Icon"
 msgstr ""
@@ -106,6 +118,7 @@ msgid "An external code can only be mapped once per store and model."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_attachment_count
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_attachment_count
 msgid "Attachment Count"
 msgstr ""
@@ -163,8 +176,24 @@ msgid "Change"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_channel_account.py:0
+msgid ""
+"Changing API Endpoint or Partner ID will invalidate existing store "
+"authorizations. You will need to re-authorize affected stores."
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__channel
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__channel
 msgid "Channel"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_omni_channel_account
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__channel_account_display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__channel_account_id
+msgid "Channel Account"
 msgstr ""
 
 #. module: omni_core
@@ -195,6 +224,7 @@ msgid "Code"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__company_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__company_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__company_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__company_id
@@ -250,6 +280,7 @@ msgid "Create a new Omnichannel store"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_uid
@@ -261,6 +292,7 @@ msgid "Created by"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__create_date
@@ -293,6 +325,12 @@ msgid "Deactivate"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_channel_account.py:0
+msgid "Deactivate the linked stores before archiving this channel account."
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_order_state
 msgid "Define omnichannel order status workflow mappings."
 msgstr ""
@@ -310,6 +348,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_mail_activity__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__display_name
@@ -475,11 +514,13 @@ msgid "First Seen"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_follower_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_follower_ids
 msgid "Followers"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_partner_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_partner_ids
 msgid "Followers (Partners)"
 msgstr ""
@@ -510,6 +551,7 @@ msgid "Go to Configuration → Stores to create and connect your first store."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__has_message
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message
 msgid "Has Message"
 msgstr ""
@@ -521,6 +563,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_mail_activity__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__id
@@ -542,21 +585,26 @@ msgid "ID"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_exception_icon
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_exception_icon
 msgid "Icon"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_exception_icon
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_exception_icon
 msgid "Icon to indicate an exception activity."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__message_needaction
 #: model:ir.model.fields,help:omni_core.field_omni_store__message_needaction
 msgid "If checked, new messages require your attention."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__message_has_error
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__message_has_sms_error
 #: model:ir.model.fields,help:omni_core.field_omni_store__message_has_error
 #: model:ir.model.fields,help:omni_core.field_omni_store__message_has_sms_error
 msgid "If checked, some messages have a delivery error."
@@ -701,6 +749,7 @@ msgid "Is Active"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_is_follower
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_is_follower
 msgid "Is Follower"
 msgstr ""
@@ -740,6 +789,7 @@ msgid "Last Receive Orders Datetime"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_uid
@@ -751,6 +801,7 @@ msgid "Last Updated by"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__write_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__write_date
@@ -807,26 +858,31 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_type_icon
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_type_icon
 msgid "Material Symbols icon e.g. checklist"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_has_error
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_error
 msgid "Message Delivery error"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_ids
 msgid "Messages"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__my_activity_date_deadline
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__my_activity_date_deadline
 msgid "My Activity Deadline"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__name
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__name
 msgid "Name"
 msgstr ""
@@ -842,16 +898,19 @@ msgid "Newest Change"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_date_deadline
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_date_deadline
 msgid "Next Activity Deadline"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_summary
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_summary
 msgid "Next Activity Summary"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_type_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_type_id
 msgid "Next Activity Type"
 msgstr ""
@@ -917,6 +976,7 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields.selection,name:omni_core.selection__omni_channel_account__channel__none
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__channel__none
 msgid "None"
 msgstr ""
@@ -928,21 +988,25 @@ msgid "Nothing can be invoiced yet for order %s."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_needaction_counter
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction_counter
 msgid "Number of Actions"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_has_error_counter
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_error_counter
 msgid "Number of errors"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__message_needaction_counter
 #: model:ir.model.fields,help:omni_core.field_omni_store__message_needaction_counter
 msgid "Number of messages requiring action"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__message_has_error_counter
 #: model:ir.model.fields,help:omni_core.field_omni_store__message_has_error_counter
 msgid "Number of messages with delivery error"
 msgstr ""
@@ -1278,6 +1342,16 @@ msgid "Parent mapping must belong to the same store."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__partner_id
+msgid "Partner ID"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__partner_key
+msgid "Partner Key"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_payment_type
 #: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_search_omni_payment_type
 msgid "Payment Type"
@@ -1375,6 +1449,11 @@ msgid "Products & Defaults"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__push_partner_key
+msgid "Push Partner Key"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_stock_quant
 msgid "Quant"
 msgstr ""
@@ -1420,6 +1499,7 @@ msgid "Resource Model"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__activity_user_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__activity_user_id
 msgid "Responsible User"
 msgstr ""
@@ -1440,6 +1520,7 @@ msgid "Running"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_has_sms_error
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_has_sms_error
 msgid "SMS Delivery error"
 msgstr ""
@@ -1472,6 +1553,12 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 msgid "Search Input Records"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_channel_account.py:0
+msgid "Select a valid API endpoint for this channel."
 msgstr ""
 
 #. module: omni_core
@@ -1525,6 +1612,7 @@ msgid "State code must be unique per store."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_state
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_state
 msgid ""
 "Status based on activities\n"
@@ -1587,6 +1675,17 @@ msgid "Store %(store)s has no positive price difference product configured."
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_channel_account.py:0
+msgid "Store Authorization"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__store_count
+msgid "Store Count"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
 msgid "Store Location"
 msgstr ""
@@ -1610,6 +1709,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.actions.act_window,name:omni_core.action_omni_store
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__store_ids
 #: model:ir.ui.menu,name:omni_core.menu_omni_store
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_list
@@ -1637,11 +1737,24 @@ msgid "Technical"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "The channel account must match the store channel and company."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "The company of an existing store cannot be changed."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_exception_decoration
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_exception_decoration
 msgid "Type of the exception activity on record."
 msgstr ""

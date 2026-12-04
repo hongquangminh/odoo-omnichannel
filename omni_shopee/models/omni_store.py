@@ -22,6 +22,14 @@ from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
 
+SHOPEE_ENDPOINT_SELECTION = [
+    ('production_singapore', 'Production Singapore'),
+    ('production_china', 'Production China'),
+    ('production_brazil', 'Production Brazil'),
+    ('test', 'Test'),
+    ('test_china', 'Test China'),
+]
+
 
 class OmniStore(models.Model):
     """Extend omni.store with Shopee channel settings, tokens, and adapter configuration."""
@@ -46,13 +54,7 @@ class OmniStore(models.Model):
     )
     shopee_shop_name = fields.Char()
     shopee_endpoint = fields.Selection(
-        selection=[
-            ('production_singapore', 'Production Singapore'),
-            ('production_china', 'Production China'),
-            ('production_brazil', 'Production Brazil'),
-            ('test', 'Test'),
-            ('test_china', 'Test China'),
-        ],
+        selection=SHOPEE_ENDPOINT_SELECTION,
         default='production_singapore',
         string='Shopee API Endpoint',
     )
@@ -230,13 +232,18 @@ class OmniStore(models.Model):
         self.check_access('read')
         store = self.sudo()
         token = self.env['omni.shopee.token'].sudo().search([('store_id', '=', self.id)], limit=1)
+        account = store.channel_account_id
         return {
-            'partner_id': store.shopee_partner_id or '',
-            'partner_key': store.shopee_partner_key or '',
-            'push_partner_key': store.shopee_push_partner_key or '',
+            'partner_id': (account.partner_id if account else store.shopee_partner_id) or '',
+            'partner_key': (
+                account._get_partner_key() if account else (store.shopee_partner_key or '')
+            ),
+            'push_partner_key': (
+                account._get_push_partner_key() if account else (store.shopee_push_partner_key or '')
+            ),
             'shop_id': store.shopee_shop_id or '',
             'shop_name': store.shopee_shop_name or '',
-            'api_endpoint': store.shopee_endpoint or 'production_singapore',
+            'api_endpoint': (account.api_endpoint if account else store.shopee_endpoint) or 'production_singapore',
             'key': (token.access_token if token else '') or '',
             'refresh_token': (token.refresh_token if token else '') or '',
             'access_token_expiration_date': (
@@ -513,9 +520,21 @@ class OmniStore(models.Model):
         )
         return 'cancelled'
 
+    def _reset_channel_account_authorization(self):
+        result = super()._reset_channel_account_authorization()
+        stores = self.filtered(lambda store: store.channel == 'shopee')
+        if stores:
+            tokens = self.env['omni.shopee.token'].sudo().search([('store_id', 'in', stores.ids)])
+            tokens.write(dict.fromkeys(('access_token', 'refresh_token', 'token_expire_datetime'), False))
+            stores.write({'shopee_auth_expire_datetime': False})
+        return result
+
     @api.private
     def _shopee_push_secret(self):
         self.ensure_one()
+        account = self.channel_account_id
+        if account:
+            return account._get_push_partner_key() if account.exists() else ''
         return self.shopee_push_partner_key or self.shopee_partner_key or ''
 
     def get_base_url_config(self):

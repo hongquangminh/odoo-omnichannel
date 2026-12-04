@@ -8,7 +8,7 @@ import requests
 
 from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
 
@@ -51,6 +51,18 @@ class OmniStore(models.Model):
         default="none",
         required=True,
         tracking=True,
+    )
+    channel_account_id = fields.Many2one(
+        'omni.channel.account',
+        index=True,
+        ondelete='restrict',
+        check_company=True,
+        tracking=True,
+        domain="[('company_id', '=', company_id), ('channel', '=', channel)]",
+        groups='omni_core.group_omni_manager',
+    )
+    channel_account_display_name = fields.Char(
+        string='Channel Account', compute='_compute_channel_account_display_name',
     )
     state = fields.Selection(
         selection=[
@@ -120,13 +132,13 @@ class OmniStore(models.Model):
     shop_tz = fields.Selection(
         string="Store Timezone",
         selection=_tz_get,
-        default=lambda self: self.env.user.tz or "UTC",
+        default=lambda self: self.env.user.tz or self.env.company.partner_id.tz or "UTC",
     )
     auto_create_products = fields.Boolean(
         default=True,
     )
     orders_cut_off_datetime = fields.Datetime()
-    lang_id = fields.Many2one("res.lang")
+    lang_id = fields.Many2one("res.lang", default=lambda self: self._omni_default_lang())
     last_receive_orders_datetime = fields.Datetime()
     last_order_sync_datetime = fields.Datetime()
 
@@ -139,6 +151,38 @@ class OmniStore(models.Model):
     def _compute_is_active(self):
         for record in self:
             record.is_active = record.state == "active"
+
+    @api.depends('channel_account_id.name')
+    def _compute_channel_account_display_name(self):
+        for store in self:
+            store.channel_account_display_name = store.sudo().channel_account_id.name or ''
+
+    @api.constrains('channel_account_id', 'channel', 'company_id')
+    def _check_channel_account(self):
+        for store in self.sudo():
+            account = store.channel_account_id
+            if account and (account.channel != store.channel or account.company_id != store.company_id):
+                raise ValidationError(self.env._('The channel account must match the store channel and company.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.user.tz and 'default_shop_tz' not in self.env.context:
+            default_company_id = self.default_get(['company_id']).get('company_id')
+            for vals in vals_list:
+                if 'shop_tz' not in vals:
+                    company = self.env['res.company'].browse(vals.get('company_id', default_company_id))
+                    vals['shop_tz'] = company.partner_id.tz or 'UTC'
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'company_id' in vals:
+            self.check_access('write')
+            if any(store.company_id.id != vals['company_id'] for store in self):
+                raise UserError(self.env._('The company of an existing store cannot be changed.'))
+        return super().write(vals)
+
+    def _reset_channel_account_authorization(self):
+        """Connector hook to clear authorization derived from an account."""
 
     def action_omni_activate(self):
         """Activate the store. Restricted to Omnichannel Managers."""
@@ -158,8 +202,9 @@ class OmniStore(models.Model):
 
     def _omni_get_lang(self):
         self.ensure_one()
-        if self.lang_id:
-            return self.lang_id
+        return self.lang_id or self._omni_default_lang()
+
+    def _omni_default_lang(self):
         if self.env.user.lang:
             lang = self.env["res.lang"].search(
                 [("code", "=", self.env.user.lang), ("active", "=", True)],

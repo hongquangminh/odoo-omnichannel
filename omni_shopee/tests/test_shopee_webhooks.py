@@ -612,6 +612,29 @@ class TestShopeeWebhookSecurity(HttpCase):
         jobs_after = self.env['queue.job'].search_count([])
         self.assertEqual(jobs_after, jobs_before + 1)
 
+    def test_archived_account_returns_uniform_401(self):
+        """AC-25: archived account fails closed even when the store is still active."""
+        account = self.env['omni.channel.account'].create({
+            'channel': 'shopee', 'partner_id': 'app-webhook', 'partner_key': 'account-webhook-key',
+            'api_endpoint': 'test',
+        })
+        self.store.channel_account_id = account
+        account.flush_recordset(['active'])
+        self.env.cr.execute('UPDATE omni_channel_account SET active = false WHERE id = %s', [account.id])
+        account.invalidate_recordset(['active'])
+        self.assertEqual(self.store._shopee_push_secret(), '')
+        payload = json.dumps({'shop_id': self.store.shopee_shop_id, 'code': 3, 'data': {}})
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.store.id}']:
+            responses = []
+            for key in ['account-webhook-key', 'PUSH_KEY_SECURITY_TEST_456', 'invalid-key']:
+                sign = self._sign(f'{self.base_url()}{path}', payload, key)
+                response = self.url_open(path, data=payload, headers={
+                    'Authorization': sign, 'Content-Type': 'application/json',
+                })
+                self.assertEqual(response.status_code, 401)
+                responses.append(response.content)
+            self.assertEqual(len(set(responses)), 1)
+
     def test_invalid_signature_401_no_job(self):
         """Spec 4.2.2: Bad HMAC signature returns 401 with no further work and no queue.job."""
         jobs_before = self.env['queue.job'].search_count([])
