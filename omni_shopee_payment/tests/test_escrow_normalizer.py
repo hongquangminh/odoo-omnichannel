@@ -2,14 +2,14 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from ..escrow_normalizer import normalize_escrow
 from .escrow_fixtures import ESCROW_FIXTURES
 
 
 @tagged("post_install", "-at_install")
-class TestEscrowNormalizer(TransactionCase):
+class TestEscrowNormalizer(BaseCase):
 
     def test_balance_identity_on_every_fixture(self):
         for order_sn, detail in ESCROW_FIXTURES.items():

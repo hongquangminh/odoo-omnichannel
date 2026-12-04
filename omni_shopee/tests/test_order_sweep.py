@@ -6,7 +6,7 @@
 from datetime import date, datetime
 import itertools
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import order_sweep as sw
 
@@ -20,7 +20,7 @@ def covered(lo, hi, bounds):
     return set(range(first, last + 1))
 
 
-class TestOrderSweep(TransactionCase):
+class TestOrderSweep(BaseCase):
 
     def walk(self, time_from, t0, found_per_window=50):
         state, windows = sw.first_state('r', time_from, t0), []

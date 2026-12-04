@@ -3,7 +3,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const, ship_cutoff
 
@@ -25,7 +25,7 @@ def pkgs(*statuses):
     return [{'package_number': f'P{i}', 'logistics_status': s} for i, s in enumerate(statuses)]
 
 
-class TestShipCutoffDecide(TransactionCase):
+class TestShipCutoffDecide(BaseCase):
 
     def assertSkip(self, d, reason, state):
         self.assertEqual(ship_cutoff.decide(d, CUT), ship_cutoff.Decision(False, reason, state))

@@ -7,7 +7,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -15,7 +15,7 @@ from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 DAY = 86400
 
 
-class TestShipCutoffApi(TransactionCase):
+class TestShipCutoffApi(BaseCase):
 
     def setUp(self):
         super().setUp()

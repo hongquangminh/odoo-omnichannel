@@ -5,13 +5,13 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 import copy
 from odoo.exceptions import ValidationError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser, get_streets_from_full_address
 
 
-class TestShopeeOrderParser(TransactionCase):
+class TestShopeeOrderParser(BaseCase):
 
     def setUp(self):
         super().setUp()

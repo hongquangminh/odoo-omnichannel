@@ -20,13 +20,18 @@ POLICIES = ("order", "delivery")
 class TestKitReturnReceipt(KitReturnCase):
     """A kit return is invoiced only when the stored recipe is fully back, whatever the invoicing policy."""
 
+    @classmethod
+    def setUpClass(cls):  # pylint: disable=invalid-name
+        """Create a user who only belongs to the warehouse group."""
+        super().setUpClass()
+        cls.wh_user = new_test_user(cls.env, login="kit_wh_user", groups="stock.group_stock_user")
+
     def setUp(self):  # pylint: disable=invalid-name
-        """Stock the components and create a user who only belongs to the warehouse group."""
+        """Stock the components independently for each receipt scenario."""
         super().setUp()
         self.comp_plain = self._make_component("Plain Item", 30000)
         for product, quantity in ((self.comp_b, 24), (self.comp_c, 48), (self.comp_plain, 10)):
             self.receive_stock(product, quantity, product.standard_price)
-        self.wh_user = new_test_user(self.env, login="kit_wh_user", groups="stock.group_stock_user")
 
     # --- helpers ---------------------------------------------------------------------------
 
