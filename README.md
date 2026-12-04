@@ -16,8 +16,9 @@ Core tích hợp sàn thương mại điện tử dành cho Odoo 20 (nền Commu
 - `omni_shopee_payment`: Đối soát escrow, credit note Shopee. *(Lát 2)*
 - `omni_mrp`: Combo dạng kit (BoM `phantom`), đưa kit vào đẩy tồn, chụp công thức kit trên dòng bán. *(Lát MRP)*
 - `omni_shopee_return_mrp`: Cầu nối `auto_install`: trả combo đúng thành phần đã giao, chặn credit note khi nhận thiếu. *(Lát MRP)*
-- `omni_shopee_wallet`: Đối soát ví Shopee. *(Lát 3)*
+- `omni_shopee_wallet`: Đồng bộ và đối soát ví Shopee. *(Lát 3B)*
 - `omni_shopee_invoice`: Tất toán hoá đơn phí dịch vụ hàng tháng. *(Lát 3)*
+- `omni_shopee_report`: Báo cáo lãi lỗ Shopee theo cửa hàng. *(FIN-01)*
 
 ## Môi trường & Lệnh test
 
@@ -27,13 +28,13 @@ Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử 8 module trên database mới (CI cài cùng 8 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Lệnh chạy kiểm thử 9 module trên database mới (CI cài cùng 9 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
 docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
-  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
-  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice,/omni_shopee_wallet \
+  -i omni_core,omni_shopee,omni_shopee_payment,omni_shopee_return,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report \
+  --test-enable --test-tags /omni_core,/omni_shopee,/omni_shopee_payment,/omni_shopee_return,/omni_mrp,/omni_shopee_return_mrp,/omni_shopee_invoice,/omni_shopee_wallet,/omni_shopee_report \
   --without-demo=True --stop-after-init \
   --workers=0 --http-port=8079
 ```

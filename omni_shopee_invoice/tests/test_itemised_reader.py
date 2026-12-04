@@ -6,7 +6,7 @@ from datetime import date
 
 from odoo.tests.common import TransactionCase
 
-from ..itemised_reader import ItemisedError, check_itemised_total, parse_amount, read_itemised_billing
+from ..itemised_reader import ItemisedError, parse_amount, read_itemised_billing
 from .itemised_fixtures import build_itemised_xlsx
 
 ROWS = [('P9A0001', 'commission', 383144, '01/09/2026'), ('P9A0001', 'service', 42870, '01/09/2026'),
@@ -81,14 +81,3 @@ class TestItemisedReader(TransactionCase):
         data = self._read_rows(rows=rows)
         self.assertEqual(len(data['rows']), 3000)
         self.assertEqual(data['total'], sum(1000 + index for index in range(3000)))
-
-    def test_standalone_total_check(self):
-        content_bad = build_itemised_xlsx(ROWS, total=999999)
-        with self.assertRaises(ItemisedError) as ctx:
-            read_itemised_billing(content_bad, check_total=True)
-        self.assertIn('does not match the Total row', self.env._(ctx.exception.args[0]))
-        data_bad = read_itemised_billing(content_bad, check_total=False)
-        with self.assertRaises(ItemisedError):
-            check_itemised_total(data_bad)
-        data_good = self._read_rows()
-        check_itemised_total(data_good)  # does not raise

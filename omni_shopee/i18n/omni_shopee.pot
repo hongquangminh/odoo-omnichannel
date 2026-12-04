@@ -38,18 +38,6 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "%s input files already exist"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "%s sale orders already exist"
-msgstr ""
-
-#. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid ""
 ".\n"
@@ -99,11 +87,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_needaction
 msgid "Action Needed"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__receive_orders_cron_id_active
-msgid "Active"
 msgstr ""
 
 #. module: omni_shopee
@@ -822,12 +805,6 @@ msgid "Input Record"
 msgstr ""
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "Invalid dry-run mode: %s (choose current or empty_production)."
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
 msgid "Is Follower"
 msgstr ""
@@ -942,12 +919,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_sale_order_line__omni_tax_alloc_ref
 msgid "Name of the voucher or fee this line is a share of."
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "No shipping cutoff is set for a dry run."
 msgstr ""
 
 #. module: omni_shopee
@@ -2221,12 +2192,6 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "Store \"%(store)s\" is not ready for migration: %(problems)s."
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
 msgid ""
 "Store \"%(store)s\": order import cannot be enabled before the shipping "
 "cutoff (%(cutoff)s UTC)."
@@ -2452,12 +2417,6 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "The shipping cutoff is not set."
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "The skipped-order list cannot be edited directly."
 msgstr ""
@@ -2642,34 +2601,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_product.py:0
 msgid "missing the external reference for model %s"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "order import is enabled"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "shipping cutoff is not set"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid ""
-"the import checkpoint (%(resume)s) is after the cutoff: orders updated in "
-"between will be missed"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid ""
-"the import checkpoint (%(resume)s) is more than %(days)s days before the "
-"cutoff: likely a configuration mistake"
 msgstr ""
 
 #. module: omni_shopee

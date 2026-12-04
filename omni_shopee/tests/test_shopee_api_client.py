@@ -24,21 +24,19 @@ class TestShopeeAPIClient(TransactionCase):
     def setUp(self):
         super().setUp()
         self.settings = {
-            'fields': {
-                'partner_id': {'value': '123456'},
-                'partner_key': {'value': 'test_partner_key_secret'},
-                'api_endpoint': {'value': 'production_singapore'},
-                'key': {'value': 'test_access_token'},
-                'refresh_token': {'value': 'test_refresh_token'},
-                'access_token_expiration_date': {'value': ''},
-                'shop_id': {'value': '998877'},
-                'shop_name': {'value': 'Test Shopee Store'},
-                'adapter_version': {'value': '1'},
-                'access_granted': {'value': 'True'},
-                'process_order_delay': {'value': '0'},
-                'export_template_delay': {'value': '0'},
-                'receive_webhook_gap': {'value': '60'},
-            }
+            'partner_id': '123456',
+            'partner_key': 'test_partner_key_secret',
+            'api_endpoint': 'production_singapore',
+            'key': 'test_access_token',
+            'refresh_token': 'test_refresh_token',
+            'access_token_expiration_date': '',
+            'shop_id': '998877',
+            'shop_name': 'Test Shopee Store',
+            'adapter_version': '1',
+            'access_granted': 'True',
+            'process_order_delay': '0',
+            'export_template_delay': '0',
+            'receive_webhook_gap': '60',
         }
 
     def test_client_instantiation(self):
@@ -85,7 +83,7 @@ class TestShopeeAPIClient(TransactionCase):
 
     def test_check_and_refresh_token_valid(self):
         future_date = fields.Datetime.to_string(fields.Datetime.now() + timedelta(hours=3))
-        self.settings['fields']['access_token_expiration_date']['value'] = future_date
+        self.settings['access_token_expiration_date'] = future_date
 
         client = ShopeeAPIClient(self.settings)
         with patch('requests.post') as mock_post:
@@ -95,7 +93,7 @@ class TestShopeeAPIClient(TransactionCase):
 
     def test_check_and_refresh_token_expired(self):
         past_date = fields.Datetime.to_string(fields.Datetime.now() - timedelta(minutes=10))
-        self.settings['fields']['access_token_expiration_date']['value'] = past_date
+        self.settings['access_token_expiration_date'] = past_date
 
         client = ShopeeAPIClient(self.settings)
         mock_token = MagicMock()
@@ -149,8 +147,8 @@ class TestShopeeAPIClient(TransactionCase):
 
     def test_check_and_refresh_token_expired_without_shop_id(self):
         past_date = fields.Datetime.to_string(fields.Datetime.now() - timedelta(minutes=10))
-        self.settings['fields']['access_token_expiration_date']['value'] = past_date
-        self.settings['fields']['shop_id']['value'] = ''
+        self.settings['access_token_expiration_date'] = past_date
+        self.settings['shop_id'] = ''
 
         client = ShopeeAPIClient(self.settings)
         mock_token = MagicMock()

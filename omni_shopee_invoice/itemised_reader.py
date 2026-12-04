@@ -70,17 +70,6 @@ def _parse_date(value, where):
         raise ItemisedError(_lt('%(where)s: invalid date. Use DD/MM/YYYY.', where=where)) from None
 
 
-def check_itemised_total(data):
-    """Optional check for standalone usage outside Odoo models."""
-    sum_rows = sum(r['amount'] for r in data.get('rows', []))
-    total = data.get('total')
-    if total is not None and sum_rows != total:
-        raise ItemisedError(_lt(
-            'The sum of the rows (%(sum_rows)s) does not match the Total row (%(total)s).',
-            sum_rows=sum_rows, total=total,
-        ))
-
-
 def _read_data_row(cells, columns, number):
     where = _lt('Row %(row)s', row=number)
     seq = cells[columns['seq']]
@@ -139,7 +128,7 @@ def _read_sheet(sheet):
     return meta, rows, total
 
 
-def read_itemised_billing(content: bytes, *, check_total: bool = False) -> dict:
+def read_itemised_billing(content: bytes) -> dict:
     """Read the first sheet by column title up to the required Total row.
 
     Reset the worksheet dimensions because exported dimensions can undercount the actual rows.
@@ -154,8 +143,6 @@ def read_itemised_billing(content: bytes, *, check_total: bool = False) -> dict:
         meta, rows, total = _read_sheet(workbook.worksheets[0])
     finally:
         workbook.close()
-    if check_total:
-        check_itemised_total({'rows': rows, 'total': total})
     period_end = meta.get('period_end')
     return {
         'customer_name': str(meta.get('customer_name') or '').strip(),

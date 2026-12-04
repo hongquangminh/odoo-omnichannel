@@ -2521,13 +2521,6 @@ msgstr ""
 
 #. module: omni_shopee_invoice
 #. odoo-python
-#: code:addons/omni_shopee_invoice/itemised_reader.py:0
-msgid ""
-"The sum of the rows (%(sum_rows)s) does not match the Total row (%(total)s)."
-msgstr ""
-
-#. module: omni_shopee_invoice
-#. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
 msgid "The variance entry %(move)s has the wrong direction or amount."
 msgstr ""

@@ -29,17 +29,18 @@ class TestShipCutoffConfig(TransactionCase):
 
     def test_import_cannot_be_enabled_before_the_cutoff(self):
         self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)
-        with self.assertRaises(ValidationError):
-            self.integration.receive_orders_cron_id_active = True
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.integration.import_enabled = True
+        self.assertFalse(self.integration.receive_orders_cron_id.active)
 
     def test_future_cutoff_refused_while_importing(self):
-        self.integration.receive_orders_cron_id_active = True
+        self.integration.import_enabled = True
         with self.assertRaises(ValidationError):
             self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)
 
     def test_past_cutoff_allows_import(self):
         self.integration.shopee_ship_cutoff_datetime = self.now - timedelta(minutes=1)
-        self.integration.receive_orders_cron_id_active = True
+        self.integration.import_enabled = True
         self.assertTrue(self.integration.is_order_import_enabled)
 
     def test_gate(self):
@@ -52,8 +53,12 @@ class TestShipCutoffConfig(TransactionCase):
         self.integration._shopee_ship_cutoff_gate()
 
     def test_cutoff_ts(self):
+        with self.assertRaises(UserError):
+            self.integration._shopee_cutoff_ts()
         self.integration.shopee_ship_cutoff_datetime = '2026-11-30 17:00:00'
         self.assertEqual(self.integration._shopee_cutoff_ts(), 1796058000)  # 2026-12-01 00:00 ICT
+        cutoff = fields.Datetime.to_string(self.integration.shopee_ship_cutoff_datetime)
+        self.assertEqual(self.integration._shopee_cutoff_ts(cutoff), self.integration._shopee_cutoff_ts())
 
     def test_native_import_enabled_toggle_refused_before_cutoff(self):
         self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)

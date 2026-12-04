@@ -16,14 +16,14 @@ class TestShopeeEscrowApi(BaseCase):
     def setUp(self):
         super().setUp()
         # Same settings shape as tests/test_shopee_api_client.py; _shopee_request is mocked.
-        self.client = ShopeeAPIClient({'fields': {
-            'partner_id': {'value': '123456'}, 'partner_key': {'value': 'k'},
-            'api_endpoint': {'value': 'production_singapore'}, 'key': {'value': 't'},
-            'refresh_token': {'value': 'r'}, 'access_token_expiration_date': {'value': ''},
-            'shop_id': {'value': '998877'}, 'shop_name': {'value': 'S'}, 'adapter_version': {'value': '1'},
-            'access_granted': {'value': 'True'}, 'process_order_delay': {'value': '0'},
-            'export_template_delay': {'value': '0'}, 'receive_webhook_gap': {'value': '60'},
-        }})
+        self.client = ShopeeAPIClient({
+            'partner_id': '123456', 'partner_key': 'k',
+            'api_endpoint': 'production_singapore', 'key': 't',
+            'refresh_token': 'r', 'access_token_expiration_date': '',
+            'shop_id': '998877', 'shop_name': 'S', 'adapter_version': '1',
+            'access_granted': 'True', 'process_order_delay': '0',
+            'export_template_delay': '0', 'receive_webhook_gap': '60',
+        })
 
     @patch.object(ShopeeAPIClient, '_shopee_request')
     def test_get_escrow_list(self, mock_request):

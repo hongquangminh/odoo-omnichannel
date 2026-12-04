@@ -20,16 +20,16 @@ class TestShipCutoffApi(BaseCase):
     def setUp(self):
         super().setUp()
         future_exp = fields.Datetime.to_string(fields.Datetime.now() + timedelta(hours=3))
-        self.client = ShopeeAPIClient({'fields': {
-            'partner_id': {'value': '123456'},
-            'partner_key': {'value': 'test_partner_key_secret'},
-            'api_endpoint': {'value': 'production_singapore'},
-            'key': {'value': 'test_access_token'},
-            'refresh_token': {'value': 'test_refresh_token'},
-            'access_token_expiration_date': {'value': future_exp},
-            'shop_id': {'value': '998877'},
-            'shop_name': {'value': 'Test Shopee Store'},
-        }})
+        self.client = ShopeeAPIClient({
+            'partner_id': '123456',
+            'partner_key': 'test_partner_key_secret',
+            'api_endpoint': 'production_singapore',
+            'key': 'test_access_token',
+            'refresh_token': 'test_refresh_token',
+            'access_token_expiration_date': future_exp,
+            'shop_id': '998877',
+            'shop_name': 'Test Shopee Store',
+        })
 
     def test_pickup_done_time_is_requested(self):
         self.assertIn('pickup_done_time', const.ORDER_OPTIONAL_FIELDS.split(','))
