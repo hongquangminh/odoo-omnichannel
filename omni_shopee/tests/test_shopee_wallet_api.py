@@ -5,14 +5,14 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 from unittest.mock import Mock, patch
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
-class TestShopeeWalletApi(TransactionCase):
+class TestShopeeWalletApi(BaseCase):
 
     def setUp(self):
         super().setUp()

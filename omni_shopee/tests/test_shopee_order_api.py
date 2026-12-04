@@ -7,14 +7,14 @@ from datetime import timedelta
 from unittest.mock import Mock, patch
 
 from odoo import fields
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from .. import const, order_sweep
 from ..shopee_api import ShopeeAPIClient
 from .import_reliability_common import DAY, NOW, ImportCase, as_dt
 
 
-class TestShopeeOrderAPI(TransactionCase):
+class TestShopeeOrderAPI(BaseCase):
 
     def setUp(self):
         super().setUp()

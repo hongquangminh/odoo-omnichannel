@@ -4,7 +4,7 @@
 
 from copy import deepcopy
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from ..wallet_normalizer import (
     WalletFormatError,
@@ -18,7 +18,7 @@ from ..wallet_normalizer import (
 from .wallet_fixtures import CONSECUTIVE, WALLET_SAMPLES, WITHDRAWAL_PAIR
 
 
-class TestWalletNormalizer(TransactionCase):
+class TestWalletNormalizer(BaseCase):
     """Verify untrusted wallet rows before they reach the ORM."""
 
     @staticmethod
@@ -128,15 +128,12 @@ class TestWalletNormalizer(TransactionCase):
         self.assertEqual(extract_order_sn(f'{first} and {second}'), '')
         self.assertEqual(extract_order_sn('Withdrawal', ''), '')
 
-    def test_missing_amount_is_refused(self):
-        raw = self._raw()
-        raw.pop('amount')
-        self._assert_format_error(raw, 'amount', 'missing')
-
-    def test_missing_current_balance_is_refused(self):
-        raw = self._raw()
-        raw.pop('current_balance')
-        self._assert_format_error(raw, 'current_balance', 'missing')
+    def test_missing_amount_and_current_balance_are_refused(self):
+        for field in ('amount', 'current_balance'):
+            with self.subTest(field=field):
+                raw = self._raw()
+                raw.pop(field)
+                self._assert_format_error(raw, field, 'missing')
 
     def test_booleans_are_refused(self):
         for field in ('amount', 'current_balance', 'transaction_id', 'create_time'):

@@ -16,7 +16,7 @@ import requests
 from odoo import api
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.sql_db import db_connect
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools import mute_logger
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
@@ -31,7 +31,7 @@ from ..shopee_api import ProductType, ShopeeAPIClient
 from .product_fixtures import SIMPLE_ITEM, TINY_PNG_B64, VARIANT_ITEM, VARIANT_MODELS
 
 
-class TestShopeeProductCodes(TransactionCase):
+class TestShopeeProductCodes(BaseCase):
 
     def test_attribute_codes_are_stripped_and_verbatim(self):
         self.assertEqual(build_attribute_code(' Mau sac '), 'shopee-attr-Mau sac')

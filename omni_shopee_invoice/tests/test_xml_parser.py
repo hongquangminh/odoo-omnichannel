@@ -6,7 +6,7 @@ from datetime import date, datetime
 from unittest import TestCase
 from unittest.mock import patch
 
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools.translate import LazyGettext
 
 from ..xml_parser import InvoiceXmlError, classify_fee_line, parse_fee_invoice_xml
@@ -14,7 +14,16 @@ from .invoice_fixtures import build_invoice_xml
 
 
 class TestXmlParser(TransactionCase):
-    """Validate decoding and refusal of synthetic invoices."""
+    """Check the refusal through Odoo's environment translation."""
+
+    def test_adjustment_or_replacement_invoice_is_refused(self):
+        with self.assertRaises(InvoiceXmlError) as ctx:
+            parse_fee_invoice_xml(build_invoice_xml(adjust='1'))
+        self.assertIn('replacement or adjustment', self.env._(ctx.exception.args[0]))
+
+
+class TestXmlParserPure(BaseCase):
+    """Decode and validate synthetic invoices without a database."""
 
     def parse(self, **kwargs):
         return parse_fee_invoice_xml(build_invoice_xml(**kwargs))
@@ -22,7 +31,7 @@ class TestXmlParser(TransactionCase):
     def _assert_refused(self, content, fragment):
         with self.assertRaises(InvoiceXmlError) as ctx:
             parse_fee_invoice_xml(content)
-        self.assertIn(fragment, self.env._(ctx.exception.args[0]))
+        self.assertIn(fragment, ctx.exception.args[0]._translate('en_US'))  # pylint: disable=protected-access
 
     def test_valid_invoice(self):
         data = self.parse()
@@ -72,9 +81,6 @@ class TestXmlParser(TransactionCase):
 
     def test_only_vnd(self):
         self._assert_refused(build_invoice_xml(currency='USD'), 'VND')
-
-    def test_adjustment_or_replacement_invoice_is_refused(self):
-        self._assert_refused(build_invoice_xml(adjust='1'), 'replacement or adjustment')
 
     def test_doctype_is_refused_before_any_entity_is_resolved(self):
         content = build_invoice_xml(doctype='<!DOCTYPE HDon>')
@@ -139,15 +145,11 @@ class TestXmlParser(TransactionCase):
         data = self.parse(signing='')
         self.assertEqual((data['signing_time'], data['signer_subject']), (None, ''))
 
-    def test_signing_time_without_offset_is_vietnam_time(self):
-        data = self.parse(signing='2026-10-05T10:23:11')
-        self.assertEqual(data['signing_time'], datetime(2026, 10, 5, 3, 23, 11))
-
-    def test_signing_time_with_offset_is_converted_to_naive_utc(self):
-        data_tz = self.parse(signing='2026-10-05T10:23:11+07:00')
-        self.assertEqual(data_tz['signing_time'], datetime(2026, 10, 5, 3, 23, 11))
-        data_z = self.parse(signing='2026-10-05T03:23:11Z')
-        self.assertEqual(data_z['signing_time'], datetime(2026, 10, 5, 3, 23, 11))
+    def test_signing_time_is_converted_to_naive_utc(self):
+        expected = datetime(2026, 10, 5, 3, 23, 11)
+        for signing in ('2026-10-05T10:23:11', '2026-10-05T10:23:11+07:00', '2026-10-05T03:23:11Z'):
+            with self.subTest(signing=signing):
+                self.assertEqual(self.parse(signing=signing)['signing_time'], expected)
 
     def test_replacement_invoice_is_refused_even_without_hdcttchinh(self):
         for tchdon, hdcttchinh in (('1', '0'), ('2', None), ('', '0'), ('0', None)):

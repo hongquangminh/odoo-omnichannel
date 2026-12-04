@@ -2,7 +2,7 @@
 # pylint: disable=protected-access,no-member,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring
 """COD-01: Shopee payment labels are classified as cod / online / unknown, on the parser and on the imported order."""
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser, payment_type_of
 
@@ -20,7 +20,7 @@ def raw_order(order_sn, payment_method='Cash on Delivery', currency='VND'):
     return raw
 
 
-class TestPaymentTypeOf(TransactionCase):
+class TestPaymentTypeOf(BaseCase):
 
     def test_cod_labels_ignore_case_and_whitespace(self):
         for label in ('Cash on Delivery', 'COD', 'cod', '  Cash   On Delivery ', 'CASH ON DELIVERY',
@@ -48,7 +48,7 @@ class TestPaymentTypeOf(TransactionCase):
         self.assertEqual(payment_type_of('Pre-COD deposit'), 'online')
 
 
-class TestParserPaymentType(TransactionCase):
+class TestParserPaymentType(BaseCase):
 
     def parse(self, **kwargs):
         with self.assertNoLogs('odoo.addons.omni_shopee.order_parser', level='ERROR'):

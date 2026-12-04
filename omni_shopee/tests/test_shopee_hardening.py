@@ -17,7 +17,7 @@ from werkzeug.wrappers import Request
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools import mute_logger
 
 from odoo.addons.omni_core.tests.common import OmniCase
@@ -29,7 +29,7 @@ from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku, s
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
-class TestShopeeProductCode(TransactionCase):
+class TestShopeeProductCode(BaseCase):
 
     def test_build_product_code(self):
         self.assertEqual(build_product_code(100, 7), '100-7')

@@ -8,12 +8,12 @@ from unittest.mock import patch
 
 from odoo import fields
 from odoo.exceptions import UserError
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
-class TestShopeeReturnAPI(TransactionCase):
+class TestShopeeReturnAPI(BaseCase):
 
     def setUp(self):
         super().setUp()
@@ -76,6 +76,28 @@ class TestShopeeReturnAPI(TransactionCase):
         with self.assertRaises(UserError):
             self.client.get_return_detail('')
 
+    @patch('odoo.addons.omni_shopee.shopee_api.requests.get')
+    def test_return_endpoints_url_and_signature(self, mock_get):
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.json.return_value = {'error': '', 'message': '', 'response': {'more': False}}
+        mock_get.return_value.raise_for_status.return_value = None
+
+        with patch.object(self.client, 'check_and_refresh_token'):
+            self.client._shopee_request_once('get_return_list', method='GET')
+            call_url = mock_get.call_args[0][0]
+            call_params = mock_get.call_args[1]['params']
+            self.assertTrue(call_url.endswith('/api/v2/returns/get_return_list'))
+            self.assertNotIn('.comreturns', call_url)
+            self.assertTrue(call_params.get('sign'))
+
+            self.client._shopee_request_once('get_return_detail', method='GET', params={'return_sn': 'RET123'})
+            call_url_detail = mock_get.call_args[0][0]
+            self.assertTrue(call_url_detail.endswith('/api/v2/returns/get_return_detail'))
+            self.assertNotIn('.comreturns', call_url_detail)
+
+
+class TestShopeeReturnCancelMessages(TransactionCase):
+
     def test_shopee_cancel_messages_format(self):
         # T17: Verify that _shopee_cancel_messages returns a dictionary with the expected keys
         integration = self.env['omni.store'].create({
@@ -96,22 +118,3 @@ class TestShopeeReturnAPI(TransactionCase):
 
         self.assertIn(reference, messages['blocked_summary'])
         self.assertIn(reference, messages['cancelled_body'])
-
-    @patch('odoo.addons.omni_shopee.shopee_api.requests.get')
-    def test_return_endpoints_url_and_signature(self, mock_get):
-        mock_get.return_value.status_code = 200
-        mock_get.return_value.json.return_value = {'error': '', 'message': '', 'response': {'more': False}}
-        mock_get.return_value.raise_for_status.return_value = None
-
-        with patch.object(self.client, 'check_and_refresh_token'):
-            self.client._shopee_request_once('get_return_list', method='GET')
-            call_url = mock_get.call_args[0][0]
-            call_params = mock_get.call_args[1]['params']
-            self.assertTrue(call_url.endswith('/api/v2/returns/get_return_list'))
-            self.assertNotIn('.comreturns', call_url)
-            self.assertTrue(call_params.get('sign'))
-
-            self.client._shopee_request_once('get_return_detail', method='GET', params={'return_sn': 'RET123'})
-            call_url_detail = mock_get.call_args[0][0]
-            self.assertTrue(call_url_detail.endswith('/api/v2/returns/get_return_detail'))
-            self.assertNotIn('.comreturns', call_url_detail)

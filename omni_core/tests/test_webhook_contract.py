@@ -3,13 +3,13 @@
 """Connector signature contract at the core trust boundary."""
 from unittest.mock import patch
 
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import BaseCase, tagged
 
 from ..controllers.webhook_base import WebhookBaseController
 
 
 @tagged("post_install", "-at_install")
-class TestWebhookContract(TransactionCase):
+class TestWebhookContract(BaseCase):
     """Contract violations fail closed without exposing request data."""
 
     def test_bytes_contract_and_legacy_connector_failure(self):
