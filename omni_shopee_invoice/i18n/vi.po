@@ -893,6 +893,7 @@ msgstr "Tài khoản chi phí cho %(fee)s"
 #. module: omni_shopee_invoice
 #: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice
 #: model:ir.ui.menu,name:omni_shopee_invoice.menu_shopee_fee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
 msgid "Fee Invoices"
 msgstr "Hoá đơn phí"
 
@@ -2084,11 +2085,6 @@ msgstr ""
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
 msgid "Shopee provisional payable account balance"
 msgstr "Số dư tài khoản tạm tính phí Shopee"
-
-#. module: omni_shopee_invoice
-#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
-msgid "Shopee – Fee Invoices"
-msgstr "Shopee – Hoá đơn phí"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,help:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount

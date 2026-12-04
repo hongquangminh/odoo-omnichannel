@@ -833,6 +833,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Payments"
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow_line__amount
 msgid "Positive = cost to the seller."
 msgstr ""
@@ -1397,11 +1402,6 @@ msgid ""
 "Shopee reclaimed %(amount)s after the release date (return after order "
 "completion): this amount is outside the settled release; the return credit "
 "note is handled as a return after settlement (Shopee wallet)."
-msgstr ""
-
-#. module: omni_shopee_payment
-#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
-msgid "Shopee – Payments"
 msgstr ""
 
 #. module: omni_shopee_payment

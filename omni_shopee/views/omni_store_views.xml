@@ -27,7 +27,7 @@
                 <field name="shopee_default_categ_id" invisible="channel != 'shopee'" groups="omni_core.group_omni_manager"/>
             </xpath>
             <xpath expr="//page[@name='checkpoints']" position="after">
-                <page name="shopee_connection" string="Shopee – Connection" invisible="channel != 'shopee'">
+                <page name="shopee_connection" string="Connection" invisible="channel != 'shopee'">
                     <group name="shopee_shop_auth" string="Shop Authorization">
                         <field name="shopee_auth_expire_datetime"/>
                         <field name="shopee_auth_checked_datetime"/>
@@ -46,7 +46,7 @@
                         <field name="shopee_webhook_tracking"/>
                     </group>
                 </page>
-                <page name="shopee_orders" string="Shopee – Orders &amp; Fulfillment" invisible="channel != 'shopee'" groups="omni_core.group_omni_manager">
+                <page name="shopee_orders" string="Orders &amp; Fulfillment" invisible="channel != 'shopee'" groups="omni_core.group_omni_manager">
                     <group name="shopee_import_reliability" string="Import Orders">
                         <field name="shopee_orders_since"/>
                         <field name="shopee_order_history_floor"/>

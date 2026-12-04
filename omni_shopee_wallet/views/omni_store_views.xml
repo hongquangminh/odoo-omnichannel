@@ -9,7 +9,7 @@
                  This view is a child of the payment view, so it is applied before the Fee Invoices view (a child of the
                  Shopee view): the Fee Invoices tab then lands between Payments and Wallet. -->
             <xpath expr="//page[@name='shopee_payment']" position="after">
-                <page name="shopee_wallet" string="Shopee – Wallet" invisible="channel != 'shopee'"
+                <page name="shopee_wallet" string="Wallet" invisible="channel != 'shopee'"
                       groups="omni_core.group_omni_manager">
                     <group name="shopee_wallet_settings">
                         <field name="shopee_wallet_sync_enabled"/>

@@ -1248,11 +1248,6 @@ msgid "Shopee withdrawal not completed"
 msgstr ""
 
 #. module: omni_shopee_wallet
-#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
-msgid "Shopee – Wallet"
-msgstr ""
-
-#. module: omni_shopee_wallet
 #: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
 msgid "Shopee: reconcile wallet"
 msgstr ""
@@ -1683,6 +1678,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
 msgid "Unsupported transaction type: %s"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
+msgid "Wallet"
 msgstr ""
 
 #. module: omni_shopee_wallet
