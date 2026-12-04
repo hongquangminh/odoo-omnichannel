@@ -7,7 +7,8 @@
 """Tests for Shopee product creation, variant attributes, order auto-create, and concurrency."""
 
 import base64
-from unittest.mock import patch
+import socket
+from unittest.mock import Mock, patch
 
 import psycopg2
 import psycopg2.errors
@@ -29,6 +30,9 @@ from ..product_code import (
 )
 from ..shopee_api import ProductType, ShopeeAPIClient
 from .product_fixtures import SIMPLE_ITEM, TINY_PNG_B64, VARIANT_ITEM, VARIANT_MODELS
+
+
+_PUBLIC_IMAGE_ADDRESS = [(socket.AF_INET, socket.SOCK_STREAM, 0, '', ('1.1.1.1', 443))]
 
 
 class TestShopeeProductCodes(BaseCase):
@@ -154,26 +158,110 @@ class TestShopeeProductForImport(TransactionCase):
             with self.assertRaises(UserError):
                 self.adapter.get_product_for_import('404')
 
+    def _mock_image_response(self, *, headers=None, chunks=()):
+        response = Mock(spec=requests.Response)
+        response.status_code = 200
+        response.content = b'png-bytes'
+        response.headers = headers or {}
+        response.iter_content.return_value = chunks
+        resolver = patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS)
+        self.addCleanup(resolver.stop)
+        resolver.start()
+        request = patch.object(requests, 'get')
+        self.addCleanup(request.stop)
+        mock_get = request.start()
+        mock_get.return_value.content = response.content
+        mock_get.return_value.__enter__.return_value = response
+        return response, mock_get
+
     def test_get_image_data_ok(self):
-        with patch('odoo.addons.omni_shopee.shopee_api.requests.get') as mock_get:
-            mock_get.return_value.status_code = 200
-            mock_get.return_value.content = b'png-bytes'
-            mock_get.return_value.raise_for_status.return_value = None
-            self.assertEqual(self.adapter.get_image_data('https://cf.shopee.vn/file/a1'),
-                             base64.b64encode(b'png-bytes'))
+        response, mock_get = self._mock_image_response(headers={'Content-Length': '9'},
+                                                       chunks=(b'png-', b'bytes'))
+        url = 'https://images.example.com/file/a1'
+        self.assertEqual(self.adapter.get_image_data(url), base64.b64encode(b'png-bytes'))
+        self.assertEqual(mock_get.call_args.args, (url,))
+        self.assertTrue(mock_get.call_args.kwargs['stream'])
+        self.assertFalse(mock_get.call_args.kwargs['allow_redirects'])
+        mock_get.return_value.__exit__.assert_called_once()
+        response.iter_content.assert_called_once()
 
     def test_get_image_data_404_skips(self):
-        with patch('odoo.addons.omni_shopee.shopee_api.requests.get') as mock_get:
-            mock_get.return_value.raise_for_status.side_effect = requests.exceptions.HTTPError('404')
-            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
-                self.assertFalse(self.adapter.get_image_data('https://cf.shopee.vn/file/gone'))
+        response, _mock_get = self._mock_image_response()
+        response.raise_for_status.side_effect = requests.exceptions.HTTPError('404')
+        with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
+            self.assertFalse(self.adapter.get_image_data('https://images.example.com/file/gone'))
+        response.iter_content.assert_not_called()
 
     def test_get_image_data_timeout_is_transient(self):
-        with patch('odoo.addons.omni_shopee.shopee_api.requests.get',
-                   side_effect=requests.exceptions.Timeout('slow')):
+        with patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
+                patch.object(requests, 'get', side_effect=requests.exceptions.Timeout('slow')):
             job_adapter = self.integration.with_context(job_uuid='img').adapter
             with self.assertRaises(RetryableJobError):
                 job_adapter.get_image_data('https://cf.shopee.vn/file/a1')
+
+    def test_get_image_data_rejects_large_content_length(self):
+        response, mock_get = self._mock_image_response(headers={'Content-Length': str(50 * 1024 * 1024)})
+        self.assertFalse(self.adapter.get_image_data('https://images.example.com/image'))
+        response.iter_content.assert_not_called()
+        mock_get.return_value.__exit__.assert_called_once()
+
+    def test_get_image_data_stops_streaming_at_limit(self):
+        response, mock_get = self._mock_image_response()
+        url = 'https://images.example.com/image?token=fake-token'
+        chunk = b'x' * (64 * 1024)
+
+        def chunks():
+            yield from (chunk for _index in range(80))
+            yield b'x'
+            self.fail('read continued after the limit')
+
+        for headers in ({}, {'Content-Length': '1'}, {'Content-Length': 'invalid'}):
+            with self.subTest(headers=headers):
+                response.headers = headers
+                response.iter_content.return_value = chunks()
+                mock_get.return_value.__exit__.reset_mock()
+                with self.assertLogs('odoo.addons.omni_shopee.shopee_api', 'WARNING') as logs:
+                    self.assertFalse(self.adapter.get_image_data(url))
+                self.assertNotIn('fake-token', '\n'.join(logs.output))
+                mock_get.return_value.__exit__.assert_called_once()
+
+    def test_get_image_data_rejects_http(self):
+        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests, 'get') as mock_get:
+            mock_get.return_value.content = b'png-bytes'
+            self.assertFalse(self.adapter.get_image_data('http://images.example.com/image'))
+            resolve.assert_not_called()
+            mock_get.assert_not_called()
+
+    def test_get_image_data_rejects_non_public_addresses(self):
+        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests, 'get') as mock_get:
+            mock_get.return_value.content = b'png-bytes'
+            for address in ('10.0.0.1', '127.0.0.1', '169.254.169.254', '::1', '224.0.0.1', '100.64.0.1'):
+                with self.subTest(address=address):
+                    family = socket.AF_INET6 if ':' in address else socket.AF_INET
+                    sockaddr = (address, 443, 0, 0) if family == socket.AF_INET6 else (address, 443)
+                    resolve.return_value = [
+                        *_PUBLIC_IMAGE_ADDRESS,
+                        (family, socket.SOCK_STREAM, 0, '', sockaddr),
+                    ]
+                    self.assertFalse(self.adapter.get_image_data('https://images.example.com/image'))
+                    mock_get.assert_not_called()
+
+    def test_get_image_data_rejects_redirect_without_reading_body(self):
+        response = requests.Response()
+        response.status_code = 302
+        response.url = 'https://localhost/image'
+        response.headers['Location'] = '/other-image'
+        response.raw = Mock()
+        response.raw._original_response = None
+        response.raw.stream.return_value = iter((b'ignored',))
+        responses = [response, AssertionError('redirect followed')]
+        # Odoo permits localhost through its HTTP guard. The adapter still performs no network I/O.
+        with patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
+                patch.object(requests.adapters.HTTPAdapter, 'send', side_effect=responses) as send:
+            self.assertFalse(self.adapter.get_image_data(response.url))
+        send.assert_called_once()
+        response.raw.stream.assert_not_called()
+        response.raw.close.assert_called_once()
 
 
 class TestShopeeVariantAttributes(TransactionCase):
@@ -1155,6 +1243,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
                 patch.object(requests, 'get', side_effect=timeout_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-timeout-leak"
@@ -1174,6 +1263,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
+                patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
                 patch.object(requests, 'get', side_effect=conn_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-conn-leak"
