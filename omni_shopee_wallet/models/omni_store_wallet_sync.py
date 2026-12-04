@@ -152,16 +152,29 @@ class OmniStoreWalletSync(models.Model):
             ('transaction_id', 'in', [item['transaction_id'] for item in items]),
         ])
 
-    def _shopee_wallet_accepted_anchors(self, state, ledger):
-        """Breaks accepted on earlier runs hold on every re-read of the overlap, plus the one accepted now."""
-        anchors = set()
-        if ledger:
-            anchors = set(self.env['omni.shopee.wallet.transaction'].search([
-                ('store_id', '=', self.id), ('chain_break_note', '!=', False),
-                ('transaction_id', 'in', [item['transaction_id'] for item in ledger]),
-            ]).mapped('transaction_id'))
-        if state.break_accepted_note and state.break_tx_ref:
-            anchors.add(state.break_tx_ref)
+    def _shopee_wallet_accepted_anchors(self, ledger):
+        """Look up approvals for the overlap, including approvals recorded before the upgrade.
+
+        Only an approval accepted with this version carries a snapshot to compare with; one that predates it
+        (no ``accepted_date``) has ``gap`` None and is not compared on amounts, because its amounts were copied
+        from the stored row, or are unknown when the transaction was not stored yet.
+        """
+        if not ledger:
+            return {}
+        domain = [('store_id', '=', self.id), ('transaction_id', 'in', [item['transaction_id'] for item in ledger])]
+        anchors = {
+            record.transaction_id: {
+                'amount': record.amount, 'current_balance': record.current_balance,
+                'gap': record.gap if record.accepted_date else None, 'reason': record.reason,
+            }
+            for record in self.env['omni.shopee.wallet.accepted.gap'].search(domain)
+        }
+        legacy = self.env['omni.shopee.wallet.transaction'].search(domain + [('chain_break_note', '!=', False)])
+        for record in legacy:
+            anchors.setdefault(record.transaction_id, {
+                'amount': record.amount, 'current_balance': record.current_balance,
+                'gap': None, 'reason': record.chain_break_note,
+            })
         return anchors
 
     def _shopee_wallet_break_vals(self, state, broken, good, anchor):
@@ -172,11 +185,15 @@ class OmniStoreWalletSync(models.Model):
             break_count=state.break_count + 1,
             break_tx_ref=broken['transaction_id'],
             break_stored_mismatch=False,
+            break_snapshot={
+                'amount': broken['amount'], 'current_balance': broken['current_balance'],
+                'prev_balance': previous, 'gap': broken['current_balance'] - previous - broken['amount'],
+            },
             break_info=self.env._(
                 'Transaction %(tx)s (%(time)s, %(type)s, %(amount)s): Shopee balance %(actual)s, '
                 'expected %(expected)s.', tx=broken['transaction_id'], time=_dt(broken['create_time']),
                 type=broken['transaction_type'], amount=broken['amount'], actual=broken['current_balance'],
-                expected=previous + broken['amount'] if previous is not None else '-'),
+                expected=previous + broken['amount']),
         )
         return vals
 
@@ -187,6 +204,7 @@ class OmniStoreWalletSync(models.Model):
             break_count=state.break_count + 1,
             break_tx_ref=broken['transaction_id'],
             break_stored_mismatch=True,
+            break_snapshot=False,
             break_info=self.env._(
                 'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s and balance '
                 '%(stored_balance)s, but Shopee now returns amount %(amount)s and balance %(balance)s.',
@@ -203,8 +221,8 @@ class OmniStoreWalletSync(models.Model):
             return self._shopee_wallet_mismatch_break_vals(state, broken, good, saved)
         return self._shopee_wallet_break_vals(state, broken, good, anchor)
 
-    def _shopee_wallet_good_vals(self, state, good, stored, accepted):
-        """Ledger values of the chained items not stored yet; the break accepted on this run gets its note.
+    def _shopee_wallet_good_vals(self, good, stored, accepted, anchors):
+        """Ledger values of the chained items not stored yet; a new ledger row at an accepted gap gets its note.
 
         ``stored`` maps a transaction id to its stored values: an item whose id is a key was already written.
         """
@@ -213,11 +231,22 @@ class OmniStoreWalletSync(models.Model):
             if item['transaction_id'] in stored:
                 continue
             note = False
-            if item['transaction_id'] in accepted:  # new here: only the break accepted on this run
-                note = self.env._('%(note)s (balance difference %(gap)s)', note=state.break_accepted_note,
-                                  gap=accepted[item['transaction_id']])
+            tx_ref = item['transaction_id']
+            if tx_ref in accepted:
+                note = self.env._('%(note)s (balance difference %(gap)s)', note=anchors[tx_ref]['reason'],
+                                  gap=accepted[tx_ref])
             vals.append(self._shopee_wallet_tx_vals(item, chain_note=note))
         return vals
+
+    def _shopee_wallet_store_pre_start(self, writer, items, start_ts, stored):
+        """Write the lines before the start date that only anchor the chain; they are never booked."""
+        vals = [
+            self._shopee_wallet_tx_vals(item, pre_start=True)
+            for item in items
+            if item['create_time'] < start_ts and item['transaction_id'] not in stored
+        ]
+        if vals:
+            writer.create(vals)
 
     def _shopee_wallet_store_slice(self, state, items, start_ts, slice_to):
         """Store one fully read and normalized slice; False at a balance break.
@@ -231,28 +260,20 @@ class OmniStoreWalletSync(models.Model):
         }
         # sudo: users only read the ledger; the sync alone creates its rows (the company was checked by the settings).
         writer = self.env['omni.shopee.wallet.transaction'].sudo().with_context(mail_create_nolog=True)
-        pre_start_vals = [
-            self._shopee_wallet_tx_vals(item, pre_start=True)
-            for item in items
-            if item['create_time'] < start_ts and item['transaction_id'] not in stored
-        ]
-        if pre_start_vals:
-            writer.create(pre_start_vals)
+        self._shopee_wallet_store_pre_start(writer, items, start_ts, stored)
         ledger = [item for item in items if item['create_time'] >= start_ts]
         anchor = self._shopee_wallet_anchor(state, ledger[0]) if ledger else None
-        good, broken, accepted = walk_chain(
-            anchor, ledger, accepted_refs=self._shopee_wallet_accepted_anchors(state, ledger), stored=stored)
-        vals = {}
+        anchors = self._shopee_wallet_accepted_anchors(ledger)
+        good, broken, accepted = walk_chain(anchor, ledger, accepted_refs=anchors, stored=stored)
+        vals = {'break_accepted_note': False}
         if good and not state.opening_set:
             vals.update(opening_balance=good[0]['current_balance'] - good[0]['amount'], opening_set=True)
-        good_vals = self._shopee_wallet_good_vals(state, good, stored, accepted)
+        good_vals = self._shopee_wallet_good_vals(good, stored, accepted, anchors)
         if good_vals:
             writer.create(good_vals)
-        if state.break_tx_ref and state.break_tx_ref in accepted:
-            vals['break_accepted_note'] = False
         if broken is None:
             vals.update(last_create_time=_dt(slice_to), break_count=0, break_tx_ref=False, break_info=False,
-                        break_stored_mismatch=False)
+                        break_stored_mismatch=False, break_snapshot=False)
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
         vals['break_unclassified'] = False  # this read classified the break (or cleared it)

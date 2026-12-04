@@ -118,26 +118,33 @@ def stored_mismatch(saved, item):
             or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON)
 
 
-def walk_chain(previous_balance, items, accepted_refs=(), stored=None):
+def walk_chain(previous_balance, items, accepted_refs=None, stored=None):
     """Split sorted items at the first unaccepted balance break or stored-value mismatch.
 
     ``stored`` maps a transaction id to its stored ``{'amount', 'current_balance'}``. A stored transaction whose
     re-read values changed (``stored_mismatch``) breaks the chain before any gap check: the immutable ledger is
-    never silently extended past data Shopee has changed.
+    never silently extended past data Shopee has changed. An approval is consulted only where the chain is still
+    broken: once the balances add up again the approval is not needed. Approvals are keyed by transaction id and
+    carry a snapshot (``amount``, ``current_balance``, ``gap``) of what was approved; an approval without one
+    (``gap`` is None: it predates the snapshot) holds for any remaining gap at that transaction, since the stored
+    check above already covers a transaction that was stored.
     """
     good, accepted = [], {}
     previous = previous_balance
     stored = stored or {}
+    accepted_refs = accepted_refs or {}
     for item in items:
-        saved = stored.get(item['transaction_id'])
+        tx_ref = item['transaction_id']
+        saved = stored.get(tx_ref)
         if saved is not None and stored_mismatch(saved, item):
             return good, item, accepted
-        if previous is not None:
-            gap = item['current_balance'] - previous - item['amount']
-            if abs(gap) > CHAIN_EPSILON:
-                if item['transaction_id'] not in accepted_refs:
-                    return good, item, accepted
-                accepted[item['transaction_id']] = round(gap, 2)
+        gap = item['current_balance'] - previous - item['amount'] if previous is not None else 0.0
+        if abs(gap) > CHAIN_EPSILON:
+            approval = accepted_refs.get(tx_ref)
+            if approval is None or (approval['gap'] is not None and (
+                    stored_mismatch(approval, item) or abs(approval['gap'] - gap) > CHAIN_EPSILON)):
+                return good, item, accepted
+            accepted[tx_ref] = round(gap, 2)
         good.append(item)
         previous = item['current_balance']
     return good, None, accepted
