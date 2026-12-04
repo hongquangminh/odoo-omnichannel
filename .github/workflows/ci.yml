@@ -1,4 +1,5 @@
 name: CI
+# TEST-ONLY probe for auto-merge gate verification (PR #93). DO NOT MERGE.
 
 on:
   push:
