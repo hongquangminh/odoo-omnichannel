@@ -118,26 +118,33 @@ def stored_mismatch(saved, item):
             or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON)
 
 
-def walk_chain(previous_balance, items, accepted_refs=(), stored=None):
+def walk_chain(previous_balance, items, accepted_refs=None, stored=None):
     """Split sorted items at the first unaccepted balance break or stored-value mismatch.
 
     ``stored`` maps a transaction id to its stored ``{'amount', 'current_balance'}``. A stored transaction whose
     re-read values changed (``stored_mismatch``) breaks the chain before any gap check: the immutable ledger is
-    never silently extended past data Shopee has changed.
+    never silently extended past data Shopee has changed. Approval snapshots are keyed by transaction id.
+    Legacy approvals have no numerical gap snapshot.
     """
     good, accepted = [], {}
     previous = previous_balance
     stored = stored or {}
+    accepted_refs = accepted_refs or {}
     for item in items:
-        saved = stored.get(item['transaction_id'])
+        tx_ref = item['transaction_id']
+        saved = stored.get(tx_ref)
         if saved is not None and stored_mismatch(saved, item):
             return good, item, accepted
         if previous is not None:
             gap = item['current_balance'] - previous - item['amount']
-            if abs(gap) > CHAIN_EPSILON:
-                if item['transaction_id'] not in accepted_refs:
+            approval = accepted_refs.get(tx_ref)
+            if approval is not None:
+                if stored_mismatch(approval, item) or (
+                        approval['gap'] is not None and abs(approval['gap'] - gap) > CHAIN_EPSILON):
                     return good, item, accepted
-                accepted[item['transaction_id']] = round(gap, 2)
+                accepted[tx_ref] = round(gap, 2)
+            elif abs(gap) > CHAIN_EPSILON:
+                return good, item, accepted
         good.append(item)
         previous = item['current_balance']
     return good, None, accepted

@@ -81,6 +81,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_accepted_gap_reason_not_blank
 msgid "A reason is required."
 msgstr ""
 
@@ -166,6 +167,7 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__amount
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__amount
 msgid "Amount"
 msgstr ""
 
@@ -357,6 +359,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_order_lock__company_id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__company_id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__company_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__company_id
 msgid "Company"
 msgstr ""
 
@@ -393,6 +396,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__create_uid
 msgid "Created by"
 msgstr ""
 
@@ -403,6 +407,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__create_date
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__create_date
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__create_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__create_date
 msgid "Created on"
 msgstr ""
 
@@ -497,6 +502,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__display_name
 msgid "Display Name"
 msgstr ""
 
@@ -633,6 +639,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__id
 msgid "ID"
 msgstr ""
 
@@ -709,6 +716,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__write_uid
 msgid "Last Updated by"
 msgstr ""
 
@@ -719,6 +727,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__write_date
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__write_date
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__write_date
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__write_date
 msgid "Last Updated on"
 msgstr ""
 
@@ -1039,6 +1048,7 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__reason
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__reason
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__reason
 msgid "Reason"
 msgstr ""
 
@@ -1290,6 +1300,7 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_sync_state_search
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__store_id
 msgid "Store"
 msgstr ""
 
@@ -1579,6 +1590,7 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__transaction_id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__transaction_id
 msgid "Transaction"
 msgstr ""
 
@@ -1818,4 +1830,59 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
 msgid "id"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.constraint,message:omni_shopee_wallet.constraint_omni_shopee_wallet_accepted_gap_store_transaction_unique
+msgid "A wallet transaction can have only one accepted gap per store."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__accepted_uid
+msgid "Accepted By"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__accepted_date
+msgid "Accepted On"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__gap
+msgid "Balance Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_accepted_gap__break_type__balance_gap
+msgid "Balance Gap"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__break_snapshot
+msgid "Break Snapshot"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__break_type
+msgid "Break Type"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__current_balance
+msgid "Current Balance"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__prev_balance
+msgid "Previous Balance"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_omni_shopee_wallet_accepted_gap
+msgid "Shopee Wallet Accepted Gap"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__sync_state_id
+msgid "Wallet Sync State"
 msgstr ""

@@ -37,6 +37,7 @@ class OmniShopeeWalletSyncState(models.Model):
         help='The break was recorded before the sync told apart a stored transaction that Shopee now returns '
              'differently from a plain balance gap (set when the module is upgraded). It cannot be accepted until '
              'the next synchronization classifies it.')
+    break_snapshot = fields.Json(readonly=True)
     break_accepted_note = fields.Text(string='Reason for Accepting the Break', readonly=True)
 
     _store_unique = models.Constraint('unique(store_id)', 'Each store can have only one wallet sync state.')
@@ -87,10 +88,11 @@ class OmniShopeeWalletSyncState(models.Model):
         # (``ondelete='restrict'``) and ``_unlink_except_booked`` stay as the last barrier.
         transactions.search([('store_id', '=', self.store_id.id)]).unlink()
         self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
+        self.env['omni.shopee.wallet.accepted.gap'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
         self.sudo().write({
             'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
             'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
-            'break_unclassified': False, 'break_accepted_note': False})
+            'break_unclassified': False, 'break_snapshot': False, 'break_accepted_note': False})
         self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
         return True
 
@@ -101,14 +103,14 @@ class OmniShopeeWalletSyncState(models.Model):
         caused by stored data that Shopee now returns differently is never acceptable: accepting it would only
         anchor a gap check, while the stored-values check runs first and stops the sync at the same transaction.
         """
-        if self.break_unclassified:
-            raise UserError(self.env._(
-                'This chain break was recorded before the upgrade and has not been classified yet. '
-                'It can be accepted after the next wallet synchronization has checked it again.'))
         if self.break_stored_mismatch:
             raise UserError(self.env._(
                 'This chain break comes from a stored transaction that Shopee now returns with different values. '
                 'It cannot be accepted: the synchronization would stop at the same transaction again.'))
+        if self.break_unclassified or (self.break_tx_ref and not self.break_snapshot):
+            raise UserError(self.env._(
+                'This chain break was recorded before the upgrade and has not been classified yet. '
+                'It can be accepted after the next wallet synchronization has checked it again.'))
 
     def action_open_accept_break(self):
         """Open the reason dialog for the current chain break."""
@@ -140,7 +142,16 @@ class OmniShopeeWalletSyncState(models.Model):
         if not self.break_tx_ref:
             raise UserError(self.env._('There is no wallet chain break to accept.'))
         self._check_break_acceptable()  # the sync may have recorded a mismatch while the lock was awaited
-        # sudo: the state is technical read-only data; all business checks and its row lock are complete.
+        # sudo: accounting users only read these models. The state lock serializes re-acceptance and reset.
+        gaps = self.env['omni.shopee.wallet.accepted.gap'].sudo()
+        key = {'store_id': self.store_id.id, 'transaction_id': self.break_tx_ref}
+        accepted = gaps.search([(name, '=', value) for name, value in key.items()], limit=1)
+        vals = dict(self.break_snapshot, sync_state_id=self.id, reason=reason.strip(),
+                    accepted_uid=self.env.uid, accepted_date=fields.Datetime.now())
+        if accepted:
+            accepted.write(vals)
+        else:
+            gaps.create(key | vals)
         self.sudo().write({'break_accepted_note': reason.strip()})
         self.message_post(body=self.env._(
             'Wallet chain break accepted by %(user)s: %(reason)s',

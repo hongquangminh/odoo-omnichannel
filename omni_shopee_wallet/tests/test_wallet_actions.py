@@ -12,13 +12,16 @@ import psycopg2.errors
 from lxml import etree
 
 from odoo.fields import Command
+from odoo.tests import new_test_user
 from odoo.exceptions import AccessError, UserError
 
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
-from ..const import ALERT_BREAK, BREAK_ALERT_COUNT, GRANTS_KEY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR
+from ..const import (
+    ALERT_BREAK, BREAK_ALERT_COUNT, FROZEN_FIELDS, GRANTS_KEY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR,
+)
 from .common import WalletSyncCase
 
 
@@ -287,11 +290,27 @@ class TestZWalletActions(WalletSyncCase):
         state = self.wallet_state
         self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t2['transaction_id']), False))
         self.assertTrue(state.with_user(self.manager).action_open_accept_break())
-        state.with_user(self.manager).action_accept_break('Late line confirmed by Shopee')
-        self.assertEqual(state.break_accepted_note, 'Late line confirmed by Shopee')
-        self.assertTrue(self.sync_at([t1, late, t2], self.start_ts + 7300))
-        state = self.wallet_state
-        self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch), (0, False, False))
+        ledger = self.ledger()
+        ledger[0]._wallet_write({'state': 'matched'})
+        ledger[-1]._wallet_write({'state': 'booked'})
+        alerts = self.env['omni.shopee.wallet.alert']
+
+        original = type(ledger).write
+
+        def guard_write(records, vals):
+            if records & ledger:
+                self.assertFalse(FROZEN_FIELDS.intersection(vals))
+            return original(records, vals)
+
+        with patch.object(type(ledger), 'write', guard_write), patch.object(
+                type(alerts), '_notify', autospec=True) as notify:
+            state.with_user(self.manager).action_accept_break('Late line confirmed by Shopee')
+            self.assertEqual(state.break_accepted_note, 'Late line confirmed by Shopee')
+            for offset in (7300, 7400):
+                self.assertTrue(self.sync_at([t1, late, t2], self.start_ts + offset))
+                self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
+                                 (0, False, False))
+            notify.assert_not_called()
 
     def test_accept_break_form_hides_the_button_and_shows_the_flag_for_a_stored_mismatch(self):
         view = self.env['omni.shopee.wallet.sync.state'].with_user(self.manager).get_view(view_type='form')
@@ -423,7 +442,8 @@ class TestZWalletActions(WalletSyncCase):
 
     def test_pure_accounting_manager_opens_the_break_activity_and_accepts_the_break(self):
         state = self.wallet_state
-        state.sudo().write({'break_count': 3, 'break_tx_ref': '990101000000009901', 'break_info': 'gap'})
+        _t1, _late, _t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
         self.env['omni.shopee.wallet.alert']._notify(state, ALERT_BREAK, 'Break', 'gap')
         action = state.with_user(self.manager_plain).action_open_accept_break()
         self.assertEqual(action['res_model'], 'omni.shopee.wallet.reason.wizard')
@@ -436,7 +456,8 @@ class TestZWalletActions(WalletSyncCase):
     def test_accept_break_by_a_manager_who_did_not_create_the_activity(self):
         state = self.wallet_state
         self.shopee_store.alert_user_ids = [Command.set(self.accountant.ids)]
-        state.sudo().write({'break_count': 3, 'break_tx_ref': '990101000000009902', 'break_info': 'gap'})
+        _t1, _late, _t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
         self.env['omni.shopee.wallet.alert']._notify(state, ALERT_BREAK, 'Break', 'gap')
         activity = self.env['omni.shopee.wallet.alert']._open_activities(state, ALERT_BREAK)
         self.assertEqual(activity.user_id, self.accountant)
@@ -688,3 +709,103 @@ class TestZWalletActions(WalletSyncCase):
                 with patch.object(tx_model, '_retry_one', autospec=True, side_effect=error), \
                         mute_logger('odoo.sql_db'), self.assertRaises(type(error)):
                     tx.with_user(self.accountant).with_context(shopee_wallet_bulk_retry=True).action_retry()
+
+
+class TestWalletAcceptedGap(WalletSyncCase):
+
+    def accept_gap(self):
+        t1, late, t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
+        self.wallet_state.with_user(self.manager).action_accept_break('Confirmed by Shopee')
+        return t1, late, t2, reread
+
+    def test_accepted_gap_still_blocks_a_stored_mismatch(self):
+        t1, late, t2, _reread = self.accept_gap()
+        changed = dict(t2, amount=t2['amount'] - 1, current_balance=t2['current_balance'] - 1)
+        self.assertFalse(self.sync_at([t1, late, changed], self.start_ts + 7300))
+        state = self.wallet_state
+        self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t2['transaction_id']), True))
+        self.assertFalse(state.break_accepted_note)
+        with self.assertRaisesRegex(UserError, 'cannot be accepted'):
+            state.with_user(self.manager).action_accept_break('Try to approve changed values')
+
+    def test_changed_gap_requires_new_approval(self):
+        t1, late, t2, reread = self.accept_gap()
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7300))
+        extra = self.raw_tx(T_FSF, -1, ts=self.start_ts + 25, balance=967)
+        self.assertFalse(self.sync_at([t1, late, extra, t2], self.start_ts + 7400))
+        state = self.wallet_state
+        self.assertEqual((state.break_tx_ref, state.break_stored_mismatch, state.break_accepted_note),
+                         (str(t2['transaction_id']), False, False))
+        gap = self.env['omni.shopee.wallet.accepted.gap'].search([('store_id', '=', self.shopee_store.id)])
+        self.assertEqual((gap.amount, gap.current_balance, gap.prev_balance, gap.gap), (-5, 965, 968, 2))
+        self.assertEqual((gap.accepted_uid, gap.sync_state_id, gap.break_type), (self.manager, state, 'balance_gap'))
+        self.assertTrue(gap.accepted_date)
+        state.with_user(self.manager).action_accept_break('Confirmed a second time')
+        self.assertEqual((gap.prev_balance, gap.gap, gap.reason), (967, 3, 'Confirmed a second time'))
+        self.assertTrue(self.sync_at([t1, late, extra, t2], self.start_ts + 7500))
+
+    def test_approvals_are_store_scoped_and_reset_only_clears_its_store(self):
+        _t1, _late, t2, reread = self.accept_gap()
+        twin = self.env['omni.store'].create({
+            'name': 'Wallet twin', 'channel': 'shopee', 'company_id': self.company.id,
+            'shopee_shop_id': 'wallet-approval-twin',
+        })
+        items = twin._shopee_wallet_normalize_slice(reread)
+        twin_state = twin._shopee_wallet_state()
+        self.assertFalse(twin._shopee_wallet_store_slice(twin_state, items, self.start_ts, self.start_ts + 7200))
+        twin_state.with_user(self.manager).action_accept_break('Confirmed for the second store')
+        gaps = self.env['omni.shopee.wallet.accepted.gap']
+        domain = [('transaction_id', '=', str(t2['transaction_id']))]
+        self.assertEqual(gaps.search(domain).store_id, self.shopee_store | twin)
+        self.wallet_state.with_user(self.manager).action_reset_opening()
+        self.assertEqual(gaps.search(domain).store_id, twin)
+
+    def test_accounting_users_can_read_but_cannot_edit_approvals(self):
+        self.accept_gap()
+        readonly = new_test_user(self.env, login='wallet_gap_readonly', groups='account.group_account_readonly',
+                                 company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        gaps = self.env['omni.shopee.wallet.accepted.gap']
+        domain = [('store_id', '=', self.shopee_store.id)]
+        approval = gaps.search(domain)
+        for user in (readonly, self.accountant):
+            self.assertEqual(gaps.with_user(user).search(domain).reason, 'Confirmed by Shopee')
+        new_vals = {'store_id': self.shopee_store.id, 'transaction_id': 'other', 'reason': 'Unauthorized'}
+        for user in (readonly, self.accountant, self.manager):
+            gap = approval.with_user(user)
+            with self.assertRaises(AccessError):
+                gap.write({'reason': 'Changed'})
+            with self.assertRaises(AccessError):
+                gap.unlink()
+            with self.assertRaises(AccessError):
+                gaps.with_user(user).create(new_vals)
+        self.assertFalse(gaps.with_user(self.accountant_b).search(domain))
+
+    def test_legacy_approval_is_backfilled_once(self):
+        _t1, _late, t2, reread = self.late_line_between_stored_transactions()
+        tx = self.ledger()[-1]
+        tx.sudo().chain_break_note = 'Legacy approval'
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7200))
+        gaps = self.env['omni.shopee.wallet.accepted.gap']
+        domain = [('store_id', '=', self.shopee_store.id), ('transaction_id', '=', str(t2['transaction_id']))]
+        self.assertFalse(gaps.search(domain))
+
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.3' / 'post-accepted-gaps.py'
+        spec = importlib.util.spec_from_file_location('wallet_post_accepted_gaps', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        self.env.flush_all()
+        module.migrate(self.env.cr, '20.0.1.0.2')
+        approval = gaps.search(domain)
+        self.assertEqual(approval.reason, 'Legacy approval')
+        self.assertEqual((approval.amount, approval.current_balance), (tx.amount, tx.current_balance))
+        self.assertFalse(approval.accepted_date)
+        tx.sudo().chain_break_note = 'Different legacy note'
+        self.env.flush_all()
+        module.migrate(self.env.cr, '20.0.1.0.2')
+        approval.invalidate_recordset()
+        self.assertEqual(gaps.search(domain), approval)
+        self.assertEqual(approval.reason, 'Legacy approval')
+        tx.sudo().chain_break_note = False
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7300))

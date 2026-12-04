@@ -86,10 +86,11 @@ class TestWalletNormalizer(TransactionCase):
         self.assertEqual([item['transaction_id'] for item in good], ['0', '1'])
         self.assertEqual(broken['transaction_id'], '2')
         self.assertEqual(accepted, {})
-        good, broken, accepted = walk_chain(0.0, items, accepted_refs={'2'})
+        approval = dict(items[2], gap=5.0)
+        good, broken, accepted = walk_chain(0.0, items, accepted_refs={'2': approval})
         self.assertEqual((len(good), broken, accepted), (4, None, {'2': 5.0}))
         items[3]['current_balance'] += 1
-        good, broken, accepted = walk_chain(0.0, items, accepted_refs={'2', '3'})
+        good, broken, accepted = walk_chain(0.0, items, accepted_refs={'2': approval, '3': dict(items[3], gap=1.0)})
         self.assertEqual((len(good), broken, accepted), (4, None, {'2': 5.0, '3': 1.0}))
 
     def test_stored_mismatch_bounds(self):

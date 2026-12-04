@@ -22,3 +22,6 @@ omni_shopee_wallet_dirty_company,Shopee wallet allowed companies,omni.shopee.wal
 access_omni_shopee_wallet_reason_wizard_user,omni.shopee.wallet.reason.wizard user,omni.shopee.wallet.reason.wizard,account.group_account_user,crud,
 access_omni_shopee_wallet_reason_wizard_manager,omni.shopee.wallet.reason.wizard manager,omni.shopee.wallet.reason.wizard,account.group_account_manager,crud,
 omni_shopee_wallet_reason_wizard_owner,Shopee wallet reason wizard of its creator,omni.shopee.wallet.reason.wizard,,crud,"[('create_uid', '=', user.id)]"
+access_omni_shopee_wallet_accepted_gap_readonly,Shopee wallet accepted gap read-only,omni.shopee.wallet.accepted.gap,account.group_account_readonly,r,
+access_omni_shopee_wallet_accepted_gap_user,Shopee wallet accepted gap accountant,omni.shopee.wallet.accepted.gap,account.group_account_user,r,
+omni_shopee_wallet_accepted_gap_company,Shopee wallet allowed companies,omni.shopee.wallet.accepted.gap,,crud,"[('company_id', 'in', company_ids)]"
