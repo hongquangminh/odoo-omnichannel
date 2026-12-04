@@ -123,8 +123,11 @@ def walk_chain(previous_balance, items, accepted_refs=None, stored=None):
 
     ``stored`` maps a transaction id to its stored ``{'amount', 'current_balance'}``. A stored transaction whose
     re-read values changed (``stored_mismatch``) breaks the chain before any gap check: the immutable ledger is
-    never silently extended past data Shopee has changed. Approval snapshots are keyed by transaction id.
-    Legacy approvals have no numerical gap snapshot.
+    never silently extended past data Shopee has changed. An approval is consulted only where the chain is still
+    broken: once the balances add up again the approval is not needed. Approvals are keyed by transaction id and
+    carry a snapshot (``amount``, ``current_balance``, ``gap``) of what was approved; an approval without one
+    (``gap`` is None: it predates the snapshot) holds for any remaining gap at that transaction, since the stored
+    check above already covers a transaction that was stored.
     """
     good, accepted = [], {}
     previous = previous_balance
@@ -135,16 +138,13 @@ def walk_chain(previous_balance, items, accepted_refs=None, stored=None):
         saved = stored.get(tx_ref)
         if saved is not None and stored_mismatch(saved, item):
             return good, item, accepted
-        if previous is not None:
-            gap = item['current_balance'] - previous - item['amount']
+        gap = item['current_balance'] - previous - item['amount'] if previous is not None else 0.0
+        if abs(gap) > CHAIN_EPSILON:
             approval = accepted_refs.get(tx_ref)
-            if approval is not None:
-                if stored_mismatch(approval, item) or (
-                        approval['gap'] is not None and abs(approval['gap'] - gap) > CHAIN_EPSILON):
-                    return good, item, accepted
-                accepted[tx_ref] = round(gap, 2)
-            elif abs(gap) > CHAIN_EPSILON:
+            if approval is None or (approval['gap'] is not None and (
+                    stored_mismatch(approval, item) or abs(approval['gap'] - gap) > CHAIN_EPSILON)):
                 return good, item, accepted
+            accepted[tx_ref] = round(gap, 2)
         good.append(item)
         previous = item['current_balance']
     return good, None, accepted

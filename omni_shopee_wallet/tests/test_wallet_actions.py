@@ -781,6 +781,80 @@ class TestWalletAcceptedGap(WalletSyncCase):
                 gaps.with_user(user).create(new_vals)
         self.assertFalse(gaps.with_user(self.accountant_b).search(domain))
 
+    @staticmethod
+    def gap_migration():
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.3' / 'post-accepted-gaps.py'
+        spec = importlib.util.spec_from_file_location('wallet_post_accepted_gaps', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def upgrade_with_pending_approval(self, reason='Accepted before the upgrade'):
+        """The sync state as the old code left it after an accept: the reason and the transaction ID sit on the
+        state only, nothing on any ledger line and no snapshot. Runs the 20.0.1.0.3 migration; returns the state."""
+        state = self.wallet_state
+        self.assertTrue(state.break_tx_ref)
+        state.sudo().write({'break_snapshot': False, 'break_unclassified': False, 'break_accepted_note': reason})
+        self.env['omni.shopee.wallet.accepted.gap'].sudo().search([]).unlink()
+        self.env.flush_all()
+        self.gap_migration().migrate(self.env.cr, '20.0.1.0.2')
+        self.env.invalidate_all()
+        return self.wallet_state
+
+    def test_balanced_chain_needs_no_approval_after_a_compensating_line(self):
+        t1, late, t2, reread = self.accept_gap()
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7300))
+        compensation = self.raw_tx(T_FSF, 2, ts=self.start_ts + 25, balance=970)  # makes the gap at t2 zero
+        self.assertTrue(self.sync_at([t1, late, compensation, t2], self.start_ts + 7400))
+        state = self.wallet_state
+        self.assertEqual((state.break_count, state.break_tx_ref), (0, False))
+        self.assertEqual(len(self.ledger()), 4)
+        self.assertFalse(self.alerts(ALERT_BREAK))
+        self.assertTrue(self.sync_at([t1, late, compensation, t2], self.start_ts + 7500))
+
+    def test_stored_mismatch_still_stops_a_balanced_approved_transaction(self):
+        t1, late, t2, _reread = self.accept_gap()
+        compensation = self.raw_tx(T_FSF, 2, ts=self.start_ts + 25, balance=970)
+        changed = dict(t2, amount=t2['amount'] - 1, current_balance=t2['current_balance'] - 1)
+        self.assertFalse(self.sync_at([t1, late, compensation, changed], self.start_ts + 7400))
+        self.assertEqual((self.wallet_state.break_tx_ref, self.wallet_state.break_stored_mismatch),
+                         (str(t2['transaction_id']), True))
+
+    def test_upgrade_keeps_a_pending_approval_on_a_stored_transaction(self):
+        _t1, _late, t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
+        state = self.upgrade_with_pending_approval()
+        gap = self.env['omni.shopee.wallet.accepted.gap'].search([('store_id', '=', self.shopee_store.id)])
+        self.assertEqual((gap.transaction_id, gap.reason), (str(t2['transaction_id']), 'Accepted before the upgrade'))
+        self.assertEqual((gap.amount, gap.current_balance), (t2['amount'], t2['current_balance']))
+        self.assertEqual(state.break_accepted_note, 'Accepted before the upgrade')
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7300))  # no second approval is asked for
+        self.assertEqual((self.wallet_state.break_count, self.wallet_state.break_tx_ref), (0, False))
+        self.assertTrue(self.sync_at(reread, self.start_ts + 7400))
+
+    def test_upgrade_keeps_a_pending_approval_on_a_transaction_not_stored_yet(self):
+        t1 = self.chain(1000, [(10, T_FSF, -30)])[0]
+        self.assertTrue(self.sync_at([t1], self.start_ts + 3600))
+        t2 = self.raw_tx(T_FSF, -5, ts=self.start_ts + 30, balance=968)  # 3 more than the chain gives
+        self.assertFalse(self.sync_at([t1, t2], self.start_ts + 7200))
+        self.assertFalse(self.Tx.search([('transaction_id', '=', str(t2['transaction_id']))]))
+        self.upgrade_with_pending_approval()
+        gap = self.env['omni.shopee.wallet.accepted.gap'].search([('store_id', '=', self.shopee_store.id)])
+        self.assertEqual((gap.transaction_id, gap.reason), (str(t2['transaction_id']), 'Accepted before the upgrade'))
+        self.assertTrue(self.sync_at([t1, t2], self.start_ts + 7300))
+        self.assertEqual((self.wallet_state.break_count, self.wallet_state.break_tx_ref), (0, False))
+        self.assertIn('Accepted before the upgrade', self.ledger()[-1].chain_break_note)
+        self.assertTrue(self.sync_at([t1, t2], self.start_ts + 7400))
+
+    def test_upgrade_does_not_let_an_old_approval_hide_a_changed_stored_transaction(self):
+        t1, late, t2, reread = self.late_line_between_stored_transactions()
+        self.assertFalse(self.sync_at(reread, self.start_ts + 7200))
+        self.upgrade_with_pending_approval()
+        changed = dict(t2, amount=t2['amount'] - 1, current_balance=t2['current_balance'] - 1)
+        self.assertFalse(self.sync_at([t1, late, changed], self.start_ts + 7300))
+        state = self.wallet_state
+        self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t2['transaction_id']), True))
+
     def test_legacy_approval_is_backfilled_once(self):
         _t1, _late, t2, reread = self.late_line_between_stored_transactions()
         tx = self.ledger()[-1]
@@ -790,10 +864,7 @@ class TestWalletAcceptedGap(WalletSyncCase):
         domain = [('store_id', '=', self.shopee_store.id), ('transaction_id', '=', str(t2['transaction_id']))]
         self.assertFalse(gaps.search(domain))
 
-        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.3' / 'post-accepted-gaps.py'
-        spec = importlib.util.spec_from_file_location('wallet_post_accepted_gaps', path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = self.gap_migration()
 
         self.env.flush_all()
         module.migrate(self.env.cr, '20.0.1.0.2')

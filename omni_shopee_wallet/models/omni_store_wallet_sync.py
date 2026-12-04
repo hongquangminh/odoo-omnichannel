@@ -153,7 +153,12 @@ class OmniStoreWalletSync(models.Model):
         ])
 
     def _shopee_wallet_accepted_anchors(self, ledger):
-        """Look up approvals for the overlap, including rows created before the upgrade."""
+        """Look up approvals for the overlap, including approvals recorded before the upgrade.
+
+        Only an approval accepted with this version carries a snapshot to compare with; one that predates it
+        (no ``accepted_date``) has ``gap`` None and is not compared on amounts, because its amounts were copied
+        from the stored row, or are unknown when the transaction was not stored yet.
+        """
         if not ledger:
             return {}
         domain = [('store_id', '=', self.id), ('transaction_id', 'in', [item['transaction_id'] for item in ledger])]
