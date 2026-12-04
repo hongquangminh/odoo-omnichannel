@@ -2582,13 +2582,6 @@ msgstr "Tổng thuế dòng không khớp TgTThue."
 
 #. module: omni_shopee_invoice
 #. odoo-python
-#: code:addons/omni_shopee_invoice/itemised_reader.py:0
-msgid ""
-"The sum of the rows (%(sum_rows)s) does not match the Total row (%(total)s)."
-msgstr "Tổng các dòng (%(sum_rows)s) không khớp dòng Tổng (%(total)s)."
-
-#. module: omni_shopee_invoice
-#. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle_core.py:0
 msgid "The variance entry %(move)s has the wrong direction or amount."
 msgstr "Bút toán chênh lệch %(move)s sai hướng hoặc số tiền."
