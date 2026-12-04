@@ -49,6 +49,6 @@ class TestVietnamese(ShopeeInvoiceCase):
         return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
 
     def test_vietnamese_invoice_tab_and_counter(self):
-        self.assertEqual(self._manager_form_pages()["shopee_invoice"], "Shopee – Hoá đơn phí")
+        self.assertEqual(self._manager_form_pages()["shopee_invoice"], "Hoá đơn phí")
         fields = self.env["omni.store"].fields_get(["draft_fee_invoice_count"])
         self.assertEqual(fields["draft_fee_invoice_count"]["string"], "Hoá đơn phí nháp")
