@@ -34,6 +34,20 @@ class SaleOrder(models.Model):
         help='Carrier tracking code retrieved from Shopee for FBS or pre-shipped orders.',
     )
 
+    omni_tax_review_needed = fields.Boolean(
+        string='VAT Review Needed',
+        copy=False,
+        index='btree_not_null',
+        help='The order total differed from the Shopee total by more than the store tolerance: check the VAT '
+             'mapping before invoicing.',
+    )
+    omni_tax_date = fields.Date(
+        string='VAT Date',
+        copy=False,
+        readonly=True,
+        help='Date the VAT rates of the lines were last resolved for (import date, then invoice date).',
+    )
+
     @property
     def shopee_fulfillment_type(self):
         """Compatibility property for Shopee fulfillment type."""
@@ -127,15 +141,154 @@ class SaleOrder(models.Model):
             self._shopee_sync_fbs_tracking()
 
     def set_delivery_line(self, carrier, amount):
-        """Override to apply store shopee_sale_tax_id to delivery lines."""
+        """Override to apply the Shopee VAT to delivery lines.
+
+        A store with a single default tax keeps it on the whole fee. A multi-rate store uses its fixed shipping
+        tax when set, otherwise splits the fee across the tax groups of the goods.
+        """
         res = super().set_delivery_line(carrier, amount)
         for order in self:
-            if order.omni_store_id.channel == 'shopee' and order.omni_store_id.shopee_sale_tax_id:
+            store = order.omni_store_id
+            if store.channel != 'shopee':
+                continue
+            if store.shopee_multi_tax:
+                order._shopee_apply_delivery_taxes(amount)
+            elif store.shopee_sale_tax_id:
                 delivery_lines = order.order_line.filtered('is_delivery')
                 if delivery_lines:
-                    delivery_lines.tax_ids = [Command.set(order.omni_store_id.shopee_sale_tax_id.ids)]
+                    delivery_lines.tax_ids = [Command.set(store.shopee_sale_tax_id.ids)]
                     delivery_lines.price_unit = amount
         return res
+
+    def _shopee_goods_tax_bases(self):
+        """Net goods value per tax group (after item and seller vouchers), the basis of the shipping split."""
+        self.ensure_one()
+        return self.omni_store_id._shopee_tax_group_bases(
+            (ln.tax_ids.ids, ln.price_unit * ln.product_uom_qty * (1 - ln.discount / 100.0))
+            for ln in self.order_line
+            if not ln.display_type and not ln.is_delivery and ln.omni_tax_alloc_type != 'price_difference'
+        )
+
+    def _shopee_drop_lines(self, lines):
+        """Remove lines that are no longer needed; on a confirmed order they are zeroed, Odoo forbids deleting them."""
+        confirmed = lines.filtered(lambda ln: ln.state == 'sale')
+        if confirmed:
+            confirmed.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
+        (lines - confirmed).unlink()
+
+    def _shopee_reallocate(self, lines, parts):
+        """Write ``parts`` (create-values) onto ``lines``: reuse them in order, create the extra ones, drop the rest."""
+        self.ensure_one()
+        lines = lines.sorted('id')
+        for index, vals in enumerate(parts):
+            if index < len(lines):
+                lines[index].write({key: val for key, val in vals.items() if key not in ('order_id', 'product_id')})
+            elif lines:
+                lines[0].copy(dict(vals, order_id=self.id))
+            else:
+                self.env['sale.order.line'].create(dict(vals, order_id=self.id))
+        self._shopee_drop_lines(lines[len(parts):])
+
+    def _shopee_apply_delivery_taxes(self, amount):
+        """Tax the delivery lines of a multi-rate store: fixed shipping tax, else one line per goods tax group."""
+        self.ensure_one()
+        store = self.omni_store_id
+        lines = self.order_line.filtered('is_delivery')
+        if not lines:
+            return
+        first = lines.sorted('id')[0]
+        name = first.omni_tax_alloc_ref if first.omni_tax_alloc_type == 'shipping' else first.name
+        base = {'name': name, 'product_uom_qty': 1.0, 'omni_tax_alloc_ref': name}
+        if store.shopee_shipping_tax_id:
+            tax_ids = [Command.set(store.shopee_shipping_tax_id.ids)]
+            parts = [dict(base, price_unit=amount, tax_ids=tax_ids, omni_tax_alloc_type='shipping')]
+        else:
+            bases = self._shopee_goods_tax_bases()
+            if not bases:
+                tax_ids = [Command.set(store.shopee_sale_tax_id.ids)] if store.shopee_sale_tax_id \
+                    else [Command.clear()]
+                parts = [dict(base, price_unit=amount, tax_ids=tax_ids)]
+            else:
+                shares = store._shopee_split_amount(self.currency_id, amount, bases)
+                shares = [(group, share) for group, share in sorted(shares.items()) if share] or [(min(bases), 0.0)]
+                parts = []
+                for group, share in shares:
+                    parts.append(dict(
+                        base,
+                        name=f'{name} ({store._shopee_group_label(group)})' if len(bases) > 1 else name,
+                        price_unit=share,
+                        tax_ids=[Command.set(list(group))] if group else [Command.clear()],
+                        omni_tax_alloc_type='shipping',
+                        omni_tax_alloc_base=bases[group],
+                    ))
+        self._shopee_reallocate(lines, parts)
+
+    def _shopee_retax(self, tax_date=None):
+        """Re-resolve the date-dependent VAT of the lines for ``tax_date`` (invoice date) and redo the splits.
+
+        Only lines whose tax came from the category map or the store default depend on the date; external and
+        product taxes are kept. Orders that are locked, cancelled or already invoiced are left alone.
+        """
+        tax_date = tax_date or fields.Date.context_today(self)
+        for order in self:
+            store = order.omni_store_id
+            if store.channel != 'shopee' or not store.shopee_multi_tax:
+                continue
+            if order.state == 'cancel' or order.locked or any(order.order_line.mapped('qty_invoiced')):
+                _logger.info('Shopee order %s not re-taxed: locked, cancelled or already invoiced.', order.name)
+                continue
+            order._shopee_retax_one(store, tax_date)
+        return True
+
+    def _shopee_retax_one(self, store, tax_date):
+        self.ensure_one()
+        lines = self.order_line
+        changed = False
+        for line in lines.filtered(lambda ln: ln.omni_tax_source in ('category', 'default')):
+            taxes, source = store._shopee_resolve_line_tax(line.product_id, [], tax_date)
+            if taxes == line.tax_ids:
+                continue
+            changed = True
+            line.write({'tax_ids': [Command.set(taxes.ids)], 'omni_tax_source': source})
+            if line.omni_external_id:
+                lines.filtered(
+                    lambda ln, ext=f'{line.omni_external_id}-discount': ln.omni_external_id == ext
+                ).tax_ids = taxes
+        self.omni_tax_date = tax_date
+        if not changed:
+            return
+        self._shopee_resplit_vouchers(store)
+        shipping = lines.filtered(lambda ln: ln.is_delivery and ln.omni_tax_alloc_type == 'shipping')
+        if shipping:
+            self._shopee_apply_delivery_taxes(sum(shipping.mapped('price_unit')))
+        self.message_post(body=self.env._('VAT rates re-resolved for %(date)s.', date=tax_date))
+
+    def _shopee_resplit_vouchers(self, store):
+        """Rebuild the order-level voucher lines on the tax groups the goods have now."""
+        self.ensure_one()
+        vouchers = self.order_line.filtered(lambda ln: ln.omni_tax_alloc_type == 'voucher')
+        if not vouchers:
+            return
+        bases = self._shopee_goods_tax_bases()
+        for ref in dict.fromkeys(vouchers.mapped('omni_tax_alloc_ref')):
+            same = vouchers.filtered(lambda ln, r=ref: ln.omni_tax_alloc_ref == r)
+            template = {
+                'order_id': self.id,
+                'product_id': same[0].product_id.id,
+                'name': ref,
+                'product_uom_qty': 1.0,
+                'price_unit': sum(same.mapped('price_unit')),
+                'tax_ids': [Command.clear()],
+            }
+            parts = store._shopee_split_discount_vals(self.currency_id, template, bases) if bases else [template]
+            self._shopee_reallocate(same, parts)
+
+    def _create_invoices(self, final=False, grouped=False):
+        """Resolve the VAT rates of multi-rate stores for the invoice date before invoicing."""
+        self.filtered(
+            lambda o: o.omni_store_id.channel == 'shopee' and o.omni_store_id.shopee_multi_tax
+        )._shopee_retax()
+        return super()._create_invoices(final=final, grouped=grouped)
 
     def _apply_values_from_external(self, external_data: dict):
         """Update order fields from external data dictionary."""
@@ -153,3 +306,45 @@ class SaleOrder(models.Model):
         if self.omni_shopee_fulfillment_type == 'fbs' and status in ('SHIPPED', 'COMPLETED'):
             self._shopee_sync_fbs_tracking()
         return self
+
+
+class SaleOrderLine(models.Model):
+    """Keep how the VAT of a Shopee line was resolved and how order-level amounts were split."""
+
+    _inherit = 'sale.order.line'
+
+    omni_tax_source = fields.Selection(
+        string='VAT Source',
+        selection=[
+            ('external', 'Channel'),
+            ('product', 'Product'),
+            ('category', 'Category map'),
+            ('default', 'Store default'),
+        ],
+        copy=False,
+        readonly=True,
+    )
+    omni_tax_alloc_type = fields.Selection(
+        string='VAT Allocation',
+        selection=[
+            ('voucher', 'Seller voucher share'),
+            ('shipping', 'Shipping fee share'),
+            ('price_difference', 'Price difference'),
+        ],
+        copy=False,
+        readonly=True,
+        index='btree_not_null',
+    )
+    omni_tax_alloc_base = fields.Monetary(
+        string='VAT Allocation Base',
+        currency_field='currency_id',
+        copy=False,
+        readonly=True,
+        help='Tax-included value of the tax group this share was computed from (S_k).',
+    )
+    omni_tax_alloc_ref = fields.Char(
+        string='VAT Allocation Reference',
+        copy=False,
+        readonly=True,
+        help='Name of the voucher or fee this line is a share of.',
+    )

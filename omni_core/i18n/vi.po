@@ -1773,3 +1773,22 @@ msgstr "Loại thanh toán"
 #: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__unknown
 msgid "Unknown"
 msgstr "Không xác định"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__company_currency_id
+msgid "Company Currency"
+msgstr "Tiền tệ công ty"
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__price_difference_tolerance
+msgid ""
+"Largest gap between the channel order total and the Odoo order total that a "
+"channel may treat as a rounding difference instead of an anomaly."
+msgstr ""
+"Chênh lệch lớn nhất giữa tổng đơn của kênh và tổng đơn Odoo mà kênh được coi"
+" là chênh lệch làm tròn thay vì bất thường."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__price_difference_tolerance
+msgid "Price Difference Tolerance"
+msgstr "Ngưỡng chênh lệch giá"

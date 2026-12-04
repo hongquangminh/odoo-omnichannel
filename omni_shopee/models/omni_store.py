@@ -89,37 +89,45 @@ class OmniStore(models.Model):
               'tax-free as before.'),
     )
 
+    def _shopee_vat_tax_error(self, tax, allow_zero=False):
+        """Return why ``tax`` cannot be used on this store's Shopee lines, or False when it can.
+
+        ``allow_zero`` accepts a 0% tax (0%, KCT, KKKNT) without the tax-included flag or a tax account.
+        """
+        self.ensure_one()
+        zero_ok = allow_zero and tax.amount_type == 'percent' and not tax.amount
+        if tax.type_tax_use != 'sale':
+            return self.env._('Tax %(tax)s must be a sales tax.', tax=tax.display_name)
+        if tax.amount_type != 'percent':
+            return self.env._('Tax %(tax)s must be percentage-based.', tax=tax.display_name)
+        if not tax.price_include and not zero_ok:
+            return self.env._(
+                'Tax %(tax)s must be included in the price: Shopee prices include tax.',
+                tax=tax.display_name,
+            )
+        if self.company_id and tax.company_id != self.company_id:
+            return self.env._(
+                'Tax %(tax)s does not belong to company %(co)s.',
+                tax=tax.display_name,
+                co=self.company_id.name,
+            )
+        if not zero_ok and any(
+            ln.repartition_type == 'tax' and not ln.account_id
+            for ln in tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids
+        ):
+            return self.env._(
+                'Tax %(tax)s is missing a tax account on an invoice or refund repartition line: duplicate the'
+                ' verified 8%% tax instead of creating a new one.',
+                tax=tax.display_name,
+            )
+        return False
+
     @api.constrains('shopee_sale_tax_id', 'company_id')
     def _check_shopee_sale_tax(self):
         for rec in self:
             tax = rec.shopee_sale_tax_id
-            if not tax:
-                continue
-            if tax.type_tax_use != 'sale':
-                msg = self.env._('Tax %(tax)s must be a sales tax.', tax=tax.display_name)
-            elif tax.amount_type != 'percent':
-                msg = self.env._('Tax %(tax)s must be percentage-based.', tax=tax.display_name)
-            elif not tax.price_include:
-                msg = self.env._(
-                    'Tax %(tax)s must be included in the price: Shopee prices include tax.',
-                    tax=tax.display_name,
-                )
-            elif rec.company_id and tax.company_id != rec.company_id:
-                msg = self.env._(
-                    'Tax %(tax)s does not belong to company %(co)s.',
-                    tax=tax.display_name,
-                    co=rec.company_id.name,
-                )
-            elif any(ln.repartition_type == 'tax' and not ln.account_id
-                     for ln in tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids):
-                msg = self.env._(
-                    'Tax %(tax)s is missing a tax account on an invoice or refund repartition line: duplicate the'
-                    ' verified 8%% tax instead of creating a new one.',
-                    tax=tax.display_name,
-                )
-            else:
-                continue
-            raise ValidationError(msg)
+            if tax and (msg := rec._shopee_vat_tax_error(tax)):
+                raise ValidationError(msg)
 
     @property
     def adapter(self):
@@ -734,6 +742,8 @@ class OmniStore(models.Model):
             if product is None:
                 product = self._omni_get_line_product(line)
             external_tax_ids = line.get('taxes') or []
+            if self.shopee_multi_tax:
+                return self._shopee_resolve_line_tax(product, external_tax_ids, self._shopee_tax_date())[0]
             return self.get_taxes_from_external_list(product, external_tax_ids)
         return super()._omni_line_taxes(line, data, product=product)
 

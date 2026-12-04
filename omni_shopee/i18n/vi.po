@@ -2573,3 +2573,241 @@ msgid ""
 msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy đơn hàng %s, nhưng Phiếu xuất "
 "kho đã HOÀN THÀNH. Vui lòng kiểm tra khẩn cấp và giữ lại kiện hàng!"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store_shopee_tax_map__categ_id
+msgid "Also applies to the sub-categories that have no map of their own."
+msgstr "Cũng áp dụng cho các nhóm con chưa có bảng ánh xạ riêng."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax_map.py:0
+msgid "Category %(categ)s already has a VAT map whose dates overlap this one."
+msgstr ""
+"Nhóm %(categ)s đã có một bảng thuế VAT có khoảng ngày trùng với dòng này."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__category
+msgid "Category map"
+msgstr "Bảng ánh xạ theo nhóm"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "Check VAT: order total differs by %(diff)s"
+msgstr "Kiểm tra VAT: tổng đơn lệch %(diff)s"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_date
+msgid ""
+"Date the VAT rates of the lines were last resolved for (import date, then "
+"invoice date)."
+msgstr ""
+"Ngày mà thuế suất VAT của các dòng được xác định gần nhất (ngày nhập đơn, "
+"sau đó là ngày hoá đơn)."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store_shopee_tax_map__date_to
+msgid "Last tax date on which this rate applies. Empty: no upper limit."
+msgstr ""
+"Ngày tính thuế cuối cùng áp dụng thuế suất này. Để trống: không giới hạn "
+"trên."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_multi_tax
+msgid "Multiple VAT Rates"
+msgstr "Nhiều thuế suất VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order_line__omni_tax_alloc_ref
+msgid "Name of the voucher or fee this line is a share of."
+msgstr "Tên voucher hoặc phí mà dòng này là một phần phân bổ."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "No tax"
+msgstr "Không thuế"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_shipping_tax_id
+msgid ""
+"Optional fixed tax for the buyer-paid shipping fee of every order. Empty: "
+"the fee follows the tax groups of the goods of the order."
+msgstr ""
+"Thuế cố định tuỳ chọn cho phí vận chuyển người mua trả của mọi đơn. Để "
+"trống: phí theo các nhóm thuế của hàng hoá trong đơn."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store_shopee_tax_map__tax_id
+msgid ""
+"Percentage-based sales tax included in the price. A 0% tax (0%, KCT, KKKNT) "
+"needs neither the tax-included flag nor a tax account."
+msgstr ""
+"Thuế bán hàng theo phần trăm đã gồm trong giá. Thuế 0% (0%, KCT, KKKNT) "
+"không cần cờ giá đã gồm thuế cũng như tài khoản thuế."
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_alloc_type__price_difference
+msgid "Price difference"
+msgstr "Chênh lệch giá"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__product
+msgid "Product"
+msgstr "Sản phẩm"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__categ_id
+msgid "Product Category"
+msgstr "Nhóm sản phẩm"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_multi_tax
+msgid ""
+"Resolve the VAT of each line from the order, the product, the category map "
+"below and finally the store default, and split seller vouchers and the "
+"buyer-paid shipping fee across the tax groups of the order. Off: every line "
+"takes the store default tax, as before."
+msgstr ""
+"Xác định VAT của từng dòng theo thứ tự: đơn hàng, sản phẩm, bảng ánh xạ nhóm"
+" bên dưới, rồi đến thuế mặc định của gian hàng; đồng thời chia voucher người"
+" bán và phí vận chuyển người mua trả theo các nhóm thuế của đơn. Tắt: mọi "
+"dòng dùng thuế mặc định của gian hàng như trước."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "Rounding difference of %(diff)s added to the price of %(line)s."
+msgstr "Chênh lệch làm tròn %(diff)s đã được cộng vào giá của %(line)s."
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__tax_id
+msgid "Sales VAT (Tax Included)"
+msgstr "VAT bán hàng (đã gồm thuế)"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_alloc_type__voucher
+msgid "Seller voucher share"
+msgstr "Phần voucher người bán"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_alloc_type__shipping
+msgid "Shipping fee share"
+msgstr "Phần phí vận chuyển"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shipping_tax_id
+msgid "Shopee Shipping VAT (Tax Included)"
+msgstr "VAT phí vận chuyển Shopee (đã gồm thuế)"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_store_shopee_tax_map
+msgid "Shopee Store VAT by Product Category"
+msgstr "VAT gian hàng Shopee theo nhóm sản phẩm"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__default
+msgid "Store default"
+msgstr "Mặc định của gian hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_omni_store_shopee_tax_map__date_from
+msgid "Tax date from which this rate applies. Empty: no lower limit."
+msgstr ""
+"Ngày tính thuế bắt đầu áp dụng thuế suất này. Để trống: không giới hạn dưới."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order_line__omni_tax_alloc_base
+msgid ""
+"Tax-included value of the tax group this share was computed from (S_k)."
+msgstr ""
+"Giá trị đã gồm thuế của nhóm thuế dùng để tính phần phân bổ này (S_k)."
+
+#. module: omni_shopee
+#: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_review_needed
+msgid ""
+"The order total differed from the Shopee total by more than the store "
+"tolerance: check the VAT mapping before invoicing."
+msgstr ""
+"Tổng đơn lệch so với tổng Shopee vượt ngưỡng của gian hàng: hãy kiểm tra ánh"
+" xạ VAT trước khi xuất hoá đơn."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid ""
+"The order total differs from the Shopee total by %(diff)s, more than the "
+"tolerance of %(tolerance)s. Check the VAT mapping of the products (tax "
+"included, category map)."
+msgstr ""
+"Tổng đơn lệch so với tổng Shopee %(diff)s, vượt ngưỡng %(tolerance)s. Hãy "
+"kiểm tra ánh xạ VAT của sản phẩm (giá đã gồm thuế, bảng ánh xạ nhóm)."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__omni_tax_alloc_type
+msgid "VAT Allocation"
+msgstr "Phân bổ VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__omni_tax_alloc_base
+msgid "VAT Allocation Base"
+msgstr "Cơ sở phân bổ VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__omni_tax_alloc_ref
+msgid "VAT Allocation Reference"
+msgstr "Tham chiếu phân bổ VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_date
+msgid "VAT Date"
+msgstr "Ngày tính VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_needed
+msgid "VAT Review Needed"
+msgstr "Cần rà soát VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__omni_tax_source
+msgid "VAT Source"
+msgstr "Nguồn VAT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_tax_map_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "VAT by Product Category"
+msgstr "VAT theo nhóm sản phẩm"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid "VAT rates re-resolved for %(date)s."
+msgstr "Đã xác định lại thuế suất VAT theo ngày %(date)s."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_sale_order_search_shopee_tax
+msgid "VAT to Review"
+msgstr "VAT cần rà soát"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__date_from
+msgid "Valid From"
+msgstr "Hiệu lực từ"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax_map.py:0
+msgid "Valid From must not be later than Valid To."
+msgstr "\"Hiệu lực từ\" không được sau \"Hiệu lực đến\"."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__date_to
+msgid "Valid To"
+msgstr "Hiệu lực đến"

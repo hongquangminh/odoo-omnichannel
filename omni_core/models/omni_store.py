@@ -101,6 +101,17 @@ class OmniStore(models.Model):
         "product.product",
         check_company=True,
     )
+    company_currency_id = fields.Many2one(
+        related="company_id.currency_id",
+        string="Company Currency",
+    )
+    price_difference_tolerance = fields.Monetary(
+        string="Price Difference Tolerance",
+        currency_field="company_currency_id",
+        default=10.0,
+        help="Largest gap between the channel order total and the Odoo order total that a channel may treat "
+             "as a rounding difference instead of an anomaly.",
+    )
     alert_user_ids = fields.Many2many(
         "res.users",
         "omni_store_alert_user_rel",

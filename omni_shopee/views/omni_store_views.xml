@@ -55,6 +55,19 @@
                     <group name="shopee_logistics" string="Shipping &amp; Taxes">
                         <field name="shopee_handover_mode"/>
                         <field name="shopee_sale_tax_id" options="{'no_create': True}"/>
+                        <field name="shopee_multi_tax"/>
+                        <field name="shopee_shipping_tax_id" options="{'no_create': True}"
+                               invisible="not shopee_multi_tax"/>
+                    </group>
+                    <group name="shopee_tax_map" string="VAT by Product Category" invisible="not shopee_multi_tax">
+                        <field name="shopee_tax_map_ids" nolabel="1" colspan="2">
+                            <list editable="bottom">
+                                <field name="categ_id"/>
+                                <field name="tax_id" options="{'no_create': True}"/>
+                                <field name="date_from"/>
+                                <field name="date_to"/>
+                            </list>
+                        </field>
                     </group>
                 </page>
             </xpath>

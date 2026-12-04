@@ -87,6 +87,8 @@
                                 <field name="shipping_product_id"/>
                                 <field name="positive_price_difference_product_id"/>
                                 <field name="negative_price_difference_product_id"/>
+                                <field name="company_currency_id" invisible="1"/>
+                                <field name="price_difference_tolerance"/>
                             </group>
                         </page>
                         <page string="Inventory &amp; Locations" name="inventory">

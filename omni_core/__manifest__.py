@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Core",
     "summary": "Core framework for omnichannel e-commerce integration",
-    "version": "20.0.1.2.0",
+    "version": "20.0.1.2.1",
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",

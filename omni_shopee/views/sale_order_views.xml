@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_sale_order_form_shopee_tax" model="ir.ui.view">
+        <field name="name">sale.order.form.shopee.tax</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <field name="client_order_ref" position="after">
+                <field name="omni_tax_review_needed" readonly="1" invisible="not omni_tax_review_needed"
+                       decoration-danger="omni_tax_review_needed"/>
+                <field name="omni_tax_date" readonly="1" invisible="not omni_tax_date"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_sale_order_search_shopee_tax" model="ir.ui.view">
+        <field name="name">sale.order.search.shopee.tax</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='filter_activities_my']" position="before">
+                <filter name="omni_tax_review" string="VAT to Review"
+                        domain="[('omni_tax_review_needed', '=', True)]"/>
+                <separator/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
