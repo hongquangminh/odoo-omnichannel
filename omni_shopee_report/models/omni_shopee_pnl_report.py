@@ -13,6 +13,44 @@ from odoo.addons.omni_shopee_wallet.const import T_ADJ_CENTER, T_FSF, T_RETURN_C
 # Wallet rows that are not linked to a sold order get an id above any order id, so both kinds share one id space.
 WALLET_ROW_OFFSET = 2 ** 30
 
+
+def _dated_rate(currency, date):
+    return SQL("""
+        COALESCE(
+            (SELECT r.rate FROM res_currency_rate r
+              WHERE r.currency_id = %(currency)s AND r.name < %(date)s
+                AND (r.company_id = %(root)s OR r.company_id IS NULL)
+              ORDER BY r.company_id NULLS LAST, r.name DESC LIMIT 1),
+            (SELECT r.rate FROM res_currency_rate r
+              WHERE r.currency_id = %(currency)s
+                AND (r.company_id = %(root)s OR r.company_id IS NULL)
+              ORDER BY r.company_id NULLS LAST, r.name ASC LIMIT 1),
+            1.0)
+    """, currency=currency, date=date, root=SQL("split_part(co.parent_path, '/', 1)::integer"))
+
+
+def _exchange_join(source_currency, date):
+    """Resolve both rates as res.currency._get_rates does, with the company's root."""
+    target_rate = _dated_rate(SQL('co.currency_id'), date)
+    source_rate = _dated_rate(source_currency, date)
+    return SQL("""
+        JOIN res_currency cc ON cc.id = co.currency_id
+        CROSS JOIN LATERAL (
+            -- Evaluate the rate once per input instead of expanding it into each aggregate.
+            SELECT CASE WHEN %(source)s IS NULL OR %(source)s = co.currency_id THEN NULL
+                        ELSE %(target_rate)s / %(source_rate)s END AS rate
+            OFFSET 0
+        ) fx
+    """, source=source_currency, target_rate=target_rate, source_rate=source_rate)
+
+
+def _company_amount(amount, rounding=SQL("cc.rounding")):
+    return SQL("""
+        CASE WHEN fx.rate IS NULL THEN %(amount)s
+             ELSE ROUND((%(amount)s * fx.rate)::numeric / %(rounding)s::numeric) * %(rounding)s::numeric END
+    """, amount=amount, rounding=rounding)
+
+
 # One query, one pass. Every detail table is summed in its own CTE with a GROUP BY and only then joined one to one
 # to the order, so no join can multiply a row and no total is built in Python.
 #
@@ -23,8 +61,9 @@ WALLET_ROW_OFFSET = 2 ** 30
 # not the stock cost, and is never read.
 REPORT_QUERY = """
 WITH orders AS (
-    SELECT so.id AS order_id, so.company_id, so.omni_store_id AS store_id, so.date_order,
+    SELECT so.id AS order_id, so.company_id, so.currency_id, so.omni_store_id AS store_id, so.date_order,
            so.omni_payment_type, so.omni_cod_status, st.discount_product_id,
+           st.positive_price_difference_product_id, st.negative_price_difference_product_id, st.fallback_product_id,
            COALESCE(NULLIF(st.shop_tz, ''), 'UTC') AS tz
       FROM sale_order so
       JOIN omni_store st ON st.id = so.omni_store_id
@@ -32,24 +71,43 @@ WITH orders AS (
 ),
 lines AS (
     SELECT sol.order_id,
-           SUM(sol.price_unit * sol.product_uom_qty) FILTER (WHERE NOT is_discount) AS list_amount,
-           SUM(sol.price_subtotal) FILTER (WHERE NOT is_discount) AS product_net,
-           SUM(sol.price_subtotal) FILTER (WHERE is_discount) AS discount_net
+           COALESCE(SUM(sol.omni_pnl_list_subtotal) FILTER (WHERE NOT is_discount), 0) AS list_amount,
+           COALESCE(SUM(sol.omni_pnl_list_subtotal - sol.price_subtotal) FILTER (WHERE NOT is_discount), 0)
+                - COALESCE(SUM(sol.price_subtotal) FILTER (WHERE is_discount), 0) AS discount_amount
       FROM (
-        SELECT sol.order_id, sol.price_unit, sol.product_uom_qty, sol.price_subtotal,
-               (o.discount_product_id IS NOT NULL AND sol.product_id = o.discount_product_id) AS is_discount
+        SELECT sol.order_id, sol.omni_pnl_list_subtotal, sol.price_subtotal,
+               (sol.product_id IS NOT DISTINCT FROM o.discount_product_id) AS is_discount
           FROM sale_order_line sol
           JOIN orders o ON o.order_id = sol.order_id
-         WHERE sol.display_type IS NULL
+         WHERE sol.display_type IS NULL AND NOT COALESCE(sol.is_delivery, FALSE)
+           AND sol.product_id IS NOT NULL
+           AND (sol.product_id IS NOT DISTINCT FROM o.discount_product_id OR (
+                sol.product_id IS DISTINCT FROM o.positive_price_difference_product_id
+                AND sol.product_id IS DISTINCT FROM o.negative_price_difference_product_id
+                -- Imported goods have an external line ID even when mapped to the fallback product.
+                AND NOT (
+                    sol.product_id IS NOT DISTINCT FROM o.fallback_product_id AND sol.omni_external_id IS NULL
+                    AND CASE WHEN sol.price_unit > 0 THEN o.positive_price_difference_product_id IS NULL
+                             ELSE o.negative_price_difference_product_id IS NULL END
+                )
+           ))
       ) sol
      GROUP BY sol.order_id
 ),
-returns AS (
-    SELECT ro.omni_return_origin_id AS order_id, -SUM(rl.price_subtotal) AS amount
+return_orders AS (
+    SELECT ro.id, ro.omni_return_origin_id AS order_id, ro.company_id, ro.currency_id, ro.date_order,
+           -SUM(rl.price_subtotal) AS amount
       FROM sale_order ro
       JOIN sale_order_line rl ON rl.order_id = ro.id AND rl.display_type IS NULL
      WHERE ro.omni_is_return AND ro.state = 'sale'
-     GROUP BY ro.omni_return_origin_id
+     GROUP BY ro.id
+),
+returns AS (
+    SELECT ro.order_id, SUM(%(return_amount)s) AS amount
+      FROM return_orders ro
+      JOIN res_company co ON co.id = ro.company_id
+      %(return_exchange)s
+     GROUP BY ro.order_id
 ),
 invoices AS (
     SELECT sol.order_id, MIN(am.invoice_date) AS invoice_date
@@ -71,39 +129,43 @@ escrows AS (
      WHERE e.order_id IS NOT NULL
      GROUP BY e.order_id
 ),
-fees AS (
-    -- Lines are summed per escrow first, in escrow id order straight from the covering index, so the large table is
-    -- never sorted; only the one row per escrow is then summed per order.
-    SELECT e.order_id,
-           SUM(lf.fee_commission) AS fee_commission, SUM(lf.fee_service) AS fee_service,
-           SUM(lf.fee_transaction) AS fee_transaction, SUM(lf.fee_ams) AS fee_ams,
-           SUM(lf.fee_shipping) AS fee_shipping, SUM(lf.fee_return_shipping) AS fee_return_shipping,
-           SUM(lf.fee_other) AS fee_other, SUM(lf.fee_adjustment) AS fee_adjustment, SUM(lf.total_fees) AS total_fees
-      FROM (
-        SELECT l.escrow_id,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'commission') AS fee_commission,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'service') AS fee_service,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'transaction') AS fee_transaction,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'ams') AS fee_ams,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'shipping') AS fee_shipping,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'return_shipping') AS fee_return_shipping,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'other') AS fee_other,
-               SUM(l.amount) FILTER (WHERE l.fee_type = 'adjustment') AS fee_adjustment,
-               SUM(l.amount) AS total_fees
-          FROM omni_shopee_escrow_line l
-         GROUP BY l.escrow_id
-      ) lf
-      JOIN omni_shopee_escrow e ON e.id = lf.escrow_id
+escrow_rates AS MATERIALIZED (
+    -- Resolve currency once per escrow, before joining its fee lines.
+    SELECT e.id, e.order_id, fx.rate, cc.rounding
+      FROM omni_shopee_escrow e
+      JOIN res_company co ON co.id = e.company_id
+      JOIN omni_store st ON st.id = e.store_id
+      %(fee_exchange)s
      WHERE e.state = 'posted' AND e.order_id IS NOT NULL
-     GROUP BY e.order_id
+),
+escrow_fee_amounts AS (
+    SELECT fx.order_id, l.fee_type, %(fee_amount)s AS amount
+      FROM escrow_rates fx
+      JOIN omni_shopee_escrow_line l ON l.escrow_id = fx.id
+),
+fees AS (
+    SELECT order_id,
+           SUM(amount) FILTER (WHERE fee_type = 'commission') AS fee_commission,
+           SUM(amount) FILTER (WHERE fee_type = 'service') AS fee_service,
+           SUM(amount) FILTER (WHERE fee_type = 'transaction') AS fee_transaction,
+           SUM(amount) FILTER (WHERE fee_type = 'ams') AS fee_ams,
+           SUM(amount) FILTER (WHERE fee_type = 'shipping') AS fee_shipping,
+           SUM(amount) FILTER (WHERE fee_type = 'return_shipping') AS fee_return_shipping,
+           SUM(amount) FILTER (WHERE fee_type = 'other') AS fee_other,
+           SUM(amount) FILTER (WHERE fee_type = 'adjustment') AS fee_adjustment,
+           SUM(amount) AS total_fees
+      FROM escrow_fee_amounts
+     GROUP BY order_id
 ),
 wallet_entries AS (
     SELECT t.id, t.store_id, t.company_id, t.local_date,
            CASE WHEN wo.omni_is_return THEN wo.omni_return_origin_id ELSE t.order_id END AS order_id,
-           CASE WHEN t.transaction_type = %(fsf)s THEN -t.amount ELSE 0 END AS fsf,
-           CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE t.amount END AS compensation
+           CASE WHEN t.transaction_type = %(fsf)s THEN -(%(wallet_amount)s) ELSE 0 END AS fsf,
+           CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE %(wallet_amount)s END AS compensation
       FROM omni_shopee_wallet_transaction t
       LEFT JOIN sale_order wo ON wo.id = t.order_id
+      JOIN res_company co ON co.id = t.company_id
+      %(wallet_exchange)s
      WHERE t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
        AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
 ),
@@ -129,8 +191,8 @@ base AS (
            (o.date_order AT TIME ZONE 'UTC' AT TIME ZONE o.tz)::date AS order_date,
            iv.invoice_date, es.escrow_id, es.escrow_state, es.order_sn, COALESCE(es.settled, FALSE) AS settled,
            es.release_time,
-           COALESCE(l.list_amount, 0) AS list_amount, COALESCE(l.product_net, 0) AS product_net,
-           COALESCE(l.discount_net, 0) AS discount_net, COALESCE(r.amount, 0) AS returns,
+           COALESCE(%(list_amount)s, 0) AS list_amount, COALESCE(%(discount_amount)s, 0) AS discount_amount,
+           COALESCE(r.amount, 0) AS returns,
            COALESCE(c.net_cogs, 0) AS cogs_value, COALESCE(c.valued_moves, 0) = 0 AS missing_cogs,
            COALESCE(f.fee_commission, 0) AS fee_commission, COALESCE(f.fee_service, 0) AS fee_service,
            COALESCE(f.fee_transaction, 0) AS fee_transaction, COALESCE(f.fee_ams, 0) AS fee_ams,
@@ -139,6 +201,8 @@ base AS (
            COALESCE(f.fee_adjustment, 0) AS fee_adjustment, COALESCE(f.total_fees, 0) AS total_fees,
            COALESCE(w.wallet_fsf, 0) AS wallet_fsf, COALESCE(w.wallet_compensation, 0) AS wallet_compensation
       FROM orders o
+      JOIN res_company co ON co.id = o.company_id
+      %(order_exchange)s
       LEFT JOIN lines l ON l.order_id = o.order_id
       LEFT JOIN returns r ON r.order_id = o.order_id
       LEFT JOIN invoices iv ON iv.order_id = o.order_id
@@ -151,8 +215,7 @@ priced AS (
     -- A failed-delivery COD order collected nothing: no revenue, and the goods that did not come back are a loss.
     SELECT b.*,
            CASE WHEN b.is_failed_loss THEN 0 ELSE b.list_amount END AS gross_revenue_v,
-           CASE WHEN b.is_failed_loss THEN 0
-                ELSE (b.list_amount - b.product_net) - b.discount_net END AS seller_discount_v,
+           CASE WHEN b.is_failed_loss THEN 0 ELSE b.discount_amount END AS seller_discount_v,
            CASE WHEN b.is_failed_loss THEN 0 ELSE b.returns END AS returns_v,
            CASE WHEN b.is_failed_loss THEN 0 ELSE b.cogs_value END AS net_cogs_v,
            CASE WHEN b.is_failed_loss THEN b.cogs_value ELSE 0 END AS failed_loss_v
@@ -195,8 +258,7 @@ SELECT r.*,
   JOIN res_company co ON co.id = r.company_id
 """
 
-# (index name, table, columns): only what EXPLAIN ANALYZE showed the query using on 50,000 orders. The fee index
-# covers the per-escrow sums (index-only scan in escrow order, no sort); the wallet index serves the order join.
+# The covering fee index supplies the fee amounts and types for each escrow.
 INDEXES = (
     ('omni_shopee_report_fee_idx', 'omni_shopee_escrow_line', ('escrow_id', 'fee_type', 'amount')),
     ('omni_shopee_report_wallet_idx', 'omni_shopee_wallet_transaction', ('order_id',)),
@@ -273,6 +335,10 @@ class OmniShopeePnlReport(models.Model):
     net_margin = fields.Float(readonly=True, aggregator=None)
 
     def init(self):
+        # The stored subtotal is added to sale.order.line during the same registry update.
+        self.env.registry.post_init(self._create_report_view)
+
+    def _create_report_view(self):
         drop_view_if_exists(self.env.cr, self._table)
         for name, table, columns in INDEXES:
             create_index(self.env.cr, name, table, list(columns))
@@ -281,7 +347,26 @@ class OmniShopeePnlReport(models.Model):
         self.env.cr.execute(SQL(
             'CREATE VIEW %s AS (%s)', SQL.identifier(self._table),
             SQL(REPORT_QUERY, fsf=T_FSF, adj_center=T_ADJ_CENTER, return_comp=T_RETURN_COMP,
-                offset=WALLET_ROW_OFFSET)))
+                offset=WALLET_ROW_OFFSET,
+                order_exchange=_exchange_join(SQL('o.currency_id'), SQL('o.date_order::date')),
+                list_amount=_company_amount(SQL('l.list_amount')),
+                discount_amount=_company_amount(SQL('l.discount_amount')),
+                return_exchange=_exchange_join(SQL('ro.currency_id'), SQL('ro.date_order::date')),
+                return_amount=_company_amount(SQL('ro.amount')),
+                fee_exchange=_exchange_join(SQL('e.currency_id'), SQL(
+                    "(e.release_time AT TIME ZONE 'UTC' AT TIME ZONE COALESCE(NULLIF(st.shop_tz, ''), 'UTC'))::date")),
+                fee_amount=_company_amount(SQL('l.amount'), SQL('fx.rounding')),
+                wallet_exchange=_exchange_join(SQL('t.currency_id'), SQL('t.local_date')),
+                wallet_amount=_company_amount(SQL('t.amount')))))
+
+    def _read_group_select(self, table, aggregate_spec):
+        field_name, _, aggregator = aggregate_spec.partition(':')
+        field = self._fields.get(field_name)
+        if isinstance(field, fields.Monetary) and aggregator in ('sum', 'sum_currency'):
+            amount = super()._read_group_select(table, f'{field_name}:sum')
+            # The P&L compares company amounts only within the same currency.
+            return SQL('CASE WHEN COUNT(DISTINCT %s) = 1 THEN %s END', table['currency_id'], amount)
+        return super()._read_group_select(table, aggregate_spec)
 
     def _open(self, model, record):
         self.ensure_one()

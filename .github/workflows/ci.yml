@@ -85,7 +85,7 @@ jobs:
         run: flake8 .
 
       - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice omni_shopee_wallet
+        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice omni_shopee_wallet omni_shopee_report
 
       - name: Check Vietnamese catalogs
         run: |
@@ -200,7 +200,7 @@ jobs:
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report \
             --test-enable --test-tags /omni_shopee --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
 
@@ -223,7 +223,7 @@ jobs:
             modules: omni_core,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp
             cross_module_gate: 'false'
           - group: Invoice and wallet
-            modules: omni_shopee_invoice,omni_shopee_wallet
+            modules: omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
             cross_module_gate: 'true'
     runs-on: ubuntu-latest
     env:
@@ -267,7 +267,7 @@ jobs:
           tags="/$(printf '%s' "$TEST_MODULES" | sed 's|,|,/|g')"
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet \
+            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report \
             --test-enable --test-tags "$tags" \
             --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log

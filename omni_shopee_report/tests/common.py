@@ -45,13 +45,13 @@ class PnlCase(ShopeeWalletCase):
         move._action_done()
         return move
 
-    def stock_order(self, order_sn, qty=2, price=110000, cost=63000, deliver=True):
-        """A confirmed sale of the storable product, delivered from stock received at ``cost``."""
-        self.receive_stock(10, cost)
+    def stock_order(self, order_sn, qty=2, price=110000, deliver=True, pricelist=None):
+        """A confirmed sale of the storable product, delivered from stock at its standard cost."""
+        self.receive_stock(10, self.stock_product.standard_price)
         order = self.env['sale.order'].create({
             'partner_id': self.partner.id, 'company_id': self.company.id,
             'warehouse_id': self.warehouse.id, 'omni_store_id': self.shopee_store.id,
-            'pricelist_id': self.company_pricelist.id,
+            'pricelist_id': (pricelist or self.company_pricelist).id,
             'order_line': [Command.create({
                 'product_id': self.stock_product.id, 'product_uom_qty': qty, 'price_unit': price,
                 'tax_ids': [Command.clear()],

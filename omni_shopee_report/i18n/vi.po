@@ -91,6 +91,7 @@ msgstr "Tiền tệ"
 
 #. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__display_name
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -143,6 +144,7 @@ msgstr "Doanh thu gộp"
 
 #. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__id
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__id
 msgid "ID"
 msgstr "ID"
 
@@ -215,6 +217,11 @@ msgstr ""
 #: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__pending
 msgid "Not Released"
 msgstr "Chưa giải ngân"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__omni_pnl_list_subtotal
+msgid "Omni Pnl List Subtotal"
+msgstr "Tạm tính giá niêm yết chưa thuế"
 
 #. module: omni_shopee_report
 #: model:ir.module.module,shortdesc:base.module_omni_shopee_report
@@ -333,6 +340,11 @@ msgid "Returns"
 msgstr "Hàng trả lại"
 
 #. module: omni_shopee_report
+#: model:ir.model,name:omni_shopee_report.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__seller_discount
 msgid "Seller Discounts"
 msgstr "Giảm giá do người bán"
@@ -398,11 +410,6 @@ msgstr ""
 #: code:addons/omni_shopee_report/models/omni_shopee_pnl_report.py:0
 msgid "There is no such record for this row."
 msgstr "Dòng này không có bản ghi tương ứng."
-
-#. module: omni_shopee_report
-#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
-msgid "Total"
-msgstr "Tổng"
 
 #. module: omni_shopee_report
 #: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__total_fees

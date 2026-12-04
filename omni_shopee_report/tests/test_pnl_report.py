@@ -1,6 +1,8 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,invalid-name,import-error,no-name-in-module,missing-function-docstring
 """Profit and loss report: AC-FIN-01 (revenue and fees), AC-FIN-02 (returns), AC-FIN-03 (COGS), access, volume."""
+from datetime import datetime, time, timedelta
+
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
@@ -34,6 +36,53 @@ class TestPnlRevenueAndFees(PnlCase):
         self.assertEqual(row.store_id, self.shopee_store)
         self.assertEqual(row.period_date, order.invoice_ids.invoice_date)
         self.assertEqual(row.release_time, escrow.release_time)
+
+    def test_tax_included_price_without_discount(self):
+        order = self.make_order('FIN-VAT', 110)
+        order.order_line.tax_ids = self._included_vat()
+        row = self.row(order)
+        self.assertEqual(row.gross_revenue, 100)
+        self.assertEqual(row.seller_discount, 0)
+
+    def test_only_goods_and_shop_discounts_affect_revenue(self):
+        order, escrow = self.settle_escrow(SETTLED_SN)
+        tax = self._included_vat()
+        order.order_line.write({'price_unit': 110, 'tax_ids': [Command.set(tax.ids)], 'discount': 10})
+        voucher, correction, fallback = self.env['product.product'].create([
+            {'name': name, 'type': 'service', 'taxes_id': [Command.clear()]}
+            for name in ('Shop voucher', 'Order correction', 'Fallback item')
+        ])
+        self.shopee_store.write({
+            'discount_product_id': voucher.id, 'positive_price_difference_product_id': correction.id,
+            'fallback_product_id': fallback.id,
+        })
+        carrier = self.env['delivery.carrier'].create({'name': 'Report carrier', 'product_id': self.product.id})
+        order.set_delivery_line(carrier, 50)
+        order.write({'order_line': [
+            Command.create({'product_id': voucher.id, 'price_unit': -11, 'tax_ids': [Command.set(tax.ids)]}),
+            Command.create({'product_id': correction.id, 'price_unit': 23}),
+            Command.create({'product_id': fallback.id, 'price_unit': -3}),
+            Command.create({'product_id': fallback.id, 'price_unit': 5, 'omni_external_id': 'FIN-ITEM'}),
+        ]})
+        escrow._sudo_unfrozen().write({'voucher_from_shopee': 17, 'coins': 9, 'line_ids': [
+            Command.clear(),
+            Command.create({'label': 'Seller shipping', 'fee_type': 'shipping', 'amount': 7}),
+            Command.create({'label': 'Marketplace adjustment', 'fee_type': 'adjustment', 'amount': 2}),
+        ]})
+        row = self.row(order)
+        self.assertEqual(row.gross_revenue, 105)
+        self.assertEqual(row.seller_discount, 20)
+        self.assertEqual(row.net_revenue, 85)
+        self.assertEqual(row.fee_shipping, 7)
+        self.assertEqual(row.fee_adjustment, 2)
+        self.assertEqual(row.total_fees, 9)
+
+    def _included_vat(self):
+        group = self.env['account.tax.group'].create({'name': 'Report VAT', 'company_id': self.company.id})
+        return self.env['account.tax'].create({
+            'name': 'Report VAT included', 'amount': 10, 'type_tax_use': 'sale',
+            'price_include_override': 'tax_included', 'company_id': self.company.id, 'tax_group_id': group.id,
+        })
 
     def test_fee_columns_add_up(self):
         order, _escrow = self.settle_escrow(SETTLED_SN)
@@ -74,11 +123,82 @@ class TestPnlRevenueAndFees(PnlCase):
 
 
 @tagged('post_install', '-at_install')
+class TestPnlCurrency(PnlCase):
+    """Company currency on every row and no raw aggregate across currencies."""
+
+    def _foreign_pricelist(self):
+        currency = self.env.ref('base.EUR') if self.company.currency_id.name != 'EUR' else self.env.ref('base.USD')
+        currency.active = True
+        start = self.shopee_store.shopee_escrow_start_date
+        self.env['res.currency.rate'].create([
+            {'currency_id': currency.id, 'company_id': self.company.id,
+             'name': start.replace(month=month, day=2), 'rate': rate}
+            for month, rate in ((1, 0.5), (2, 0.25))
+        ])
+        return self.env['product.pricelist'].create({
+            'name': 'Report foreign pricelist', 'currency_id': currency.id, 'company_id': self.company.id,
+        })
+
+    def test_foreign_order_and_return_use_their_own_dates(self):
+        pricelist = self._foreign_pricelist()
+        order = self.stock_order('FIN-FX', price=100, pricelist=pricelist)
+        start = self.shopee_store.shopee_escrow_start_date
+        order.date_order = start.replace(month=1, day=3)
+        ret = self.partial_return(order, 1)
+        ret.date_order = start.replace(month=2, day=3)
+        order.order_line.discount = 10
+        row = self.row(order)
+        self.assertEqual(row.currency_id, self.company.currency_id)
+        self.assertEqual(row.gross_revenue, 400)
+        self.assertEqual(row.seller_discount, 40)
+        self.assertEqual(row.returns, 400)
+        self.assertEqual(row.net_cogs, 63000)
+
+    def test_foreign_escrow_and_wallet_use_accounting_dates(self):
+        pricelist = self._foreign_pricelist()
+        rate_date = self.shopee_store.shopee_escrow_start_date + timedelta(days=1)
+        order, escrow = self.settle_escrow(SETTLED_SN, release_time=datetime.combine(rate_date, time(18)))
+        currency = pricelist.currency_id
+        escrow._sudo_unfrozen().write({'currency_id': currency.id})
+        self.env['res.currency.rate'].create({
+            'currency_id': currency.id, 'company_id': self.company.id, 'name': rate_date, 'rate': 0.125,
+        })
+        tx = self.make_tx(T_FSF, -3, order_sn=SETTLED_SN)
+        tx.write({'currency_id': currency.id, 'order_id': order.id})
+        row = self.row(order)
+        self.assertEqual(row.total_fees, escrow.fee_total * 8)
+        self.assertEqual(row.wallet_fsf, 24)
+        tx.order_id = False
+        self.row(order)
+        wallet_row = self.Report.search([('source', '=', 'wallet'), ('store_id', '=', self.shopee_store.id)])
+        self.assertEqual(wallet_row.currency_id, self.company.currency_id)
+        self.assertEqual(wallet_row.wallet_fsf, 24)
+
+    def test_two_company_currencies_are_not_summed_together(self):
+        pricelist = self._foreign_pricelist()
+        self.company_b.currency_id = pricelist.currency_id
+        first = self.make_order('FIN-COMPANY-A', 50)
+        company_b = self.env['sale.order'].with_company(self.company_b)
+        second = company_b.create({
+            'partner_id': self.partner.id, 'company_id': self.company_b.id, 'omni_store_id': self.foreign_store.id,
+            'order_line': [Command.create({'product_id': self.product.id, 'price_unit': 20})],
+        })
+        second.action_confirm()
+        self.assertEqual(self.row(first).currency_id, self.company.currency_id)
+        self.assertEqual(self.row(second).currency_id, self.company_b.currency_id)
+        domain = [('order_id', 'in', (first | second).ids)]
+        amounts = dict(self.Report._read_group(domain, ['currency_id'], ['gross_revenue:sum']))
+        self.assertEqual(amounts, {self.company.currency_id: 50, self.company_b.currency_id: 20})
+        self.assertEqual(self.Report._read_group(domain, [], ['gross_revenue:sum', 'gross_revenue:sum_currency']),
+                         [(False, False)])
+
+
+@tagged('post_install', '-at_install')
 class TestPnlCogs(PnlCase):
     """AC-FIN-03: COGS from the stock valuation of Odoo, never from the Shopee escrow."""
 
     def test_net_cogs_from_stock_valuation(self):
-        order = self.stock_order('COGS1', qty=2, price=110000, cost=63000)
+        order = self.stock_order('COGS1', qty=2, price=110000)
         row = self.row(order)
         self.assertEqual(row.net_cogs, 126000)
         self.assertFalse(row.missing_cogs)
@@ -98,7 +218,7 @@ class TestPnlCogs(PnlCase):
         self.assertTrue(row.missing_cogs)
 
     def test_return_nets_revenue_and_cogs(self):
-        order = self.stock_order('COGS3', qty=2, price=110000, cost=63000)
+        order = self.stock_order('COGS3', qty=2, price=110000)
         self.invoice(order)
         ret = self.make_return(order, 'RET-COGS3', status='REFUND_PAID', confirm=True)
         for picking in ret.picking_ids.filtered(lambda p: p.state not in ('done', 'cancel')):
@@ -111,7 +231,7 @@ class TestPnlCogs(PnlCase):
 
     def test_partial_return_cogs_is_outgoing_minus_incoming_and_positive(self):
         """stock_move.value is negative going out and positive coming in: Net COGS is the cost still sold."""
-        order = self.stock_order('COGS5', qty=3, price=110000, cost=63000)
+        order = self.stock_order('COGS5', qty=3, price=110000)
         out_moves = order.order_line.move_ids.filtered(lambda m: m.is_out)
         self.assertEqual(sum(out_moves.mapped('value')), -3 * 63000, 'the delivery is stored negative')
         self.assertEqual(self.row(order).net_cogs, 3 * 63000)
@@ -124,7 +244,7 @@ class TestPnlCogs(PnlCase):
         self.assertFalse(row.missing_cogs)
 
     def test_failed_cod_loss_is_a_separate_line(self):
-        order = self.stock_order('COGS4', qty=1, price=110000, cost=63000)
+        order = self.stock_order('COGS4', qty=1, price=110000)
         order._omni_cod_status_internal().write({'omni_cod_status': 'failed_loss'})
         row = self.row(order)
         self.assertEqual(row.gross_revenue, 0)
