@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member
+# pylint: disable=protected-access,no-member,abstract-method
 """Product category to VAT map of a Shopee store, effective by date."""
 
 from odoo import api, fields, models
@@ -61,12 +61,15 @@ class OmniStoreShopeeTaxMap(models.Model):
                 ('categ_id', '=', rec.categ_id.id),
                 ('id', '!=', rec.id),
             ])
-            for other in others:
-                if (
-                    (not other.date_to or not rec.date_from or rec.date_from <= other.date_to)
-                    and (not rec.date_to or not other.date_from or other.date_from <= rec.date_to)
-                ):
-                    raise ValidationError(self.env._(
-                        'Category %(categ)s already has a VAT map whose dates overlap this one.',
-                        categ=rec.categ_id.display_name,
-                    ))
+            if any(rec._overlaps(other) for other in others):
+                raise ValidationError(self.env._(
+                    'Category %(categ)s already has a VAT map whose dates overlap this one.',
+                    categ=rec.categ_id.display_name,
+                ))
+
+    def _overlaps(self, other):
+        """Whether the validity periods of two maps share at least one day (an empty bound is open)."""
+        self.ensure_one()
+        starts_before_other_ends = not other.date_to or not self.date_from or self.date_from <= other.date_to
+        ends_after_other_starts = not self.date_to or not other.date_from or other.date_from <= self.date_to
+        return starts_before_other_ends and ends_after_other_starts

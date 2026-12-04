@@ -1775,11 +1775,6 @@ msgid "Unknown"
 msgstr "Không xác định"
 
 #. module: omni_core
-#: model:ir.model.fields,field_description:omni_core.field_omni_store__company_currency_id
-msgid "Company Currency"
-msgstr "Tiền tệ công ty"
-
-#. module: omni_core
 #: model:ir.model.fields,help:omni_core.field_omni_store__price_difference_tolerance
 msgid ""
 "Largest gap between the channel order total and the Odoo order total that a "
@@ -1792,3 +1787,8 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__price_difference_tolerance
 msgid "Price Difference Tolerance"
 msgstr "Ngưỡng chênh lệch giá"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__company_currency_id
+msgid "Currency"
+msgstr "Tiền tệ"

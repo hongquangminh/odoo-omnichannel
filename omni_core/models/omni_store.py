@@ -103,10 +103,8 @@ class OmniStore(models.Model):
     )
     company_currency_id = fields.Many2one(
         related="company_id.currency_id",
-        string="Company Currency",
     )
     price_difference_tolerance = fields.Monetary(
-        string="Price Difference Tolerance",
         currency_field="company_currency_id",
         default=10.0,
         help="Largest gap between the channel order total and the Odoo order total that a channel may treat "

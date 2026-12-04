@@ -2592,12 +2592,6 @@ msgid "Category map"
 msgstr "Bảng ánh xạ theo nhóm"
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_tax.py:0
-msgid "Check VAT: order total differs by %(diff)s"
-msgstr "Kiểm tra VAT: tổng đơn lệch %(diff)s"
-
-#. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_date
 msgid ""
 "Date the VAT rates of the lines were last resolved for (import date, then "
@@ -2811,3 +2805,34 @@ msgstr "\"Hiệu lực từ\" không được sau \"Hiệu lực đến\"."
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__date_to
 msgid "Valid To"
 msgstr "Hiệu lực đến"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "Check the VAT of the order"
+msgstr "Kiểm tra VAT của đơn hàng"
+
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid ""
+"The discount %(name)s of %(amount)s is larger than the goods it can be "
+"spread on (%(base)s): %(left)s was not allocated across the tax groups."
+msgstr ""
+"Chiết khấu %(name)s trị giá %(amount)s lớn hơn giá trị hàng hoá có thể phân "
+"bổ (%(base)s): %(left)s chưa được phân bổ vào các nhóm thuế."
+
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid ""
+"The order total differs from the Shopee total by %(diff)s and the store has "
+"no price difference product (nor fallback product) to book it: the "
+"difference was not booked. Configure one, then check the VAT mapping of the "
+"order."
+msgstr ""
+"Tổng đơn lệch so với tổng Shopee %(diff)s nhưng gian hàng chưa có sản phẩm "
+"chênh lệch giá (cũng không có sản phẩm dự phòng) để ghi nhận: chênh lệch "
+"chưa được ghi. Hãy cấu hình một sản phẩm, rồi kiểm tra ánh xạ VAT của đơn."

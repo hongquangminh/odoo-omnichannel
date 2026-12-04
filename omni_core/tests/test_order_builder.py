@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code
+# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 """Tests for omnichannel order builder, contract parsing, delivery, discounts, and diff lines."""
 from datetime import datetime
 from unittest.mock import patch

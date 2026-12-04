@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 01:38+0000\n"
-"PO-Revision-Date: 2026-12-04 01:38+0000\n"
+"POT-Creation-Date: 2026-12-04 01:53+0000\n"
+"PO-Revision-Date: 2026-12-04 01:53+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -238,7 +238,7 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_tax.py:0
-msgid "Check VAT: order total differs by %(diff)s"
+msgid "Check the VAT of the order"
 msgstr ""
 
 #. module: omni_shopee
@@ -2392,6 +2392,14 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid ""
+"The discount %(name)s of %(amount)s is larger than the goods it can be "
+"spread on (%(base)s): %(left)s was not allocated across the tax groups."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_import_run.py:0
 msgid "The held import does not belong to this store."
 msgstr ""
@@ -2415,6 +2423,16 @@ msgstr ""
 msgid ""
 "The order total differed from the Shopee total by more than the store "
 "tolerance: check the VAT mapping before invoicing."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid ""
+"The order total differs from the Shopee total by %(diff)s and the store has "
+"no price difference product (nor fallback product) to book it: the "
+"difference was not booked. Configure one, then check the VAT mapping of the "
+"order."
 msgstr ""
 
 #. module: omni_shopee

@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member
+# pylint: disable=protected-access,no-member,abstract-method,consider-merging-classes-inherited
 """Multi-rate VAT on Shopee orders: tax resolution, order-level voucher split, rounding difference."""
 
 from collections import defaultdict
@@ -9,6 +9,7 @@ from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.fields import Command
 from odoo.tools.float_utils import float_compare, float_round
+from odoo.addons.omni_core.exceptions import OmniError  # pylint: disable=import-error,no-name-in-module
 
 _logger = logging.getLogger(__name__)
 
@@ -124,43 +125,60 @@ class OmniStore(models.Model):
         return ids
 
     @api.model
-    def _shopee_split_amount(self, currency, amount, bases):
+    def _shopee_split_amount(self, currency, amount, bases, capped=True):
         """Split ``amount`` over the tax groups of ``bases`` ({group: S_k}) as round(amount * S_k / S).
 
-        The rounding remainder goes to the group with the largest S_k (smallest tax id on a tie), and no group
-        receives more than its S_k as long as ``amount`` does not exceed S. The parts add up to ``amount``.
+        Every part stays in [0, S_k] (``capped``; the shipping fee is not bounded by the goods, so it uses
+        ``capped=False`` and only keeps parts non-negative). The rounding remainder, positive or negative, goes to
+        the group with the largest S_k (smallest tax id on a tie) as far as that group allows, then to the next one.
+        The parts add up to ``amount`` unless a capped ``amount`` exceeds the sum of the groups: the caller finds the
+        unallocated rest with ``amount - sum(parts)``.
         """
         total = sum(bases.values())
-        shares = {key: currency.round(amount * base / total) for key, base in bases.items()}
+        if total <= 0 or amount <= 0:
+            return dict.fromkeys(bases, 0.0)
+        unit = currency.rounding
         order = sorted(bases, key=lambda key: (-bases[key], key))
-        shares[order[0]] += currency.round(amount - sum(shares.values()))
-        if float_compare(amount, total, precision_rounding=currency.rounding) <= 0:
-            for key in order:
-                excess = currency.round(shares[key] - bases[key])
-                if excess <= 0:
-                    continue
-                shares[key] -= excess
-                for other in order:
-                    room = currency.round(bases[other] - shares[other])
-                    if other != key and room > 0 and excess > 0:
-                        moved = min(room, excess)
-                        shares[other] += moved
-                        excess = currency.round(excess - moved)
+        caps = {
+            key: float_round(base, precision_rounding=unit, rounding_method='DOWN') if capped else float('inf')
+            for key, base in bases.items()
+        }
+        shares = {key: min(max(currency.round(amount * base / total), 0.0), caps[key]) for key, base in bases.items()}
+        left = currency.round(amount - sum(shares.values()))
+        for key in order:
+            if currency.is_zero(left):
+                break
+            room = caps[key] - shares[key] if left > 0 else -shares[key]
+            moved = min(left, room) if left > 0 else max(left, room)
+            shares[key] = currency.round(shares[key] + moved)
+            left = currency.round(left - moved)
         return shares
 
     def _shopee_group_label(self, group):
         taxes = self.env['account.tax'].browse(group)
         return ', '.join(taxes.mapped('name')) or self.env._('No tax')
 
-    def _shopee_split_discount_vals(self, currency, vals, bases):
+    def _shopee_split_discount_vals(self, order, vals, bases):
         """Turn one order-level discount (create-values with a negative price_unit) into one line per tax group.
 
         With a single group the line is kept whole and carries that group's tax. Each line keeps the base S_k it
-        was computed from (``omni_tax_alloc_base``) so the allocation stays readable on the order.
+        was computed from (``omni_tax_alloc_base``) so the allocation stays readable on the order. A discount larger
+        than the goods it can be spread on is allocated up to those goods and the order is flagged for review.
         """
         self.ensure_one()
+        currency = order.currency_id
         amount = -vals['price_unit']
         shares = self._shopee_split_amount(currency, amount, bases)
+        left = currency.round(amount - sum(shares.values()))
+        if left > 0:
+            self._shopee_flag_tax_review(order, self.env._(
+                'The discount %(name)s of %(amount)s is larger than the goods it can be spread on (%(base)s): '
+                '%(left)s was not allocated across the tax groups.',
+                name=vals['name'],
+                amount=amount,
+                base=sum(bases.values()),
+                left=left,
+            ))
         parts = [(group, share) for group, share in sorted(shares.items()) if share]
         if not parts:
             parts = [(min(bases), 0.0)]
@@ -195,7 +213,7 @@ class OmniStore(models.Model):
             if disc.get('taxes') and self.try_get_odoo_tax(disc['taxes']):
                 split.append(vals)  # the channel names the tax of this voucher: keep it as it is
             else:
-                split.extend(self._shopee_split_discount_vals(order.currency_id, vals, bases))
+                split.extend(self._shopee_split_discount_vals(order, vals, bases))
         return split
 
     # ------------------------------------------------------------------ rounding difference
@@ -211,48 +229,63 @@ class OmniStore(models.Model):
         ])
         return users or self.alert_user_ids or self.user_id or self.env.user
 
-    def _shopee_flag_tax_review(self, order, diff):
-        """Mark ``order`` for tax review and ask the accountants to check it; never blocks the import."""
+    def _shopee_flag_tax_review(self, order, reason):
+        """Mark ``order`` for tax review with ``reason`` and ask the accountants to check it; never blocks."""
         self.ensure_one()
         if order.omni_tax_review_needed:
+            order.message_post(body=reason)
             return
         order.omni_tax_review_needed = True
-        summary = self.env._('Check VAT: order total differs by %(diff)s', diff=diff)
-        note = self.env._(
-            'The order total differs from the Shopee total by %(diff)s, more than the tolerance of %(tolerance)s. '
-            'Check the VAT mapping of the products (tax included, category map).',
-            diff=diff,
-            tolerance=self.price_difference_tolerance,
-        )
+        summary = self.env._('Check the VAT of the order')
         for user in self._shopee_review_users():
-            order.activity_schedule(
-                'mail.mail_activity_data_todo', summary=summary, note=note, user_id=user.id)
+            order.activity_schedule('mail.mail_activity_data_todo', summary=summary, note=reason, user_id=user.id)
 
-    def _omni_prepare_price_difference_vals(self, order, diff, data):
-        if self.channel != 'shopee' or not self.shopee_multi_tax:
-            return super()._omni_prepare_price_difference_vals(order, diff, data)
+    def _shopee_fold_difference(self, order, diff):
+        """Add a small ``diff`` to the largest taxed goods line; return what is left to book (``diff`` if none)."""
+        self.ensure_one()
         currency = order.currency_id
-        if float_compare(abs(diff), self.price_difference_tolerance, precision_rounding=currency.rounding) > 0:
-            self._shopee_flag_tax_review(order, diff)
-            vals = super()._omni_prepare_price_difference_vals(order, diff, data)
-            return dict(vals, omni_tax_alloc_type='price_difference')
         goods = order.order_line.filtered(
             lambda ln: not ln.display_type and not ln.is_delivery and not ln.omni_tax_alloc_type
             and ln.price_unit > 0 and any(ln.tax_ids.mapped('amount'))
         )
         if not goods:
-            vals = super()._omni_prepare_price_difference_vals(order, diff, data)
-            return dict(vals, omni_tax_alloc_type='price_difference')
+            return diff
         biggest = max(goods, key=lambda ln: (ln.price_unit * ln.product_uom_qty, -ln.id))
         total_before = order.amount_total
         biggest.price_unit += diff / biggest.product_uom_qty
-        remaining = float_round(diff - (order.amount_total - total_before), precision_rounding=currency.rounding)
         order.message_post(body=self.env._(
             'Rounding difference of %(diff)s added to the price of %(line)s.',
             diff=diff,
             line=biggest.name,
         ))
-        if currency.is_zero(remaining):
+        return float_round(diff - (order.amount_total - total_before), precision_rounding=currency.rounding)
+
+    def _omni_prepare_price_difference_vals(self, order, diff, data):
+        """Multi-rate stores keep a small difference inside a taxed line and never fail on a missing product."""
+        if self.channel != 'shopee' or not self.shopee_multi_tax:
+            return super()._omni_prepare_price_difference_vals(order, diff, data)
+        currency = order.currency_id
+        over_tolerance = float_compare(
+            abs(diff), self.price_difference_tolerance, precision_rounding=currency.rounding) > 0
+        if not over_tolerance:
+            diff = self._shopee_fold_difference(order, diff)
+            if currency.is_zero(diff):
+                return None
+        try:
+            vals = super()._omni_prepare_price_difference_vals(order, diff, data)
+        except OmniError:
+            self._shopee_flag_tax_review(order, self.env._(
+                'The order total differs from the Shopee total by %(diff)s and the store has no price difference '
+                'product (nor fallback product) to book it: the difference was not booked. Configure one, then '
+                'check the VAT mapping of the order.',
+                diff=diff,
+            ))
             return None
-        vals = super()._omni_prepare_price_difference_vals(order, remaining, data)
+        if over_tolerance:
+            self._shopee_flag_tax_review(order, self.env._(
+                'The order total differs from the Shopee total by %(diff)s, more than the tolerance of '
+                '%(tolerance)s. Check the VAT mapping of the products (tax included, category map).',
+                diff=diff,
+                tolerance=self.price_difference_tolerance,
+            ))
         return dict(vals, omni_tax_alloc_type='price_difference')

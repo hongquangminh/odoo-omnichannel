@@ -418,15 +418,17 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             'qty': 1.0, 'taxes': [], 'amount': amount,
         }
 
-    def build(self, lines, total, vouchers=(), shipping=0, date_order=None, tax_date=None):
+    def build(self, lines, total, vouchers=(), shipping=0, date_order=None):
         seq = len(self.env['sale.order'].search([])) + 1
         contract = {
             'id': f'T1_SO_{seq}', 'ref': f'T1_SO_{seq}', 'currency': 'VND',
             'customer': {'name': 'TAX01 buyer'}, 'lines': lines, 'amount_total': total,
             'discounts': [dict(v) for v in vouchers],
         }
+        tax_date = date.today()
         if date_order:
             contract['date_order'] = date_order
+            tax_date = date.fromisoformat(date_order[:10])    # the order is taxed at its own date
         if shipping:
             contract['delivery'] = {'carrier': 'SPX', 'amount': shipping}
         mock_adapter = MagicMock()
@@ -434,7 +436,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         mock_adapter.parse_order.return_value = contract
         store_cls = type(self.integration)
         with patch.object(store_cls, '_omni_get_adapter', return_value=mock_adapter), \
-                patch.object(store_cls, '_shopee_tax_date', return_value=tax_date or date.today()):
+                patch.object(store_cls, '_shopee_tax_date', return_value=tax_date):
             record = self.integration._omni_create_input_record(contract)
             record.update_required = False
             return self.integration._omni_create_order_from_input(record)
@@ -572,11 +574,50 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         vnd = self.env.ref('base.VND')
         shares = store._shopee_split_amount(vnd, 10000, {(5,): 100000.0, (3,): 100000.0, (9,): 100000.0})
         self.assertEqual(shares, {(3,): 3334, (5,): 3333, (9,): 3333})
-        shares = store._shopee_split_amount(vnd, 10000, {(1,): 4000.0, (2,): 3.0})
-        self.assertEqual(sum(shares.values()), 10000)
         shares = store._shopee_split_amount(vnd, 7000, {(1,): 4000.0, (2,): 3000.0})
         self.assertEqual(shares, {(1,): 4000, (2,): 3000})
-        self.assertLessEqual(shares[(2,)], 3000)
+
+    def test_split_amount_rounding_boundaries(self):
+        split = self.integration._shopee_split_amount
+        vnd = self.env.ref('base.VND')
+        # four equal groups share 2 dong: every part rounds up to 1, the surplus is taken back from the first groups
+        self.assertEqual(split(vnd, 2, {(1,): 100.0, (2,): 100.0, (3,): 100.0, (4,): 100.0}),
+                         {(1,): 0, (2,): 0, (3,): 1, (4,): 1})
+        # three equal groups share 1 dong: every part rounds down to 0, the dong goes to the smallest tax id
+        self.assertEqual(split(vnd, 1, {(3,): 100.0, (1,): 100.0, (2,): 100.0}), {(1,): 1, (2,): 0, (3,): 0})
+        # zero voucher, and a group without any value
+        self.assertEqual(split(vnd, 0, {(1,): 100.0, (2,): 50.0}), {(1,): 0, (2,): 0})
+        self.assertEqual(split(vnd, 50, {(1,): 0.0, (2,): 100.0}), {(1,): 0, (2,): 50})
+        self.assertEqual(split(vnd, 1, {(1,): 0.0, (2,): 1.0}), {(1,): 0, (2,): 1})
+        # a voucher larger than the goods is allocated up to each group and the rest stays unallocated
+        shares = split(vnd, 500, {(1,): 300.0, (2,): 100.0})
+        self.assertEqual(shares, {(1,): 300, (2,): 100})
+        self.assertEqual(500 - sum(shares.values()), 100)
+        # a fee is not bounded by the goods; it only has to stay positive and add up
+        self.assertEqual(split(vnd, 30000, {(1,): 100.0, (2,): 100.0}, capped=False), {(1,): 15000, (2,): 15000})
+        self.assertEqual(split(vnd, 2, {(1,): 1.0, (2,): 1.0, (3,): 1.0, (4,): 1.0}, capped=False),
+                         {(1,): 0, (2,): 0, (3,): 1, (4,): 1})
+
+    def test_split_amount_every_part_in_bounds_and_adding_up(self):
+        split = self.integration._shopee_split_amount
+        vnd = self.env.ref('base.VND')
+        for bases in ({(1,): 7.0, (2,): 3.0, (3,): 3.0, (4,): 1.0}, {(1,): 1.0, (2,): 1.0}, {(1,): 5.0}):
+            total = sum(bases.values())
+            for amount in range(0, int(total) + 1):
+                shares = split(vnd, amount, bases)
+                with self.subTest(bases=bases, amount=amount):
+                    self.assertEqual(sum(shares.values()), amount)
+                    for key, share in shares.items():
+                        self.assertTrue(0 <= share <= bases[key], (key, share))
+
+    def test_discount_larger_than_the_goods_is_capped_and_flagged_for_review(self):
+        order = self.build(lines=[self.line('A', 100000)], total=100000)
+        self.assertFalse(order.omni_tax_review_needed)
+        vals = {'name': 'Big voucher', 'price_unit': -1500.0, 'product_uom_qty': 1.0}
+        parts = self.integration._shopee_split_discount_vals(order, vals, {(self.tax8.id,): 1000.0})
+        self.assertEqual([part['price_unit'] for part in parts], [-1000.0])
+        self.assertTrue(order.omni_tax_review_needed)
+        self.assertTrue(order.activity_ids)
 
     # --------------------------------------------------------------------- tax date
 
@@ -590,7 +631,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         order = self.build(
             lines=[self.line('A', 200000, discount=20000), self.line('C', 100000)],
             vouchers=[self.voucher(10000)], shipping=28000, total=298000,
-            date_order='2026-12-30 10:00:00', tax_date=date(2026, 12, 30))
+            date_order='2026-12-30 10:00:00')
         self.assertEqual(self.goods(order, 'A').tax_ids, self.tax8)
         self.assertEqual(self.goods(order, 'A').omni_tax_source, 'category')
         self.assertEqual(order.amount_total, 298000)
@@ -616,6 +657,135 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         order._shopee_retax(date(2026, 12, 30))
         self.assertEqual(self.goods(order, 'A').tax_ids, self.tax8)
 
+    def set_map_tax(self, categ, tax):
+        """Point the store's VAT map of ``categ`` to ``tax`` (a rate change that applies from today)."""
+        self.integration.shopee_tax_map_ids.filtered(lambda m: m.categ_id == categ).tax_id = tax
+
+    def test_retax_merges_two_voucher_groups_into_one_zeroes_the_extra_line(self):
+        order = self.build(
+            lines=[self.line('A', 200000), self.line('C', 100000)], vouchers=[self.voucher(10000)], total=290000)
+        voucher = self.vouchers(order)
+        self.assertEqual(sorted(voucher.mapped('tax_ids').ids), sorted((self.tax8 | self.kct).ids))
+        self.assertEqual(len(voucher), 2)
+        order.action_confirm()
+        self.assertEqual(order.state, 'sale')
+
+        self.set_map_tax(self.catkct, self.tax8)       # both goods now carry the same VAT
+        order._shopee_retax(date.today())
+
+        voucher = self.vouchers(order)
+        self.assertEqual(len(voucher), 2, 'a confirmed order keeps its lines: the surplus one is zeroed')
+        live = voucher.filtered('product_uom_qty')
+        spare = voucher - live
+        self.assertEqual((live.product_uom_qty, live.price_unit, live.tax_ids), (1.0, -10000, self.tax8))
+        self.assertEqual((spare.product_uom_qty, spare.price_unit), (0.0, 0.0))
+        self.assertFalse(spare.tax_ids)
+        self.assertEqual(live.omni_tax_alloc_base, 300000)
+        self.assertEqual(order.amount_total, 290000)
+        self.assertEqual(order.order_line.tax_ids, self.tax8)
+
+        invoice = order._create_invoices()             # the zeroed line is not invoiced
+        self.assertEqual(invoice.amount_total, 290000)
+        self.assertEqual(
+            sorted(invoice.invoice_line_ids.filtered(lambda ln: ln.display_type == 'product').mapped('quantity')),
+            [1.0, 1.0, 1.0])
+
+    def test_retax_splits_one_voucher_group_into_two_creates_the_extra_line(self):
+        self.set_map_tax(self.catkct, self.tax8)       # A and C start in the same tax group
+        order = self.build(
+            lines=[self.line('A', 200000), self.line('C', 100000)], vouchers=[self.voucher(10000)], total=290000)
+        original = self.vouchers(order)
+        self.assertEqual((len(original), original.tax_ids, original.price_unit), (1, self.tax8, -10000))
+        order.action_confirm()
+
+        self.set_map_tax(self.catkct, self.kct)        # C gets its own VAT again
+        order._shopee_retax(date.today())
+
+        voucher = self.vouchers(order)
+        self.assertEqual(len(voucher), 2)
+        self.assertIn(original, voucher, 'the existing line is reused, not replaced')
+        extra = voucher - original
+        self.assertEqual(extra.product_id, self.discount)
+        self.assertEqual(extra.sequence, original.sequence)
+        self.assertEqual(extra.order_id, order)
+        self.assertEqual(extra.state, 'sale')
+        self.assertEqual(sorted(voucher.tax_ids.ids), sorted((self.tax8 | self.kct).ids))
+        self.assertEqual(set(voucher.mapped('product_uom_qty')), {1.0})
+        self.assertEqual(sum(voucher.mapped('price_unit')), -10000)
+        self.assertEqual({ln.tax_ids: -ln.price_unit for ln in voucher}, {self.tax8: 6667, self.kct: 3333})
+        self.assertEqual(order.amount_total, 290000)
+
+    def test_retax_delivery_lines_follow_the_goods_tax_groups_after_confirmation(self):
+        order = self.build(
+            lines=[self.line('A', 200000), self.line('B', 100000)], shipping=30000, total=330000)
+        delivery = order.order_line.filtered('is_delivery')
+        self.assertEqual({ln.tax_ids: ln.price_unit for ln in delivery}, {self.tax8: 20000, self.tax10i: 10000})
+        order.action_confirm()
+
+        self.set_map_tax(self.cat10, self.tax8)        # two tax groups of goods become one
+        order._shopee_retax(date.today())
+        delivery = order.order_line.filtered('is_delivery')
+        live = delivery.filtered('product_uom_qty')
+        self.assertEqual((len(delivery), len(live)), (2, 1))
+        self.assertEqual((live.tax_ids, live.price_unit), (self.tax8, 30000))
+        self.assertEqual((delivery - live).price_unit, 0.0)
+        self.assertFalse((delivery - live).tax_ids)
+        self.assertEqual(order.amount_total, 330000)
+
+        self.set_map_tax(self.cat10, self.kct)         # and back to two groups, with other taxes
+        order._shopee_retax(date.today())
+        delivery = order.order_line.filtered('is_delivery')
+        self.assertEqual(set(delivery.mapped('product_uom_qty')), {1.0})
+        self.assertEqual({ln.tax_ids: ln.price_unit for ln in delivery}, {self.tax8: 20000, self.kct: 10000})
+        self.assertEqual(order.amount_total, 330000)
+
+    def test_retax_delivery_group_count_changes_between_order_and_invoice(self):
+        self.set_map_tax(self.catkct, self.tax8)
+        order = self.build(
+            lines=[self.line('A', 100000), self.line('B', 100000), self.line('C', 100000)],
+            shipping=30000, total=330000)
+        self.assertEqual(
+            {ln.tax_ids: ln.price_unit for ln in order.order_line.filtered('is_delivery')},
+            {self.tax8: 20000, self.tax10i: 10000})
+        order.action_confirm()
+        self.set_map_tax(self.catkct, self.kct)        # a third group appears before the invoice
+
+        invoice = order._create_invoices()
+
+        delivery = order.order_line.filtered('is_delivery')
+        self.assertEqual(
+            {ln.tax_ids: ln.price_unit for ln in delivery if ln.product_uom_qty},
+            {self.tax8: 10000, self.tax10i: 10000, self.kct: 10000})
+        self.assertEqual(sum(delivery.mapped('price_unit')), 30000)
+        self.assertEqual(invoice.amount_total, 330000)
+        invoiced = invoice.invoice_line_ids.filtered(lambda ln: ln.display_type == 'product' and ln.quantity)
+        self.assertEqual(len(invoiced.filtered(lambda ln: ln.product_id == self.carrier_product)), 3)
+
+    def test_retax_partial_goods_change_splits_the_voucher_on_the_gross_goods(self):
+        store = self.integration
+        store.shopee_tax_map_ids.filtered(lambda m: m.categ_id == self.cat8).unlink()
+        store.shopee_tax_map_ids = [
+            Command.create({'categ_id': self.cat8.id, 'tax_id': self.tax8.id, 'date_to': date(2026, 12, 31)}),
+            Command.create({'categ_id': self.cat8.id, 'tax_id': self.tax10i.id, 'date_from': date(2027, 1, 1)}),
+        ]
+        order = self.build(
+            lines=[self.line('A', 200000, discount=20000), self.line('B', 100000), self.line('C', 100000)],
+            vouchers=[self.voucher(10000)], total=370000, date_order='2026-12-30 10:00:00')
+        # goods after the item discount: 8% 180,000 / 10% 100,000 / KCT 100,000, voucher 10,000
+        self.assertEqual({ln.tax_ids: -ln.price_unit for ln in self.vouchers(order)},
+                         {self.tax8: 4736, self.tax10i: 2632, self.kct: 2632})
+        order.action_confirm()
+
+        order._shopee_retax(date(2027, 1, 2))          # only A moves from 8% to 10%
+
+        live = self.vouchers(order).filtered('product_uom_qty')
+        # 10% now holds A and B (180,000 + 100,000), KCT 100,000: shares of the voucher on the goods, not on
+        # the goods already reduced by the old voucher lines
+        self.assertEqual({ln.tax_ids: -ln.price_unit for ln in live}, {self.tax10i: 7368, self.kct: 2632})
+        self.assertEqual({ln.tax_ids: ln.omni_tax_alloc_base for ln in live}, {self.tax10i: 280000, self.kct: 100000})
+        self.assertEqual(sum(self.vouchers(order).mapped('price_unit')), -10000)
+        self.assertEqual(order.amount_total, 370000)
+
     def test_invoice_takes_the_rate_of_the_invoice_date(self):
         store = self.integration
         store.shopee_tax_map_ids.filtered(lambda m: m.categ_id == self.cat8).unlink()
@@ -625,7 +795,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         ]
         order = self.build(
             lines=[self.line('A', 200000), self.line('C', 100000)], vouchers=[self.voucher(10000)],
-            total=290000, date_order='2026-12-30 10:00:00', tax_date=date(2026, 12, 30))
+            total=290000, date_order='2026-12-30 10:00:00')
         order.action_confirm()
         with patch.object(fields.Date, 'context_today', staticmethod(lambda record, timestamp=None: date(2027, 1, 2))):
             invoice = order._create_invoices()
@@ -706,3 +876,52 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200050)
         self.assertFalse(order.omni_tax_review_needed)
         self.assertFalse(order.order_line.filtered(lambda ln: ln.product_id == self.difference))
+
+    # --------------------------------------------------------------------- missing difference product
+
+    def clear_difference_products(self):
+        self.integration.write({
+            'positive_price_difference_product_id': False,
+            'negative_price_difference_product_id': False,
+            'fallback_product_id': False,
+        })
+
+    def assert_unbooked_difference(self, order, total):
+        """The order is kept, flagged with an activity, and the difference is not booked on any line."""
+        self.assertTrue(order, 'the import must not raise')
+        self.assertTrue(order.omni_tax_review_needed)
+        self.assertTrue(order.activity_ids)
+        self.assertFalse(order.order_line.filtered(lambda ln: ln.omni_tax_alloc_type == 'price_difference'))
+        self.assertEqual(order.amount_total, total)
+
+    def test_missing_difference_product_over_tolerance_flags_the_order_and_does_not_raise(self):
+        self.clear_difference_products()
+        for delta in (50, -50):
+            with self.subTest(delta=delta):
+                order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200000 + delta)
+                self.assert_unbooked_difference(order, 200000)
+                self.assertIn('no price difference product', order.activity_ids[0].note)
+
+    def test_missing_difference_product_within_tolerance_without_taxed_goods_flags_the_order(self):
+        self.clear_difference_products()
+        for delta in (4, -4):
+            with self.subTest(delta=delta):
+                order = self.build(lines=[self.line('C', 100000)], total=100000 + delta)
+                self.assert_unbooked_difference(order, 100000)
+
+    def test_missing_difference_product_within_tolerance_with_taxed_goods_needs_no_product(self):
+        self.clear_difference_products()
+        for delta in (4, -4):
+            with self.subTest(delta=delta):
+                order = self.build(lines=[self.line('A', 100000), self.line('C', 100000)], total=200000 + delta)
+                self.assertFalse(order.omni_tax_review_needed)
+                self.assertEqual(order.amount_total, 200000 + delta)
+
+    def test_difference_over_tolerance_is_booked_for_both_signs_when_configured(self):
+        for delta in (50, -50):
+            with self.subTest(delta=delta):
+                order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200000 + delta)
+                diff = order.order_line.filtered(lambda ln: ln.product_id == self.difference)
+                self.assertEqual((diff.price_unit, diff.tax_ids), (delta, self.env['account.tax']))
+                self.assertTrue(order.omni_tax_review_needed)
+                self.assertEqual(order.amount_total, 200000 + delta)

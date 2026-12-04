@@ -160,13 +160,17 @@ class SaleOrder(models.Model):
                     delivery_lines.price_unit = amount
         return res
 
-    def _shopee_goods_tax_bases(self):
-        """Net goods value per tax group (after item and seller vouchers), the basis of the shipping split."""
+    def _shopee_goods_tax_bases(self, net_of_vouchers=True):
+        """Net goods value per tax group (after item discounts), the basis of the voucher and shipping splits.
+
+        Seller vouchers are deducted for the shipping split; the voucher split itself needs the value before them.
+        """
         self.ensure_one()
+        skipped = ('price_difference',) if net_of_vouchers else ('price_difference', 'voucher')
         return self.omni_store_id._shopee_tax_group_bases(
             (ln.tax_ids.ids, ln.price_unit * ln.product_uom_qty * (1 - ln.discount / 100.0))
             for ln in self.order_line
-            if not ln.display_type and not ln.is_delivery and ln.omni_tax_alloc_type != 'price_difference'
+            if not ln.display_type and not ln.is_delivery and ln.omni_tax_alloc_type not in skipped
         )
 
     def _shopee_drop_lines(self, lines):
@@ -209,7 +213,7 @@ class SaleOrder(models.Model):
                     else [Command.clear()]
                 parts = [dict(base, price_unit=amount, tax_ids=tax_ids)]
             else:
-                shares = store._shopee_split_amount(self.currency_id, amount, bases)
+                shares = store._shopee_split_amount(self.currency_id, amount, bases, capped=False)
                 shares = [(group, share) for group, share in sorted(shares.items()) if share] or [(min(bases), 0.0)]
                 parts = []
                 for group, share in shares:
@@ -269,7 +273,7 @@ class SaleOrder(models.Model):
         vouchers = self.order_line.filtered(lambda ln: ln.omni_tax_alloc_type == 'voucher')
         if not vouchers:
             return
-        bases = self._shopee_goods_tax_bases()
+        bases = self._shopee_goods_tax_bases(net_of_vouchers=False)
         for ref in dict.fromkeys(vouchers.mapped('omni_tax_alloc_ref')):
             same = vouchers.filtered(lambda ln, r=ref: ln.omni_tax_alloc_ref == r)
             template = {
@@ -280,7 +284,7 @@ class SaleOrder(models.Model):
                 'price_unit': sum(same.mapped('price_unit')),
                 'tax_ids': [Command.clear()],
             }
-            parts = store._shopee_split_discount_vals(self.currency_id, template, bases) if bases else [template]
+            parts = store._shopee_split_discount_vals(self, template, bases) if bases else [template]
             self._shopee_reallocate(same, parts)
 
     def _create_invoices(self, final=False, grouped=False):
