@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_pnl_report_list" model="ir.ui.view">
+        <field name="name">omni.shopee.pnl.report.list</field>
+        <field name="model">omni.shopee.pnl.report</field>
+        <field name="arch" type="xml">
+            <list string="Shopee Profit and Loss" create="0" edit="0" delete="0"
+                  decoration-danger="net_profit &lt; 0" decoration-warning="missing_cogs or unsettled_escrow">
+                <field name="period_date"/>
+                <field name="store_id"/>
+                <field name="order_sn"/>
+                <field name="order_id" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="gross_revenue"/>
+                <field name="seller_discount" optional="hide"/>
+                <field name="returns"/>
+                <field name="net_revenue"/>
+                <field name="net_cogs"/>
+                <field name="gross_profit"/>
+                <field name="total_fees"/>
+                <field name="wallet_fsf" optional="hide"/>
+                <field name="wallet_compensation" optional="hide"/>
+                <field name="failed_loss"/>
+                <field name="net_profit"/>
+                <field name="net_margin" widget="percentage" optional="hide"/>
+                <field name="missing_cogs" optional="show"/>
+                <field name="unsettled_escrow" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_pnl_report_form" model="ir.ui.view">
+        <field name="name">omni.shopee.pnl.report.form</field>
+        <field name="model">omni.shopee.pnl.report</field>
+        <field name="arch" type="xml">
+            <form string="Shopee Profit and Loss" create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_open_order" type="object" string="Open Order"
+                            invisible="not order_id"/>
+                    <button name="action_open_escrow" type="object" string="Open Escrow"
+                            invisible="not escrow_id"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="order_sn"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="store_id"/>
+                            <field name="order_id"/>
+                            <field name="escrow_id"/>
+                            <field name="period_date"/>
+                            <field name="currency_id" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="omni_payment_type"/>
+                            <field name="omni_cod_status"/>
+                            <field name="escrow_state"/>
+                            <field name="release_time"/>
+                            <field name="missing_cogs"/>
+                            <field name="unsettled_escrow"/>
+                        </group>
+                    </group>
+                    <group string="Profit">
+                        <group>
+                            <field name="gross_revenue"/>
+                            <field name="seller_discount"/>
+                            <field name="returns"/>
+                            <field name="net_revenue"/>
+                            <field name="net_cogs"/>
+                            <field name="gross_profit"/>
+                        </group>
+                        <group>
+                            <field name="total_fees"/>
+                            <field name="wallet_fsf"/>
+                            <field name="wallet_compensation"/>
+                            <field name="failed_loss"/>
+                            <field name="net_profit"/>
+                            <field name="net_margin" widget="percentage"/>
+                        </group>
+                    </group>
+                    <group string="Marketplace Fees">
+                        <group>
+                            <field name="fee_commission"/>
+                            <field name="fee_service"/>
+                            <field name="fee_transaction"/>
+                            <field name="fee_ams"/>
+                        </group>
+                        <group>
+                            <field name="fee_shipping"/>
+                            <field name="fee_return_shipping"/>
+                            <field name="fee_other"/>
+                            <field name="fee_adjustment"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_pnl_report_pivot" model="ir.ui.view">
+        <field name="name">omni.shopee.pnl.report.pivot</field>
+        <field name="model">omni.shopee.pnl.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Shopee Profit and Loss" sample="1">
+                <field name="store_id" type="row"/>
+                <field name="period_date" interval="month" type="col"/>
+                <field name="net_revenue" type="measure"/>
+                <field name="net_cogs" type="measure"/>
+                <field name="total_fees" type="measure"/>
+                <field name="net_profit" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_pnl_report_graph" model="ir.ui.view">
+        <field name="name">omni.shopee.pnl.report.graph</field>
+        <field name="model">omni.shopee.pnl.report</field>
+        <field name="arch" type="xml">
+            <graph string="Shopee Profit and Loss" type="bar" sample="1">
+                <field name="period_date" interval="month"/>
+                <field name="net_profit" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_omni_shopee_pnl_report_search" model="ir.ui.view">
+        <field name="name">omni.shopee.pnl.report.search</field>
+        <field name="model">omni.shopee.pnl.report</field>
+        <field name="arch" type="xml">
+            <search string="Shopee Profit and Loss">
+                <field name="order_sn"/>
+                <field name="store_id"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <filter name="filter_period" string="Period" date="period_date"/>
+                <filter name="filter_release" string="Escrow Release" date="release_time"/>
+                <separator/>
+                <filter name="filter_loss" string="Loss Making" domain="[('net_profit', '&lt;', 0)]"/>
+                <filter name="filter_missing_cogs" string="Missing COGS" domain="[('missing_cogs', '=', True)]"/>
+                <filter name="filter_unsettled" string="Escrow Not Settled" domain="[('unsettled_escrow', '=', True)]"/>
+                <filter name="filter_failed" string="COD Failed Delivery" domain="[('is_failed_loss', '=', True)]"/>
+                <group>
+                    <filter name="group_store" string="Store" context="{'group_by': 'store_id'}"/>
+                    <filter name="group_period" string="Period" context="{'group_by': 'period_date:month'}"/>
+                    <filter name="group_payment" string="Payment Type" context="{'group_by': 'omni_payment_type'}"/>
+                    <filter name="group_company" string="Company" context="{'group_by': 'company_id'}"
+                            groups="base.group_multi_company"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_omni_shopee_pnl_report" model="ir.actions.act_window">
+        <field name="name">Profit and Loss by Store</field>
+        <field name="res_model">omni.shopee.pnl.report</field>
+        <field name="view_mode">pivot,list,graph,form</field>
+        <field name="context">{'search_default_group_store': 1}</field>
+    </record>
+</odoo>

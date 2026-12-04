@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Omnichannel > Finance (the report owns sequences 50-59; payment 10-19, invoice 20-29 and wallet 30-49).
+         It stays inside Finance so the Omnichannel app keeps its six sections: managers see Finance anyway, and a
+         report reader is granted the report group next to the Finance groups their role already carries. -->
+    <menuitem id="menu_omni_shopee_pnl_report" name="Profit and Loss by Store"
+              parent="omni_core.menu_omni_finance" action="action_omni_shopee_pnl_report"
+              sequence="50" groups="omni_shopee_report.group_omni_report_user"/>
+    <!-- The shortcut kept in Accounting > Reporting: same action, so accountants need not leave their app. -->
+    <menuitem id="menu_omni_shopee_pnl_report_accounting" name="Shopee Profit and Loss"
+              parent="account.menu_finance_reports" action="action_omni_shopee_pnl_report"
+              sequence="91" groups="omni_shopee_report.group_omni_report_user"/>
+</odoo>

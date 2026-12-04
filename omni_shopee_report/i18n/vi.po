@@ -1,0 +1,432 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_report
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: Minh Hong\n"
+"Language-Team: Vietnamese\n"
+"Language: vi_VN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__source
+msgid ""
+"A wallet entry that names no sold order still counts in the profit of its "
+"store."
+msgstr ""
+"Khoản ví không gắn với đơn bán nào vẫn được tính vào lợi nhuận của cửa hàng."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_ams
+msgid "Affiliate Fee"
+msgstr "Phí tiếp thị liên kết"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__cod
+msgid "COD"
+msgstr "COD"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__is_failed_loss
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "COD Failed Delivery"
+msgstr "COD giao thất bại"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__omni_cod_status
+msgid "COD Status"
+msgstr "Trạng thái COD"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__cancelled
+msgid "Cancelled"
+msgstr "Đã huỷ"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_commission
+msgid "Commission"
+msgstr "Phí hoa hồng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__company_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Company"
+msgstr "Công ty"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__wallet_compensation
+msgid "Compensation and Adjustments"
+msgstr "Bồi thường và điều chỉnh"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__net_cogs
+msgid ""
+"Cost of the goods delivered minus the cost of the goods taken back, from the"
+" stock valuation of Odoo."
+msgstr ""
+"Giá vốn hàng đã giao trừ giá vốn hàng nhận lại, theo định giá tồn kho của "
+"Odoo."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__failed_loss
+msgid ""
+"Cost of the goods of a failed COD delivery that did not come back to stock. "
+"Kept apart from Net COGS."
+msgstr ""
+"Giá vốn hàng của đơn COD giao thất bại không về lại kho. Tách riêng khỏi giá"
+" vốn ròng."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__currency_id
+msgid "Currency"
+msgstr "Tiền tệ"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__display_name
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__display_name
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__escrow_id
+msgid "Escrow"
+msgstr "Escrow"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__unsettled_escrow
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Escrow Not Settled"
+msgstr "Escrow chưa quyết toán"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__release_time
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Escrow Release"
+msgstr "Ngày giải ngân escrow"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__escrow_state
+msgid "Escrow State"
+msgstr "Trạng thái escrow"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__failed_loss
+msgid "Failed Delivery / Loss"
+msgstr "Giao thất bại / Tổn thất"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__wallet_fsf
+msgid "Failed Delivery Fee (FSF)"
+msgstr "Phí giao thất bại (FSF)"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__failed_loss
+msgid "Failed Delivery Loss"
+msgstr "Tổn thất giao thất bại"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__gross_profit
+msgid "Gross Profit"
+msgstr "Lợi nhuận gộp"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__gross_revenue
+msgid "Gross Revenue"
+msgstr "Doanh thu gộp"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__id
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__id
+msgid "ID"
+msgstr "ID"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__invoice_date
+msgid "Invoice Date"
+msgstr "Ngày hoá đơn"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__gross_revenue
+msgid "List price of the goods, before any discount."
+msgstr "Giá niêm yết của hàng hoá, trước mọi khoản giảm giá."
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Loss Making"
+msgstr "Đang lỗ"
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Marketplace Fees"
+msgstr "Phí sàn"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__missing_cogs
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Missing COGS"
+msgstr "Thiếu giá vốn"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__to_review
+msgid "Needs Review"
+msgstr "Cần xem xét"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_cogs
+msgid "Net COGS"
+msgstr "Giá vốn ròng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_margin
+msgid "Net Margin"
+msgstr "Biên lợi nhuận ròng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_profit
+msgid "Net Profit"
+msgstr "Lợi nhuận ròng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_revenue
+msgid "Net Revenue"
+msgstr "Doanh thu ròng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__unsettled_escrow
+msgid "No settled escrow yet: the marketplace fees are not known."
+msgstr "Chưa có escrow quyết toán: chưa biết phí sàn."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__missing_cogs
+msgid ""
+"No valued stock move for this order: its cost of goods is shown as zero, not"
+" as a real cost."
+msgstr ""
+"Đơn này chưa có dịch chuyển kho được định giá: giá vốn hiển thị bằng 0, "
+"không phải chi phí thực."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__pending
+msgid "Not Released"
+msgstr "Chưa giải ngân"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_sale_order_line__omni_pnl_list_subtotal
+msgid "Omni Pnl List Subtotal"
+msgstr "Tạm tính giá niêm yết chưa thuế"
+
+#. module: omni_shopee_report
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_report
+msgid "Omnichannel Shopee Profit and Loss Report"
+msgstr "Báo cáo lãi lỗ Shopee Omnichannel"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__online
+msgid "Online / Prepaid"
+msgstr "Online / Trả trước"
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Open Escrow"
+msgstr "Mở escrow"
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Open Order"
+msgstr "Mở đơn hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__order_id
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__order
+msgid "Order"
+msgstr "Đơn hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__date_order
+msgid "Order Date"
+msgstr "Ngày đặt hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__order_sn
+msgid "Order SN"
+msgstr "Mã đơn Shopee"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_other
+msgid "Other Fees"
+msgstr "Phí khác"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__omni_payment_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Payment Type"
+msgstr "Hình thức thanh toán"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__period_date
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Period"
+msgstr "Kỳ"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__wallet_compensation
+msgid ""
+"Positive adjustments and return compensation paid by Shopee to the wallet."
+msgstr ""
+"Các khoản điều chỉnh dương và tiền bồi thường hoàn hàng Shopee trả vào ví."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__seller_discount
+msgid "Product discounts and the vouchers funded by the shop."
+msgstr "Giảm giá sản phẩm và voucher do shop chịu."
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Profit"
+msgstr "Lợi nhuận"
+
+#. module: omni_shopee_report
+#: model:res.groups,name:omni_shopee_report.group_omni_report_user
+msgid "Profit and Loss Report"
+msgstr "Báo cáo lãi lỗ"
+
+#. module: omni_shopee_report
+#: model:ir.actions.act_window,name:omni_shopee_report.action_omni_shopee_pnl_report
+#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_shopee_pnl_report
+msgid "Profit and Loss by Store"
+msgstr "Lãi lỗ theo cửa hàng"
+
+#. module: omni_shopee_report
+#: model:ir.module.module,summary:base.module_omni_shopee_report
+msgid "Profit and loss of each Shopee store, period and order"
+msgstr "Lãi lỗ của từng cửa hàng Shopee, theo kỳ và theo đơn hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__ready
+msgid "Ready"
+msgstr "Sẵn sàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__released
+msgid "Released to Wallet"
+msgstr "Đã giải ngân vào ví"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_return_shipping
+msgid "Return Shipping Fee"
+msgstr "Phí vận chuyển hoàn hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__returns
+msgid "Return orders of this order, once."
+msgstr "Các đơn hoàn của đơn này, chỉ tính một lần."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__returns
+msgid "Returns"
+msgstr "Hàng trả lại"
+
+#. module: omni_shopee_report
+#: model:ir.model,name:omni_shopee_report.model_sale_order_line
+msgid "Sales Order Line"
+msgstr "Dòng đơn bán hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__seller_discount
+msgid "Seller Discounts"
+msgstr "Giảm giá do người bán"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_shipping
+msgid "Seller Shipping Fee"
+msgstr "Phí vận chuyển người bán chịu"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_service
+msgid "Service Fee"
+msgstr "Phí dịch vụ"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__posted
+msgid "Settled"
+msgstr "Đã quyết toán"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_adjustment
+msgid "Shopee Adjustments"
+msgstr "Điều chỉnh của Shopee"
+
+#. module: omni_shopee_report
+#: model:ir.model,name:omni_shopee_report.model_omni_shopee_pnl_report
+#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_shopee_pnl_report_accounting
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_graph
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_pivot
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Shopee Profit and Loss"
+msgstr "Lãi lỗ Shopee"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__skipped
+msgid "Skipped"
+msgstr "Đã bỏ qua"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__source
+msgid "Source"
+msgstr "Nguồn"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Store"
+msgstr "Cửa hàng"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__period_date
+msgid ""
+"The invoice date; the order date (shop time zone) while the order has no "
+"posted invoice."
+msgstr ""
+"Ngày hoá đơn; khi đơn chưa có hoá đơn đã ghi sổ thì dùng ngày đặt hàng (múi "
+"giờ của shop)."
+
+#. module: omni_shopee_report
+#. odoo-python
+#: code:addons/omni_shopee_report/models/omni_shopee_pnl_report.py:0
+msgid "There is no such record for this row."
+msgstr "Dòng này không có bản ghi tương ứng."
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__total_fees
+msgid "Total Fees"
+msgstr "Tổng phí"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_transaction
+msgid "Transaction Fee"
+msgstr "Phí giao dịch"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__unknown
+msgid "Unknown"
+msgstr "Không xác định"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__waiting_release
+msgid "Waiting for Release"
+msgstr "Chờ giải ngân"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__wallet
+msgid "Wallet Entry without Order"
+msgstr "Khoản ví không có đơn hàng"
