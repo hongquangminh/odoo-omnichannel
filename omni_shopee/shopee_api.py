@@ -9,11 +9,19 @@ import base64
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import hashlib
 import hmac
+import ipaddress
 import logging
+import socket
 import time
+from urllib.parse import urlparse
+
 import requests
+from urllib3.connection import HTTPSConnection
+from urllib3.connectionpool import HTTPSConnectionPool
+from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
 from odoo import fields
 from odoo.exceptions import UserError
@@ -34,6 +42,71 @@ _lt = LazyTranslate(__name__, default_lang='en_US')
 
 _INVENTORY_OUTCOME_RANK = {'delivered': 0, 'refused': 1, 'failed': 2}
 _PROMOTION_MARKERS = ('reserved', 'promotion')
+_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+
+
+class _PinnedImageConnection(HTTPSConnection):
+    def __init__(self, *args, addresses, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._addresses = addresses
+
+    def _new_conn(self):
+        # Leave the hostname on the HTTPS connection for SNI and certificate verification.
+        last_error = None
+        for family, socktype, proto, _name, sockaddr in self._addresses:
+            sock = None
+            try:
+                sock = socket.socket(family, socktype, proto)
+                for option in self.socket_options or ():
+                    sock.setsockopt(*option)
+                sock.settimeout(self.timeout)
+                sock.connect(sockaddr)
+                return sock
+            except OSError as error:
+                if sock is not None:
+                    sock.close()
+                last_error = error
+        if isinstance(last_error, socket.timeout):
+            raise ConnectTimeoutError(self, 'Timed out connecting to Shopee image host') from last_error
+        raise NewConnectionError(self, 'Could not connect to Shopee image host') from last_error
+
+
+class _PinnedImagePool(HTTPSConnectionPool):
+    ConnectionCls = _PinnedImageConnection
+
+
+class _PinnedImageAdapter(requests.adapters.HTTPAdapter):
+    def __init__(self, addresses):
+        super().__init__()
+        self.poolmanager.pool_classes_by_scheme = {
+            **self.poolmanager.pool_classes_by_scheme,
+            'https': partial(_PinnedImagePool, addresses=addresses),
+        }
+
+
+def _reject_image_redirect(response, **_kwargs):
+    # Requests can read a redirect body while preparing Response.next, even with redirects disabled.
+    if 300 <= response.status_code < 400:
+        response.close()
+        raise requests.exceptions.HTTPError(response=response)
+
+
+def _read_image_data(response, host):
+    try:
+        content_length = int(response.headers.get('Content-Length', '0'))
+    except ValueError:
+        content_length = 0
+    if content_length > _IMAGE_MAX_BYTES:
+        _logger.warning('Shopee image host %s declared a body above the 5 MiB limit', host)
+        return False
+
+    data = bytearray()
+    for chunk in response.iter_content(chunk_size=64 * 1024):
+        if len(data) + len(chunk) > _IMAGE_MAX_BYTES:
+            _logger.warning('Shopee image host %s streamed a body above the 5 MiB limit', host)
+            return False
+        data.extend(chunk)
+    return base64.b64encode(data)
 
 
 def _is_promotion_rejection(text):
@@ -1257,9 +1330,37 @@ class ShopeeAPIClient(OmniAdapter):
 
     def get_image_data(self, src):
         try:
-            resp = requests.get(src, timeout=20)
-            resp.raise_for_status()
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
+            if not isinstance(src, str) or urlparse(src).scheme != 'https':
+                return False
+            # Validate the hostname Requests will use after normalizing the URL.
+            src = requests.Request('GET', src).prepare().url
+            url = urlparse(src)
+            host = url.hostname
+            port = url.port or 443
+        except (ValueError, requests.exceptions.InvalidURL):
+            return False
+        if not host:
+            return False
+
+        try:
+            addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            for address_info in addresses:
+                address = ipaddress.ip_address(address_info[4][0])
+                address = getattr(address, 'ipv4_mapped', None) or address
+                if (not address.is_global or address.is_multicast or address.is_reserved
+                        or getattr(address, 'is_site_local', False)):
+                    _logger.warning('Shopee image host %s resolves to a non-public address', host)
+                    return False
+
+            with requests.Session() as session:
+                # A proxy could resolve the origin independently of the vetted addresses.
+                session.trust_env = False
+                session.mount('https://', _PinnedImageAdapter(addresses))
+                with session.get(src, timeout=20, stream=True, allow_redirects=False,
+                                 hooks={'response': _reject_image_redirect}) as resp:
+                    resp.raise_for_status()
+                    return _read_image_data(resp, host)
+        except (socket.gaierror, requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             _logger.info(
                 'Shopee "%s": image download transient network error: [%s]',
                 self._store_name,
@@ -1274,6 +1375,8 @@ class ShopeeAPIClient(OmniAdapter):
             )
         except requests.exceptions.HTTPError as ex:
             status = getattr(ex.response, 'status_code', 'HTTP error')
-            _logger.warning('Shopee "%s": image not downloadable (status %s)', self._store_name, status)
+            if isinstance(status, int) and 300 <= status < 400:
+                _logger.info('Shopee image host %s returned a redirect (status %s)', host, status)
+            else:
+                _logger.warning('Shopee "%s": image not downloadable (status %s)', self._store_name, status)
             return False
-        return base64.b64encode(resp.content)
