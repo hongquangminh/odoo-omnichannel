@@ -99,11 +99,6 @@ msgid "Action Needed"
 msgstr "Tác vụ cần thiết"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__receive_orders_cron_id_active
-msgid "Active"
-msgstr "Đang hoạt động"
-
-#. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "App Credentials"
 msgstr "Thông tin ứng dụng"

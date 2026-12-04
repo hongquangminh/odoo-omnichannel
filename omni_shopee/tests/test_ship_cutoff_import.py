@@ -298,7 +298,7 @@ class TestShipCutoffImport(ShipCutoffCase):
 
     def test_webhook_code_3_skipped_before_cutoff(self):
         """Webhook code 3 for new order shipped before cutoff -> no input record, has skipped row."""
-        self.integration.receive_orders_cron_id_active = True
+        self.integration.import_enabled = True
         ordersn = 'HOOK_NEW_CUTOFF'
         with patch.object(type(self.integration), '_omni_get_adapter') as mock_adapter_cls:
             mock_adapter = mock_adapter_cls.return_value

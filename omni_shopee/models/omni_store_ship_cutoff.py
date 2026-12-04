@@ -26,10 +26,6 @@ class OmniStore(models.Model):
               ' the legacy system. They are not imported and are recorded in "Skipped Shopee Orders". No orders '
               'are imported before this time. Leave empty to disable filtering.'),
     )
-    receive_orders_cron_id_active = fields.Boolean(
-        related='receive_orders_cron_id.active',
-        readonly=False,
-    )
 
     @api.constrains('shopee_ship_cutoff_datetime', 'orders_cut_off_datetime')
     def _check_shopee_ship_cutoff_alone(self):
@@ -45,7 +41,7 @@ class OmniStore(models.Model):
         for rec in records:
             if (
                 rec.channel == 'shopee'
-                and (rec.receive_orders_cron_id_active or rec.import_enabled)
+                and rec.import_enabled
                 and rec._shopee_before_ship_cutoff()
             ):
                 raise ValidationError(_(
@@ -54,13 +50,13 @@ class OmniStore(models.Model):
         return records
 
     def write(self, vals):
-        watched = {'shopee_ship_cutoff_datetime', 'receive_orders_cron_id_active', 'import_enabled'} & set(vals)
+        watched = {'shopee_ship_cutoff_datetime', 'import_enabled'} & set(vals)
         result = super().write(vals)
         if watched:
             for rec in self:
                 if (
                     rec.channel == 'shopee'
-                    and (rec.receive_orders_cron_id_active or rec.import_enabled)
+                    and rec.import_enabled
                     and rec._shopee_before_ship_cutoff()
                 ):
                     raise ValidationError(_(

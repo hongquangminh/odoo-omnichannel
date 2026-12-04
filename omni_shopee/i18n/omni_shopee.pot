@@ -90,11 +90,6 @@ msgid "Action Needed"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__receive_orders_cron_id_active
-msgid "Active"
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_omni_store_shopee_tax_map__categ_id
 msgid "Also applies to the sub-categories that have no map of their own."
 msgstr ""

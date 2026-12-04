@@ -29,17 +29,18 @@ class TestShipCutoffConfig(TransactionCase):
 
     def test_import_cannot_be_enabled_before_the_cutoff(self):
         self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)
-        with self.assertRaises(ValidationError):
-            self.integration.receive_orders_cron_id_active = True
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.integration.import_enabled = True
+        self.assertFalse(self.integration.receive_orders_cron_id.active)
 
     def test_future_cutoff_refused_while_importing(self):
-        self.integration.receive_orders_cron_id_active = True
+        self.integration.import_enabled = True
         with self.assertRaises(ValidationError):
             self.integration.shopee_ship_cutoff_datetime = self.now + timedelta(days=1)
 
     def test_past_cutoff_allows_import(self):
         self.integration.shopee_ship_cutoff_datetime = self.now - timedelta(minutes=1)
-        self.integration.receive_orders_cron_id_active = True
+        self.integration.import_enabled = True
         self.assertTrue(self.integration.is_order_import_enabled)
 
     def test_gate(self):
