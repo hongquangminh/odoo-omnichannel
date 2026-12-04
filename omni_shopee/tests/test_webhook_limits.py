@@ -23,6 +23,7 @@ class TestWebhookSignatureWork(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch('odoo.addons.omni_shopee.controllers.webhook._APP_RATE_WINDOWS', {}))
         self.dbname = self.env.cr.dbname
         self.integration = self.env['omni.store'].create({
             'name': 'Webhook resource test', 'channel': 'shopee', 'state': 'active',
@@ -112,6 +113,25 @@ class TestWebhookSignatureWork(TransactionCase):
             self.assertEqual(self._call_webhook(path, changed, signature).status_code, 401)
             dispatch.assert_not_called()
 
+    def test_app_rate_limit_has_per_ip_and_total_budgets(self):
+        from ..controllers import webhook
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_minute', 2)
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_ip_per_minute', 1)
+        controller = webhook.ShopeeWebhook()
+        path = '/omni/shopee/webhook'
+        body = '{"shop_id":123456,"code":99,"data":{}}'
+        signature = self._generate_shopee_signature(f'https://odoo.example.com{path}', body,
+                                                    'test_primary_partner_key')
+        with patch.object(webhook, 'monotonic', return_value=100):
+            for address, status in [('192.0.2.1', 200), ('192.0.2.1', 401),
+                                    ('192.0.2.2', 200), ('192.0.2.3', 401)]:
+                fake = Request(EnvironBuilder(path=path, base_url='https://odoo.example.com',
+                                              method='POST', data=body, headers={'Authorization': signature},
+                                              environ_base={'REMOTE_ADDR': address}).get_environ())
+                with self.subTest(address=address, status=status), self._mock_request(fake):
+                    self.assertEqual(controller.receive_app_webhook().status_code, status)
+
     def test_distinct_raw_bodies_have_distinct_hmac_messages(self):
         """Issue #26: lossy UTF-8 replacement must never collapse distinct signed bytes."""
         prefix = b'{"shop_id":123456,"code":3,"data":{"ordersn":"'
@@ -140,6 +160,7 @@ class TestWebhookBodyLimits(HttpCase):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch('odoo.addons.omni_shopee.controllers.webhook._APP_RATE_WINDOWS', {}))
         self.store = self.env['omni.store'].create({
             'name': 'Webhook limit store', 'channel': 'shopee', 'state': 'active',
             'shopee_shop_id': '990011', 'shopee_push_partner_key': 'PUSH_KEY_SECURITY_TEST_456',
@@ -147,6 +168,44 @@ class TestWebhookBodyLimits(HttpCase):
 
     def _sign(self, url, body_str, secret):
         return hmac.new(secret.encode('utf-8'), f"{url}|{body_str}".encode('utf-8'), hashlib.sha256).hexdigest()
+
+    def _response_snapshot(self, response):
+        stable_headers = {k.lower(): v for k, v in response.headers.items()
+                          if k.lower() not in ('date', 'set-cookie')}
+        return response.content, stable_headers
+
+    def test_app_throttle_matches_401_and_recovers_in_next_window(self):
+        from ..controllers import webhook
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_minute', 3)
+        path = '/omni/shopee/webhook'
+        body = '{"shop_id":"990011","code":99,"data":{}}'
+        other_body = '{"shop_id":"990022","code":99,"data":{}}'
+        signature = self._sign(f'{self.base_url()}{path}', body, 'PUSH_KEY_SECURITY_TEST_456')
+        headers = {'Authorization': signature, 'Content-Type': 'application/json'}
+
+        with patch.object(webhook, 'monotonic', return_value=100) as clock:
+            self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
+            baseline = self.url_open(path, data=other_body, headers=dict(headers, Authorization='0' * 64))
+            self.assertEqual(baseline.status_code, 401)
+            self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
+
+            with patch.object(type(self.store), 'search', autospec=True,
+                              side_effect=type(self.store).search) as search, \
+                    patch.object(type(params), 'get_int', autospec=True,
+                                 side_effect=type(params).get_int) as get_int, \
+                    patch.object(webhook.ShopeeWebhook, '_omni_check_signature', autospec=True,
+                                 side_effect=webhook.ShopeeWebhook._omni_check_signature) as check:
+                throttled = self.url_open(path, data=body, headers=headers)
+                self.assertEqual(throttled.status_code, 401)
+                search.assert_not_called()
+                self.assertFalse(any(call.args[1].startswith('omni_shopee.webhook_app_rate_limit_')
+                                     for call in get_int.call_args_list))
+                check.assert_not_called()
+            self.assertEqual(self._response_snapshot(throttled), self._response_snapshot(baseline))
+
+            clock.return_value += 60
+            self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
 
     def test_non_ascii_utf8_payload_authenticates_and_dispatches(self):
         """Issue #26: literal Vietnamese UTF-8 bytes authenticate unchanged on both routes."""
@@ -193,9 +252,7 @@ class TestWebhookBodyLimits(HttpCase):
                         })
                         self.assertEqual(response.status_code, 401)
                         self.assertEqual(response.json(), {'error': 'Unauthorized'})
-                        stable_headers = {k.lower(): v for k, v in response.headers.items()
-                                          if k.lower() not in ('date', 'set-cookie')}
-                        actual = (response.content, stable_headers)
+                        actual = self._response_snapshot(response)
                         if baseline is None:
                             baseline = actual
                         self.assertEqual(actual, baseline)
@@ -239,9 +296,7 @@ class TestWebhookBodyLimits(HttpCase):
                             headers['Authorization'] = auth
                         response = self.url_open(path, method='POST', headers=headers)
                         self.assertEqual(response.status_code, 413)
-                        stable_headers = {k.lower(): v for k, v in response.headers.items()
-                                          if k.lower() not in ('date', 'set-cookie')}
-                        actual = (response.content, stable_headers)
+                        actual = self._response_snapshot(response)
                         if baseline is None:
                             baseline = actual
                         self.assertEqual(actual, baseline)
