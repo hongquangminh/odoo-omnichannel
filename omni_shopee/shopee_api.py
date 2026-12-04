@@ -77,25 +77,11 @@ class ShopeeAPIClient(OmniAdapter):
         return 'en_US'
 
     def get_settings_value(self, key):
-        """Retrieve configuration setting value from flat or nested settings dict."""
-        if self._settings is None:
-            return None
-        if isinstance(self._settings, dict):
-            if 'fields' in self._settings and isinstance(self._settings['fields'], dict):
-                f_val = self._settings['fields'].get(key)
-                if isinstance(f_val, dict):
-                    return f_val.get('value')
-                return f_val
-            return self._settings.get(key)
-        return None
+        """Retrieve an adapter setting."""
+        return self._settings.get(key)
 
     def _load_tokens(self, values):
-        if isinstance(self._settings, dict):
-            if 'fields' in self._settings and isinstance(self._settings['fields'], dict):
-                for k, v in values.items():
-                    self._settings['fields'].setdefault(k, {})['value'] = v
-            else:
-                self._settings.update(values)
+        self._settings.update(values)
 
     def _bound_env(self):
         if hasattr(self, 'env') and self.env is not None:
@@ -230,14 +216,10 @@ class ShopeeAPIClient(OmniAdapter):
             return False
 
         with store._shopee_token_session(nowait=nowait) as token_rec:
-            stored_refresh = getattr(token_rec, 'refresh_token', None) or ''
-            stored_key = getattr(token_rec, 'access_token', None) or ''
-            stored_exp_dt = getattr(token_rec, 'token_expire_datetime', None)
+            stored_refresh = token_rec.refresh_token or ''
+            stored_key = token_rec.access_token or ''
+            stored_exp_dt = token_rec.token_expire_datetime
             stored_exp = fields.Datetime.to_string(stored_exp_dt) if stored_exp_dt else ''
-            if not stored_refresh and hasattr(token_rec, '_get_token_setting'):
-                stored_refresh = token_rec._get_token_setting('refresh_token')
-                stored_key = token_rec._get_token_setting('key')
-                stored_exp = token_rec._get_token_setting('access_token_expiration_date')
             if (
                 stored_key
                 and stored_key != self.get_settings_value('key')
@@ -252,18 +234,7 @@ class ShopeeAPIClient(OmniAdapter):
                 values = self._request_token_refresh(stored_refresh or self.get_settings_value('refresh_token'))
                 if not values:
                     return False
-                if hasattr(token_rec, '_write_tokens'):
-                    token_rec._write_tokens(values)
-                elif hasattr(token_rec, 'write'):
-                    vals = {
-                        'access_token': values.get('key') or False,
-                        'refresh_token': values.get('refresh_token') or False,
-                    }
-                    if values.get('access_token_expiration_date'):
-                        vals['token_expire_datetime'] = fields.Datetime.from_string(
-                            values['access_token_expiration_date']
-                        )
-                    token_rec.write(vals)
+                token_rec._write_tokens(values)
         self._load_tokens(values)
         return True
 

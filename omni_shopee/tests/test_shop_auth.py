@@ -146,15 +146,13 @@ class TestShopAuth(TransactionCase):
 
     def refresh_client(self):
         return ShopeeAPIClient({
-            'fields': {
-                'partner_id': {'value': '123456'},
-                'partner_key': {'value': 'test_partner_key_secret'},
-                'api_endpoint': {'value': 'production_singapore'},
-                'shop_id': {'value': '998877'},
-                'key': {'value': 'a'},
-                'refresh_token': {'value': 'rt'},
-                'access_token_expiration_date': {'value': ''},
-            }
+            'partner_id': '123456',
+            'partner_key': 'test_partner_key_secret',
+            'api_endpoint': 'production_singapore',
+            'shop_id': '998877',
+            'key': 'a',
+            'refresh_token': 'rt',
+            'access_token_expiration_date': '',
         })
 
     def test_refresh_auth_failure_is_typed(self):
