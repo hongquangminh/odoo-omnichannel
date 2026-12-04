@@ -18,3 +18,6 @@ omni_shopee_order_skipped_comp_rule,Omni Shopee Order Skipped multi-company,omni
 access_omni_shopee_order_skipped_confirm_account,omni.shopee.order.skipped.confirm account,omni.shopee.order.skipped.confirm,account.group_account_user,crud,
 access_omni_shopee_order_skipped_confirm_manager,omni.shopee.order.skipped.confirm manager,omni.shopee.order.skipped.confirm,omni_core.group_omni_manager,crud,
 omni_shopee_order_skipped_confirm_comp_rule,Omni Shopee Order Skipped Confirm multi-company,omni.shopee.order.skipped.confirm,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_store_shopee_tax_map_user,omni.store.shopee.tax.map user,omni.store.shopee.tax.map,omni_core.group_omni_user,r,
+access_omni_store_shopee_tax_map_manager,omni.store.shopee.tax.map manager,omni.store.shopee.tax.map,omni_core.group_omni_manager,crud,
+omni_store_shopee_tax_map_comp_rule,Omni Store Shopee Tax Map multi-company,omni.store.shopee.tax.map,,crud,"[('store_id.company_id', 'in', company_ids)]"

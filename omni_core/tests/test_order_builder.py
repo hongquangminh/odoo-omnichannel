@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code
+# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 """Tests for omnichannel order builder, contract parsing, delivery, discounts, and diff lines."""
 from datetime import datetime
 from unittest.mock import patch
@@ -805,3 +805,24 @@ class TestOmniOrderBuilder(OmniCase):
             order = self.store._omni_create_order_from_input(record)
             self.assertTrue(order)
             self.assertEqual(spy.call_count, 2, f"_omni_get_line_product was called {spy.call_count} times; expected 2")
+
+    def test_hook_discount_line_vals_default_unchanged(self):
+        """The default order-discount hook returns one untaxed-by-default line per discount, as before TAX-01."""
+        order = self.env["sale.order"].new({})
+        data = {"discounts": [{"amount": 10.0, "name": "Voucher"}, {"amount": 0.0}, {"amount": 4.0}]}
+        result = self.store._omni_create_order_discount_line_vals(order, data, [])
+        self.assertEqual([vals["price_unit"] for vals in result], [-10.0, -4.0])
+        for vals in result:
+            self.assertEqual(vals["product_id"], self.discount_product.id)
+            self.assertEqual(vals["product_uom_qty"], 1.0)
+        self.assertEqual(self.store._omni_create_order_discount_line_vals(order, {}, []), [])
+
+    def test_hook_price_difference_vals_default_ignores_tolerance(self):
+        """The default difference hook always returns a line, whatever the tolerance of the store."""
+        order = self.env["sale.order"].new({})
+        self.assertEqual(self.store.price_difference_tolerance, 10.0)
+        vals = self.store._omni_prepare_price_difference_vals(order, 3.0, {})
+        self.assertEqual((vals["product_id"], vals["price_unit"]), (self.pos_diff_product.id, 3.0))
+        self.assertEqual(vals["tax_ids"], [Command.clear()])
+        vals = self.store._omni_prepare_price_difference_vals(order, -3.0, {})
+        self.assertEqual((vals["product_id"], vals["price_unit"]), (self.neg_diff_product.id, -3.0))

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 07:02+0000\n"
-"PO-Revision-Date: 2026-12-03 07:02+0000\n"
+"POT-Creation-Date: 2026-12-04 01:53+0000\n"
+"PO-Revision-Date: 2026-12-04 01:53+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -264,6 +264,11 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_date
 msgid "Created on"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__company_currency_id
+msgid "Currency"
 msgstr ""
 
 #. module: omni_core
@@ -698,6 +703,13 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__lang_id
 msgid "Lang"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_store__price_difference_tolerance
+msgid ""
+"Largest gap between the channel order total and the Odoo order total that a "
+"channel may treat as a rounding difference instead of an anomaly."
 msgstr ""
 
 #. module: omni_core
@@ -1286,6 +1298,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__positive_price_difference_product_id
 msgid "Positive Price Difference Product"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__price_difference_tolerance
+msgid "Price Difference Tolerance"
 msgstr ""
 
 #. module: omni_core
