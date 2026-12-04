@@ -93,7 +93,7 @@ class OmniChannelAccount(models.Model):
         changed_fields = vals.keys() & {'api_endpoint', 'partner_id'}
         changed_accounts = self.filtered(
             lambda account: any(
-                account[field] != self._fields[field].convert_to_cache(vals[field], account)
+                (account[field] or False) != (self._fields[field].convert_to_cache(vals[field], account) or False)
                 for field in changed_fields
             )
         )

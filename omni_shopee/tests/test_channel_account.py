@@ -126,6 +126,13 @@ class TestChannelAccount(TransactionCase):
         second.partner_id = 'app-b'
         self.assertFalse(tokens[1].access_token)
 
+        legacy_account = self._account(partner_id=False)
+        legacy_store = self._store(channel_account_id=legacy_account.id)
+        legacy_token = legacy_store._shopee_ensure_token()
+        legacy_token._write_tokens({'access_token': 'existing-legacy-token'})
+        legacy_account.write({'partner_id': False})
+        self.assertEqual(legacy_token.access_token, 'existing-legacy-token')
+
     def test_credential_precedence_and_archive_guard(self):
         """AC-14/21/25: linked getters, legacy fallback, and fail-closed archive."""
         store = self._store(state='active', shopee_partner_id='legacy-app', shopee_partner_key='legacy-secret')
