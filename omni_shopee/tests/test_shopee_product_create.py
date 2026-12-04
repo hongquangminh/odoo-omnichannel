@@ -7,12 +7,14 @@
 """Tests for Shopee product creation, variant attributes, order auto-create, and concurrency."""
 
 import base64
+from io import BytesIO
 import socket
 from unittest.mock import Mock, patch
 
 import psycopg2
 import psycopg2.errors
 import requests
+from urllib3 import connection as urllib3_connection
 
 from odoo import api
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -167,7 +169,7 @@ class TestShopeeProductForImport(TransactionCase):
         resolver = patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS)
         self.addCleanup(resolver.stop)
         resolver.start()
-        request = patch.object(requests, 'get')
+        request = patch.object(requests.Session, 'get')
         self.addCleanup(request.stop)
         mock_get = request.start()
         mock_get.return_value.content = response.content
@@ -194,7 +196,7 @@ class TestShopeeProductForImport(TransactionCase):
 
     def test_get_image_data_timeout_is_transient(self):
         with patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
-                patch.object(requests, 'get', side_effect=requests.exceptions.Timeout('slow')):
+                patch.object(requests.Session, 'get', side_effect=requests.exceptions.Timeout('slow')):
             job_adapter = self.integration.with_context(job_uuid='img').adapter
             with self.assertRaises(RetryableJobError):
                 job_adapter.get_image_data('https://cf.shopee.vn/file/a1')
@@ -226,14 +228,14 @@ class TestShopeeProductForImport(TransactionCase):
                 mock_get.return_value.__exit__.assert_called_once()
 
     def test_get_image_data_rejects_http(self):
-        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests, 'get') as mock_get:
+        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests.Session, 'get') as mock_get:
             mock_get.return_value.content = b'png-bytes'
             self.assertFalse(self.adapter.get_image_data('http://images.example.com/image'))
             resolve.assert_not_called()
             mock_get.assert_not_called()
 
     def test_get_image_data_rejects_non_public_addresses(self):
-        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests, 'get') as mock_get:
+        with patch.object(socket, 'getaddrinfo') as resolve, patch.object(requests.Session, 'get') as mock_get:
             mock_get.return_value.content = b'png-bytes'
             for address in ('10.0.0.1', '127.0.0.1', '169.254.169.254', '::1', '224.0.0.1', '100.64.0.1'):
                 with self.subTest(address=address):
@@ -262,6 +264,30 @@ class TestShopeeProductForImport(TransactionCase):
         send.assert_called_once()
         response.raw.stream.assert_not_called()
         response.raw.close.assert_called_once()
+
+    def test_get_image_data_connects_only_to_vetted_addresses_with_original_tls_name(self):
+        first_address = _PUBLIC_IMAGE_ADDRESS[0]
+        second_address = (socket.AF_INET6, socket.SOCK_STREAM, 0, '', ('2606:4700:4700::1111', 443, 0, 0))
+        first_socket = Mock()
+        first_socket.connect.side_effect = ConnectionRefusedError
+        second_socket = Mock()
+        second_socket.makefile.return_value = BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\npng')
+        verified_tls = Mock(socket=second_socket, is_verified=True)
+        lookup = [[first_address, second_address], AssertionError('transport must not resolve the hostname again')]
+        # Odoo permits localhost through its HTTP guard. Both TCP sockets are mocked.
+        with patch.object(socket, 'getaddrinfo', side_effect=lookup) as resolve, \
+                patch.object(socket, 'socket', side_effect=[first_socket, second_socket]), \
+                patch.object(urllib3_connection, '_ssl_wrap_socket_and_match_hostname',
+                             return_value=verified_tls) as wrap_tls:
+            self.assertEqual(self.adapter.get_image_data('https://localhost/image'), base64.b64encode(b'png'))
+        resolve.assert_called_once()
+        first_socket.connect.assert_called_once_with(first_address[4])
+        first_socket.close.assert_called_once()
+        second_socket.connect.assert_called_once_with(second_address[4])
+        self.assertEqual(wrap_tls.call_args.kwargs['server_hostname'], 'localhost')
+        self.assertEqual(wrap_tls.call_args.kwargs['cert_reqs'], 'CERT_REQUIRED')
+        self.assertIsNot(wrap_tls.call_args.kwargs['assert_hostname'], False)
+        self.assertIn(b'Host: localhost\r\n', second_socket.sendall.call_args.args[0])
 
 
 class TestShopeeVariantAttributes(TransactionCase):
@@ -1244,7 +1270,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                           return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
                 patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
-                patch.object(requests, 'get', side_effect=timeout_err):
+                patch.object(requests.Session, 'get', side_effect=timeout_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-timeout-leak"
             )._shopee_import_products_page_job(1, ['5001'])
@@ -1264,7 +1290,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                           return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
                 patch.object(socket, 'getaddrinfo', return_value=_PUBLIC_IMAGE_ADDRESS), \
-                patch.object(requests, 'get', side_effect=conn_err):
+                patch.object(requests.Session, 'get', side_effect=conn_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-conn-leak"
             )._shopee_import_products_page_job(1, ['5001'])

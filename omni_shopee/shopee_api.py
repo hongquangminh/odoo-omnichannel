@@ -9,6 +9,7 @@ import base64
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import hashlib
 import hmac
 import ipaddress
@@ -18,6 +19,9 @@ import time
 from urllib.parse import urlparse
 
 import requests
+from urllib3.connection import HTTPSConnection
+from urllib3.connectionpool import HTTPSConnectionPool
+from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
 from odoo import fields
 from odoo.exceptions import UserError
@@ -39,6 +43,45 @@ _lt = LazyTranslate(__name__, default_lang='en_US')
 _INVENTORY_OUTCOME_RANK = {'delivered': 0, 'refused': 1, 'failed': 2}
 _PROMOTION_MARKERS = ('reserved', 'promotion')
 _IMAGE_MAX_BYTES = 5 * 1024 * 1024
+
+
+class _PinnedImageConnection(HTTPSConnection):
+    def __init__(self, *args, addresses, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._addresses = addresses
+
+    def _new_conn(self):
+        # Leave the hostname on the HTTPS connection for SNI and certificate verification.
+        last_error = None
+        for family, socktype, proto, _name, sockaddr in self._addresses:
+            sock = None
+            try:
+                sock = socket.socket(family, socktype, proto)
+                for option in self.socket_options or ():
+                    sock.setsockopt(*option)
+                sock.settimeout(self.timeout)
+                sock.connect(sockaddr)
+                return sock
+            except OSError as error:
+                if sock is not None:
+                    sock.close()
+                last_error = error
+        if isinstance(last_error, socket.timeout):
+            raise ConnectTimeoutError(self, 'Timed out connecting to Shopee image host') from last_error
+        raise NewConnectionError(self, 'Could not connect to Shopee image host') from last_error
+
+
+class _PinnedImagePool(HTTPSConnectionPool):
+    ConnectionCls = _PinnedImageConnection
+
+
+class _PinnedImageAdapter(requests.adapters.HTTPAdapter):
+    def __init__(self, addresses):
+        super().__init__()
+        self.poolmanager.pool_classes_by_scheme = {
+            **self.poolmanager.pool_classes_by_scheme,
+            'https': partial(_PinnedImagePool, addresses=addresses),
+        }
 
 
 def _reject_image_redirect(response, **_kwargs):
@@ -1309,10 +1352,14 @@ class ShopeeAPIClient(OmniAdapter):
                     _logger.warning('Shopee image host %s resolves to a non-public address', host)
                     return False
 
-            with requests.get(src, timeout=20, stream=True, allow_redirects=False,
-                              hooks={'response': _reject_image_redirect}) as resp:
-                resp.raise_for_status()
-                return _read_image_data(resp, host)
+            with requests.Session() as session:
+                # A proxy could resolve the origin independently of the vetted addresses.
+                session.trust_env = False
+                session.mount('https://', _PinnedImageAdapter(addresses))
+                with session.get(src, timeout=20, stream=True, allow_redirects=False,
+                                 hooks={'response': _reject_image_redirect}) as resp:
+                    resp.raise_for_status()
+                    return _read_image_data(resp, host)
         except (socket.gaierror, requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             _logger.info(
                 'Shopee "%s": image download transient network error: [%s]',
