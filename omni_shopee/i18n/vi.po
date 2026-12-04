@@ -43,18 +43,6 @@ msgstr ""
 " lần chạy"
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "%s input files already exist"
-msgstr "đã có %s file đầu vào"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "%s sale orders already exist"
-msgstr "đã có %s đơn bán"
-
-#. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid ""
 ".\n"
@@ -817,13 +805,6 @@ msgid "Input Record"
 msgstr "Bản ghi đầu vào"
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "Invalid dry-run mode: %s (choose current or empty_production)."
-msgstr ""
-"Chế độ chạy thử không hợp lệ: %s (chọn current hoặc empty_production)."
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
 msgid "Is Follower"
 msgstr "Là người theo dõi"
@@ -922,12 +903,6 @@ msgstr "Thiếu chi tiết"
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__multi_package
 msgid "Multiple Packages"
 msgstr "Đơn nhiều kiện hàng"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "No shipping cutoff is set for a dry run."
-msgstr "Chưa có thời điểm cắt để chạy thử."
 
 #. module: omni_shopee
 #. odoo-python
@@ -2169,12 +2144,6 @@ msgstr "Cửa hàng"
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "Store \"%(store)s\" is not ready for migration: %(problems)s."
-msgstr "Cửa hàng \"%(store)s\" chưa sẵn sàng chuyển hệ thống: %(problems)s."
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
 msgid ""
 "Store \"%(store)s\": order import cannot be enabled before the shipping "
 "cutoff (%(cutoff)s UTC)."
@@ -2377,12 +2346,6 @@ msgstr "Dòng đối chiếu không thuộc cửa hàng này."
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "The shipping cutoff is not set."
-msgstr "Chưa đặt thời điểm cắt giao vận chuyển."
-
-#. module: omni_shopee
-#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "The skipped-order list cannot be edited directly."
 msgstr "Không được sửa trực tiếp danh sách đơn bỏ qua."
@@ -2512,37 +2475,6 @@ msgstr "Webhook"
 #: code:addons/omni_shopee/models/omni_store_product.py:0
 msgid "missing the external reference for model %s"
 msgstr "thiếu tham chiếu bên ngoài cho model %s"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "order import is enabled"
-msgstr "nhập đơn đang bật"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid "shipping cutoff is not set"
-msgstr "chưa đặt thời điểm cắt giao vận chuyển"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid ""
-"the import checkpoint (%(resume)s) is after the cutoff: orders updated in "
-"between will be missed"
-msgstr ""
-"mốc nhập đơn (%(resume)s) sau thời điểm cắt: sẽ bỏ sót đơn cập nhật ở giữa"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
-msgid ""
-"the import checkpoint (%(resume)s) is more than %(days)s days before the "
-"cutoff: likely a configuration mistake"
-msgstr ""
-"mốc nhập đơn (%(resume)s) sớm hơn thời điểm cắt quá %(days)s ngày: nhiều khả"
-" năng đặt nhầm"
 
 #. module: omni_shopee
 #. odoo-python

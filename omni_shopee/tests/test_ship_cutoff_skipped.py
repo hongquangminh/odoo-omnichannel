@@ -145,6 +145,11 @@ class TestShipCutoffSkipped(ShipCutoffCase):
         self.assertEqual([old.is_review_overdue, new.is_review_overdue, old_auto.is_review_overdue],
                          [True, False, False])
 
+    def test_compute_is_review_overdue_null_first_seen(self):
+        row = self.Skipped.new({'state': 'pending_review', 'first_seen': False})
+        row._compute_is_review_overdue()
+        self.assertFalse(row.is_review_overdue)
+
     def test_list_columns_and_date_filter(self):
         list_arch = self.Skipped.get_view(
             self.env.ref('omni_shopee.view_omni_shopee_order_skipped_list').id, 'list')['arch']
