@@ -62,3 +62,20 @@ class PnlCase(ShopeeWalletCase):
         if deliver:
             self.validate_picking(order.picking_ids)
         return order
+
+    def partial_return(self, order, qty):
+        """Take ``qty`` of the sold product back: a confirmed return order with its receipt done."""
+        line = order.order_line
+        ret = self.env['sale.order'].create({
+            'partner_id': order.partner_id.id, 'company_id': order.company_id.id,
+            'pricelist_id': order.pricelist_id.id, 'warehouse_id': order.warehouse_id.id,
+            'omni_is_return': True, 'omni_return_origin_id': order.id,
+            'order_line': [Command.create({
+                'product_id': line.product_id.id, 'product_uom_qty': -qty, 'price_unit': line.price_unit,
+                'tax_ids': [Command.clear()], 'omni_origin_line_id': line.id,
+            })],
+        })
+        ret.action_confirm()
+        for picking in ret.picking_ids.filtered(lambda p: p.state not in ('done', 'cancel')):
+            self.validate_picking(picking)
+        return ret

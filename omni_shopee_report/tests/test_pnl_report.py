@@ -109,6 +109,20 @@ class TestPnlCogs(PnlCase):
         self.assertEqual(row.net_cogs, 0, 'the goods came back to stock')
         self.assertEqual(self.Report.search_count([('order_id', '=', ret.id)]), 0, 'a return is not a sale')
 
+    def test_partial_return_cogs_is_outgoing_minus_incoming_and_positive(self):
+        """stock_move.value is negative going out and positive coming in: Net COGS is the cost still sold."""
+        order = self.stock_order('COGS5', qty=3, price=110000, cost=63000)
+        out_moves = order.order_line.move_ids.filtered(lambda m: m.is_out)
+        self.assertEqual(sum(out_moves.mapped('value')), -3 * 63000, 'the delivery is stored negative')
+        self.assertEqual(self.row(order).net_cogs, 3 * 63000)
+        ret = self.partial_return(order, 1)
+        in_moves = ret.order_line.move_ids.filtered(lambda m: m.is_in)
+        self.assertEqual(sum(in_moves.mapped('value')), 63000, 'the receipt is stored positive')
+        row = self.row(order)
+        self.assertEqual(row.net_cogs, 2 * 63000, 'delivered value minus returned value')
+        self.assertGreater(row.net_cogs, 0)
+        self.assertFalse(row.missing_cogs)
+
     def test_failed_cod_loss_is_a_separate_line(self):
         order = self.stock_order('COGS4', qty=1, price=110000, cost=63000)
         order._omni_cod_status_internal().write({'omni_cod_status': 'failed_loss'})
@@ -194,14 +208,25 @@ class TestPnlAccess(PnlCase):
         self.env.flush_all()
         self.assertEqual(self.Report.with_user(self.acc_manager_b).search_count([('order_id', '=', order.id)]), 0)
 
-    def test_report_user_reads_store_name(self):
+    def test_report_user_reads_store_name_without_store_access(self):
+        """The group gives the report only: the store name still shows (many2one names are read without the
+        comodel right), and the person gains no access to the stores themselves."""
         order, _escrow = self.settle_escrow(SETTLED_SN)
         user = new_test_user(
             self.env, login='pnl_reader', groups='omni_shopee_report.group_omni_report_user',
             company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
         self.env.flush_all()
-        rows = self.Report.with_user(user).search([('order_id', '=', order.id)])
-        self.assertEqual(rows.store_id.name, self.shopee_store.name)
+        result = self.Report.with_user(user).web_search_read(
+            [('order_id', '=', order.id)], {'store_id': {'fields': {'display_name': {}}}, 'order_sn': {}})
+        self.assertEqual(result['records'][0]['store_id']['display_name'], self.shopee_store.display_name)
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(user).read(['name'])
+
+    def test_accounting_manager_gains_no_store_access(self):
+        """account.group_account_manager implies the report group, which must not open the Omnichannel stores."""
+        self.assertNotIn(self.env.ref('omni_core.group_omni_user'), self.manager.all_group_ids)
+        with self.assertRaises(AccessError):
+            self.shopee_store.with_user(self.manager).read(['name'])
 
 
 @tagged('post_install', '-at_install')

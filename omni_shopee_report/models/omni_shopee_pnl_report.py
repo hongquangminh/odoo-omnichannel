@@ -201,6 +201,11 @@ INDEXES = (
     ('omni_shopee_report_fee_idx', 'omni_shopee_escrow_line', ('escrow_id', 'fee_type', 'amount')),
     ('omni_shopee_report_wallet_idx', 'omni_shopee_wallet_transaction', ('order_id',)),
 )
+# Valued stock moves of the sale lines: the only rows the cogs CTE reads. Partial, so the index stays small.
+PARTIAL_INDEXES = (
+    ('omni_shopee_report_move_idx', 'stock_move', ('sale_line_id',),
+     "state = 'done' AND sale_line_id IS NOT NULL"),
+)
 
 
 class OmniShopeePnlReport(models.Model):
@@ -271,6 +276,8 @@ class OmniShopeePnlReport(models.Model):
         drop_view_if_exists(self.env.cr, self._table)
         for name, table, columns in INDEXES:
             create_index(self.env.cr, name, table, list(columns))
+        for name, table, columns, where in PARTIAL_INDEXES:
+            create_index(self.env.cr, name, table, list(columns), where=where)
         self.env.cr.execute(SQL(
             'CREATE VIEW %s AS (%s)', SQL.identifier(self._table),
             SQL(REPORT_QUERY, fsf=T_FSF, adj_center=T_ADJ_CENTER, return_comp=T_RETURN_COMP,
