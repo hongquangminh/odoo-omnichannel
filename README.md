@@ -51,6 +51,8 @@ Hai đường dẫn Shopee (cấp store và cấp app) giới hạn body 1 MiB, 
 
 Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` và push key riêng cho từng môi trường: [hướng dẫn vận hành webhook / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
 
+Route app Shopee có hai ngưỡng Odoo độc lập, cùng mặc định 60 request/phút/worker cho mỗi database vì Shopee có thể gửi qua một dải IP chung. Đặt [ngưỡng theo IP](docs/DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66) thấp hơn ngưỡng tổng để giới hạn một IP trước khi hết hạn mức chung.
+
 ## Đối soát ví Shopee (lát 3B)
 
 Module `omni_shopee_wallet` đồng bộ ví Shopee của từng cửa hàng, giữ sổ giao dịch ví liền mạch và ghi sổ từng giao dịch vào chứng từ của lát 2 (thanh toán escrow, credit note, bút toán ví, rút tiền), giao dịch không khớp thì chuyển xem xét hoặc ghi vào TK chờ xử lý. Hướng dẫn cấu hình, cron, queue, ngưỡng tự tắt cron của Odoo 20 và cách xử lý đứt chuỗi: [`omni_shopee_wallet/README.rst`](omni_shopee_wallet/README.rst); các bảo đảm và test chứng minh: [`docs/GUARANTEES.md`](docs/GUARANTEES.md).

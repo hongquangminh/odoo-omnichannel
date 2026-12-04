@@ -21,6 +21,7 @@ class TestShopeeWebhooks(TransactionCase):
 
     def setUp(self):
         super().setUp()
+        self.enterContext(patch('odoo.addons.omni_shopee.controllers.webhook._APP_RATE_WINDOWS', {}))
         self.dbname = self.env.cr.dbname
         self.integration = self.env['omni.store'].create({
             'name': 'Test Shopee Store Webhook',

@@ -88,12 +88,33 @@ Checklist cho mỗi môi trường:
 | Push thử từ Shopee qua proxy được chấp nhận (2xx) | ☐ | ☐ |
 | Push key riêng cho môi trường, đã nhập trên mọi store | ☐ | ☐ |
 
+## Giới hạn tần suất trong Odoo (#66)
+
+Route `/omni/shopee/webhook` dùng hai tham số hệ thống (`ir.config_parameter`).
+Cả hai nhận số nguyên dương và dùng 60 khi giá trị thiếu hoặc không hợp lệ.
+
+| Tham số | Hạn mức trong mỗi cửa sổ 60 giây |
+|---|---|
+| `omni_shopee.webhook_app_rate_limit_per_minute` | Tổng request được chuyển tới bước xác thực |
+| `omni_shopee.webhook_app_rate_limit_per_ip_per_minute` | Request được chuyển tới bước xác thực từ một IP |
+
+Mỗi database có bộ đếm riêng trong từng worker Odoo. Các worker và máy chủ
+đếm độc lập. Worker đọc lại tham số ở request đầu tiên của cửa sổ tiếp theo.
+Hai mặc định bằng nhau để webhook Shopee qua cùng một dải IP có thể dùng đủ
+hạn mức tổng. Đặt ngưỡng IP thấp hơn ngưỡng tổng để một IP hết quota trước
+khi dùng hết quota tổng.
+
+Odoo kiểm tra hạn mức trước khi tìm store hoặc tính HMAC. Request được nhận
+vào bước xác thực tiêu tốn cả hai hạn mức, kể cả khi thiếu hoặc sai chữ ký.
+Vượt một trong hai ngưỡng thì trả cùng response 401 `{"error": "Unauthorized"}`.
+Giới hạn body 1 MiB áp dụng cho cả hai route. Route theo store tiếp tục dùng
+một push key mỗi request.
+
 ## Đã bỏ qua, chưa kiểm tra, rủi ro
 
 - Chưa chạy trên server staging/prod thật (chưa có server). Các ngưỡng `limit_req`
   là mặc định, chưa đo theo lưu lượng Shopee thật.
-- Không thêm rate limit trong ứng dụng; route app vẫn có chi phí O(số store) với
-  request vượt qua nginx.
+- Mỗi request app được Odoo chuyển vào bước xác thực vẫn có chi phí O(số store).
 - Nếu có CDN/load balancer đứng trước nginx, `$remote_addr` là IP của lớp đó: cần
   `real_ip_header`/`set_real_ip_from` cho đúng dải IP, nếu không rate limit gộp mọi client.
 

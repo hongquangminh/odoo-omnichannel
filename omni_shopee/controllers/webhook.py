@@ -6,12 +6,59 @@
 
 import hashlib
 import hmac
+from collections import Counter
 from contextvars import ContextVar
+from threading import Lock
+from time import monotonic
 
 from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
 
 _SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
+_APP_RATE_WINDOWS = {}
+_APP_RATE_LOCK = Lock()
+_APP_RATE_ADMITTED = 'omni_shopee.webhook_app_admitted'
+_APP_RATE_DEFAULT = 60
+
+
+class _AppRateWindow:
+    """One database's 60-second admission budget in this worker process."""
+
+    def __init__(self, expires_at, params):
+        self.expires_at = expires_at
+        self.remaining = params.get_int(
+            'omni_shopee.webhook_app_rate_limit_per_minute', _APP_RATE_DEFAULT,
+        )
+        self.per_ip = params.get_int(
+            'omni_shopee.webhook_app_rate_limit_per_ip_per_minute', _APP_RATE_DEFAULT,
+        )
+        self.remaining = self.remaining if self.remaining > 0 else _APP_RATE_DEFAULT
+        self.per_ip = self.per_ip if self.per_ip > 0 else _APP_RATE_DEFAULT
+        self.by_ip = Counter()
+
+
+def _admit_app_request():
+    """Spend quota before authentication and reuse admission on Odoo transaction retries."""
+    http_request = request.httprequest
+    if http_request.environ.get(_APP_RATE_ADMITTED) is True:
+        return True
+
+    with _APP_RATE_LOCK:
+        now = monotonic()
+        window = _APP_RATE_WINDOWS.get(request.db)
+        if window is None or now >= window.expires_at:
+            # Read configuration only on rollover so throttled requests never query it.
+            params = request.env['ir.config_parameter'].sudo()
+            window = _APP_RATE_WINDOWS[request.db] = _AppRateWindow(now + 60, params)
+
+        address = http_request.remote_addr
+        if window.remaining <= 0 or window.by_ip[address] >= window.per_ip:
+            return False
+
+        window.remaining -= 1
+        window.by_ip[address] += 1
+        http_request.environ[_APP_RATE_ADMITTED] = True
+        return True
 
 
 class ShopeeWebhook(WebhookBaseController):
@@ -139,6 +186,9 @@ class ShopeeWebhook(WebhookBaseController):
     ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_app_webhook(self, **_kw):
         """Authenticate before parsing JSON, then resolve shop only among authenticated stores."""
+        if not _admit_app_request():
+            return self._authentication_failure()
+
         if self._get_missing_headers():
             return self._authentication_failure()
 
