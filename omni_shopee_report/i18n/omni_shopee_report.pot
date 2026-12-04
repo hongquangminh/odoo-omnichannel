@@ -1,0 +1,419 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* omni_shopee_report
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0-20261102\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-04 01:46+0000\n"
+"PO-Revision-Date: 2026-12-04 01:46+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__source
+msgid ""
+"A wallet entry that names no sold order still counts in the profit of its "
+"store."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_ams
+msgid "Affiliate Fee"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__cod
+msgid "COD"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__is_failed_loss
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "COD Failed Delivery"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__omni_cod_status
+msgid "COD Status"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__cancelled
+msgid "Cancelled"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_commission
+msgid "Commission"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__company_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Company"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__wallet_compensation
+msgid "Compensation and Adjustments"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__net_cogs
+msgid ""
+"Cost of the goods delivered minus the cost of the goods taken back, from the"
+" stock valuation of Odoo."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__failed_loss
+msgid ""
+"Cost of the goods of a failed COD delivery that did not come back to stock. "
+"Kept apart from Net COGS."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__currency_id
+msgid "Currency"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__display_name
+msgid "Display Name"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__escrow_id
+msgid "Escrow"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__unsettled_escrow
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Escrow Not Settled"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__release_time
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Escrow Release"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__escrow_state
+msgid "Escrow State"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__failed_loss
+msgid "Failed Delivery / Loss"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__wallet_fsf
+msgid "Failed Delivery Fee (FSF)"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__failed_loss
+msgid "Failed Delivery Loss"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__gross_profit
+msgid "Gross Profit"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__gross_revenue
+msgid "Gross Revenue"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__id
+msgid "ID"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__invoice_date
+msgid "Invoice Date"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__gross_revenue
+msgid "List price of the goods, before any discount."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Loss Making"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Marketplace Fees"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__missing_cogs
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Missing COGS"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__to_review
+msgid "Needs Review"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_cogs
+msgid "Net COGS"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_margin
+msgid "Net Margin"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_profit
+msgid "Net Profit"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__net_revenue
+msgid "Net Revenue"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__unsettled_escrow
+msgid "No settled escrow yet: the marketplace fees are not known."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__missing_cogs
+msgid ""
+"No valued stock move for this order: its cost of goods is shown as zero, not"
+" as a real cost."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__pending
+msgid "Not Released"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.module.module,shortdesc:base.module_omni_shopee_report
+msgid "Omnichannel Shopee Profit and Loss Report"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__online
+msgid "Online / Prepaid"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Open Escrow"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Open Order"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__order_id
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__order
+msgid "Order"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__date_order
+msgid "Order Date"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__order_sn
+msgid "Order SN"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_other
+msgid "Other Fees"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__omni_payment_type
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Payment Type"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__period_date
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Period"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__wallet_compensation
+msgid ""
+"Positive adjustments and return compensation paid by Shopee to the wallet."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__seller_discount
+msgid "Product discounts and the vouchers funded by the shop."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+msgid "Profit"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:res.groups,name:omni_shopee_report.group_omni_report_user
+msgid "Profit and Loss Report"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.actions.act_window,name:omni_shopee_report.action_omni_shopee_pnl_report
+#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_shopee_pnl_report
+msgid "Profit and Loss by Store"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.module.module,summary:base.module_omni_shopee_report
+msgid "Profit and loss of each Shopee store, period and order"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__ready
+msgid "Ready"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__released
+msgid "Released to Wallet"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_reports
+msgid "Reports"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_return_shipping
+msgid "Return Shipping Fee"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__returns
+msgid "Return orders of this order, once."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__returns
+msgid "Returns"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__seller_discount
+msgid "Seller Discounts"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_shipping
+msgid "Seller Shipping Fee"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_service
+msgid "Service Fee"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__posted
+msgid "Settled"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_adjustment
+msgid "Shopee Adjustments"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model,name:omni_shopee_report.model_omni_shopee_pnl_report
+#: model:ir.ui.menu,name:omni_shopee_report.menu_omni_shopee_pnl_report_accounting
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_graph
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_pivot
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Shopee Profit and Loss"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__escrow_state__skipped
+msgid "Skipped"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__source
+msgid "Source"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_search
+msgid "Store"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__period_date
+msgid ""
+"The invoice date; the order date (shop time zone) while the order has no "
+"posted invoice."
+msgstr ""
+
+#. module: omni_shopee_report
+#. odoo-python
+#: code:addons/omni_shopee_report/models/omni_shopee_pnl_report.py:0
+msgid "There is no such record for this row."
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+msgid "Total"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__total_fees
+msgid "Total Fees"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,field_description:omni_shopee_report.field_omni_shopee_pnl_report__fee_transaction
+msgid "Transaction Fee"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__unknown
+msgid "Unknown"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_cod_status__waiting_release
+msgid "Waiting for Release"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__wallet
+msgid "Wallet Entry without Order"
+msgstr ""

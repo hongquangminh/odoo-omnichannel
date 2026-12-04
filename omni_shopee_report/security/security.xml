@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Read-only access to the profit and loss report. It implies the Omnichannel user so the person can open the
+         Omnichannel menu and read the store name shown in the report; it gives no right to change anything. -->
+    <record id="group_omni_report_user" model="res.groups">
+        <field name="name">Profit and Loss Report</field>
+        <field name="privilege_id" ref="omni_core.privilege_omnichannel"/>
+        <field name="implied_ids" eval="[Command.link(ref('omni_core.group_omni_user'))]"/>
+    </record>
+
+    <!-- Accounting managers read the report without being added to the group above. -->
+    <record id="account.group_account_manager" model="res.groups">
+        <field name="implied_ids" eval="[Command.link(ref('omni_shopee_report.group_omni_report_user'))]"/>
+    </record>
+</odoo>
