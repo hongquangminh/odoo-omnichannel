@@ -226,6 +226,11 @@ msgid "Confirm Order"
 msgstr "Xác nhận đơn hàng"
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
+msgid "Connect your first store"
+msgstr "Kết nối cửa hàng đầu tiên"
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_res_partner
 msgid "Contact"
 msgstr "Liên hệ"
@@ -503,6 +508,11 @@ msgstr "Yêu cầu đồng bộ toàn bộ tồn lúc"
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_inventory_queue__priority__full
 msgid "Full Sync"
 msgstr "Đồng bộ toàn bộ"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
+msgid "Go to Configuration → Stores to create and connect your first store."
+msgstr "Vào Cấu hình → Cửa hàng để tạo và kết nối cửa hàng đầu tiên."
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message

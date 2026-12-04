@@ -7,7 +7,7 @@
         <field name="arch" type="xml">
             <!-- Anchored on the payment tab (the module depends on omni_shopee_payment): Fee Invoices follows Payments -->
             <xpath expr="//page[@name='shopee_payment']" position="after">
-                <page name="shopee_invoice" string="Shopee – Fee Invoices" invisible="channel != 'shopee'"
+                <page name="shopee_invoice" string="Fee Invoices" invisible="channel != 'shopee'"
                       groups="omni_core.group_omni_manager">
                     <group name="shopee_invoice_settings">
                         <group name="shopee_invoice_journals" string="Journals">

@@ -47,14 +47,14 @@
                     <button name="action_omni_activate" type="object" string="Activate" class="oe_highlight" invisible="state == 'active'" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_deactivate" type="object" string="Deactivate" invisible="state != 'active'" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_import_orders_now" type="object" string="Import Orders Now" class="oe_highlight" invisible="not is_order_import_enabled" groups="omni_core.group_omni_user"/>
-                    <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="oe_highlight" groups="omni_core.group_omni_manager"/>
+                    <button name="action_omni_export_inventory" type="object" string="Export Inventory" class="btn-secondary" groups="omni_core.group_omni_manager"/>
                     <button name="action_omni_import_locations" type="object" string="Import Locations" groups="omni_core.group_omni_manager"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,active,inactive"/>
                 </header>
                 <sheet>
                     <field name="is_order_import_enabled" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_import_runs" type="object" class="oe_stat_button" icon="fa-history" groups="omni_core.group_omni_user">
+                        <button name="action_view_import_runs" type="object" class="oe_stat_button" icon="history" groups="omni_core.group_omni_user">
                             <field name="import_run_count" widget="statinfo" string="Import Runs"/>
                         </button>
                     </div>
@@ -128,6 +128,15 @@
         <field name="name">Overview</field>
         <field name="res_model">omni.store</field>
         <field name="view_mode">kanban,list,form</field>
+        <field name="context">{'create': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Connect your first store
+            </p>
+            <p>
+                Go to Configuration → Stores to create and connect your first store.
+            </p>
+        </field>
     </record>
 
     <record id="action_omni_store" model="ir.actions.act_window">

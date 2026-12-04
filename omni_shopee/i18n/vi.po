@@ -17,6 +17,16 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Connection"
+msgstr "Kết nối"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Orders & Fulfillment"
+msgstr "Đơn hàng & Giao nhận"
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "\"Shop First Order Date\" is not set."
@@ -1986,16 +1996,6 @@ msgstr "Lỗi mạng tạm thời Shopee: [%s]"
 #: code:addons/omni_shopee/const.py:0
 msgid "Shopee wallet sync stopped"
 msgstr "Đồng bộ ví Shopee bị dừng"
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Shopee – Connection"
-msgstr "Shopee – Kết nối"
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Shopee – Orders & Fulfillment"
-msgstr "Shopee – Đơn hàng & Giao nhận"
 
 #. module: omni_shopee
 #. odoo-python

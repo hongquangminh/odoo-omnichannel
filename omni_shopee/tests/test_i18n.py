@@ -203,7 +203,7 @@ class TestVietnamese(TransactionCase):
 
     def test_vietnamese_shopee_tabs_and_counter(self):
         pages = self._manager_form_pages()
-        self.assertEqual(pages["shopee_connection"], "Shopee – Kết nối")
-        self.assertEqual(pages["shopee_orders"], "Shopee – Đơn hàng & Giao nhận")
+        self.assertEqual(pages["shopee_connection"], "Kết nối")
+        self.assertEqual(pages["shopee_orders"], "Đơn hàng & Giao nhận")
         self.assertEqual(self.env["omni.store"].fields_get(["shopee_held_count"])["shopee_held_count"]["string"],
                          "Lần nhập giữ mốc")

@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
             <xpath expr="//page[@name='shopee_orders']" position="after">
-                <page name="shopee_payment" string="Shopee – Payments" invisible="channel != 'shopee'"
+                <page name="shopee_payment" string="Payments" invisible="channel != 'shopee'"
                       groups="omni_core.group_omni_manager">
                     <group name="shopee_payment_settings">
                         <group name="shopee_payment_journals" string="Journals &amp; Partner">

@@ -155,7 +155,7 @@ class TestVietnamese(TransactionCase):
         return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
 
     def test_vietnamese_payment_tab_menu_and_counter(self):
-        self.assertEqual(self._manager_form_pages()["shopee_payment"], "Shopee – Thanh toán & Đối soát")
+        self.assertEqual(self._manager_form_pages()["shopee_payment"], "Thanh toán")
         self.assertEqual(self.env.ref("omni_shopee_payment.menu_shopee_marketplace_accounting").name, "Sàn Shopee")
         self.assertEqual(self.env["omni.store"].fields_get(["escrow_review_count"])["escrow_review_count"]["string"],
                          "Escrow cần xem xét")

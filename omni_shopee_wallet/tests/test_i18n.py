@@ -66,6 +66,6 @@ class TestVietnamese(WalletSyncCase):
         return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
 
     def test_vietnamese_wallet_tab_and_counter(self):
-        self.assertEqual(self._manager_form_pages()["shopee_wallet"], "Shopee – Ví Shopee")
+        self.assertEqual(self._manager_form_pages()["shopee_wallet"], "Ví")
         self.assertEqual(self.env["omni.store"].fields_get(["wallet_review_count"])["wallet_review_count"]["string"],
                          "Ví cần xem xét")

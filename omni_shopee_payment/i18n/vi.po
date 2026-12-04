@@ -801,6 +801,11 @@ msgid ""
 msgstr "Phương thức \"%s\" của journal ví Shopee thiếu tài khoản outstanding."
 
 #. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Payments"
+msgstr "Thanh toán"
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow_line__amount
 msgid "Positive = cost to the seller."
 msgstr "Dương = chi phí người bán chịu."
@@ -1500,11 +1505,6 @@ msgstr ""
 "Shopee thu lại %(amount)s sau ngày trả tiền (hoàn sau khi đơn hoàn tất): "
 "khoản này không thuộc lần trả tiền đã đối soát; credit note đơn hoàn được xử"
 " lý như hoàn sau đối soát (ví Shopee)."
-
-#. module: omni_shopee_payment
-#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
-msgid "Shopee – Payments"
-msgstr "Shopee – Thanh toán & Đối soát"
 
 #. module: omni_shopee_payment
 #: model:ir.actions.server,name:omni_shopee_payment.ir_cron_shopee_escrow_ir_actions_server
