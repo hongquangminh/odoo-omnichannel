@@ -5,8 +5,6 @@
 """Shopee OAuth callback controller."""
 
 from datetime import timedelta
-import hashlib
-import hmac
 import logging
 import time
 
@@ -19,6 +17,7 @@ from odoo.exceptions import UserError
 from odoo.http import Controller, request, route
 from .. import const
 from ..exceptions import ShopeeAPIError
+from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
 
@@ -121,19 +120,16 @@ class ShopeeOAuth(Controller):
             if not partner_key:
                 raise UserError(env._('Partner Key is missing'))
 
-            endpoint_key = wizard.api_endpoint or 'production_singapore'
-            base_api = const.API_PATHS.get(endpoint_key, const.API_PATHS['production_singapore'])
+            client = ShopeeAPIClient({
+                'api_endpoint': wizard.api_endpoint,
+                'partner_id': str(wizard.partner_id),
+                'partner_key': partner_key,
+            })
             path = const.API_OPERATIONS_MAPPING['get_token']['url_path']
             timestamp = int(time.time())
+            sign = client._generate_sign(path, timestamp)
 
-            base_string = f'{wizard.partner_id}{path}{timestamp}'
-            sign = hmac.new(
-                partner_key.encode('utf-8'),
-                base_string.encode('utf-8'),
-                hashlib.sha256,
-            ).hexdigest()
-
-            token_url = f'{base_api}{path}'
+            token_url = f'{client._get_base_url()}{path}'
             params = {
                 'partner_id': int(wizard.partner_id),
                 'timestamp': timestamp,

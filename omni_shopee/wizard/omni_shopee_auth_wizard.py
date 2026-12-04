@@ -2,8 +2,6 @@
 # pylint: disable=protected-access,no-member,duplicate-code,abstract-method,redefined-outer-name,too-many-locals
 """Shopee OAuth authentication wizard."""
 
-import hashlib
-import hmac
 import secrets
 import time
 from urllib.parse import urlencode
@@ -12,6 +10,7 @@ import requests
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 from .. import const
+from ..shopee_api import ShopeeAPIClient
 
 
 class OmniShopeeAuthWizard(models.TransientModel):
@@ -106,17 +105,14 @@ class OmniShopeeAuthWizard(models.TransientModel):
                 rec.authorize_url = False
                 continue
 
-            endpoint_key = rec.api_endpoint or 'production_singapore'
-            base_api = const.API_PATHS.get(endpoint_key, const.API_PATHS['production_singapore'])
+            client = ShopeeAPIClient({
+                'api_endpoint': rec.api_endpoint,
+                'partner_id': rec.partner_id,
+                'partner_key': partner_key,
+            })
             path = const.API_OPERATIONS_MAPPING['auth_partner']['url_path']
             timestamp = int(time.time())
-
-            base_string = f'{rec.partner_id}{path}{timestamp}'
-            sign = hmac.new(
-                partner_key.encode('utf-8'),
-                base_string.encode('utf-8'),
-                hashlib.sha256,
-            ).hexdigest()
+            sign = client._generate_sign(path, timestamp)
 
             redirect_with_state = f'{rec.redirect_uri}?state={rec.oauth_state}'
             params = {
@@ -125,7 +121,7 @@ class OmniShopeeAuthWizard(models.TransientModel):
                 'sign': sign,
                 'redirect': redirect_with_state,
             }
-            rec.authorize_url = f'{base_api}{path}?{urlencode(params)}'
+            rec.authorize_url = f'{client._get_base_url()}{path}?{urlencode(params)}'
 
     def start_oauth(self):
         """Generate state and return act_url to redirect user to Shopee OAuth."""
@@ -153,19 +149,16 @@ class OmniShopeeAuthWizard(models.TransientModel):
         if not partner_key:
             raise UserError(self.env._('Partner Key is missing.'))
 
-        endpoint_key = self.api_endpoint or 'production_singapore'
-        base_api = const.API_PATHS.get(endpoint_key, const.API_PATHS['production_singapore'])
+        client = ShopeeAPIClient({
+            'api_endpoint': self.api_endpoint,
+            'partner_id': str(self.partner_id),
+            'partner_key': partner_key,
+        })
         path = const.API_OPERATIONS_MAPPING['get_shop_info']['url_path']
         timestamp = int(time.time())
+        sign = client._generate_sign(path, timestamp, access_token=self.key, shop_id=self.shop_id)
 
-        base_string = f'{self.partner_id}{path}{timestamp}{self.key}{self.shop_id or ""}'
-        sign = hmac.new(
-            partner_key.encode('utf-8'),
-            base_string.encode('utf-8'),
-            hashlib.sha256,
-        ).hexdigest()
-
-        url = f'{base_api}{path}'
+        url = f'{client._get_base_url()}{path}'
         params = {
             'partner_id': int(self.partner_id),
             'timestamp': timestamp,

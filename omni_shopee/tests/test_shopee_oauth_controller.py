@@ -5,7 +5,9 @@
 """Tests for Shopee OAuth controller."""
 
 from datetime import timedelta
+import hmac
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 import requests
 from werkzeug.exceptions import BadRequest
 
@@ -14,6 +16,7 @@ from odoo.tests.common import TransactionCase, new_test_user
 from odoo.tools import mute_logger
 
 from ..controllers.oauth import ShopeeOAuth
+from ..shopee_api import ShopeeAPIClient
 
 
 class TestShopeeOAuthController(TransactionCase):
@@ -85,9 +88,19 @@ class TestShopeeOAuthController(TransactionCase):
         self.assertIn('Shopee did not return an authorization code', res.error_message)
 
     def test_successful_token_exchange(self):
-        with patch('requests.post') as mock_post, \
+        self.wizard.write({'partner_id': '0888999', 'partner_key': 'test-kéy'})
+        with patch.object(ShopeeAPIClient, '_generate_sign', autospec=True,
+                          side_effect=ShopeeAPIClient._generate_sign) as signer, \
+                patch('requests.post') as mock_post, \
                 patch('requests.get') as mock_get, \
                 patch.object(type(self.wizard), '_store_tokens') as mock_store:
+            authorize_url = urlsplit(self.wizard.authorize_url)
+            authorize_params = parse_qs(authorize_url.query)
+            authorize_timestamp = authorize_params['timestamp'][0]
+            self.assertEqual(authorize_params['sign'], [hmac.digest(
+                'test-kéy'.encode(), f'0888999/api/v2/shop/auth_partner{authorize_timestamp}'.encode(), 'sha256',
+            ).hex()])
+
             token_resp = Mock()
             token_resp.status_code = 200
             token_resp.json.return_value = {
@@ -111,7 +124,7 @@ class TestShopeeOAuthController(TransactionCase):
             mock_get.return_value = shop_resp
 
             res = self.controller._process_callback(
-                self.env, self.integration.id, code='valid_code_abc', shop_id='554433', state='valid_test_state_123'
+                self.env, self.integration.id, code='valid_code_abc', shop_id='0554433', state='valid_test_state_123'
             )
             self.assertEqual(res.id, self.wizard.id)
             self.assertTrue(res.access_granted)
@@ -121,8 +134,23 @@ class TestShopeeOAuthController(TransactionCase):
             mock_store.assert_called_once()
             self.assertEqual(mock_store.call_args[0][0]['key'], 'auth_token_received_123')
             self.assertEqual(mock_store.call_args[0][0]['refresh_token'], 'refresh_token_received_456')
-            self.assertEqual(res.shop_id, '554433')
+            self.assertEqual(res.shop_id, '0554433')
             self.assertEqual(res.shop_name, 'Successfully Authorized Shop')
+
+            token_params = mock_post.call_args.kwargs['params']
+            shop_params = mock_get.call_args.kwargs['params']
+            self.assertEqual(token_params['partner_id'], 888999)
+            self.assertEqual(shop_params['shop_id'], 554433)
+            self.assertEqual(token_params['sign'], hmac.digest(
+                'test-kéy'.encode(), f"0888999/api/v2/auth/token/get{token_params['timestamp']}".encode(), 'sha256',
+            ).hex())
+            self.assertEqual(shop_params['sign'], hmac.digest(
+                'test-kéy'.encode(),
+                (f"0888999/api/v2/shop/get_shop_info{shop_params['timestamp']}"
+                 "auth_token_received_1230554433").encode(),
+                'sha256',
+            ).hex())
+            self.assertEqual(signer.call_count, 3)
 
     @mute_logger('odoo.addons.omni_shopee.controllers.oauth')
     def test_shop_info_connection_error_does_not_store_the_token(self):
