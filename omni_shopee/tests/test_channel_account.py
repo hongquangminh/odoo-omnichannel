@@ -2,8 +2,10 @@
 # pylint: disable=protected-access,missing-function-docstring,duplicate-code,c-extension-no-member
 """Channel account model, security, and migration checks."""
 
+from contextlib import nullcontext
 from datetime import timedelta
 from runpy import run_path
+from unittest.mock import patch
 
 from lxml import etree
 
@@ -106,12 +108,19 @@ class TestChannelAccount(TransactionCase):
             'access_token': 'fake-access', 'refresh_token': 'fake-refresh', 'token_expire_datetime': expires,
         })
         stores.shopee_auth_expire_datetime = expires
+        stale_adapter = stores[0].adapter
         self.assertIn('warning', first._onchange_connection_credentials())
         (first | second).write({'api_endpoint': 'test_china'})
         self.assertEqual(tokens.mapped('access_token'), [False, 'fake-access'])
         self.assertEqual(tokens.mapped('refresh_token'), [False, 'fake-refresh'])
         self.assertEqual(tokens.mapped('token_expire_datetime'), [False, expires])
         self.assertEqual(stores.mapped('shopee_auth_expire_datetime'), [False, expires])
+        with patch.object(type(stores), '_shopee_token_session', return_value=nullcontext(tokens[0])), \
+                patch.object(stale_adapter, '_request_token_refresh', return_value={}) as refresh:
+            self.assertFalse(stale_adapter.check_and_refresh_token(force=True))
+            refresh.assert_not_called()
+            self.assertFalse(stale_adapter.get_settings_value('refresh_token'))
+            self.assertFalse(stale_adapter.get_settings_value('key'))
         second.write({'partner_id': 'app-a', 'partner_key': 'rotated-secret'})
         self.assertEqual(tokens[1].access_token, 'fake-access')
         second.partner_id = 'app-b'
