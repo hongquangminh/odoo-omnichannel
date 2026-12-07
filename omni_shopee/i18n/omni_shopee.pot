@@ -16,16 +16,6 @@ msgstr ""
 "Plural-Forms: \n"
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Connection"
-msgstr ""
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Orders & Fulfillment"
-msgstr ""
-
-#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "\"Shop First Order Date\" is not set."
@@ -63,7 +53,6 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__api_endpoint
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
 msgid "API Endpoint"
 msgstr ""
 
@@ -79,15 +68,8 @@ msgid "Access Granted"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__key
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__access_token
 msgid "Access Token"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Access token is missing. Please connect to Shopee first."
 msgstr ""
 
 #. module: omni_shopee
@@ -107,11 +89,6 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "App Credentials"
-msgstr ""
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Are you sure you want to disconnect this Shopee shop?"
 msgstr ""
 
@@ -121,8 +98,15 @@ msgid "Attachment Count"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__authorize_url
-msgid "Authorize Url"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_form
+msgid "Authorize New Store"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_list_shopee
+msgid "Authorize Store"
 msgstr ""
 
 #. module: omni_shopee
@@ -152,6 +136,7 @@ msgid "Belongs to Legacy System"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
 msgid "Cancel"
@@ -225,6 +210,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__channel
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__channel
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
 #: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__external
 msgid "Channel"
@@ -232,6 +218,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_omni_channel_account
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__channel_account_id
 msgid "Channel Account"
 msgstr ""
 
@@ -310,12 +297,12 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Connect to Shopee"
+msgid "Connected"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Connected"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Connection"
 msgstr ""
 
 #. module: omni_shopee
@@ -439,11 +426,6 @@ msgid "Discarded (incomplete run)"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Disconnected"
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
@@ -503,14 +485,14 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
-msgid "Empty = unresolved."
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Edit Shopee credentials on the linked Channel Account."
 msgstr ""
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Enter a Partner ID and Partner Key before starting authentication."
+#: model:ir.model.fields,help:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
+msgid "Empty = unresolved."
 msgstr ""
 
 #. module: omni_shopee
@@ -535,11 +517,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_message
 msgid "Error Message"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_traceback
-msgid "Error Traceback"
 msgstr ""
 
 #. module: omni_shopee
@@ -824,6 +801,14 @@ msgid "Input Record"
 msgstr ""
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Invalid or expired authorization state. Please restart the connection from "
+"Odoo."
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
 msgid "Is Follower"
 msgstr ""
@@ -906,6 +891,12 @@ msgid "List Calls Made"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_manage_shopee_channel_accounts
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Manage Accounts"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error
 msgid "Message Delivery error"
 msgstr ""
@@ -942,6 +933,14 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "New Account"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
 msgid "No shipping cutoff is set for timestamp conversion."
 msgstr ""
@@ -955,6 +954,12 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_synced_status
 msgid "Non-importable Status"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "None"
 msgstr ""
 
 #. module: omni_shopee
@@ -1018,6 +1023,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "Only Omni users or administrators may perform this action."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Only Omnichannel Administrators can authorize stores."
 msgstr ""
 
 #. module: omni_shopee
@@ -1136,6 +1147,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Orders & Fulfillment"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__order_count
 msgid "Orders in Window"
 msgstr ""
@@ -1151,28 +1167,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_member
 msgid "Outside Window"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_id
-msgid "Partner ID"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_key
-msgid "Partner Key"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Partner Key is missing"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Partner Key is missing."
 msgstr ""
 
 #. module: omni_shopee
@@ -1351,7 +1345,6 @@ msgid "Redirect Uri"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__refresh_token
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__refresh_token
 msgid "Refresh Token"
 msgstr ""
@@ -1395,6 +1388,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_import_run.py:0
 msgid "Resolved automatically."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_channel_account.py:0
+msgid "Restart the Shopee authorization wizard."
 msgstr ""
 
 #. module: omni_shopee
@@ -1495,6 +1494,16 @@ msgid "Sales VAT (Tax Included)"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Save"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Save & Authorize"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__scanning
 msgid "Scanning"
 msgstr ""
@@ -1518,6 +1527,26 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Secondary source (cursor) error: %s; click \"Continue\" to scan again."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_channel_account.py:0
+msgid "Select a Shopee account from the current company."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Select a Shopee store and account from the current company."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid ""
+"Select an active Channel Account with valid Partner ID, Partner Key, and API"
+" Endpoint before starting authorization."
 msgstr ""
 
 #. module: omni_shopee
@@ -1587,11 +1616,6 @@ msgid "Shop First Order Date"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Shop Information"
-msgstr ""
-
-#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
@@ -1609,6 +1633,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__channel__shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__channel__shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
 msgid "Shopee"
@@ -1629,12 +1654,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee API connection error (%(operation)s): %(__name__)s"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee API connection error: %s"
 msgstr ""
 
 #. module: omni_shopee
@@ -1661,11 +1680,14 @@ msgid "Shopee AWB Processing Failed"
 msgstr ""
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 #: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_auth_wizard
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Shopee Authentication"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
+msgid "Shopee Authentication Wizard"
 msgstr ""
 
 #. module: omni_shopee
@@ -1757,21 +1779,6 @@ msgid "Shopee Partner Key"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_brazil
-msgid "Shopee Production (Brazil)"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_china
-msgid "Shopee Production (China)"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
-msgid "Shopee Production (Vietnam / Global)"
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_push_partner_key
 msgid "Shopee Push Partner Key"
 msgstr ""
@@ -1779,16 +1786,6 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_sale_tax_id
 msgid "Shopee Sales VAT (Tax Included)"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test_china
-msgid "Shopee Sandbox (China)"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test
-msgid "Shopee Sandbox / Testing"
 msgstr ""
 
 #. module: omni_shopee
@@ -1814,14 +1811,9 @@ msgid "Shopee Shop"
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_id
-msgid "Shopee Shop ID"
-msgstr ""
-
-#. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee Shop ID is missing. Please connect to Shopee first."
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee Shop #%(shop_id)s"
 msgstr ""
 
 #. module: omni_shopee
@@ -1830,7 +1822,6 @@ msgid "Shopee Shop ID must be unique across the entire database."
 msgstr ""
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_name
 msgid "Shopee Shop Name"
 msgstr ""
@@ -1845,11 +1836,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store.py:0
 msgid "Shopee Status Update Error: %(name)s"
-msgstr ""
-
-#. module: omni_shopee
-#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
-msgid "Shopee Store Authorization Wizard"
 msgstr ""
 
 #. module: omni_shopee
@@ -1875,7 +1861,47 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Shopee did not return an authorization code."
+msgid "Shopee authorization failed: %(error_detail)s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee authorization linked by %(user)s at %(when)s UTC. Channel Account: "
+"%(old)s → %(new)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not authorize the shop linked to this Store."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return a valid shop identifier."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return an access token."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee did not return an authorization code. Authorization was cancelled or "
+"denied."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return any authorized shops."
 msgstr ""
 
 #. module: omni_shopee
@@ -1888,12 +1914,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Shopee did not return details after two calls"
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee did not return shop information for this connection."
 msgstr ""
 
 #. module: omni_shopee
@@ -2017,14 +2037,21 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee rejected the authorization request. Please restart the connection."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee return_sn is required."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee returned error: %s"
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee returned an invalid authorization response."
 msgstr ""
 
 #. module: omni_shopee
@@ -2055,6 +2082,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee token refresh server error %(status_code)s. Retrying..."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Shopee tokens are being refreshed. Please restart authorization."
 msgstr ""
 
 #. module: omni_shopee
@@ -2288,6 +2321,11 @@ msgid "Stored"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_channel_account_stores
+msgid "Stores"
+msgstr ""
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/migrations/20.0.1.0.4/post-channel-account.py:0
 msgid ""
@@ -2478,7 +2516,16 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "This Shopee shop is already connected to another store."
+msgid ""
+"This Shopee shop (ID: %(shop_id)s) is already connected to another store: "
+"%(store_name)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"This Shopee shop is already connected to another store (in another company)."
 msgstr ""
 
 #. module: omni_shopee

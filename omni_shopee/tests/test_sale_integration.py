@@ -34,47 +34,6 @@ class TestSaleIntegrationShopee(TransactionCase):
         self.assertNotIn('default_partner_key', ctx)
         self.assertNotIn('partner_key', ctx)
 
-    def test_auth_action_context_auto_suggests_from_existing_integration(self):
-        self.integration.shopee_partner_id = '555666'
-        self.integration.shopee_partner_key = 'secret_key_777'
-        self.integration.shopee_endpoint = 'production_singapore'
-
-        other_integration = self.env['omni.store'].create({
-            'name': 'Shopee Store 2',
-            'channel': 'shopee',
-            'company_id': self.integration.company_id.id,
-        })
-        action = other_integration.action_shopee_authorize()
-        self.assertIn('context', action)
-        ctx = action['context']
-        self.assertEqual(ctx.get('default_store_id'), other_integration.id)
-
-        # Wizard default_get auto-suggests partner_id and endpoint from existing store in same company, but NEVER key
-        defaults = self.env['omni.shopee.auth.wizard'].with_context(**ctx).default_get(
-            ['partner_id', 'partner_key', 'api_endpoint', 'store_id']
-        )
-        self.assertEqual(defaults.get('partner_id'), '555666')
-        self.assertEqual(defaults.get('api_endpoint'), 'production_singapore')
-        self.assertFalse(defaults.get('partner_key'))
-
-        # Also test with a source store configured on non-Singapore endpoint (production_china)
-        self.integration.shopee_endpoint = 'production_china'
-        defaults_china = self.env['omni.shopee.auth.wizard'].with_context(**ctx).default_get(
-            ['partner_id', 'partner_key', 'api_endpoint', 'store_id']
-        )
-        self.assertEqual(defaults_china.get('partner_id'), '555666')
-        self.assertEqual(defaults_china.get('api_endpoint'), 'production_china')
-        self.assertFalse(defaults_china.get('partner_key'))
-
-        # Also test with a source store on sandbox endpoint (test)
-        self.integration.shopee_endpoint = 'test'
-        defaults_test = self.env['omni.shopee.auth.wizard'].with_context(**ctx).default_get(
-            ['partner_id', 'partner_key', 'api_endpoint', 'store_id']
-        )
-        self.assertEqual(defaults_test.get('partner_id'), '555666')
-        self.assertEqual(defaults_test.get('api_endpoint'), 'test')
-        self.assertFalse(defaults_test.get('partner_key'))
-
     def test_auth_action_ensure_one(self):
         other_integration = self.env['omni.store'].create({
             'name': 'Shopee Store 3',

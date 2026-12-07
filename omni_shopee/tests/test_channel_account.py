@@ -70,6 +70,20 @@ class TestChannelAccount(TransactionCase):
         with self.assertRaises(ValidationError), self.cr.savepoint():
             store.write({'channel': 'none', 'channel_account_id': self._account().id})
 
+    def test_linked_store_rejects_legacy_credentials(self):
+        account = self._account()
+        store = self._store(shopee_partner_key='legacy-secret')
+        store.channel_account_id = account
+        for field, value in (
+            ('shopee_partner_id', 'other-app'),
+            ('shopee_partner_key', 'other-key'),
+            ('shopee_push_partner_key', 'other-push-key'),
+            ('shopee_endpoint', 'test_china'),
+        ):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                store.write({field: value})
+        self.assertEqual(store.shopee_partner_key, 'legacy-secret')
+
     def test_store_timezone_and_language_defaults(self):
         """AC-16: use the user, selected company, then fallback defaults."""
         user = new_test_user(self.env, login='store-defaults', groups='omni_core.group_omni_manager', tz='Asia/Tokyo')

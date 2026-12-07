@@ -1,42 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="view_channel_account_list" model="ir.ui.view">
+        <field name="name">omni.channel.account.list</field>
+        <field name="model">omni.channel.account</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="api_endpoint"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_channel_account_form" model="ir.ui.view">
+        <field name="name">omni.channel.account.form</field>
+        <field name="model">omni.channel.account</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_shopee_authorize_new_store" type="object" string="Authorize New Store"
+                            invisible="channel != 'shopee' or not active or not partner_id or not partner_key or not api_endpoint"
+                            groups="omni_core.group_omni_manager"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="channel"/>
+                        <field name="api_endpoint"/>
+                        <field name="partner_id"/>
+                        <field name="partner_key" password="True" groups="omni_core.group_omni_manager"/>
+                        <field name="push_partner_key" password="True" groups="omni_core.group_omni_manager"/>
+                        <field name="company_id"/>
+                        <field name="active"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_manage_shopee_channel_accounts" model="ir.actions.act_window">
+        <field name="name">Manage Accounts</field>
+        <field name="res_model">omni.channel.account</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('channel', '=', 'shopee'), ('company_id', '=', allowed_company_ids[0])]</field>
+        <field name="context">{'default_channel': 'shopee', 'default_api_endpoint': 'production_singapore'}</field>
+        <field name="group_ids" eval="[(4, ref('omni_core.group_omni_manager'))]"/>
+    </record>
+
+    <record id="action_channel_account_stores" model="ir.actions.act_window">
+        <field name="name">Stores</field>
+        <field name="res_model">omni.store</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('channel_account_id', '=', active_id)]</field>
+        <field name="group_ids" eval="[(4, ref('omni_core.group_omni_manager'))]"/>
+    </record>
+
+    <record id="view_channel_account_quick_create" model="ir.ui.view">
+        <field name="name">omni.channel.account.quick.create</field>
+        <field name="model">omni.channel.account</field>
+        <field name="priority" eval="99"/>
+        <field name="arch" type="xml">
+            <form string="New Account">
+                <group groups="omni_core.group_omni_manager">
+                    <field name="name" required="False"/>
+                    <field name="channel" readonly="1"/>
+                    <field name="company_id" readonly="1"/>
+                    <field name="api_endpoint" required="1"/>
+                    <field name="partner_id" required="1"/>
+                    <field name="partner_key" required="1" password="True"/>
+                    <field name="push_partner_key" password="True"/>
+                </group>
+                <footer>
+                    <button name="action_shopee_save_and_authorize" string="Save &amp; Authorize" type="object"
+                            class="btn-primary" groups="omni_core.group_omni_manager"/>
+                    <button name="action_shopee_save_account" string="Save" type="object"
+                            groups="omni_core.group_omni_manager"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
     <record id="view_omni_shopee_auth_wizard_form" model="ir.ui.view">
         <field name="name">omni.shopee.auth.wizard.form</field>
         <field name="model">omni.shopee.auth.wizard</field>
         <field name="arch" type="xml">
             <form string="Shopee Authentication">
                 <sheet>
-                    <div class="oe_button_box" name="button_box"/>
                     <widget name="web_ribbon" title="Connected" bg_color="text-bg-success" invisible="not access_granted"/>
-                    <widget name="web_ribbon" title="Disconnected" bg_color="text-bg-danger" invisible="access_granted"/>
-
+                    <field name="access_granted" invisible="1"/>
+                    <field name="store_id" invisible="1"/>
                     <group>
-                        <group string="App Credentials">
-                            <field name="store_id" invisible="1"/>
-                            <field name="access_granted" invisible="1"/>
-                            <field name="partner_id" required="1" readonly="access_granted"/>
-                            <field name="partner_key" password="True" readonly="access_granted"/>
-                            <field name="api_endpoint" required="1" readonly="access_granted"/>
-                            <field name="redirect_uri" readonly="1" widget="CopyClipboardChar"/>
-                        </group>
-                        <group string="Shop Information" invisible="not access_granted">
-                            <field name="shop_id" readonly="1"/>
-                            <field name="shop_name" readonly="1"/>
-                            <field name="refresh_token" password="True" readonly="1"/>
-                        </group>
+                        <field name="channel"/>
+                        <field name="company_id"/>
+                        <field name="channel_account_id" readonly="access_granted"
+                               options="{'no_create': True, 'no_open': True}"/>
+                        <field name="redirect_uri" widget="CopyClipboardChar"/>
                     </group>
-
-                    <group invisible="not error_message">
-                        <div class="alert alert-danger mb-0" role="alert">
-                            <field name="error_message" readonly="1"/>
-                        </div>
-                    </group>
+                    <div class="d-flex gap-2" invisible="access_granted">
+                        <button name="action_new_account" string="New Account" type="object" class="btn-link"/>
+                        <button name="%(action_manage_shopee_channel_accounts)d" string="Manage Accounts"
+                                type="action" class="btn-link"/>
+                    </div>
+                    <div class="alert alert-danger mb-0" role="alert" invisible="not error_message">
+                        <field name="error_message"/>
+                    </div>
                 </sheet>
                 <footer>
-                    <button name="start_oauth" string="Connect to Shopee" type="object" class="btn-primary" invisible="access_granted"/>
-                    <button name="reset_credentials" string="Reset Credentials" type="object" class="btn-outline-danger" invisible="not access_granted" confirm="Are you sure you want to disconnect this Shopee shop?"/>
-                    <button name="save_credentials" string="Done" type="object" class="btn-primary" invisible="not access_granted"/>
-                    <button name="close_form" string="Cancel" type="object" class="btn-secondary"/>
+                    <button name="start_oauth" string="Authorize Store" type="object" class="btn-primary"
+                            invisible="access_granted" groups="omni_core.group_omni_manager"/>
+                    <button name="reset_credentials" string="Reset Credentials" type="object" class="btn-outline-danger"
+                            invisible="not access_granted or not store_id"
+                            confirm="Are you sure you want to disconnect this Shopee shop?"
+                            groups="omni_core.group_omni_manager"/>
+                    <button name="close_form" string="Done" type="object" class="btn-primary" invisible="not access_granted"/>
+                    <button special="cancel" string="Cancel" invisible="access_granted"/>
                 </footer>
             </form>
         </field>
@@ -47,5 +126,6 @@
         <field name="res_model">omni.shopee.auth.wizard</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>
+        <field name="group_ids" eval="[(4, ref('omni_core.group_omni_manager'))]"/>
     </record>
 </odoo>

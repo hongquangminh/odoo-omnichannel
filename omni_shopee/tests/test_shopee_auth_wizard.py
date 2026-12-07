@@ -1,249 +1,149 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=missing-class-docstring,missing-function-docstring
-"""Tests for Shopee authentication wizard."""
+# pylint: disable=protected-access,no-member,duplicate-code,missing-function-docstring,c-extension-no-member
+"""Tests for Shopee Account selection and the authorization entry points."""
 
-import traceback
-from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
-import requests
+from lxml import etree
+
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.service.model import call_kw
 from odoo.tests.common import TransactionCase, new_test_user
 
 
 class TestIntegrationAuthShopee(TransactionCase):
+    """Authorization wizard actions and restrictions."""
 
-    def setUp(self):
-        super().setUp()
-        self.integration = self.env['omni.store'].create({
-            'name': 'Shopee Store Wizard Test',
-            'channel': 'shopee',
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.Account = cls.env['omni.channel.account']
+        cls.Wizard = cls.env['omni.shopee.auth.wizard']
+        cls.account = cls.Account.create({
+            'channel': 'shopee', 'partner_id': '67', 'partner_key': 'synthetic-key', 'api_endpoint': 'test',
         })
-        self.wizard = self.env['omni.shopee.auth.wizard'].create({
-            'store_id': self.integration.id,
-            'partner_id': '112233',
-            'partner_key': 'key_445566',
-            'api_endpoint': 'production_singapore',
+        cls.store = cls.env['omni.store'].create({
+            'name': 'Shopee Store Wizard Test', 'channel': 'shopee', 'channel_account_id': cls.account.id,
         })
 
-    def test_start_oauth_success(self):
-        action = self.wizard.start_oauth()
-        self.assertEqual(action['type'], 'ir.actions.act_url')
-        self.assertTrue(self.wizard.oauth_state)
-        self.assertTrue(self.wizard.oauth_state_created_at)
-        self.assertIn('auth_partner', action['url'])
-        self.assertIn('partner_id=112233', action['url'])
-
-    def test_start_oauth_missing_credentials(self):
-        self.wizard.partner_id = False
-        with self.assertRaises(UserError):
-            self.wizard.start_oauth()
-
-    def test_build_and_test_client_success(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = '99999'
-
-        with patch('requests.get') as mock_get:
-            mock_resp = Mock()
-            mock_resp.status_code = 200
-            mock_resp.json.return_value = {
-                'response': {
-                    'shop_name': 'My Official Shopee Store',
-                    'region': 'VN',
-                    'status': 'NORMAL',
-                }
-            }
-            mock_get.return_value = mock_resp
-
-            res = self.wizard._build_and_test_client_from_wizard()
-            self.assertTrue(res)
-            self.assertEqual(self.wizard.shop_name, 'My Official Shopee Store')
-
-    def test_build_and_test_client_connection_error_hides_the_token(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = '99999'
-        with patch('requests.get', side_effect=requests.exceptions.ConnectionError(
-                'Failed to connect to https://partner.shopeemobile.com/x?access_token=SECRET_TOKEN_12345')):
-            with self.assertRaises(UserError) as cm:
-                self.wizard._build_and_test_client_from_wizard()
-        formatted = ''.join(traceback.format_exception(cm.exception))
-        self.assertNotIn('SECRET_TOKEN_12345', str(cm.exception))
-        self.assertNotIn('SECRET_TOKEN_12345', formatted)
-
-    def test_build_and_test_client_success_root_payload(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = '99999'
-
-        with patch('requests.get') as mock_get:
-            mock_resp = Mock()
-            mock_resp.status_code = 200
-            mock_resp.json.return_value = {
-                'shop_name': 'Root Level Shopee Store',
-                'region': 'VN',
-                'status': 'NORMAL',
-                'error': '',
-                'message': '',
-            }
-            mock_get.return_value = mock_resp
-
-            res = self.wizard._build_and_test_client_from_wizard()
-            self.assertTrue(res)
-            self.assertEqual(self.wizard.shop_name, 'Root Level Shopee Store')
-
-    def test_build_and_test_client_empty_or_error(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = '99999'
-
-        with patch('requests.get') as mock_get:
-            mock_resp = Mock()
-            mock_resp.status_code = 200
-            mock_resp.json.return_value = {'error': 'error_auth', 'message': 'Invalid token'}
-            mock_get.return_value = mock_resp
-
-            with self.assertRaises(UserError):
-                self.wizard._build_and_test_client_from_wizard()
-
-    def test_build_and_test_client_missing_shop_id(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = False
-        with self.assertRaises(UserError) as cm:
-            self.wizard._build_and_test_client_from_wizard()
-        self.assertIn('Shopee Shop ID is missing', str(cm.exception))
-
-    def test_redirect_uri_sanitizes_trailing_slash(self):
+    def test_start_oauth_uses_current_account_and_callback(self):
         self.env['ir.config_parameter'].sudo().set_str('web.base.url', 'http://localhost:8069/')
-        self.wizard._compute_oauth_fields()
-        self.assertFalse(self.wizard.redirect_uri.startswith('http://localhost:8069//'))
-        self.assertTrue(self.wizard.redirect_uri.startswith('http://localhost:8069/omni/shopee/oauth/callback'))
+        wizard = self.Wizard.create({'store_id': self.store.id})
+        action = wizard.start_oauth()
+        self.assertEqual(action['type'], 'ir.actions.act_url')
+        self.assertTrue(wizard.oauth_state_created_at)
+        params = parse_qs(urlsplit(action['url']).query)
+        self.assertEqual(params['partner_id'], ['67'])
+        self.assertEqual(
+            params['redirect'], [f'http://localhost:8069/omni/shopee/oauth/callback?state={wizard.oauth_state}'],
+        )
+        previous_state = wizard.oauth_state
+        wizard.start_oauth()
+        self.assertNotEqual(wizard.oauth_state, previous_state)
 
-    def test_save_and_reset_credentials(self):
-        self.wizard.key = 'token_abc'
-        self.wizard.refresh_token = 'refresh_xyz'
-        self.wizard.shop_id = '12345'
-        self.wizard.shop_name = 'Saved Shop'
-        self.wizard.access_granted = True
+    def test_start_oauth_rejects_incomplete_or_inactive_account(self):
+        wizard = self.Wizard.create({'store_id': self.store.id})
+        self.account.partner_key = False
+        with self.assertRaises(UserError):
+            wizard.start_oauth()
+        self.account.write({'partner_key': 'synthetic-key', 'active': False})
+        with self.assertRaises(UserError):
+            wizard.start_oauth()
+        self.assertFalse(wizard.oauth_state)
 
-        res = self.wizard.save_credentials()
-        self.assertEqual(res.get('type'), 'ir.actions.act_window')
-        self.assertEqual(res.get('res_model'), 'omni.store')
-        self.assertEqual(res.get('res_id'), self.integration.id)
-        self.assertEqual(res.get('target'), 'current')
-
-        self.assertEqual(self.integration.shopee_partner_id, '112233')
-        self.assertEqual(self.integration.shopee_shop_id, '12345')
-        self.assertEqual(self.integration.shopee_shop_name, 'Saved Shop')
-
-        with self.enter_registry_test_mode():
-            self.wizard.reset_credentials()
-        self.assertFalse(self.wizard.key)
-        self.assertFalse(self.wizard.shop_id)
-        self.assertFalse(self.wizard.access_granted)
-
-    def test_reset_credentials_clears_stored_partner_key(self):
-        self.wizard.key = 'token_abc'
-        self.wizard.refresh_token = 'refresh_xyz'
-        self.wizard.access_granted = True
-        self.wizard.save_credentials()
-        self.assertEqual(self.integration.shopee_partner_key, 'key_445566')
-
-        with self.enter_registry_test_mode():
-            self.wizard.reset_credentials()
-        self.assertFalse(self.integration.shopee_partner_key)
-
-    def test_close_form_redirects_to_integration_form(self):
-        res = self.wizard.close_form()
-        self.assertEqual(res.get('type'), 'ir.actions.act_window')
-        self.assertEqual(res.get('res_model'), 'omni.store')
-        self.assertEqual(res.get('res_id'), self.integration.id)
-        self.assertEqual(res.get('view_mode'), 'form')
-        self.assertEqual(res.get('target'), 'current')
-
-    def test_default_get_respects_store_endpoint_china_and_sandbox(self):
-        store_china = self.env['omni.store'].create({
-            'name': 'Shopee China Store',
-            'channel': 'shopee',
-            'shopee_endpoint': 'production_china',
-            'shopee_partner_id': '8877',
+    def test_selection_is_limited_to_shopee_accounts_in_current_company(self):
+        other = self.env['res.company'].create({'name': 'Other test company'})
+        manager = new_test_user(self.env, login='oauth-company-manager', groups='omni_core.group_omni_manager')
+        manager.company_ids = [fields.Command.link(other.id)]
+        other_account = self.Account.create({
+            'channel': 'shopee', 'company_id': other.id, 'api_endpoint': 'test',
         })
-        defaults_china = self.env['omni.shopee.auth.wizard'].with_context(
-            default_store_id=store_china.id
-        ).default_get(['api_endpoint', 'partner_id', 'store_id'])
-        self.assertEqual(defaults_china.get('api_endpoint'), 'production_china')
-        wiz_china = self.env['omni.shopee.auth.wizard'].create(defaults_china)
-        wiz_china.save_credentials()
-        self.assertEqual(store_china.shopee_endpoint, 'production_china')
+        wizard_model = self.Wizard.with_user(manager)
+        self.assertEqual(wizard_model.default_get(['channel_account_id'])['channel_account_id'], self.account.id)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            wizard_model.create({'channel_account_id': other_account.id})
+        self.assertEqual(wizard_model.with_company(other).create({}).channel_account_id, other_account)
+        self.assertIn('company_id', self.Wizard._fields['channel_account_id'].domain)
 
-        store_test = self.env['omni.store'].create({
-            'name': 'Shopee Sandbox Store',
-            'channel': 'shopee',
-            'shopee_endpoint': 'test',
-            'shopee_partner_id': '8878',
+    def test_list_kanban_account_and_store_entry_points(self):
+        stores = self.env['omni.store']
+        action = self.env.ref('omni_shopee.action_omni_shopee_auth_wizard')
+        for view in ('list', 'kanban'):
+            arch = etree.fromstring(stores.get_view(view_type=view)['arch'])
+            self.assertTrue(arch.xpath(f'./header/button[@name="{action.id}"]'))
+        account_action = self.account.action_shopee_authorize_new_store()
+        self.assertEqual(account_action['context']['default_channel_account_id'], self.account.id)
+        store_action = self.store.action_shopee_authorize()
+        self.assertEqual(store_action['context']['default_channel_account_id'], self.account.id)
+        self.assertEqual(store_action['context']['default_store_id'], self.store.id)
+        self.assertFalse(any('key' in key for key in store_action['context']))
+
+    def test_quick_create_save_selects_account_and_save_authorize_redirects(self):
+        wizard = self.Wizard.create({'store_id': self.store.id})
+        popup = wizard.action_new_account()
+        self.assertEqual(popup['target'], 'new')
+        self.assertEqual(popup['context']['default_company_id'], self.env.company.id)
+        account = self.Account.with_context(**popup['context']).create({
+            'partner_id': '79', 'partner_key': 'synthetic-quick-key',
         })
-        defaults_test = self.env['omni.shopee.auth.wizard'].with_context(
-            default_store_id=store_test.id
-        ).default_get(['api_endpoint', 'partner_id', 'store_id'])
-        self.assertEqual(defaults_test.get('api_endpoint'), 'test')
-        wiz_test = self.env['omni.shopee.auth.wizard'].create(defaults_test)
-        wiz_test.save_credentials()
-        self.assertEqual(store_test.shopee_endpoint, 'test')
+        action = account.action_shopee_save_account()
+        self.assertEqual(account.company_id, self.env.company)
+        self.assertEqual(account.name, 'Shopee - 79')
+        self.assertEqual(wizard.channel_account_id, account)
+        self.assertEqual(action['res_id'], wizard.id)
+        self.assertEqual(account.action_shopee_save_and_authorize()['type'], 'ir.actions.act_url')
+        self.assertTrue(wizard.oauth_state)
+
+    def test_reset_clears_token_and_shop_without_editing_legacy_credentials(self):
+        store = self.env['omni.store'].create({
+            'name': 'Migrated Store', 'channel': 'shopee', 'channel_account_id': self.account.id,
+            'shopee_partner_key': 'legacy-key', 'shopee_shop_id': '78',
+        })
+        store._shopee_store_tokens({'key': 'synthetic-access', 'refresh_token': 'synthetic-refresh'})
+        wizard = self.Wizard.create({'store_id': store.id, 'access_granted': True})
+        wizard.reset_credentials()
+        self.assertFalse(wizard.access_granted)
+        self.assertFalse(store.shopee_shop_id)
+        self.assertFalse(store._shopee_ensure_token().access_token)
+        self.assertFalse(store._shopee_ensure_token().refresh_token)
+        self.assertEqual(store.channel_account_id, self.account)
+        self.assertEqual(store.shopee_partner_key, 'legacy-key')
+
+    def test_changing_account_invalidates_outstanding_authorization(self):
+        wizard = self.Wizard.create({'store_id': self.store.id})
+        wizard.start_oauth()
+        self.assertTrue(wizard.oauth_state)
+        wizard.channel_account_id = self.account.copy()
+        self.assertFalse(wizard.oauth_state)
+        self.assertFalse(wizard.oauth_state_created_at)
+
+    def test_manage_accounts_action_is_available_from_the_wizard(self):
+        view = self.Wizard.get_view(view_type='form')['arch']
+        action = self.env.ref('omni_shopee.action_manage_shopee_channel_accounts')
+        self.assertTrue(etree.fromstring(view).xpath(f'.//button[@name="{action.id}"]'))
+        self.assertEqual(action.res_model, 'omni.channel.account')
+        self.assertIn("('channel', '=', 'shopee')", action.domain)
+        self.assertIn("('company_id', '=', allowed_company_ids[0])", action.domain)
+
+    def test_store_form_makes_legacy_credentials_readonly_on_linked_store(self):
+        arch = etree.fromstring(self.store.get_view(view_type='form')['arch'])
+        for name in ('shopee_partner_id', 'shopee_partner_key', 'shopee_push_partner_key', 'shopee_endpoint'):
+            self.assertEqual(arch.find(f'.//field[@name="{name}"]').get('readonly'), 'channel_account_id')
+
+    def test_done_leaves_token_and_returns_to_store(self):
+        self.store._shopee_store_tokens({'key': 'synthetic-newer'})
+        wizard = self.Wizard.create({'store_id': self.store.id, 'access_granted': True})
+        self.assertEqual(wizard.close_form()['res_id'], self.store.id)
+        self.assertEqual(self.store._shopee_ensure_token().access_token, 'synthetic-newer')
 
     def test_ordinary_user_denied_wizard_crud_and_rpc(self):
-        norm_user = new_test_user(
-            self.env, login='shopee_norm_wizard_user', groups='omni_core.group_omni_user'
-        )
-        # 1. Normal user cannot create wizard
+        user = new_test_user(self.env, login='shopee_norm_wizard_user', groups='omni_core.group_omni_user')
+        wizard = self.Wizard.create({'store_id': self.store.id})
         with self.assertRaises(AccessError):
-            self.env['omni.shopee.auth.wizard'].with_user(norm_user).create({
-                'store_id': self.integration.id,
-            })
-
-        # 2. Normal user cannot read wizard secret fields
+            self.Wizard.with_user(user).create({'store_id': self.store.id})
+        for name in ('start_oauth', 'close_form', 'reset_credentials', 'action_new_account'):
+            with self.subTest(name=name), self.assertRaises(AccessError):
+                call_kw(self.Wizard.with_user(user), name, [[wizard.id]], {})
         with self.assertRaises(AccessError):
-            call_kw(
-                self.env['omni.shopee.auth.wizard'].with_user(norm_user),
-                'read',
-                [[self.wizard.id], ['partner_key', 'key', 'refresh_token']],
-                {},
-            )
-
-        # 3. Normal user cannot call save_credentials over RPC
-        with self.assertRaises(AccessError):
-            call_kw(
-                self.env['omni.shopee.auth.wizard'].with_user(norm_user),
-                'save_credentials',
-                [[self.wizard.id]],
-                {},
-            )
-
-        # 4. Normal user cannot call reset_credentials over RPC
-        with self.assertRaises(AccessError):
-            call_kw(
-                self.env['omni.shopee.auth.wizard'].with_user(norm_user),
-                'reset_credentials',
-                [[self.wizard.id]],
-                {},
-            )
-
-        # 5. Normal user cannot call action_shopee_authorize on store
-        with self.assertRaises(AccessError):
-            self.integration.with_user(norm_user).action_shopee_authorize()
-
-    def test_smoke_test_error_does_not_leak_upstream_message(self):
-        self.wizard.key = 'mock_valid_token'
-        self.wizard.shop_id = '99999'
-        fake_secret = 'SECRET_TOKEN_LEAK_IN_MESSAGE_456'
-        with patch('requests.get') as mock_get:
-            mock_resp = Mock(status_code=200)
-            mock_resp.json.return_value = {
-                'error': 'error_auth',
-                'message': f'Upstream error containing {fake_secret}',
-                'request_id': 'req_clean_123',
-            }
-            mock_get.return_value = mock_resp
-            with self.assertRaises(UserError) as cm:
-                self.wizard._build_and_test_client_from_wizard()
-
-        self.assertIn('error_auth', str(cm.exception))
-        self.assertIn('req_clean_123', str(cm.exception))
-        self.assertNotIn(fake_secret, str(cm.exception))
+            self.store.with_user(user).action_shopee_authorize()

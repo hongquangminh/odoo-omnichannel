@@ -72,7 +72,6 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__api_endpoint
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
 msgid "API Endpoint"
 msgstr "Endpoint API"
 
@@ -88,16 +87,9 @@ msgid "Access Granted"
 msgstr "Chấp thuận quyền truy cập"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__key
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__access_token
 msgid "Access Token"
 msgstr "Token truy cập"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Access token is missing. Please connect to Shopee first."
-msgstr "Chưa có access token. Vui lòng kết nối Shopee trước."
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__mode
@@ -111,11 +103,6 @@ msgstr "Tác vụ cần thiết"
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "App Credentials"
-msgstr "Thông tin ứng dụng"
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Are you sure you want to disconnect this Shopee shop?"
 msgstr "Bạn có chắc muốn ngắt kết nối shop Shopee này?"
 
@@ -125,9 +112,16 @@ msgid "Attachment Count"
 msgstr "Số lượng tệp đính kèm"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__authorize_url
-msgid "Authorize Url"
-msgstr "URL uỷ quyền"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_form
+msgid "Authorize New Store"
+msgstr "Ủy quyền cửa hàng mới"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_list_shopee
+msgid "Authorize Store"
+msgstr "Ủy quyền cửa hàng"
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__method__auto
@@ -156,6 +150,7 @@ msgid "Belongs to Legacy System"
 msgstr "Thuộc hệ thống cũ"
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
 msgid "Cancel"
@@ -222,8 +217,9 @@ msgstr "Đổi sau lần chạy"
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__channel
-#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__external
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__channel
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__external
 msgid "Channel"
 msgstr "Kênh"
 
@@ -243,7 +239,6 @@ msgid "Close"
 msgstr "Đóng"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__company_id
@@ -252,6 +247,7 @@ msgstr "Đóng"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__company_id
 msgid "Company"
 msgstr "Công ty"
 
@@ -296,11 +292,6 @@ msgstr "Kết nối Shopee"
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Connect to Shopee"
-msgstr "Kết nối Shopee"
-
-#. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Connected"
 msgstr "Đã kết nối"
 
@@ -323,7 +314,6 @@ msgid "Could not process: %s"
 msgstr "Chưa xử lý được: %s"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_uid
@@ -332,11 +322,11 @@ msgstr "Chưa xử lý được: %s"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_uid
 msgid "Created by"
 msgstr "Được tạo bởi"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_date
@@ -345,6 +335,7 @@ msgstr "Được tạo bởi"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_date
 msgid "Created on"
 msgstr "Được tạo vào"
 
@@ -423,14 +414,7 @@ msgid "Discarded (incomplete run)"
 msgstr "Bỏ (lần chạy không hoàn tất)"
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Disconnected"
-msgstr "Bị ngắt kết nối"
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__display_name
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__display_name
-#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__display_name
@@ -440,7 +424,9 @@ msgstr "Bị ngắt kết nối"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
 msgid "Display Name"
@@ -491,15 +477,15 @@ msgstr ""
 "thuật xử lý."
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Edit Shopee credentials on the linked Channel Account."
+msgstr "Chỉnh sửa thông tin xác thực Shopee trên Tài khoản kênh đã liên kết."
+
+#. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
 msgid "Empty = unresolved."
 msgstr "Trống = chưa xử lý."
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Enter a Partner ID and Partner Key before starting authentication."
-msgstr "Nhập Partner ID và Partner Key trước khi bắt đầu xác thực."
 
 #. module: omni_shopee
 #. odoo-python
@@ -526,11 +512,6 @@ msgstr "Lỗi"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_message
 msgid "Error Message"
 msgstr "Thông điệp lỗi"
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__error_traceback
-msgid "Error Traceback"
-msgstr "Chi tiết truy vết lỗi"
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
@@ -715,8 +696,6 @@ msgstr "Giữ"
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__id
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__id
-#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__id
@@ -726,7 +705,9 @@ msgstr "Giữ"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__id
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order__id
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
 msgid "ID"
@@ -822,6 +803,16 @@ msgid "Input Record"
 msgstr "Bản ghi đầu vào"
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Invalid or expired authorization state. Please restart the connection from "
+"Odoo."
+msgstr ""
+"Trạng thái ủy quyền không hợp lệ hoặc đã hết hạn. Vui lòng kết nối lại từ "
+"Odoo."
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_is_follower
 msgid "Is Follower"
 msgstr "Là người theo dõi"
@@ -847,7 +838,6 @@ msgid "Last Seen"
 msgstr "Thấy lần cuối"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_uid
@@ -856,11 +846,11 @@ msgstr "Thấy lần cuối"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_uid
 msgid "Last Updated by"
 msgstr "Cập nhật lần cuối bởi"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_date
@@ -869,6 +859,7 @@ msgstr "Cập nhật lần cuối bởi"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_date
 msgid "Last Updated on"
 msgstr "Cập nhật lần cuối vào"
 
@@ -899,6 +890,12 @@ msgid "List Calls Made"
 msgstr "Số lệnh liệt kê đã gọi"
 
 #. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_manage_shopee_channel_accounts
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Manage Accounts"
+msgstr "Quản lý tài khoản"
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__message_has_error
 msgid "Message Delivery error"
 msgstr "Lỗi gửi tin nhắn"
@@ -925,6 +922,14 @@ msgstr "Đơn nhiều kiện hàng"
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "New Account"
+msgstr "Tài khoản mới"
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
 msgid "No shipping cutoff is set for timestamp conversion."
 msgstr "Chưa có thời điểm cắt để chuyển đổi timestamp."
@@ -933,6 +938,12 @@ msgstr "Chưa có thời điểm cắt để chuyển đổi timestamp."
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_synced_status
 msgid "Non-importable Status"
 msgstr "Trạng thái không nhập"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "None"
+msgstr "Không có"
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__not_available
@@ -998,6 +1009,12 @@ msgstr ""
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "Only Omni users or administrators may perform this action."
 msgstr "Chỉ người dùng Omni hoặc quản trị viên được thực hiện thao tác này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Only Omnichannel Administrators can authorize stores."
+msgstr "Chỉ quản trị viên đa kênh mới có thể ủy quyền cửa hàng."
 
 #. module: omni_shopee
 #. odoo-python
@@ -1141,28 +1158,6 @@ msgstr ""
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_candidate__outcome__not_member
 msgid "Outside Window"
 msgstr "Ngoài cửa sổ"
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_id
-msgid "Partner ID"
-msgstr "ID đối tác"
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__partner_key
-msgid "Partner Key"
-msgstr "Khoá đối tác"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Partner Key is missing"
-msgstr "Thiếu Partner Key"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Partner Key is missing."
-msgstr "Thiếu Partner Key."
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__pass_id
@@ -1320,7 +1315,6 @@ msgid "Redirect Uri"
 msgstr "URI chuyển hướng"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__refresh_token
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__refresh_token
 msgid "Refresh Token"
 msgstr "Làm mới token"
@@ -1356,6 +1350,12 @@ msgstr "Xử lý lúc"
 #: code:addons/omni_shopee/models/omni_store_import_run.py:0
 msgid "Resolved automatically."
 msgstr "Đã xử lý tự động."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_channel_account.py:0
+msgid "Restart the Shopee authorization wizard."
+msgstr "Mở lại trình ủy quyền Shopee."
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__outcome
@@ -1433,6 +1433,16 @@ msgid "Sales Order"
 msgstr "Đơn bán hàng"
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Save"
+msgstr "Lưu"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Save & Authorize"
+msgstr "Lưu và ủy quyền"
+
+#. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__scanning
 msgid "Scanning"
 msgstr "Đang quét"
@@ -1457,6 +1467,28 @@ msgstr "Nguồn phụ: cursor"
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Secondary source (cursor) error: %s; click \"Continue\" to scan again."
 msgstr "Nguồn phụ (cursor) lỗi: %s; bấm \"Tiếp tục\" để quét lại."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_channel_account.py:0
+msgid "Select a Shopee account from the current company."
+msgstr "Chọn tài khoản Shopee của công ty hiện tại."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid "Select a Shopee store and account from the current company."
+msgstr "Chọn cửa hàng và tài khoản Shopee của công ty hiện tại."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+msgid ""
+"Select an active Channel Account with valid Partner ID, Partner Key, and API"
+" Endpoint before starting authorization."
+msgstr ""
+"Chọn Tài khoản kênh đang hoạt động với ID đối tác, khóa đối tác và điểm cuối"
+" API hợp lệ trước khi ủy quyền."
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__pasted_order_sns
@@ -1518,11 +1550,6 @@ msgid "Shop First Order Date"
 msgstr "Ngày shop có đơn đầu tiên"
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Shop Information"
-msgstr "Thông tin cửa hàng"
-
-#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
@@ -1544,6 +1571,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__channel__shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__channel__shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
 msgid "Shopee"
@@ -1565,12 +1593,6 @@ msgstr "Shopee API HTTP %(status_code)s (%(operation)s)"
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee API connection error (%(operation)s): %(__name__)s"
 msgstr "Lỗi kết nối API Shopee (%(operation)s): %(__name__)s"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee API connection error: %s"
-msgstr "Lỗi kết nối API Shopee: %s"
 
 #. module: omni_shopee
 #. odoo-python
@@ -1596,12 +1618,15 @@ msgid "Shopee AWB Processing Failed"
 msgstr "Xử lý vận đơn Shopee thất bại"
 
 #. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 #: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_auth_wizard
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Shopee Authentication"
 msgstr "Xác thực Shopee"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
+msgid "Shopee Authentication Wizard"
+msgstr "Trình xác thực Shopee"
 
 #. module: omni_shopee
 #. odoo-python
@@ -1692,21 +1717,6 @@ msgid "Shopee Partner Key"
 msgstr "Partner Key Shopee"
 
 #. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_brazil
-msgid "Shopee Production (Brazil)"
-msgstr "Shopee thật (Brazil)"
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_china
-msgid "Shopee Production (China)"
-msgstr "Shopee thật (Trung Quốc)"
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__production_singapore
-msgid "Shopee Production (Vietnam / Global)"
-msgstr "Shopee thật (Việt Nam / Toàn cầu)"
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_push_partner_key
 msgid "Shopee Push Partner Key"
 msgstr "Partner Key Shopee Push"
@@ -1715,16 +1725,6 @@ msgstr "Partner Key Shopee Push"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_sale_tax_id
 msgid "Shopee Sales VAT (Tax Included)"
 msgstr "Thuế GTGT đơn bán Shopee (đã gồm thuế)"
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test_china
-msgid "Shopee Sandbox (China)"
-msgstr "Shopee thử nghiệm (Trung Quốc)"
-
-#. module: omni_shopee
-#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_auth_wizard__api_endpoint__test
-msgid "Shopee Sandbox / Testing"
-msgstr "Shopee thử nghiệm"
 
 #. module: omni_shopee
 #. odoo-python
@@ -1744,15 +1744,10 @@ msgid "Shopee Shop"
 msgstr "Cửa hàng Shopee"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_id
-msgid "Shopee Shop ID"
-msgstr "ID cửa hàng Shopee"
-
-#. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee Shop ID is missing. Please connect to Shopee first."
-msgstr "Chưa có Shopee Shop ID. Vui lòng kết nối Shopee trước."
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee Shop #%(shop_id)s"
+msgstr "Cửa hàng Shopee #%(shop_id)s"
 
 #. module: omni_shopee
 #: model:ir.model.constraint,message:omni_shopee.constraint_omni_store_shopee_shop_id_uniq
@@ -1760,7 +1755,6 @@ msgid "Shopee Shop ID must be unique across the entire database."
 msgstr "Shopee Shop ID phải duy nhất trong toàn bộ cơ sở dữ liệu."
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__shop_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_name
 msgid "Shopee Shop Name"
 msgstr "Tên shop Shopee"
@@ -1776,11 +1770,6 @@ msgstr "Trạng thái Shopee"
 #: code:addons/omni_shopee/models/omni_store.py:0
 msgid "Shopee Status Update Error: %(name)s"
 msgstr "Shopee Cập Nhật Trạng Thái Lỗi: %(name)s"
-
-#. module: omni_shopee
-#: model:ir.model,name:omni_shopee.model_omni_shopee_auth_wizard
-msgid "Shopee Store Authorization Wizard"
-msgstr "Trình uỷ quyền cửa hàng Shopee"
 
 #. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_omni_shopee_token
@@ -1800,8 +1789,51 @@ msgstr "Webhook vận đơn Shopee"
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Shopee did not return an authorization code."
-msgstr "Shopee không trả mã uỷ quyền."
+msgid "Shopee authorization failed: %(error_detail)s"
+msgstr "Không thể ủy quyền Shopee: %(error_detail)s"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee authorization linked by %(user)s at %(when)s UTC. Channel Account: "
+"%(old)s → %(new)s."
+msgstr ""
+"%(user)s đã liên kết ủy quyền Shopee lúc %(when)s UTC. Tài khoản kênh: "
+"%(old)s → %(new)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not authorize the shop linked to this Store."
+msgstr "Shopee chưa ủy quyền cho shop đã liên kết với cửa hàng này."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return a valid shop identifier."
+msgstr "Shopee không trả về mã shop hợp lệ."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return an access token."
+msgstr "Shopee không trả về mã truy cập."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee did not return an authorization code. Authorization was cancelled or "
+"denied."
+msgstr ""
+"Shopee không trả về mã ủy quyền. Yêu cầu ủy quyền đã bị hủy hoặc bị từ chối."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return any authorized shops."
+msgstr "Shopee không trả về shop nào đã được ủy quyền."
 
 #. module: omni_shopee
 #. odoo-python
@@ -1814,12 +1846,6 @@ msgstr "Shopee không trả dữ liệu cho đơn %s."
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Shopee did not return details after two calls"
 msgstr "Shopee không trả chi tiết sau hai lần gọi"
-
-#. module: omni_shopee
-#. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee did not return shop information for this connection."
-msgstr "Shopee không trả thông tin shop cho kết nối này."
 
 #. module: omni_shopee
 #. odoo-python
@@ -1957,15 +1983,22 @@ msgstr "Shopee từ chối làm mới token (%s)"
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"Shopee rejected the authorization request. Please restart the connection."
+msgstr "Shopee từ chối yêu cầu ủy quyền. Vui lòng kết nối lại."
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee return_sn is required."
 msgstr "Phải có return_sn Shopee."
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
-msgid "Shopee returned error: %s"
-msgstr "Shopee trả lỗi: %s"
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee returned an invalid authorization response."
+msgstr "Shopee trả về phản hồi ủy quyền không hợp lệ."
 
 #. module: omni_shopee
 #. odoo-python
@@ -1996,6 +2029,14 @@ msgstr "Lỗi làm mới token Shopee: HTTP %(value)s"
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee token refresh server error %(status_code)s. Retrying..."
 msgstr "Lỗi máy chủ làm mới token Shopee %(status_code)s. Sẽ thử lại..."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Shopee tokens are being refreshed. Please restart authorization."
+msgstr ""
+"Mã truy cập Shopee đang được làm mới. Vui lòng thực hiện lại quá trình ủy "
+"quyền."
 
 #. module: omni_shopee
 #. odoo-python
@@ -2145,13 +2186,13 @@ msgid "Stock Move"
 msgstr "Điều chuyển tồn kho"
 
 #. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
 msgid "Store"
 msgstr "Cửa hàng"
 
@@ -2241,6 +2282,11 @@ msgstr "Token cửa hàng phải duy nhất."
 #: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__stored
 msgid "Stored"
 msgstr "Đã lưu"
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_channel_account_stores
+msgid "Stores"
+msgstr "Cửa hàng"
 
 #. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
@@ -2400,8 +2446,19 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "This Shopee shop is already connected to another store."
-msgstr "Shop Shopee này đã được kết nối với cửa hàng khác."
+msgid ""
+"This Shopee shop (ID: %(shop_id)s) is already connected to another store: "
+"%(store_name)s."
+msgstr ""
+"Shop Shopee này (ID: %(shop_id)s) đã kết nối với cửa hàng khác: "
+"%(store_name)s."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid ""
+"This Shopee shop is already connected to another store (in another company)."
+msgstr "Shop Shopee này đã kết nối với một cửa hàng thuộc công ty khác."
 
 #. module: omni_shopee
 #. odoo-python
@@ -2787,6 +2844,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_omni_channel_account
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__channel_account_id
 msgid "Channel Account"
 msgstr "Tài khoản kênh"
 
