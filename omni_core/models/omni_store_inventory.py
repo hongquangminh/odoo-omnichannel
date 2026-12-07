@@ -4,6 +4,7 @@
 """Omnichannel store inventory export, location mappings, and the one-minute dispatcher."""
 import logging
 import re
+from collections import Counter
 from datetime import timedelta
 
 from markupsafe import Markup
@@ -472,8 +473,13 @@ class OmniStore(models.Model):
                 with self.env.cr.savepoint():
                     revision = row.revision
                     product = row.product_id
-                    code = product._omni_to_external(self)
-                    if code:
+                    codes = product._omni_to_externals(self)
+                    if len(codes) > 20:
+                        _logger.warning(
+                            "Inventory product %s on store %s has %s external mappings",
+                            product.id, self.id, len(codes),
+                        )
+                    if codes:
                         tracked = product._omni_is_inventory_tracked()
                         # A product that stopped being tracked still owes one zero after a BoM change.
                         if tracked or row.bom_changed:
@@ -494,8 +500,9 @@ class OmniStore(models.Model):
             if payload is None:
                 dropped |= row
                 continue
-            data[code] = payload
-            rows_by_code[code] = row
+            for code in codes:
+                data[code] = payload
+                rows_by_code[code] = row
             revisions[row.id] = revision
         if dropped:
             dropped.unlink()
@@ -505,8 +512,8 @@ class OmniStore(models.Model):
         """Commit on this store's cron environment so `_commit_progress` keeps its cron keys (F4)."""
         return self.env["ir.cron"]._commit_progress(processed, remaining=remaining)
 
-    def _omni_inventory_apply(self, results, rows_by_code, revisions):
-        """Apply delivered/refused/failed of spec 4.2 step 4; return late counts and worst delay."""
+    def _omni_inventory_apply(self, results, session):
+        """Apply request outcomes and finish a queue row once every code has an outcome."""
         self.ensure_one()
         now = self._omni_inventory_now()
         late_after = timedelta(minutes=INVENTORY_LATE_MINUTES)
@@ -514,27 +521,30 @@ class OmniStore(models.Model):
         max_delivered_delay = 0
         refused = []
         for code, status, reason in results:
-            row = rows_by_code.get(code)
-            if row is None or not row.exists():
+            row = session["rows_by_code"].pop(code, None)
+            if not row or not row.exists():
                 continue
-            if status in ("delivered", "refused"):
-                read_revision = revisions.get(row.id)
-                moved = False
-                if read_revision is not None:
-                    row.invalidate_recordset(["revision"])
-                    moved = row.revision != read_revision
-                if status == "refused":
-                    refused.append((code, reason))
-                if moved:
-                    # A newer change was queued after the quantity was read: keep it for the next run.
-                    continue
-                if status == "delivered" and row.priority == "change" and now - row.first_seen > late_after:
-                    delivered_late += 1
-                    delay_minutes = int((now - row.first_seen).total_seconds() // 60)
-                    max_delivered_delay = max(max_delivered_delay, delay_minutes)
-                row.unlink()
-            else:
+            row_id = row.id
+            if status == "delivered":
+                session["delivered"].add(row_id)
+            elif status == "refused":
+                refused.append((code, reason))
+            elif row_id not in session["failed"]:
                 self._omni_inventory_defer(row, reason, now)
+                session["failed"].add(row_id)
+
+            session["remaining_codes"][row_id] -= 1
+            if session["remaining_codes"][row_id] or row_id in session["failed"]:
+                continue
+            row.invalidate_recordset(["revision"])
+            if row.revision != session["revisions"][row_id]:
+                # A newer change was queued after the quantity was read.
+                continue
+            if row_id in session["delivered"] and row.priority == "change" and now - row.first_seen > late_after:
+                delivered_late += 1
+                delay_minutes = int((now - row.first_seen).total_seconds() // 60)
+                max_delivered_delay = max(max_delivered_delay, delay_minutes)
+            row.unlink()
         if refused:
             self._omni_inventory_alert_refused(refused)
         return delivered_late, max_delivered_delay
@@ -610,7 +620,7 @@ class OmniStore(models.Model):
     def _omni_inventory_alert_refused(self, codes_reasons):
         """Keep one refused-codes activity per store; a refused code stays listed until it is marked done.
 
-        The queue row of a refused code is already deleted, so the note is the only record of it.
+        The activity preserves each refusal even after the shared queue row is deleted.
         """
         self.ensure_one()
         key = f"omni_inventory_refused:{self.id}"
@@ -674,6 +684,9 @@ class OmniStore(models.Model):
         session["sent"].update(row.id for row in rows_by_code.values())
         session["rows_by_code"] = rows_by_code
         session["revisions"] = revisions
+        session["remaining_codes"] = Counter(row.id for row in rows_by_code.values())
+        session["delivered"] = set()
+        session["failed"] = set()
         try:
             session["generator"] = clean._omni_get_adapter().iter_export_inventory(data)
         except (OmniError, NotImplementedError):
@@ -685,8 +698,7 @@ class OmniStore(models.Model):
         """Defer current rows when the store has no compatible inventory adapter."""
         rows = session["rows_by_code"]
         self._omni_inventory_apply(
-            [(code, "failed", "no_adapter_configured") for code in rows],
-            rows, session["revisions"],
+            [(code, "failed", "no_adapter_configured") for code in rows], session,
         )
         session.update(generator=None, rows_by_code={}, revisions={})
 
@@ -709,16 +721,13 @@ class OmniStore(models.Model):
             return None
         except StopIteration as stop:
             session["generator"] = None
-            session["rows_by_code"] = {}
+            self._omni_inventory_apply([
+                (code, "failed", "no_inventory_outcome") for code in session["rows_by_code"]
+            ], session)
             # The adapter returns True when a request failed for the whole shop (rate limit, busy
             # token): rest the shop for this run instead of failing the next batch the same way.
             return None if stop.value else False  # pylint: disable=using-constant-test
-        late_count, late_delay = self._omni_inventory_apply(
-            results, session["rows_by_code"], session["revisions"],
-        )
-        session["rows_by_code"] = {
-            code: row for code, row in session["rows_by_code"].items() if row.exists()
-        }
+        late_count, late_delay = self._omni_inventory_apply(results, session)
         session["delivered_late"] += late_count
         session["delivered_late_delay"] = max(
             session.get("delivered_late_delay", 0),

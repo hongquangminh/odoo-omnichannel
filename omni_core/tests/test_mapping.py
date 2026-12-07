@@ -139,16 +139,17 @@ class TestOmniMapping(OmniCase):
         ])
         self.assertEqual(count, 1)
 
-    def test_03_one_product_cannot_have_two_codes_on_same_store(self):
-        """An Odoo record cannot have two different external codes on the same store."""
+    def test_03_product_can_have_two_codes_but_external_code_is_unique(self):
+        """TC-106-05: the same external code cannot be reassigned to another product."""
         product = self.env["product.product"].create({
             "name": "Single Code Product",
             "default_code": "SCP_01",
         })
         product._omni_create_mapping(self.store, code="CODE_A")
 
-        with self.assertRaises(OmniError):
-            product._omni_create_mapping(self.store, code="CODE_B")
+        second = product._omni_create_mapping(self.store, code="CODE_B")
+        self.assertEqual(product._omni_to_externals(self.store), ["CODE_A", "CODE_B"])
+        self.assertEqual(product._omni_create_mapping(self.store, code="CODE_B"), second)
 
         # Also external code cannot be re-mapped to another record
         other_product = self.env["product.product"].create({
@@ -180,16 +181,16 @@ class TestOmniMapping(OmniCase):
         self.assertEqual(found_second, product)
 
     def test_05_duplicate_sku_two_products_does_not_match(self):
-        """When multiple products share the same SKU, _omni_find_product returns None and creates no mapping."""
+        """TC-106-06: an ambiguous SKU resolves to no product and creates no mapping."""
         self.env["product.product"].create({
             "name": "Prod Dup A",
-            "default_code": "SKU_DUPLICATE_X",
+            "default_code": "98144",
         })
         self.env["product.product"].create({
             "name": "Prod Dup B",
-            "default_code": "SKU_DUPLICATE_X",
+            "default_code": "98144",
         })
-        found = self.store._omni_find_product(code="EXT_DUP_X", sku="SKU_DUPLICATE_X")
+        found = self.store._omni_find_product(code="EXT_DUP_X", sku="98144")
         self.assertIsNone(found)
 
         mapping = self.env["omni.external.mapping"].search([
@@ -198,8 +199,8 @@ class TestOmniMapping(OmniCase):
         ])
         self.assertFalse(mapping)
 
-    def test_06_sku_owned_by_another_listing_raises_omni_product_not_found(self):
-        """SKU belonging to another listing raises OmniProductNotFound with SKU and 'another Shopee listing'."""
+    def test_06_sku_owned_by_another_product_raises_omni_product_not_found(self):
+        """A reference can repeat across listings only when they point to the same variant."""
         tmpl = self.env["product.template"].create({"name": "Other Listing Tmpl"})
         ext_tmpl = tmpl._omni_create_mapping(self.store, code="7777", name="Other listing")
         var = tmpl.product_variant_id
@@ -211,33 +212,35 @@ class TestOmniMapping(OmniCase):
             parent=ext_tmpl,
         )
 
+        other = self.env["product.product"].create({"name": "Different physical product"})
         with self.assertRaises(OmniProductNotFound) as cm:
-            self.store._omni_check_reference_conflict(
-                "product.product",
-                reference="HELMET-BLACK-XL",
-                parent_code="3001",
-            )
+            other._omni_create_mapping(self.store, code="3001-1", reference="HELMET-BLACK-XL")
         message = str(cm.exception)
         self.assertIn("HELMET-BLACK-XL", message)
         self.assertIn("another external listing", message)
         self.assertNotIn("Shopee", message)
         self.assertNotIn("\n", message)
 
-        # Same listing parent_code does not conflict
-        self.store._omni_check_reference_conflict(
-            "product.product",
-            reference="HELMET-BLACK-XL",
-            parent_code="7777",
-        )
+        other_parent = tmpl._omni_create_mapping(self.store, code="3001", reference="HELMET-BLACK-XL")
+        alias = var._omni_create_mapping(self.store, code="3001-1", reference="HELMET-BLACK-XL", parent=other_parent)
+        self.assertEqual(alias.res_id, var.id)
+        self.assertEqual(alias.parent_id, other_parent)
 
-        # Empty reference is ignored without raising
-        self.store._omni_check_reference_conflict("product.product", reference="", parent_code="3001")
-        self.store._omni_check_reference_conflict("product.product", reference="   ", parent_code="3001")
-        self.store._omni_check_reference_conflict("product.product", reference=False, parent_code="3001")
+    @mute_logger("odoo.sql_db")
+    def test_non_product_models_still_have_one_mapping_per_record(self):
+        """The partial index rejects duplicate mappings for non-product resources."""
+        mapping_model = self.env["omni.external.mapping"]
+        for model in ("sale.order", "stock.location", "product.attribute", "product.attribute.value"):
+            with self.subTest(model=model):
+                vals = {"store_id": self.store.id, "res_model": model, "res_id": 990, "code": "FIRST"}
+                mapping_model.create(vals)
+                with self.assertRaises(psycopg2.errors.UniqueViolation) as error, self.env.cr.savepoint():
+                    mapping_model.create(dict(vals, code="SECOND"))
+                self.assertEqual(error.exception.diag.constraint_name, "omni_external_mapping_res_uniq")
 
     def test_reference_conflict_message_channel_neutral_in_core(self):
         """F5: omni_core default conflict message is channel-neutral and does not mention Shopee."""
-        msg = self.store._omni_reference_conflict_message("product.product", "SKU-TEST-123", "PARENT-01")
+        msg = self.store._omni_reference_conflict_message("product.product", "SKU-TEST-123", 123)
         self.assertIn("SKU-TEST-123", msg)
         self.assertIn("another external listing", msg)
         self.assertNotIn("Shopee", msg)
@@ -439,7 +442,7 @@ class TestOmniMapping(OmniCase):
         self.assertIsInstance(
             thread_result["exception"],
             RetryableJobError,
-            f"Expected RetryableJobError on concurrent reference_uniq conflict, got {thread_result['exception']!r}",
+            f"Expected RetryableJobError on concurrent SKU claim, got {thread_result['exception']!r}",
         )
         self.assertTrue(thread_result["query_ok"], "Transaction B should remain usable")
 
@@ -450,11 +453,7 @@ class TestOmniMapping(OmniCase):
         cr_b.rollback()
         retry_store = env_b["omni.store"].browse(store_id)
         with self.assertRaises(OmniProductNotFound) as cm:
-            retry_store._omni_check_reference_conflict(
-                "product.product",
-                reference="NEW_SHARED_SKU",
-                parent_code="LISTING_B_CODE",
-            )
+            var_b._omni_create_mapping(retry_store, code="VAR_B_CODE", reference="NEW_SHARED_SKU")
         self.assertIn("NEW_SHARED_SKU", str(cm.exception))
         self.assertIn("another external listing", str(cm.exception))
         self.assertNotIn("Shopee", str(cm.exception))

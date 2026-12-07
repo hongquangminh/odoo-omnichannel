@@ -550,6 +550,47 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.make_eligible(self.shopee_store)
         self.env['omni.store'].invalidate_model()
 
+    def test_shared_product_stock_reaches_both_listings(self):
+        """TC-106-03: both listings receive the same free quantity."""
+        product = self.create_product("Shared stock fixture")
+        for code in ("601-0", "602-0"):
+            self.create_mapping(product, self.shopee_store, code)
+        self.set_qty(product, 15, location=self.store_location(self.shopee_store))
+        self.log_change(product, self.clock_start)
+
+        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": []}) as update:
+            self.run_dispatch()
+
+        self.assertEqual(
+            [(call.args[0], call.args[1]) for call in update.call_args_list],
+            [(601, [{"model_id": 0, "normal_stock": 15}]), (602, [{"model_id": 0, "normal_stock": 15}])],
+        )
+        self.assertFalse(self.queue_row(self.shopee_store, product))
+
+    def test_shared_stock_row_survives_rate_limit_on_second_listing(self):
+        """TC-106-04: a later 429 keeps the whole stock revision pending."""
+        product = self.create_product("Partial stock push fixture")
+        for code in ("601-0", "602-0"):
+            self.create_mapping(product, self.shopee_store, code)
+        self.set_qty(product, 15, location=self.store_location(self.shopee_store))
+        self.log_change(product, self.clock_start)
+        response = Mock(status_code=429)
+        error = requests.HTTPError(response=response)
+        with patch.object(ShopeeAPIClient, "update_stock", side_effect=[{"success_stock": []}, error]) as update:
+            with self.assertLogs('odoo.addons.omni_shopee.shopee_api', 'WARNING'):
+                self.run_dispatch()
+
+        self.assertEqual([call.args[0] for call in update.call_args_list], [601, 602])
+        row = self.queue_row(self.shopee_store, product)
+        self.assertTrue(row)
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.next_attempt_at, self.clock_start + timedelta(minutes=1))
+        self.clock.advance(61)
+        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": []}) as retry:
+            self.run_dispatch()
+        self.assertEqual([call.args[0] for call in retry.call_args_list], [601, 602])
+        self.assertFalse(self.queue_row(self.shopee_store, product))
+
     def test_split_code_retained_until_all_fragments_delivered(self):
         """A code split over requests stays queued until every fragment is answered."""
         variants = 17

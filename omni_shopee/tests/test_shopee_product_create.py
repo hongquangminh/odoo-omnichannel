@@ -18,7 +18,7 @@ import psycopg2.errors
 import requests
 from urllib3 import connection as urllib3_connection
 
-from odoo import api
+from odoo import api, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.sql_db import db_connect
 from odoo.tests.common import BaseCase, TransactionCase
@@ -1311,6 +1311,43 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         ])
         self.assertTrue(new_map_9002)
         self.assertEqual(new_map_9002.res_id, product.id)
+
+    def test_page_import_two_listings_share_one_physical_product(self):
+        """TC-106-02: two catalog listings reuse the same Odoo variant and template."""
+        attribute = self.env["product.attribute"].create({"name": "Fixture colour"})
+        values = self.env["product.attribute.value"].create([
+            {"name": "Blue", "attribute_id": attribute.id},
+            {"name": "Red", "attribute_id": attribute.id},
+        ])
+        template = self.env["product.template"].create({
+            "name": "Shared listing template",
+            "attribute_line_ids": [fields.Command.create({
+                "attribute_id": attribute.id, "value_ids": [fields.Command.set(values.ids)],
+            })],
+        })
+        product = (template.product_variant_ids - template.product_variant_id).ensure_one()
+        product.default_code = "42551"
+        with patch.object(ShopeeAPIClient, "get_product_for_import", return_value=(
+            {"name": "Fixture listing", "sku": "42551"}, [], [], [],
+        )):
+            self.integration._shopee_import_products_page_job(1, ["101", "102"])
+            self.integration._shopee_import_products_page_job(2, ["102"])
+
+        mapping_model = self.env["omni.external.mapping"]
+        for listing in ("101", "102"):
+            parent = mapping_model.search([
+                ("store_id", "=", self.integration.id), ("res_model", "=", "product.template"),
+                ("code", "=", listing),
+            ])
+            variant = mapping_model.search([
+                ("store_id", "=", self.integration.id), ("res_model", "=", "product.product"),
+                ("code", "=", f"{listing}-0"),
+            ])
+            self.assertEqual(parent.res_id, product.product_tmpl_id.id)
+            self.assertEqual(variant.res_id, product.id)
+            self.assertEqual(variant.reference, "42551")
+            self.assertEqual(variant.parent_id, parent)
+        self.assertFalse(template.product_variant_id.default_code)
 
     def test_page_job_get_product_for_import_retryable_propagates(self):
         """When get_product_for_import raises RetryableJobError inside a page job, retry metadata is preserved."""

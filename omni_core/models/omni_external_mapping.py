@@ -71,14 +71,22 @@ class OmniExternalMapping(models.Model):
         "An external code can only be mapped once per store and model.",
     )
     _res_uniq = models.UniqueIndex(
-        "(store_id, res_model, res_id)",
+        "(store_id, res_model, res_id) WHERE res_model NOT IN ('product.product', 'product.template')",
         "An Odoo record can only be mapped once per store.",
     )
-    _reference_uniq = models.UniqueIndex(
-        "(store_id, res_model, reference) "
-        "WHERE reference IS NOT NULL AND reference <> '' AND res_model = 'product.product'",
-        "Product reference (SKU) must be unique per store.",
-    )
+
+    @api.constrains("store_id", "res_model", "res_id", "reference")
+    def _check_product_reference(self):
+        mappings = self.filtered(lambda mapping: mapping.res_model == "product.product" and mapping.reference)
+        # Serialize SKU claims at the store row even under PostgreSQL repeatable read.
+        for store_id in sorted(mappings.store_id.ids):
+            self.env.cr.execute(
+                "UPDATE omni_store SET write_date = write_date WHERE id = %s", (store_id,), log_exceptions=False,
+            )
+        for mapping in mappings:
+            mapping.store_id._omni_check_reference_conflict(  # pylint: disable=protected-access
+                mapping.res_model, mapping.reference, mapping.res_id,
+            )
 
     @api.constrains("store_id", "res_model", "res_id")
     def _check_resource_company(self):

@@ -364,15 +364,15 @@ class OmniStore(models.Model):
         ))
         cr._shopee_product_warnings[self.id] = {}
 
-    def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
+    def _omni_reference_conflict_message(self, model: str, reference: str, res_id: int) -> str:
         """Shopee-specific SKU conflict message."""
         if self.channel == 'shopee':
-            del model, parent_code
+            del model, res_id
             return self.env._(
                 "Product with SKU '%(reference)s' is already mapped to another Shopee listing.",
                 reference=reference,
             )
-        return super()._omni_reference_conflict_message(model, reference, parent_code)
+        return super()._omni_reference_conflict_message(model, reference, res_id)
 
     def _omni_create_product(self, line: dict):
         """Auto-create Odoo product template, variants, and external mappings for Shopee item."""
@@ -468,7 +468,7 @@ class OmniStore(models.Model):
                         template_data.get('sku') or template_data.get('external_reference') or ''
                     ).strip()
 
-                    # 1. Validate SKUs and check reference conflicts
+                    # 1. Validate model SKUs before provisioning attributes
                     if variants_list:
                         for var in variants_list:
                             var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
@@ -476,13 +476,6 @@ class OmniStore(models.Model):
                                 raise ValidationError(
                                     self.env._('missing the external reference for model %s', var.get('id'))
                                 )
-                            self._omni_check_reference_conflict(
-                                'product.product', var_sku, parent_code=template_code
-                            )
-                    elif tmpl_sku:
-                        self._omni_check_reference_conflict(
-                            'product.product', tmpl_sku, parent_code=template_code
-                        )
 
                     # 2. Provision attributes
                     tiers = template_data.get('_shopee_tier_variations') or template_data.get('tier_variation')
@@ -491,6 +484,7 @@ class OmniStore(models.Model):
 
                     # 3. Find or Create template
                     template = self.env['product.template']._omni_from_external(self, template_code)
+                    simple_product = self.env['product.product']
                     if not template:
                         if variants_list:
                             for var in variants_list:
@@ -507,9 +501,9 @@ class OmniStore(models.Model):
                                         template = matched_p.product_tmpl_id
                                         break
                         elif tmpl_sku:
-                            matched_p = self._omni_find_product(f"{template_code}-0", tmpl_sku)
-                            if matched_p:
-                                template = matched_p.product_tmpl_id
+                            simple_product = self._omni_find_product(f"{template_code}-0", tmpl_sku)
+                            if simple_product:
+                                template = simple_product.product_tmpl_id
 
                     is_new_template = not bool(template)
                     pre_existing_variant_ids = set(template.product_variant_ids.ids) if template else set()
@@ -585,25 +579,24 @@ class OmniStore(models.Model):
                                 if val:
                                     expected_val_ids.add(val.id)
 
-                            matched_var = None
-                            for p in template.product_variant_ids:
-                                p_val_ids = {
-                                    ptav.product_attribute_value_id.id
-                                    for ptav in p.product_template_attribute_value_ids
-                                }
-                                if p_val_ids == expected_val_ids:
-                                    matched_var = p
-                                    break
-
-                            if not matched_var:
-                                var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                                if var_sku:
+                            v_id_str = str(var['id'])
+                            v_code = (
+                                v_id_str
+                                if v_id_str.startswith(f"{template_code}-")
+                                else build_product_code(template_code, var['id'])
+                            )
+                            var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
+                            matched_var = self.env['product.product']._omni_from_external(self, v_code)
+                            if matched_var not in template.product_variant_ids:
+                                matched_var = template.product_variant_ids.filtered(lambda p: p.default_code == var_sku)
+                                if len(matched_var) != 1:
                                     matched_var = template.product_variant_ids.filtered(
-                                        lambda p: p.default_code == var_sku
+                                        lambda p: set(
+                                            p.product_template_attribute_value_ids.product_attribute_value_id.ids
+                                        ) == expected_val_ids
                                     )[:1]
 
                             if matched_var:
-                                var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
                                 model_price = float(var.get('price') or 0.0)
                                 extra_price = model_price - template.list_price
                                 var_weight = float(var.get('weight') or template_data.get('weight') or 0.0)
@@ -612,12 +605,6 @@ class OmniStore(models.Model):
                                     'omni_variant_extra_price': extra_price,
                                     'weight': var_weight,
                                 })
-                                v_id_str = str(var['id'])
-                                v_code = (
-                                    v_id_str
-                                    if v_id_str.startswith(f"{template_code}-")
-                                    else build_product_code(template_code, var['id'])
-                                )
                                 variant_map[v_id_str] = matched_var
                                 variant_map[v_code] = matched_var
 
@@ -644,14 +631,19 @@ class OmniStore(models.Model):
                                 tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
                             template = self.env['product.template'].create(tmpl_vals)
                         else:
-                            if tmpl_sku and not template.default_code:
-                                template.default_code = tmpl_sku
-                            if (
-                                tmpl_sku
-                                and template.product_variant_id
-                                and not template.product_variant_id.default_code
-                            ):
-                                template.product_variant_id.default_code = tmpl_sku
+                            if not simple_product:
+                                simple_product = self.env['product.product']._omni_from_external(
+                                    self, f"{template_code}-0",
+                                ) & template.product_variant_ids
+                            if not simple_product and tmpl_sku:
+                                sku_matches = template.product_variant_ids.filtered(
+                                    lambda p: p.default_code == tmpl_sku
+                                )
+                                if len(sku_matches) == 1:
+                                    simple_product = sku_matches
+                            simple_product = simple_product or template.product_variant_id
+                            if tmpl_sku and simple_product and not simple_product.default_code:
+                                simple_product.default_code = tmpl_sku
                             write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
                             }
@@ -660,8 +652,8 @@ class OmniStore(models.Model):
                             if template_data.get('price'):
                                 write_vals['list_price'] = float(template_data['price'])
                             template.write(write_vals)
-                            if template.product_variant_id:
-                                template.product_variant_id.write({
+                            if simple_product:
+                                simple_product.write({
                                     'weight': float(template_data.get('weight') or template.weight or 0.0),
                                 })
 
@@ -759,7 +751,7 @@ class OmniStore(models.Model):
                                 ext_variants |= v_mapping
                     else:
                         v_code = f"{template_code}-0"
-                        simple_prod = template.product_variant_id or template.product_variant_ids[:1]
+                        simple_prod = simple_product or template.product_variant_id or template.product_variant_ids[:1]
                         if simple_prod:
                             v_mapping = simple_prod._omni_create_mapping(
                                 self,

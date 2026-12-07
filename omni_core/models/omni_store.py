@@ -453,29 +453,26 @@ class OmniStore(models.Model):
         record.process()
         return record
 
-    def _omni_reference_conflict_message(self, model: str, reference: str, parent_code: str) -> str:
+    def _omni_reference_conflict_message(self, model: str, reference: str, res_id: int) -> str:
         """Hook for channels to format the reference conflict error message."""
-        del model, parent_code
+        del model, res_id
         return self.env._(
             "Product with SKU '%(reference)s' is already mapped to another external listing.",
             reference=reference,
         )
 
-    def _omni_check_reference_conflict(self, model: str, reference: str, parent_code: str) -> None:
-        """Check if reference (SKU) already belongs to another listing mapping on this store."""
+    def _omni_check_reference_conflict(self, model: str, reference: str, res_id: int) -> None:
+        """Reject a product SKU mapped to a different Odoo variant on this store."""
         self.ensure_one()
-        if not reference or not str(reference).strip():
+        if model != "product.product" or not reference or not str(reference).strip():
             return
-        existing = self.env["omni.external.mapping"].search([
+        if self.env["omni.external.mapping"].sudo().search_count([
             ("store_id", "=", self.id),
             ("res_model", "=", model),
             ("reference", "=", reference),
-        ])
-        for mapping in existing:
-            parent_c = mapping.parent_id.code if mapping.parent_id else mapping.code
-            if parent_c and parent_code and parent_c != str(parent_code):
-                msg = self._omni_reference_conflict_message(model, reference, parent_code)
-                raise OmniProductNotFound(msg)
+            ("res_id", "!=", res_id),
+        ], limit=1):
+            raise OmniProductNotFound(self._omni_reference_conflict_message(model, reference, res_id))
 
     def _omni_find_product(self, code: str, sku: str | None = None):
         """Find product by external code mapping, or match uniquely by SKU and create mapping."""

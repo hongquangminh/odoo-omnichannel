@@ -104,6 +104,39 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertEqual(exported["FULL-01"][0]["qty"], 4.0)
         self.assertFalse(self.queue_rows(store))
 
+    def test_large_listing_fanout_logs_warning(self):
+        """Large listing counts warn without dropping stock updates."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Large listing fanout", "LISTING-0", qty=1, logged_at=self.clock.now)
+        for i in range(1, 21):
+            self.create_mapping(product, store, f"LISTING-{i}")
+        logger = "odoo.addons.omni_core.models.omni_store_inventory"
+        with self.assertLogs(logger, "WARNING") as warning:
+            self.run_dispatch()
+        self.assertIn("21 external mappings", warning.output[0])
+        self.assertEqual(len(FakeOmniAdapter.shared_exported_inventory[0]), 21)
+
+    def test_alias_failures_defer_once_and_preserve_refusal_alert(self):
+        """A shared row backs off once and retains the refused listing's alert."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Aliased product", "FAIL-X", qty=1, logged_at=self.clock.now)
+        for code in ("FAIL-Y", "REFUSED", "DELIVERED"):
+            self.create_mapping(product, store, code)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({
+            "FAIL-X": ("failed", "timeout"), "FAIL-Y": ("failed", "server_busy"),
+            "REFUSED": ("refused", "listing_unavailable"),
+        }))
+        self.run_dispatch()
+        row = self.queue_row(store, product)
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.last_error, "timeout")
+        self.assertIn("REFUSED", self._refused_activity(store).note)
+
+        self.clock.advance(61)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({"REFUSED": ("refused", "listing_unavailable")}))
+        self.run_dispatch()
+        self.assertFalse(self.queue_row(store, product))
+
     def test_change_sent_before_full(self):
         """A change row is selected before the full-sync rows of the same store."""
         store = self.make_eligible(self.store)
@@ -328,7 +361,7 @@ class TestInventoryDispatch(InventoryDispatchCase):
         bad = self._mapped(store, "Bad Payload", "BAD", qty=1, logged_at=self.clock.now)
         healthy = self._mapped(store, "Healthy Payload", "OK", qty=1, logged_at=self.clock.now)
         other = self._mapped(peer, "Peer Payload", "PEER", qty=1, logged_at=self.clock.now)
-        to_external = type(bad)._omni_to_external
+        to_external = type(bad)._omni_to_externals
 
         def fail_one(product, target):
             if product == bad:
@@ -336,7 +369,7 @@ class TestInventoryDispatch(InventoryDispatchCase):
             return to_external(product, target)
 
         logger = "odoo.addons.omni_core.models.omni_store_inventory"
-        with patch.object(type(bad), "_omni_to_external", fail_one), self.assertLogs(logger, "WARNING"):
+        with patch.object(type(bad), "_omni_to_externals", fail_one), self.assertLogs(logger, "WARNING"):
             self.run_dispatch()
         row = self.queue_row(store, bad)
         self.assertEqual(row.attempts, 1)
