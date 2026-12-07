@@ -393,7 +393,5 @@ class TestShopeeStore(OmniCase):
         """Shopee auth wizard is isolated to the store's company."""
         wizard = self.env['omni.shopee.auth.wizard'].create({
             'store_id': self.shopee_store.id,
-            'partner_id': '112233',
-            'partner_key': 'KEY_1122',
         })
         self.assert_company_isolated(wizard, user=self.manager_b)

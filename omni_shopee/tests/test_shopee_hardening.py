@@ -556,51 +556,6 @@ class TestShopeeTokenSession(TransactionCase):
         self.assertFalse(thread_b_result.get('mock_post_called'), "Thread B must reuse A's token without HTTP POST")
 
 
-class TestShopeeWizardTokens(TransactionCase):
-
-    def setUp(self):
-        super().setUp()
-        self.integration = self.env['omni.store'].create({
-            'name': 'Wiz',
-            'channel': 'shopee',
-            'shopee_partner_id': '1',
-            'shopee_partner_key': 'k',
-        })
-        self.integration._shopee_store_tokens({
-            'key': 'newer_access',
-            'refresh_token': 'newer_refresh',
-        })
-
-    def test_wizard_done_keeps_newer_token(self):
-        wizard = self.env['omni.shopee.auth.wizard'].create({
-            'store_id': self.integration.id,
-            'partner_id': '1',
-            'partner_key': 'k',
-            'key': 'stale_access',
-            'refresh_token': 'stale_refresh',
-            'shop_id': '9',
-            'access_granted': True,
-        })
-        wizard.save_credentials()
-        token = self.integration._shopee_ensure_token()
-        self.assertEqual(token.access_token, 'newer_access')
-        self.assertEqual(token.refresh_token, 'newer_refresh')
-        self.assertEqual(self.integration.shopee_shop_id, '9')
-
-    def test_reset_clears_tokens(self):
-        wizard = self.env['omni.shopee.auth.wizard'].create({
-            'store_id': self.integration.id,
-            'partner_id': '1',
-            'partner_key': 'k',
-        })
-        with self.enter_registry_test_mode():
-            wizard.reset_credentials()
-        token = self.integration._shopee_ensure_token()
-        self.assertFalse(token.access_token)
-        self.assertFalse(token.refresh_token)
-        self.assertFalse(token.token_expire_datetime)
-
-
 class TestShopeeOrderStatusJob(TransactionCase):
 
     def setUp(self):

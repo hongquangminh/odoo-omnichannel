@@ -2,7 +2,7 @@ id,name,model_id,group_id/id,operation,domain
 access_omni_shopee_token_manager,omni.shopee.token manager,omni.shopee.token,omni_core.group_omni_manager,r,
 omni_shopee_token_comp_rule,Omni Shopee Token multi-company,omni.shopee.token,,crud,"[('store_id.company_id', 'in', company_ids)]"
 access_omni_shopee_auth_wizard_manager,omni.shopee.auth.wizard manager,omni.shopee.auth.wizard,omni_core.group_omni_manager,crud,
-omni_shopee_auth_wizard_comp_rule,Omni Shopee Auth Wizard multi-company,omni.shopee.auth.wizard,,crud,"[('store_id.company_id', 'in', company_ids)]"
+omni_shopee_auth_wizard_comp_rule,Omni Shopee Auth Wizard multi-company,omni.shopee.auth.wizard,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_import_hold_manager,omni.shopee.import.hold manager,omni.shopee.import.hold,omni_core.group_omni_manager,r,
 omni_shopee_import_hold_comp_rule,Omni Shopee Import Hold multi-company,omni.shopee.import.hold,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_import_hold_line_manager,omni.shopee.import.hold.line manager,omni.shopee.import.hold.line,omni_core.group_omni_manager,r,

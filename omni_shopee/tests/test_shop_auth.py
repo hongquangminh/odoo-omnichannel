@@ -4,7 +4,7 @@
 """Tests for Shopee store authorization expiry check, notifications, and refresh error handling."""
 
 from datetime import timedelta
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 import requests
 
 from odoo import fields
@@ -111,24 +111,6 @@ class TestShopAuth(TransactionCase):
         self.integration._shopee_record_shop_auth(expire, user=self.env.user)
         self.assertEqual(self.integration.alert_user_ids, other)
         self.assertEqual(order_sweep.utc_ts(self.integration.shopee_auth_expire_datetime), expire)
-
-    def test_connection_test_of_the_wizard_records_the_expiry(self):
-        wizard = self.env['omni.shopee.auth.wizard'].create({
-            'store_id': self.integration.id,
-            'partner_id': '112233',
-            'partner_key': 'key_445566',
-            'api_endpoint': 'production_singapore',
-            'key': 'token',
-            'shop_id': '99999',
-        })
-        expire = self.in_days(200)
-        response = Mock(status_code=200)
-        response.json.return_value = {'response': {'shop_name': 'Shop', 'expire_time': expire}}
-        with patch('requests.get', return_value=response):
-            wizard._build_and_test_client_from_wizard()
-        self.integration.invalidate_recordset()
-        self.assertEqual(order_sweep.utc_ts(self.integration.shopee_auth_expire_datetime), expire)
-        self.assertEqual(self.integration.alert_user_ids, self.env.user)
 
     def test_activity_goes_to_the_alert_user_or_the_store_creator(self):
         self.check(self.in_days(10))

@@ -34,10 +34,11 @@
                         <field name="shopee_auth_state"/>
                     </group>
                     <group name="shopee_credentials" string="Shopee Credentials" groups="omni_core.group_omni_manager">
-                        <field name="shopee_partner_id"/>
-                        <field name="shopee_partner_key" password="True"/>
-                        <field name="shopee_push_partner_key" password="True"/>
-                        <field name="shopee_endpoint"/>
+                        <field name="channel_account_id" readonly="1"/>
+                        <field name="shopee_partner_id" readonly="channel_account_id"/>
+                        <field name="shopee_partner_key" password="True" readonly="channel_account_id"/>
+                        <field name="shopee_push_partner_key" password="True" readonly="channel_account_id"/>
+                        <field name="shopee_endpoint" readonly="channel_account_id"/>
                         <field name="shopee_shop_id"/>
                         <field name="shopee_shop_name"/>
                     </group>
@@ -74,11 +75,31 @@
         </field>
     </record>
 
+    <record id="view_omni_store_list_shopee" model="ir.ui.view">
+        <field name="name">omni.store.list.shopee</field>
+        <field name="model">omni.store</field>
+        <field name="inherit_id" ref="omni_core.view_omni_store_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <header>
+                    <button name="%(action_omni_shopee_auth_wizard)d" type="action" string="Authorize Store"
+                            display="always" groups="omni_core.group_omni_manager"/>
+                </header>
+            </xpath>
+        </field>
+    </record>
+
     <record id="view_omni_store_kanban_shopee" model="ir.ui.view">
         <field name="name">omni.store.kanban.shopee</field>
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_core.view_omni_store_kanban"/>
         <field name="arch" type="xml">
+            <xpath expr="//kanban" position="inside">
+                <header>
+                    <button name="%(action_omni_shopee_auth_wizard)d" type="action" string="Authorize Store"
+                            display="always" groups="omni_core.group_omni_manager"/>
+                </header>
+            </xpath>
             <xpath expr="//div[@name='omni_badges']" position="inside">
                 <t t-if="record.channel.raw_value == 'shopee'">
                     <field name="shopee_auth_state" widget="badge"

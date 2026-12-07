@@ -146,6 +146,20 @@ class OmniStore(models.Model):
         return stores
 
     def write(self, vals):
+        legacy_fields = vals.keys() & {
+            'shopee_partner_id', 'shopee_partner_key', 'shopee_push_partner_key', 'shopee_endpoint',
+        }
+        if legacy_fields:
+            self.check_access('write')
+            if any(
+                (store.channel_account_id or vals.get('channel_account_id'))
+                and any(
+                    (store[field] or False) != (self._fields[field].convert_to_cache(vals[field], store) or False)
+                    for field in legacy_fields
+                )
+                for store in self.sudo()
+            ):
+                raise UserError(self.env._('Edit Shopee credentials on the linked Channel Account.'))
         res = super().write(vals)
         if vals.get('channel') == 'shopee':
             for store in self:

@@ -145,22 +145,32 @@ class OmniStore(models.Model):
             )
         return None
 
+    def _shopee_clear_oauth(self):
+        self.ensure_one()
+        self._shopee_lock_oauth_tokens()
+        self._shopee_store_tokens(dict.fromkeys(const.TOKEN_SETTING_KEYS, False))
+        self.write({
+            'shopee_shop_id': False, 'shopee_shop_name': False,
+            'shopee_auth_expire_datetime': False, 'shopee_auth_checked_datetime': False,
+        })
+
+    def _shopee_lock_oauth_tokens(self):
+        # Serialize with token refresh while keeping stores and tokens in the callback transaction.
+        for store_id in sorted(self.ids):
+            self.env.cr.execute('SELECT pg_try_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
+            if not self.env.cr.fetchone()[0]:
+                raise UserError(self.env._('Shopee tokens are being refreshed. Please restart authorization.'))
+
     def action_shopee_authorize(self):
-        """Open Shopee authorization wizard with only default_store_id in context."""
+        """Open the authorization wizard for this Store."""
         self.ensure_one()
         self.check_access('write')
         if self.channel != 'shopee':
             raise UserError(self.env._('Only Shopee stores can be authorized via Shopee OAuth.'))
-        return {
-            'type': 'ir.actions.act_window',
-            'name': self.env._('Shopee Authentication'),
-            'res_model': 'omni.shopee.auth.wizard',
-            'view_mode': 'form',
-            'target': 'new',
-            'context': {
-                'default_store_id': self.id,
-            },
-        }
+        action = self.env['ir.actions.actions']._for_xml_id('omni_shopee.action_omni_shopee_auth_wizard')
+        return dict(action, context={
+            'default_store_id': self.id, 'default_channel_account_id': self.channel_account_id.id,
+        })
 
     def get_store_lang_code(self):
         """Return the configured store language code."""

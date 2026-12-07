@@ -2,551 +2,392 @@
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 # pylint: disable=missing-class-docstring,missing-function-docstring,no-name-in-module
 # pylint: disable=too-many-locals,broad-exception-caught
-"""Tests for Shopee OAuth controller."""
+"""Tests for the Shopee OAuth callback and its transaction boundaries."""
 
 from datetime import timedelta
 import hmac
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
-import requests
-from werkzeug.exceptions import BadRequest
 
-from odoo import SUPERUSER_ID, fields
-from odoo.tests.common import TransactionCase, new_test_user
+import requests
+from werkzeug.exceptions import BadRequest, Forbidden
+
+from odoo import fields
+from odoo.tests.common import HttpCase, TransactionCase, new_test_user
+from odoo.tests import tagged
 from odoo.tools import mute_logger
 
 from ..controllers.oauth import ShopeeOAuth
-from ..shopee_api import ShopeeAPIClient
 
 
 class TestShopeeOAuthController(TransactionCase):
 
-    def setUp(self):
-        super().setUp()
-        self.controller = ShopeeOAuth()
-        self.integration = self.env['omni.store'].create({
-            'name': 'Shopee Controller Test Store',
-            'channel': 'shopee',
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.Account = cls.env['omni.channel.account']
+        cls.Store = cls.env['omni.store']
+        cls.Wizard = cls.env['omni.shopee.auth.wizard']
+        cls.account = cls.Account.create({
+            'channel': 'shopee', 'partner_id': '0067', 'partner_key': 'synthetic-kéy', 'api_endpoint': 'test',
         })
-        self.wizard = self.env['omni.shopee.auth.wizard'].create({
-            'store_id': self.integration.id,
-            'partner_id': '888999',
-            'partner_key': 'key_secret_abc',
-            'api_endpoint': 'production_singapore',
-            'oauth_state': 'valid_test_state_123',
-            'oauth_state_created_at': fields.Datetime.now(),
+        cls.controller = ShopeeOAuth()
+
+    def _wizard(self, **values):
+        wizard = self.Wizard.create({'channel_account_id': self.account.id, **values})
+        wizard.start_oauth()
+        return wizard
+
+    def _store(self, **values):
+        return self.Store.create({'name': 'Synthetic Store', 'channel': 'shopee', **values})
+
+    def _callback(self, wizard, shop_id='71', **kwargs):
+        params = {'code': 'synthetic-authorization', 'shop_id': shop_id, 'state': wizard.oauth_state, **kwargs}
+        return self.controller._process_callback(wizard.env, **params)
+
+    @staticmethod
+    def _response(payload):
+        return Mock(**{'json.return_value': payload})
+
+    def _token(self, **values):
+        return self._response({
+            'response': {'access_token': 'synthetic-access', 'refresh_token': 'synthetic-refresh', **values},
         })
 
-    def test_missing_state_returns_bad_request(self):
-        with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='code123', shop_id='9988', state=None
-            )
-        self.assertIsInstance(res, BadRequest)
+    def _shop_info(self, name='Authorized shop'):
+        return self._response({'shop_name': name, 'expire_time': 1893456000})
 
-    def test_invalid_integration_returns_bad_request(self):
-        with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-            res = self.controller._process_callback(
-                self.env, 99999999, code='code123', shop_id='9988', state='valid_test_state_123'
-            )
-        self.assertIsInstance(res, BadRequest)
+    def _assert_token(self, store):
+        token = store._shopee_ensure_token()
+        self.assertEqual(token.access_token, 'synthetic-access')
+        self.assertEqual(token.refresh_token, 'synthetic-refresh')
+        self.assertTrue(token.token_expire_datetime)
 
-    def test_state_mismatch_returns_bad_request(self):
-        with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='code123', shop_id='9988', state='wrong_state'
-            )
-        self.assertIsInstance(res, BadRequest)
+    def test_missing_state_rejected(self):
+        self.assertIsInstance(self._callback(self._wizard(), state=False), BadRequest)
 
-    def test_expired_state_returns_bad_request(self):
-        self.wizard.oauth_state_created_at = fields.Datetime.now() - timedelta(minutes=15)
-        with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='code123', shop_id='9988', state='valid_test_state_123'
-            )
-        self.assertIsInstance(res, BadRequest)
+    def test_mismatched_state_rejected(self):
+        self.assertIsInstance(self._callback(self._wizard(), state='invalid-state'), BadRequest)
 
-    def test_replay_state_rejected(self):
-        # First call clears state
-        with patch('requests.post'), patch('requests.get'):
-            self.controller._process_callback(
-                self.env, self.integration.id, code=None, shop_id='9988', state='valid_test_state_123'
-            )
-        # Second call with same state must be rejected
-        with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-            res2 = self.controller._process_callback(
-                self.env, self.integration.id, code='code123', shop_id='9988', state='valid_test_state_123'
-            )
-        self.assertIsInstance(res2, BadRequest)
+    def test_expired_state_rejected(self):
+        wizard = self._wizard()
+        wizard.oauth_state_created_at -= timedelta(minutes=11)
+        self.assertIsInstance(self._callback(wizard), BadRequest)
 
-    def test_missing_code_records_error_on_wizard(self):
-        res = self.controller._process_callback(
-            self.env, self.integration.id, code=None, shop_id='9988', state='valid_test_state_123'
-        )
-        self.assertEqual(res.id, self.wizard.id)
-        self.assertFalse(res.access_granted)
-        self.assertIn('Shopee did not return an authorization code', res.error_message)
+    def test_replayed_state_rejected(self):
+        wizard = self._wizard()
+        state = wizard.oauth_state
+        self._callback(wizard, code=False)
+        self.assertFalse(wizard.oauth_state)
+        self.assertIsInstance(self._callback(wizard, state=state), BadRequest)
+
+    def test_state_user_company_and_callback_permissions(self):
+        other = self.env['res.company'].create({'name': 'Other OAuth Company'})
+        first = new_test_user(self.env, login='oauth-author', groups='omni_core.group_omni_manager')
+        second = new_test_user(self.env, login='oauth-other', groups='omni_core.group_omni_manager')
+        reader = new_test_user(self.env, login='oauth-reader', groups='omni_core.group_omni_user')
+        first.company_ids = [fields.Command.link(other.id)]
+        wizard = self.Wizard.with_user(first).create({'channel_account_id': self.account.id})
+        wizard.start_oauth()
+        state = wizard.oauth_state
+        for env in (self.env(user=second), wizard.with_company(other).env):
+            result = self.controller._process_callback(env, code='synthetic-code', shop_id='71', state=state)
+            self.assertIsInstance(result, BadRequest)
+        result = self.controller._process_callback(self.env(user=reader), state=state)
+        self.assertIsInstance(result, Forbidden)
+        self.assertEqual(wizard.oauth_state, state)
+
+    def test_missing_code_records_error_without_creating_store(self):
+        wizard = self._wizard()
+        result = self._callback(wizard, code=False)
+        self.assertIn(str(wizard.id), result)
+        self.assertIn('Shopee did not return an authorization code', wizard.error_message)
+        self.assertFalse(wizard.access_granted)
+        self.assertFalse(wizard.store_id)
 
     def test_successful_token_exchange(self):
-        self.wizard.write({'partner_id': '0888999', 'partner_key': 'test-kéy'})
-        with patch.object(ShopeeAPIClient, '_generate_sign', autospec=True,
-                          side_effect=ShopeeAPIClient._generate_sign) as signer, \
-                patch('requests.post') as mock_post, \
-                patch('requests.get') as mock_get, \
-                patch.object(type(self.wizard), '_store_tokens') as mock_store:
-            authorize_url = urlsplit(self.wizard.authorize_url)
-            authorize_params = parse_qs(authorize_url.query)
-            authorize_timestamp = authorize_params['timestamp'][0]
-            self.assertEqual(authorize_params['sign'], [hmac.digest(
-                'test-kéy'.encode(), f'0888999/api/v2/shop/auth_partner{authorize_timestamp}'.encode(), 'sha256',
-            ).hex()])
+        manager = new_test_user(self.env, login='oauth-token-manager', groups='omni_core.group_omni_manager')
+        wizard = self.Wizard.with_user(manager).create({'channel_account_id': self.account.id})
+        authorize_url = wizard.start_oauth()['url']
+        authorize_params = parse_qs(urlsplit(authorize_url).query)
+        self.assertEqual(authorize_params['sign'], [hmac.digest(
+            'synthetic-kéy'.encode(), f"0067/api/v2/shop/auth_partner{authorize_params['timestamp'][0]}".encode(),
+            'sha256',
+        ).hex()])
+        self.assertEqual(parse_qs(urlsplit(authorize_params['redirect'][0]).query), {'state': [wizard.oauth_state]})
+        with patch('requests.post', return_value=self._token()) as post, \
+                patch('requests.get', return_value=self._shop_info()) as get:
+            result = self._callback(wizard)
+        self.assertIn(str(wizard.id), result)
+        store = wizard.store_id
+        self.assertTrue(wizard.access_granted)
+        self.assertFalse(wizard.oauth_state)
+        self.assertEqual(store.channel_account_id, self.account)
+        self.assertEqual(store.state, 'draft')
+        self.assertEqual(store.shopee_shop_id, '71')
+        self.assertEqual(store.shopee_shop_name, 'Authorized shop')
+        self.assertEqual(store.alert_user_ids, manager)
+        self.assertTrue(store.shop_tz and store.lang_id and store.shopee_auth_expire_datetime)
+        self._assert_token(store)
+        token_params = post.call_args.kwargs['params']
+        shop_params = get.call_args.kwargs['params']
+        self.assertEqual(post.call_args.kwargs['json']['shop_id'], 71)
+        self.assertEqual(token_params['sign'], hmac.digest(
+            'synthetic-kéy'.encode(), f"0067/api/v2/auth/token/get{token_params['timestamp']}".encode(),
+            'sha256',
+        ).hex())
+        self.assertEqual(shop_params['sign'], hmac.digest(
+            'synthetic-kéy'.encode(),
+            (f"0067/api/v2/shop/get_shop_info{shop_params['timestamp']}synthetic-access71").encode(),
+            'sha256',
+        ).hex())
 
-            token_resp = Mock()
-            token_resp.status_code = 200
-            token_resp.json.return_value = {
-                'response': {
-                    'access_token': 'auth_token_received_123',
-                    'refresh_token': 'refresh_token_received_456',
-                    'expire_in': 14400,
-                }
-            }
-            mock_post.return_value = token_resp
+    def test_case_a_renewal_keeps_legacy_credentials(self):
+        store = self._store(shopee_shop_id='71', channel_account_id=self.account.id,
+                            shopee_partner_id='legacy-partner', shopee_partner_key='legacy-partner-key')
+        wizard = self._wizard(store_id=store.id)
+        with patch('requests.post', return_value=self._token()), \
+                patch('requests.get', return_value=self._shop_info()):
+            self._callback(wizard)
+        self.assertTrue(wizard.access_granted)
+        self.assertEqual(wizard.store_id, store)
+        self.assertEqual(store.shopee_partner_id, 'legacy-partner')
+        self.assertEqual(store.shopee_partner_key, 'legacy-partner-key')
+        self._assert_token(store)
 
-            shop_resp = Mock()
-            shop_resp.status_code = 200
-            shop_resp.json.return_value = {
-                'response': {
-                    'shop_name': 'Successfully Authorized Shop',
-                    'region': 'VN',
-                    'status': 'NORMAL',
-                }
-            }
-            mock_get.return_value = shop_resp
+    def test_case_a_can_link_store_without_shop(self):
+        store = self._store()
+        wizard = self._wizard(store_id=store.id)
+        with patch('requests.post', return_value=self._token()), \
+                patch('requests.get', return_value=self._shop_info()):
+            self._callback(wizard)
+        self.assertTrue(wizard.access_granted)
+        self.assertEqual(store.shopee_shop_id, '71')
+        self.assertEqual(store.channel_account_id, self.account)
 
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='valid_code_abc', shop_id='0554433', state='valid_test_state_123'
-            )
-            self.assertEqual(res.id, self.wizard.id)
-            self.assertTrue(res.access_granted)
-            # M7: tokens on wizard row are cleared after storing
-            self.assertFalse(res.key)
-            self.assertFalse(res.refresh_token)
-            mock_store.assert_called_once()
-            self.assertEqual(mock_store.call_args[0][0]['key'], 'auth_token_received_123')
-            self.assertEqual(mock_store.call_args[0][0]['refresh_token'], 'refresh_token_received_456')
-            self.assertEqual(res.shop_id, '0554433')
-            self.assertEqual(res.shop_name, 'Successfully Authorized Shop')
+    def test_case_b_preserves_state_and_posts_account_change(self):
+        previous = self.account.copy({'name': 'Previous account'})
+        for index, state in enumerate(('draft', 'inactive'), start=1):
+            identifier = str(index)
+            with self.subTest(state=state):
+                store = self._store(shopee_shop_id=identifier, channel_account_id=previous.id, state=state)
+                wizard = self._wizard()
+                with patch('requests.post', return_value=self._token()), \
+                        patch('requests.get', return_value=self._shop_info()):
+                    self._callback(wizard, shop_id=identifier)
+                self.assertEqual(wizard.store_id, store)
+                self.assertEqual(store.state, state)
+                self.assertEqual(store.channel_account_id, self.account)
+                self._assert_token(store)
+                messages = store.message_ids.filtered(lambda m: 'Shopee authorization linked by' in m.body)
+                self.assertEqual(len(messages), 1)
+                for item in (previous.name, self.account.name, self.env.user.name, ' UTC'):
+                    self.assertIn(item, messages.body)
 
-            token_params = mock_post.call_args.kwargs['params']
-            shop_params = mock_get.call_args.kwargs['params']
-            self.assertEqual(token_params['partner_id'], 888999)
-            self.assertEqual(shop_params['shop_id'], 554433)
-            self.assertEqual(token_params['sign'], hmac.digest(
-                'test-kéy'.encode(), f"0888999/api/v2/auth/token/get{token_params['timestamp']}".encode(), 'sha256',
-            ).hex())
-            self.assertEqual(shop_params['sign'], hmac.digest(
-                'test-kéy'.encode(),
-                (f"0888999/api/v2/shop/get_shop_info{shop_params['timestamp']}"
-                 "auth_token_received_1230554433").encode(),
-                'sha256',
-            ).hex())
-            self.assertEqual(signer.call_count, 3)
+    def test_target_store_cannot_take_existing_shop(self):
+        existing = self._store(shopee_shop_id='71')
+        target = self._store()
+        wizard = self._wizard(store_id=target.id)
+        with patch('requests.post', return_value=self._token()), patch('requests.get') as get:
+            self._callback(wizard)
+        self.assertIn(existing.name, wizard.error_message)
+        self.assertFalse(target.shopee_shop_id)
+        self.assertFalse(target._shopee_ensure_token().access_token)
+        get.assert_not_called()
 
-    @mute_logger('odoo.addons.omni_shopee.controllers.oauth')
-    def test_shop_info_connection_error_does_not_store_the_token(self):
-        secret_url = 'https://partner.shopeemobile.com/api/v2/shop/get_shop_info?access_token=SECRET_TOKEN_12345'
-        with patch('requests.post') as mock_post, patch('requests.get') as mock_get:
-            mock_post.return_value.json.return_value = {
-                'response': {'access_token': 'auth_token_received_123', 'refresh_token': 'r', 'expire_in': 14400},
-            }
-            mock_get.side_effect = requests.exceptions.ConnectionError('Failed to connect to ' + secret_url)
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='valid_code_abc', shop_id='554433', state='valid_test_state_123'
-            )
-        self.assertFalse(res.access_granted)
-        self.assertIn('ConnectionError', res.error_message)
-        self.assertNotIn('SECRET_TOKEN_12345', res.error_message)
-        self.assertNotIn('SECRET_TOKEN_12345', res.error_traceback)
+    def test_case_c_rejects_cross_company_without_disclosure(self):
+        other = self.env['res.company'].create({'name': 'Confidential company'})
+        store = self._store(shopee_shop_id='71', company_id=other.id, name='Confidential shop')
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token()), patch('requests.get') as get, \
+                self.assertLogs(self.controller.__module__, 'WARNING') as logs:
+            self._callback(wizard)
+        get.assert_not_called()
+        self.assertIn('in another company', wizard.error_message)
+        self.assertNotIn(store.name, wizard.error_message)
+        self.assertNotIn(other.name, wizard.error_message)
+        self.assertNotIn(store.name, str(logs.output))
+        self.assertFalse(store.channel_account_id)
+        self.assertFalse(store._shopee_ensure_token().access_token)
 
-    @mute_logger('odoo.addons.omni_shopee.controllers.oauth')
+    def test_multi_shop_creates_and_updates_then_redirects_to_account_stores(self):
+        previous = self.account.copy({'name': 'Previous account'})
+        existing = self._store(shopee_shop_id='71', state='inactive', channel_account_id=previous.id)
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token(shop_id_list=[71, 72, 72])) as post, \
+                patch('requests.get', side_effect=[self._shop_info(), self._shop_info(False)]) as get:
+            result = self._callback(wizard, main_account_id='99')
+        self.assertEqual(post.call_args.kwargs['json']['main_account_id'], '99')
+        self.assertNotIn('shop_id', post.call_args.kwargs['json'])
+        self.assertEqual(get.call_count, 2)
+        self.assertIn(f'/{self.account.id}/action-omni_shopee.action_channel_account_stores', result)
+        self.assertTrue(wizard.access_granted)
+        self.assertEqual(existing.state, 'inactive')
+        self.assertEqual(existing.channel_account_id, self.account)
+        created = self.Store.search([('shopee_shop_id', '=', '72')])
+        self.assertEqual(created.channel_account_id, self.account)
+        self.assertEqual(created.name, 'Shopee Shop #72')
+        self.assertEqual(created.state, 'draft')
+        for store in created | existing:
+            self._assert_token(store)
+
+    def test_multi_shop_target_renews_only_the_linked_store(self):
+        store = self._store(shopee_shop_id='72')
+        wizard = self._wizard(store_id=store.id)
+        with patch('requests.post', return_value=self._token(shop_id_list=[71, 72])), \
+                patch('requests.get', return_value=self._shop_info()) as get:
+            self._callback(wizard, main_account_id='99')
+        self.assertTrue(wizard.access_granted)
+        self.assertEqual(get.call_args.kwargs['params']['shop_id'], 72)
+        self.assertFalse(self.Store.search_count([('shopee_shop_id', '=', '71')]))
+        self._assert_token(store)
+
+    def test_multi_shop_target_requires_the_linked_shop(self):
+        store = self._store(shopee_shop_id='72')
+        wizard = self._wizard(store_id=store.id)
+        with patch('requests.post', return_value=self._token(shop_id_list=[71, 73])), patch('requests.get') as get:
+            self._callback(wizard, main_account_id='99')
+        get.assert_not_called()
+        self.assertIn('did not authorize the shop linked to this Store', wizard.error_message)
+        self.assertFalse(store.channel_account_id)
+        self.assertFalse(store._shopee_ensure_token().access_token)
+
+    def test_multi_shop_rejects_entire_batch_with_a_cross_company_shop(self):
+        other = self.env['res.company'].create({'name': 'Other shop owner'})
+        self._store(shopee_shop_id='72', company_id=other.id)
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token(shop_id_list=[71, 72])), \
+                patch('requests.get') as get, self.assertLogs(self.controller.__module__, 'WARNING') as logs:
+            self._callback(wizard, main_account_id='99')
+        self.assertIn('cross-company shop link', str(logs.output))
+        self.assertIn('in another company', wizard.error_message)
+        self.assertFalse(wizard.access_granted)
+        self.assertFalse(self.Store.search_count([('shopee_shop_id', '=', '71')]))
+        get.assert_not_called()
+
+    def test_multi_shop_rolls_back_earlier_stores_and_tokens_on_api_failure(self):
+        store = self._store(shopee_shop_id='71')
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token(shop_id_list=[71, 72])), \
+                patch('requests.get', side_effect=[self._shop_info(), requests.HTTPError('synthetic-secret-url')]):
+            self._callback(wizard, main_account_id='99')
+        self.assertIn('HTTPError', wizard.error_message)
+        self.assertNotIn('synthetic-secret-url', wizard.error_message)
+        self.assertFalse(wizard.access_granted)
+        self.assertFalse(store.channel_account_id)
+        self.assertFalse(store._shopee_ensure_token().access_token)
+        self.assertFalse(self.Store.search_count([('shopee_shop_id', '=', '72')]))
+
     def test_token_exchange_error_does_not_leak_sensitive_url(self):
-        secret_url = (
-            'https://partner.shopeemobile.com/api/v2/public/auth/token/create'
-            '?partner_id=123&sign=SECRET_SIGN_999'
-        )
-        with patch('requests.post') as mock_post:
-            mock_resp = Mock(status_code=403, url=secret_url)
-            mock_post.side_effect = requests.exceptions.HTTPError(
-                f'403 Client Error for url: {secret_url}',
-                response=mock_resp,
-            )
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='valid_code_abc', shop_id='554433', state='valid_test_state_123'
-            )
-        self.assertFalse(res.access_granted)
-        self.assertNotIn('SECRET_SIGN_999', res.error_message)
-        self.assertNotIn('SECRET_SIGN_999', res.error_traceback)
-        self.assertNotIn('sign=', res.error_traceback)
+        wizard = self._wizard()
+        with patch('requests.post', side_effect=requests.HTTPError('https://example.invalid/sign=secret-sign')):
+            self._callback(wizard)
+        self.assertIn('HTTPError', wizard.error_message)
+        self.assertNotIn('secret-sign', wizard.error_message)
+        self.assertFalse(wizard.store_id)
 
-    @mute_logger('odoo.addons.omni_shopee.controllers.oauth')
-    def test_shop_info_http_403_error_does_not_leak_access_token(self):
-        fake_secret = 'SECRET_TOKEN_XYZ_403'
-        secret_url = f'https://partner.shopeemobile.com/api/v2/shop/get_shop_info?access_token={fake_secret}'
-        with patch('requests.post') as mock_post, patch('requests.get') as mock_get:
-            mock_post.return_value.json.return_value = {
-                'response': {'access_token': fake_secret, 'refresh_token': 'r', 'expire_in': 14400},
-            }
-            mock_resp = Mock(
-                status_code=403,
-                text='{"error": "error_auth", "message": "Invalid access_token."}',
-                url=secret_url,
-            )
-            mock_get.side_effect = requests.exceptions.HTTPError(
-                f'403 Client Error: Forbidden for url: {secret_url}',
-                response=mock_resp,
-            )
-            res = self.controller._process_callback(
-                self.env, self.integration.id, code='valid_code_abc', shop_id='554433', state='valid_test_state_123'
-            )
-        self.assertFalse(res.access_granted)
-        self.assertNotIn(fake_secret, res.error_message)
-        self.assertNotIn(fake_secret, res.error_traceback)
+    def test_shop_info_connection_error_hides_the_sensitive_url(self):
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token()), patch(
+            'requests.get', side_effect=requests.ConnectionError('https://example.invalid/access_token=secret-value'),
+        ):
+            self._callback(wizard)
+        self.assertIn('ConnectionError', wizard.error_message)
+        self.assertNotIn('secret-value', wizard.error_message)
+        self.assertFalse(wizard.store_id)
 
-    def test_callback_as_superuser_alerts_the_user_who_started_the_connection(self):
-        alert_user = new_test_user(self.env, login='shopee_oauth_alert', groups='base.group_user')
-        self.env.cr.execute(
-            "UPDATE omni_shopee_auth_wizard SET create_uid=%s WHERE id=%s",
-            (alert_user.id, self.wizard.id),
-        )
-        self.wizard.invalidate_recordset()
+    def test_missing_token_does_not_create_store(self):
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._response({'expire_in': 10})):
+            self._callback(wizard)
+        self.assertIn('did not return an access token', wizard.error_message)
+        self.assertFalse(wizard.store_id)
 
-        with patch('requests.post') as mock_post, patch('requests.get') as mock_get:
-            token_resp = Mock()
-            token_resp.status_code = 200
-            token_resp.json.return_value = {
-                'response': {
-                    'access_token': 'auth_token_received_123',
-                    'refresh_token': 'refresh_token_received_456',
-                    'expire_in': 14400,
-                }
-            }
-            mock_post.return_value = token_resp
+    def test_multi_shop_missing_list_does_not_create_store(self):
+        wizard = self._wizard()
+        with patch('requests.post', return_value=self._token()), patch('requests.get') as get:
+            self._callback(wizard, main_account_id='99')
+        get.assert_not_called()
+        self.assertIn('did not return any authorized shops', wizard.error_message)
+        self.assertFalse(wizard.store_id)
 
-            shop_resp = Mock()
-            shop_resp.status_code = 200
-            shop_resp.json.return_value = {
-                'response': {
-                    'shop_name': 'Successfully Authorized Shop',
-                    'region': 'VN',
-                    'status': 'NORMAL',
-                    'expire_time': 1893456000,
-                }
-            }
-            mock_get.return_value = shop_resp
+    def test_renewal_refuses_to_replace_shop_with_an_unbound_identifier(self):
+        store = self._store(shopee_shop_id='72')
+        wizard = self._wizard(store_id=store.id)
+        with patch('requests.post', return_value=self._token()), patch('requests.get') as get:
+            self._callback(wizard)
+        get.assert_not_called()
+        self.assertIn('did not authorize the shop linked to this Store', wizard.error_message)
+        self.assertEqual(store.shopee_shop_id, '72')
 
-            self.controller._process_callback(
-                self.env(user=SUPERUSER_ID),
-                self.integration.id,
-                code='valid_code_abc',
-                shop_id='554433',
-                state='valid_test_state_123',
-            )
-
-        self.assertEqual(self.integration.alert_user_ids, alert_user)
-        self.assertFalse(self.wizard.key, "Wizard access token must be cleared after storing")
-        self.assertFalse(self.wizard.refresh_token, "Wizard refresh token must be cleared after storing")
-
-    def test_failed_token_exchange_logs_and_sets_error(self):
-        with patch('requests.post', side_effect=Exception('Connection error')):
-            with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
-                res = self.controller._process_callback(
-                    self.env, self.integration.id, code='valid_code_abc', shop_id='554433', state='valid_test_state_123'
-                )
-            self.assertEqual(res.id, self.wizard.id)
-            self.assertFalse(res.access_granted)
-            self.assertIn('Exception', res.error_message)
-            self.assertTrue(any('Shopee OAuth token exchange failed for store' in log for log in cm.output))
-
-    def test_controller_route_registered(self):
-        self.assertTrue(hasattr(ShopeeOAuth, 'shopee_oauth_callback'))
-        self.assertTrue(callable(ShopeeOAuth.shopee_oauth_callback))
-
-    def test_business_error_message_does_not_leak_secret(self):
-        fake_secret = 'FAKE_AUTH_CODE_AND_TOKEN_123'
-        error_json = {
-            'error': 'error_auth',
-            'message': f'Invalid authorization {fake_secret}',
-            'request_id': 'req_safe_999',
-        }
-        with patch('requests.post') as mock_post:
-            mock_post.return_value = Mock(status_code=200, json=lambda: error_json)
-            with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
-                res = self.controller._process_callback(
-                    self.env, self.integration.id, code='code123', shop_id='9988', state='valid_test_state_123'
-                )
-        self.assertFalse(res.access_granted)
-        self.assertNotIn(fake_secret, res.error_message)
-        self.assertNotIn(fake_secret, res.error_traceback)
-        for log in cm.output:
-            self.assertNotIn(fake_secret, log)
-        self.assertIn('error_auth', res.error_message)
-        self.assertIn('req_safe_999', res.error_message)
-
-    def test_callback_never_echoes_code_in_logs_or_response(self):
-        secret_code = 'SUPER_SECRET_AUTH_CODE_7788'
-        with patch('requests.post', side_effect=Exception('Connection aborted')):
-            with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
-                res = self.controller._process_callback(
-                    self.env, self.integration.id, code=secret_code, shop_id='9988', state='valid_test_state_123'
-                )
-        self.assertFalse(res.access_granted)
-        self.assertNotIn(secret_code, res.error_message)
-        self.assertNotIn(secret_code, res.error_traceback)
-        for log in cm.output:
-            self.assertNotIn(secret_code, log)
+    def test_provider_error_fields_do_not_leak_secrets(self):
+        wizard = self._wizard()
+        payload = {'error': 'secret-error', 'message': 'secret-message', 'request_id': 'secret-request-id'}
+        with patch('requests.post', return_value=self._response(payload)):
+            self._callback(wizard)
+        self.assertIn('Shopee rejected the authorization request', wizard.error_message)
+        self.assertNotIn('secret-', wizard.error_message)
+        self.assertFalse(wizard.store_id)
 
     def test_atomic_state_claim_two_cursors(self):
-        setup_cr = self.registry.cursor()
-        self.addCleanup(setup_cr.close)
-        setup_env = self.env(cr=setup_cr)
-        store = setup_env['omni.store'].create({
-            'name': 'Atomic Claim Store',
-            'channel': 'shopee',
-            'shopee_partner_id': '9090',
-            'shopee_partner_key': 'KEY_9090',
-            'shopee_shop_id': '88223344',
-        })
-        wizard = setup_env['omni.shopee.auth.wizard'].create({
-            'store_id': store.id,
-            'partner_id': '9090',
-            'partner_key': 'KEY_9090',
-            'api_endpoint': 'production_singapore',
-            'oauth_state': 'atomic_state_claim_token_123',
-            'oauth_state_created_at': fields.Datetime.now(),
-        })
-        setup_cr.commit()
-        store_id = store.id
-        wizard_id = wizard.id
+        with self.registry.cursor() as setup_cr:
+            setup_env = self.env(cr=setup_cr)
+            account = setup_env['omni.channel.account'].create({
+                'channel': 'shopee', 'partner_id': '79', 'partner_key': 'synthetic-concurrent', 'api_endpoint': 'test',
+            })
+            wizard = setup_env['omni.shopee.auth.wizard'].create({'channel_account_id': account.id})
+            wizard.start_oauth()
+            wizard_id, account_id, state = wizard.id, account.id, wizard.oauth_state
+            setup_cr.commit()
 
-        def cleanup_atomic_test():
-            clean_cr = self.registry.cursor()
-            self.addCleanup(clean_cr.close)
-            clean_env = self.env(cr=clean_cr)
-            w = clean_env['omni.shopee.auth.wizard'].browse(wizard_id)
-            if w.exists():
-                w.unlink()
-            s = clean_env['omni.store'].browse(store_id)
-            if s.exists():
-                s.unlink()
-            clean_cr.commit()
-        self.addCleanup(cleanup_atomic_test)
+        def cleanup():
+            with self.registry.cursor() as cr:
+                env = self.env(cr=cr)
+                env['omni.shopee.auth.wizard'].browse(wizard_id).unlink()
+                env['omni.channel.account'].browse(account_id).unlink()
 
-        cr_a = self.registry.cursor()
-        self.addCleanup(cr_a.close)
-        env_a = self.env(cr=cr_a)
-
-        cr_b = self.registry.cursor()
-        self.addCleanup(cr_b.close)
-        env_b = self.env(cr=cr_b)
-
-        token_mock = Mock(status_code=200)
-        token_mock.json.return_value = {
-            'response': {'access_token': 'new_acc', 'refresh_token': 'new_ref', 'expire_in': 14400}
-        }
-        shop_mock = Mock(status_code=200)
-        shop_mock.json.return_value = {'response': {'shop_name': 'Atomic Shop'}}
-
-        with patch('requests.post', return_value=token_mock) as mock_post, \
-                patch('requests.get', return_value=shop_mock):
-            res_a = self.controller._process_callback(
-                env_a, store_id, code='code_a', shop_id='88223344', state='atomic_state_claim_token_123'
-            )
-            self.assertTrue(res_a.access_granted)
-            self.assertEqual(mock_post.call_count, 1)
-
-            with mute_logger('odoo.sql_db'), \
-                    self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING') as cm:
-                res_b = self.controller._process_callback(
-                    env_b, store_id, code='code_b', shop_id='88223344', state='atomic_state_claim_token_123'
-                )
-            self.assertIsInstance(res_b, BadRequest)
-            self.assertEqual(mock_post.call_count, 1)
-            self.assertTrue(any('is invalid' in log for log in cm.output))
-
+        self.addCleanup(cleanup)
+        with self.registry.cursor() as cr_a, self.registry.cursor() as cr_b, mute_logger('odoo.sql_db'):
+            env_a, env_b = self.env(cr=cr_a), self.env(cr=cr_b)
+            first = self.controller._process_callback(env_a, state=state)
+            self.assertIn(str(wizard_id), first)
+            self.assertIsInstance(self.controller._process_callback(env_b, state=state), BadRequest)
             cr_a.commit()
             cr_b.rollback()
+            self.assertIsInstance(self.controller._process_callback(env_b, state=state), BadRequest)
 
-            with self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='WARNING'):
-                res_b2 = self.controller._process_callback(
-                    env_b, store_id, code='code_b', shop_id='88223344', state='atomic_state_claim_token_123'
-                )
-            self.assertIsInstance(res_b2, BadRequest)
-            self.assertEqual(mock_post.call_count, 1)
 
-    def test_wizard_token_session_persists_across_save_credentials_rollback(self):
-        setup_cr = self.registry.cursor()
-        self.addCleanup(setup_cr.close)
-        setup_env = self.env(cr=setup_cr)
+@tagged('post_install', '-at_install')
+class TestShopeeOAuthHttp(HttpCase):
+    """HTTP entry point restores the selected Odoo company on redirect."""
 
-        store_existing = setup_env['omni.store'].create({
-            'name': 'Existing Store For Dup',
-            'channel': 'shopee',
-            'shopee_partner_id': '8881',
-            'shopee_partner_key': 'KEY_8881',
-            'shopee_shop_id': '88776655',
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.other = cls.env['res.company'].create({'name': 'Selected OAuth Company'})
+        cls.manager = new_test_user(cls.env, login='http-oauth-manager', groups='omni_core.group_omni_manager')
+        cls.reader = new_test_user(cls.env, login='http-oauth-reader', groups='omni_core.group_omni_user')
+        cls.manager.company_ids = [fields.Command.link(cls.other.id)]
+        company_env = cls.env['omni.channel.account'].with_user(cls.manager).with_company(cls.other).env
+        cls.account = company_env['omni.channel.account'].create({
+            'channel': 'shopee', 'api_endpoint': 'test', 'partner_id': '81', 'partner_key': 'synthetic-http-key',
         })
-        store_target = setup_env['omni.store'].create({
-            'name': 'Target Store For Rollback',
-            'channel': 'shopee',
-            'shopee_partner_id': '8882',
-            'shopee_partner_key': 'KEY_8882',
-        })
-        wizard = setup_env['omni.shopee.auth.wizard'].create({
-            'store_id': store_target.id,
-            'partner_id': '8882',
-            'partner_key': 'KEY_8882',
-            'api_endpoint': 'production_singapore',
-            'oauth_state': 'rollback_token_state_xyz',
-            'oauth_state_created_at': fields.Datetime.now(),
-        })
-        setup_cr.commit()
-        store_target_id = store_target.id
-        store_existing_id = store_existing.id
-        wizard_id = wizard.id
+        cls.wizard = company_env['omni.shopee.auth.wizard'].create({'channel_account_id': cls.account.id})
 
-        def cleanup_rollback_test():
-            clean_cr = self.registry.cursor()
-            self.addCleanup(clean_cr.close)
-            clean_env = self.env(cr=clean_cr)
-            w = clean_env['omni.shopee.auth.wizard'].browse(wizard_id)
-            if w.exists():
-                w.unlink()
-            st = clean_env['omni.store'].browse(store_target_id)
-            if st.exists():
-                st.unlink()
-            se = clean_env['omni.store'].browse(store_existing_id)
-            if se.exists():
-                se.unlink()
-            clean_cr.commit()
-        self.addCleanup(cleanup_rollback_test)
-
-        cr_test = self.registry.cursor()
-        self.addCleanup(cr_test.close)
-        env_test = self.env(cr=cr_test)
-
-        token_mock = Mock(status_code=200)
-        token_mock.json.return_value = {
-            'response': {
-                'access_token': 'PERSISTED_NEW_ACCESS_TOKEN',
-                'refresh_token': 'PERSISTED_NEW_REFRESH_TOKEN',
-                'expire_in': 14400,
-            }
-        }
-        shop_mock = Mock(status_code=200)
-        shop_mock.json.return_value = {'response': {'shop_name': 'Dup Shop'}}
-
-        with patch('requests.post', return_value=token_mock), \
-                patch('requests.get', return_value=shop_mock), \
-                mute_logger('odoo.sql_db'), \
-                self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
-            res = self.controller._process_callback(
-                env_test,
-                store_target_id,
-                code='code123',
-                shop_id='88776655',
-                state='rollback_token_state_xyz',
-            )
-            env_test.flush_all()
-
-        self.assertFalse(res.access_granted)
-        self.assertIn('already connected to another store', res.error_message)
-        self.assertTrue(any('already connected to another store' in log for log in cm.output))
-
-        verify_cr = self.registry.cursor()
-        self.addCleanup(verify_cr.close)
-        verify_env = self.env(cr=verify_cr)
-        store_after = verify_env['omni.store'].browse(store_target_id)
-        token_after = verify_env['omni.shopee.token'].sudo().search([('store_id', '=', store_target_id)], limit=1)
-
-        self.assertFalse(store_after.shopee_shop_id)
-        self.assertFalse(token_after.access_token)
-        self.assertFalse(token_after.refresh_token)
-
-    def test_cross_company_duplicate_shop_rejected_without_leaking_store_name(self):
-        """Cross-company regression:
-        Manager in Company A authorizes shop_id bound to Store in Company B;
-        rejected before token storage; B's store name appears nowhere in error or logs;
-        wizard has no token left.
-        """
-        company_a = self.env['res.company'].create({'name': 'Company A OAuth'})
-        company_b = self.env['res.company'].create({'name': 'Company B OAuth'})
-        manager_a = new_test_user(
-            self.env,
-            login='manager_a_oauth',
-            groups='omni_core.group_omni_manager',
-            company_id=company_a.id,
-            company_ids=[fields.Command.set([company_a.id])],
+    def test_http_callback_rejects_wrong_company_and_accepts_selected_company(self):
+        self.wizard.start_oauth()
+        state = self.wizard.oauth_state
+        self.authenticate(self.manager.login, self.manager.login)
+        path = f'/omni/shopee/oauth/callback?state={state}'
+        self.opener.cookies.set('cids', str(self.manager.company_id.id))
+        self.assertEqual(self.url_open(path, allow_redirects=False).status_code, 400)
+        self.opener.cookies.set('cids', f'{self.other.id}-{self.manager.company_id.id}')
+        response = self.url_open(path, allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertIn(
+            f'/action-omni_shopee.action_omni_shopee_auth_wizard/{self.wizard.id}', response.headers['Location'],
         )
 
-        secret_store_name = 'Confidential Store Company B 999'
-        self.env['omni.store'].sudo().create({
-            'name': secret_store_name,
-            'channel': 'shopee',
-            'company_id': company_b.id,
-            'shopee_partner_id': '5001',
-            'shopee_partner_key': 'KEY_5001',
-            'shopee_shop_id': '99112233',
-        })
-
-        store_a = self.env['omni.store'].sudo().create({
-            'name': 'Store Company A',
-            'channel': 'shopee',
-            'company_id': company_a.id,
-            'shopee_partner_id': '5002',
-            'shopee_partner_key': 'KEY_5002',
-        })
-        wizard_a = self.env['omni.shopee.auth.wizard'].sudo().create({
-            'store_id': store_a.id,
-            'partner_id': '5002',
-            'partner_key': 'KEY_5002',
-            'api_endpoint': 'production_singapore',
-            'oauth_state': 'cross_company_oauth_state_123',
-            'oauth_state_created_at': fields.Datetime.now(),
-        })
-
-        env_a = self.env(user=manager_a, context=dict(self.env.context, allowed_company_ids=[company_a.id]))
-
-        token_mock = Mock(status_code=200)
-        token_mock.json.return_value = {
-            'response': {
-                'access_token': 'SECRET_OAUTH_TOKEN_NEVER_SAVED',
-                'refresh_token': 'SECRET_REFRESH_NEVER_SAVED',
-                'expire_in': 14400,
-            }
-        }
-        shop_mock = Mock(status_code=200)
-        shop_mock.json.return_value = {'response': {'shop_name': 'Shop In B'}}
-
-        with patch('requests.post', return_value=token_mock), \
-                patch('requests.get', return_value=shop_mock), \
-                self.assertLogs('odoo.addons.omni_shopee.controllers.oauth', level='ERROR') as cm:
-            res = self.controller._process_callback(
-                env_a,
-                store_a.id,
-                code='code_cross_a',
-                shop_id='99112233',
-                state='cross_company_oauth_state_123',
-            )
-
-        self.assertFalse(res.access_granted)
-        self.assertEqual(res.error_message, 'This Shopee shop is already connected to another store.')
-        self.assertNotIn(secret_store_name, res.error_message)
-        self.assertNotIn(secret_store_name, res.error_traceback or '')
-        for log_line in cm.output:
-            self.assertNotIn(secret_store_name, log_line)
-        self.assertFalse(res.key)
-        self.assertFalse(res.refresh_token)
-        self.assertFalse(wizard_a.key)
-        self.assertFalse(wizard_a.refresh_token)
-        token_rec = self.env['omni.shopee.token'].sudo().search([('store_id', '=', store_a.id)], limit=1)
-        self.assertFalse(token_rec.access_token)
+    def test_http_callback_forbids_users_without_manager_group(self):
+        self.authenticate(self.reader.login, self.reader.login)
+        self.assertEqual(self.url_open('/omni/shopee/oauth/callback', allow_redirects=False).status_code, 403)
