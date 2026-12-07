@@ -1547,3 +1547,36 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
 
         res = self.integration.with_user(omni_manager).action_shopee_import_products()
         self.assertEqual(res.get('tag'), 'display_notification')
+
+    def test_omni_manager_imports_products_without_direct_product_create_group(self):
+        user = self.env['res.users'].create({
+            'name': 'Shopee Import Administrator',
+            'login': 'shopee_import_administrator',
+            'company_id': self.integration.company_id.id,
+            'company_ids': [(6, 0, [self.integration.company_id.id])],
+            'group_ids': [(6, 0, [
+                self.env.ref(xmlid).id for xmlid in (
+                    'omni_core.group_omni_manager',
+                    'sales_team.group_sale_manager',
+                    'stock.group_stock_manager',
+                )
+            ])],
+        })
+        self.assertNotIn(self.env.ref('product.group_product_manager'), user.group_ids)
+        with patch.object(ShopeeAPIClient, 'get_product_template_ids', return_value=['5001', '3001']), \
+                patch.object(ShopeeAPIClient, 'get_item_base_info',
+                             return_value={'item_list': [SIMPLE_ITEM, VARIANT_ITEM]}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=VARIANT_MODELS), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+            store = self.integration.with_user(user)
+            store.action_shopee_import_products()
+            jobs = self.env['queue.job']
+            identity = f'omni-shopee-import-products-{store.id}'
+            for key in (identity, f'{identity}-page-1'):
+                job = jobs.search([('identity_key', '=', key)])
+                self.assertEqual(job.user_id, user)
+                Job.load(self.env, job.uuid).perform()
+
+        variants = self.env['product.product'].with_user(user)
+        for code in ('5001-0', '3001-9001', '3001-9002'):
+            self.assertEqual(variants._omni_from_external(store, code).create_uid, user)

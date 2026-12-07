@@ -147,7 +147,7 @@ class TestStoreDefaultProducts(TransactionCase):
             env["omni.store"].browse(store_id).exists().unlink()
             env["product.template"].browse(template_ids).exists().unlink()
 
-    def test_10_manager_can_read_but_only_create_products_through_store(self):
+    def test_10_manager_can_manage_products_and_create_store_defaults(self):
         tax = self._tax()
         product = self.env["product.product"].create({"name": "Readable Service", "type": "service"})
         manager = self.env["res.users"].create({
@@ -158,10 +158,19 @@ class TestStoreDefaultProducts(TransactionCase):
         taxes = self.env["account.tax"].with_user(manager)
         self.assertEqual(products.search([("id", "=", product.id)]).name, product.name)
         self.assertEqual(taxes.search([("id", "=", tax.id)]).name, tax.name)
+        direct_product = products.create({"name": "Direct Create"})
+        direct_product.write({"name": "Direct Write"})
+        self.assertEqual(direct_product.name, "Direct Write")
+
+        reader = self.env["res.users"].create({
+            "name": "Default Products Reader", "login": "default_products_reader",
+            "group_ids": [Command.set([self.env.ref("omni_core.group_omni_user").id])],
+        })
         with self.assertRaises(AccessError):
-            products.create({"name": "Direct Create"})
+            products.with_user(reader).create({"name": "Direct Create"})
         with self.assertRaises(AccessError):
-            products.browse(product.id).write({"name": "Direct Write"})
+            direct_product.with_user(reader).write({"name": "Direct Write"})
+
         store = self.env["omni.store"].with_user(manager).create({"name": "Manager Store"})
         for field, code in _PRODUCT_CODES.items():
             self.assertEqual(store[field].default_code, code)
