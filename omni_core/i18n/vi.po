@@ -1976,3 +1976,20 @@ msgstr "Kết nối"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
 msgid "Credentials"
 msgstr "Thông tin xác thực"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__triggered_by_id
+msgid "Triggered By"
+msgstr "Người kích hoạt"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Only Omnichannel users can start a manual order import."
+msgstr "Chỉ người dùng Omnichannel mới có thể nhập đơn thủ công."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Store \"%s\": configure a synchronization user on the order import scheduled action."
+msgstr "Cửa hàng \"%s\": hãy cấu hình người dùng đồng bộ cho tác vụ nhập đơn theo lịch."

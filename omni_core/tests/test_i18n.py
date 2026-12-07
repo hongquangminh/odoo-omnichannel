@@ -24,6 +24,15 @@ class TestVietnamese(TransactionCase):
         with self.assertRaises(UserError) as caught:
             store.action_omni_import_orders_now()
         self.assertEqual(str(caught.exception), 'Chức năng nhập đơn chưa được bật cho cửa hàng "I18N Store".')
+        store._omni_link_cron(self.env["ir.cron"])
+        with self.assertRaises(UserError) as caught:
+            store.action_omni_import_orders_now()
+        self.assertEqual(
+            str(caught.exception),
+            'Cửa hàng "I18N Store": hãy cấu hình người dùng đồng bộ cho tác vụ nhập đơn theo lịch.',
+        )
+        fields = self.env["omni.import.run"].fields_get(["triggered_by_id"])
+        self.assertEqual(fields["triggered_by_id"]["string"], "Người kích hoạt")
 
     def test_vietnamese_default_product_activity(self):
         self.env.company.account_sale_tax_id = False

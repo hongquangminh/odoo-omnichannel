@@ -7,6 +7,7 @@
             <list string="Import Runs" create="false" edit="false" delete="false">
                 <field name="id"/>
                 <field name="store_id"/>
+                <field name="triggered_by_id"/>
                 <field name="state" widget="badge"
                        decoration-info="state == 'running'"
                        decoration-success="state == 'done'"
@@ -39,6 +40,7 @@
                     <group>
                         <group>
                             <field name="store_id" readonly="1"/>
+                            <field name="triggered_by_id" readonly="1"/>
                             <field name="seq" readonly="1"/>
                             <field name="cursor" readonly="1"/>
                             <field name="orders_seen" readonly="1"/>

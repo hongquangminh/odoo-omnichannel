@@ -147,16 +147,18 @@ class OmniStore(models.Model):
             ("date_started", ">=", recent),
         ], limit=1))
 
-    def _omni_receive_orders_start(self):
-        """Entrypoint for scheduled import run."""
+    def _omni_receive_orders_start(self, *, sync_user=None):
+        """Start a scheduled or manual import run."""
         self.ensure_one()
         if not self.is_order_import_enabled:
             return False
         if self._omni_receive_orders_run_in_progress():
             return True
-        run = self._omni_import_open_run()
+        run = self._omni_import_open_run(triggered_by_id=self.env.uid if sync_user else False)
         if not run:
             return True
+        if sync_user:
+            run = run.with_user(sync_user)
         job = run.with_company(self.company_id).with_delay(
             channel=f"root.{self.channel}",
             identity_key=f"omni-receive-orders-{self.id}",
@@ -164,7 +166,7 @@ class OmniStore(models.Model):
         return job.db_record() if hasattr(job, "db_record") else job
 
     @api.private
-    def _omni_import_open_run(self):
+    def _omni_import_open_run(self, *, triggered_by_id=False):
         """Open a new import run, superseding any currently running runs."""
         self.ensure_one()
         self.sudo(False).check_access("read")
@@ -213,6 +215,7 @@ class OmniStore(models.Model):
         now = fields.Datetime.now()
         run = run_model.create({
             "store_id": self.id,
+            "triggered_by_id": triggered_by_id,
             "state": "running",
             "seq": 1,
             "cursor": False,
@@ -291,11 +294,22 @@ class OmniStore(models.Model):
         """Queue an asynchronous order import run for this store."""
         self.ensure_one()
         self.check_access("read")
+        if not self.env.su and not self.env.user.has_group("omni_core.group_omni_user"):
+            raise AccessError(self.env._("Only Omnichannel users can start a manual order import."))
+        # Cron configuration is private to administrators.
+        sync_user = self.receive_orders_cron_id.sudo().user_id
+        if not sync_user:
+            raise UserError(
+                self.env._('Store "%s": configure a synchronization user on the order import scheduled action.',
+                           self.name)
+            )
         if not self.is_order_import_enabled:
             raise UserError(
                 self.env._('Order import is not enabled for store "%s".', self.name)
             )
-        job = self._omni_receive_orders_start()
+        # Do not carry caller-supplied context into the sync user's jobs.
+        store = self.with_context({}, allowed_company_ids=[self.company_id.id])
+        job = store._omni_receive_orders_start(sync_user=sync_user)
         if job is True:
             raise UserError(
                 self.env._('Store "%s": an order import is already running in the background; wait for it to '

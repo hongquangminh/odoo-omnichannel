@@ -1266,6 +1266,12 @@ msgid "Only Omnichannel Managers can deactivate a store."
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid "Only Omnichannel users can start a manual order import."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.ui.menu,name:omni_core.menu_omni_operations
 msgid "Operations"
 msgstr ""
@@ -1706,6 +1712,14 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/omni_store_receive.py:0
+msgid ""
+"Store \"%s\": configure a synchronization user on the order import scheduled"
+" action."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/omni_store_order.py:0
 msgid "Store %(store)s has no discount product configured."
 msgstr ""
@@ -1801,6 +1815,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_import_run__triggered_by_id
+msgid "Triggered By"
 msgstr ""
 
 #. module: omni_core
