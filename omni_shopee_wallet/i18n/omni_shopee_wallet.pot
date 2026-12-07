@@ -21,8 +21,9 @@ msgstr ""
 msgid ""
 "%(count)s payments of the wallet journal since %(start)s go through an "
 "account different from the default account (earlier configuration): choose a"
-" start date after the configuration change, or move that balance to the "
-"default account."
+" start date after the configuration change, or set the wallet journal's "
+"incoming and outgoing payment accounts to its default account, then cancel "
+"and repost those payments."
 msgstr ""
 
 #. module: omni_shopee_wallet

@@ -22,12 +22,15 @@ msgstr ""
 msgid ""
 "%(count)s payments of the wallet journal since %(start)s go through an "
 "account different from the default account (earlier configuration): choose a"
-" start date after the configuration change, or move that balance to the "
-"default account."
+" start date after the configuration change, or set the wallet journal's "
+"incoming and outgoing payment accounts to its default account, then cancel "
+"and repost those payments."
 msgstr ""
 "%(count)s khoản thanh toán của sổ nhật ký ví từ %(start)s đang đi qua tài "
 "khoản khác tài khoản mặc định (cấu hình trước đây): hãy chọn ngày bắt đầu "
-"sau lần đổi cấu hình, hoặc chuyển số dư đó về tài khoản mặc định."
+"sau lần đổi cấu hình, hoặc đặt tài khoản thanh toán đến và đi của sổ nhật ký "
+"ví về tài khoản mặc định của nhật ký, rồi hủy và hạch toán lại các khoản "
+"thanh toán đó."
 
 #. module: omni_shopee_wallet
 #. odoo-python

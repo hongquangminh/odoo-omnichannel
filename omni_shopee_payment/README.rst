@@ -14,8 +14,11 @@ Required deployment checklist
    Legacy Orders Review is not ported because slice 2 has no migration/backfill.
    Steps 4–6 are new guidance for cron permissions and slice 2 deployment.
 
-1. Create a **Shopee Wallet** bank journal. Every inbound/outbound payment
-   method needs ``payment_account_id`` (outstanding). Configure the Shopee vendor,
+1. Create a **Shopee Wallet** bank journal. Before running slice 2 escrow,
+   set the journal's Incoming Payments and Outgoing Payments accounts
+   (``payment_account_id`` on each payment method) to the journal's default
+   account (``1122`` in the Vietnamese deployment) so that slice 3B can reconcile
+   the posted payments from the same start date. Configure the Shopee vendor,
    a **Shopee Provisional Payable** account of type ``liability_payable`` with
    reconciliation enabled, and an adjustment expense account. Separate fixed,
    service, transaction, AMS, shipping, return shipping and other fee accounts
