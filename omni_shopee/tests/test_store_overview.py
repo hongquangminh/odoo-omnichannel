@@ -68,11 +68,21 @@ class TestShopeeStoreOverview(OmniCase):
         (self.manager_a | self.user_a).write({"group_ids": [Command.link(debug_group.id)]})
         names = ('shopee_partner_key', 'shopee_push_partner_key', 'shopee_partner_id', 'shopee_endpoint')
         button = "//page[@name='shopee_connection']//button[@name='action_shopee_paste_token']"
+        legacy = "//group[@name='shopee_legacy_credentials']"
         manager_arch, _pages = self._form_pages(self.manager_a)
         self.assertFalse(manager_arch.xpath(button + "[not(@invisible='1')]"))
+        self.assertFalse(manager_arch.xpath(legacy + "[not(@invisible='1')]"))
         with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            self.assertTrue(self.user_a.has_group('base.group_no_one'))
+            self.assertFalse(self.user_a.has_group('omni_core.group_omni_manager'))
             manager_arch, _pages = self._form_pages(self.manager_a)
             user_arch, _pages = self._form_pages(self.user_a)
+        self.assertTrue(manager_arch.xpath(legacy + "[not(@invisible='1')]"))
+        self.assertFalse(user_arch.xpath(legacy))
+        raw_arch = etree.fromstring(self.env.ref('omni_shopee.view_omni_store_form_shopee').arch_db)
+        manager_ancestor = "ancestor::*[@groups='omni_core.group_omni_manager']"
+        for path in (button, legacy):
+            self.assertEqual(len(raw_arch.xpath(path + f"[@groups='base.group_no_one'][{manager_ancestor}]")), 1)
         self.assertTrue(manager_arch.xpath(button + "[@invisible=\"channel != 'shopee'\"]"))
         self.assertFalse(user_arch.xpath(button))
         self.assertTrue(manager_arch.xpath("//field[@name='channel_account_id']"))
