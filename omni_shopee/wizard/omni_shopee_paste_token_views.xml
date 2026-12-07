@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_shopee_paste_token_form" model="ir.ui.view">
+        <field name="name">omni.shopee.paste.token.form</field>
+        <field name="model">omni.shopee.paste.token</field>
+        <field name="arch" type="xml">
+            <form string="Paste Access Token (UAT)">
+                <group>
+                    <field name="store_id"/>
+                    <field name="store_shop_id" invisible="1"/>
+                    <field name="shopee_shop_id" readonly="store_shop_id" force_save="1"/>
+                    <field name="access_token" password="True"/>
+                    <field name="refresh_token" password="True"/>
+                    <field name="expires_in_hours"/>
+                    <field name="verify_with_shopee"/>
+                </group>
+                <footer>
+                    <button name="action_save" type="object" string="Save" class="btn-primary"/>
+                    <button string="Cancel" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_omni_shopee_paste_token" model="ir.actions.act_window">
+        <field name="name">Paste Access Token (UAT)</field>
+        <field name="res_model">omni.shopee.paste.token</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="group_ids" eval="[(4, ref('omni_core.group_omni_manager'))]"/>
+    </record>
+</odoo>

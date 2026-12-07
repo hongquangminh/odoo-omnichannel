@@ -68,8 +68,19 @@ msgid "Access Granted"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__access_token
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__access_token
 msgid "Access Token"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_token_expiry
+msgid "Access Token Expires at"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_token_state
+msgid "Access Token Status"
 msgstr ""
 
 #. module: omni_shopee
@@ -139,6 +150,7 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_confirm_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
 msgid "Cancel"
 msgstr ""
 
@@ -219,6 +231,7 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_omni_channel_account
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__channel_account_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid "Channel Account"
 msgstr ""
 
@@ -251,6 +264,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__company_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__company_id
 msgid "Company"
@@ -331,6 +345,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_uid
 msgid "Created by"
@@ -344,6 +359,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__create_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_date
 msgid "Created on"
@@ -397,6 +413,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Deprecated — managed on Channel Account"
+msgstr ""
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid ""
@@ -434,6 +455,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__display_name
@@ -497,8 +519,26 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Enter a Shopee access token."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Enter a positive access token lifetime in hours."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "Enter a reason for undoing the confirmation."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Enter a valid Shopee Shop ID."
 msgstr ""
 
 #. module: omni_shopee
@@ -507,6 +547,12 @@ msgstr ""
 msgid ""
 "Enter review evidence (for example, a delivery or revenue document number "
 "from the legacy system)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Enter the Shopee Shop ID already linked to this store."
 msgstr ""
 
 #. module: omni_shopee
@@ -526,7 +572,13 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__expired
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__expired
 msgid "Expired"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__expires_in_hours
+msgid "Expires In Hours"
 msgstr ""
 
 #. module: omni_shopee
@@ -703,6 +755,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__id
@@ -841,6 +894,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_uid
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_uid
 msgid "Last Updated by"
@@ -854,6 +908,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__write_date
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_date
 msgid "Last Updated on"
@@ -909,6 +964,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__method
 msgid "Method"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__missing
+msgid "Missing"
 msgstr ""
 
 #. module: omni_shopee
@@ -1029,6 +1089,18 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
 msgid "Only Omnichannel Administrators can authorize stores."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Only Omnichannel Administrators in debug mode can paste Shopee tokens."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
+msgid "Only Shopee stores can accept a pasted access token."
 msgstr ""
 
 #. module: omni_shopee
@@ -1172,6 +1244,18 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__pass_id
 msgid "Pass"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.act_window,name:omni_shopee.action_omni_shopee_paste_token
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Paste Access Token (UAT)"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_paste_token
+msgid "Paste Shopee Access Token"
 msgstr ""
 
 #. module: omni_shopee
@@ -1345,6 +1429,7 @@ msgid "Redirect Uri"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__refresh_token
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__refresh_token
 msgid "Refresh Token"
 msgstr ""
@@ -1495,6 +1580,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
 msgid "Save"
 msgstr ""
 
@@ -1543,7 +1629,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+#: code:addons/omni_shopee/models/omni_channel_account.py:0
 msgid ""
 "Select an active Channel Account with valid Partner ID, Partner Key, and API"
 " Endpoint before starting authorization."
@@ -1702,11 +1788,6 @@ msgid "Shopee Complete History From"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
-msgid "Shopee Credentials"
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_default_categ_id
 msgid "Shopee Default Category"
 msgstr ""
@@ -1806,6 +1887,7 @@ msgid "Shopee Shipping VAT (Tax Included)"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__store_shop_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_shop_id
 msgid "Shopee Shop"
 msgstr ""
@@ -1813,7 +1895,13 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/controllers/oauth.py:0
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
 msgid "Shopee Shop #%(shop_id)s"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__shopee_shop_id
+msgid "Shopee Shop ID"
 msgstr ""
 
 #. module: omni_shopee
@@ -1849,6 +1937,11 @@ msgid "Shopee Store VAT by Product Category"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_token_ids
+msgid "Shopee Token"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_shopee_tracking_ref
 msgid "Shopee Tracking Reference"
 msgstr ""
@@ -1870,6 +1963,12 @@ msgstr ""
 msgid ""
 "Shopee authorization linked by %(user)s at %(when)s UTC. Channel Account: "
 "%(old)s → %(new)s."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Shopee could not verify this access token and shop."
 msgstr ""
 
 #. module: omni_shopee
@@ -2236,6 +2335,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
 msgid "Store"
@@ -2322,6 +2422,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.actions.act_window,name:omni_shopee.action_channel_account_stores
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_form
 msgid "Stores"
 msgstr ""
 
@@ -2403,6 +2504,12 @@ msgstr ""
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__test_china
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test_china
 msgid "Test China"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "The access token lifetime is too long."
 msgstr ""
 
 #. module: omni_shopee
@@ -2530,6 +2637,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "This Shopee shop is already connected to another store."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/stock_picking.py:0
 msgid "This action is only available for Shopee orders."
 msgstr ""
@@ -2572,6 +2685,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__unknown
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__unknown
 msgid "Unknown"
 msgstr ""
 
@@ -2639,6 +2753,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__ok
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__valid
 msgid "Valid"
 msgstr ""
 
@@ -2656,6 +2771,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__date_to
 msgid "Valid To"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__verify_with_shopee
+msgid "Verify with Shopee API"
 msgstr ""
 
 #. module: omni_shopee

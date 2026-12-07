@@ -1,41 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <record id="view_channel_account_list" model="ir.ui.view">
-        <field name="name">omni.channel.account.list</field>
-        <field name="model">omni.channel.account</field>
-        <field name="arch" type="xml">
-            <list>
-                <field name="name"/>
-                <field name="company_id" groups="base.group_multi_company"/>
-                <field name="api_endpoint"/>
-                <field name="active" optional="hide"/>
-            </list>
-        </field>
-    </record>
-
     <record id="view_channel_account_form" model="ir.ui.view">
-        <field name="name">omni.channel.account.form</field>
+        <field name="name">omni.channel.account.form.shopee</field>
         <field name="model">omni.channel.account</field>
+        <field name="inherit_id" ref="omni_core.view_channel_account_form"/>
+        <field name="mode">extension</field>
         <field name="arch" type="xml">
-            <form>
-                <header>
-                    <button name="action_shopee_authorize_new_store" type="object" string="Authorize New Store"
-                            invisible="channel != 'shopee' or not active or not partner_id or not partner_key or not api_endpoint"
-                            groups="omni_core.group_omni_manager"/>
-                </header>
-                <sheet>
-                    <group>
-                        <field name="name"/>
-                        <field name="channel"/>
-                        <field name="api_endpoint"/>
-                        <field name="partner_id"/>
-                        <field name="partner_key" password="True" groups="omni_core.group_omni_manager"/>
-                        <field name="push_partner_key" password="True" groups="omni_core.group_omni_manager"/>
-                        <field name="company_id"/>
-                        <field name="active"/>
-                    </group>
-                </sheet>
-            </form>
+            <xpath expr="//header" position="inside">
+                <button name="action_shopee_authorize_new_store" type="object" string="Authorize New Store"
+                        invisible="not id or channel != 'shopee' or not active or not partner_id or not partner_key or not api_endpoint"
+                        groups="omni_core.group_omni_manager"/>
+            </xpath>
+            <field name="store_ids" position="replace">
+                <group string="Stores" invisible="channel != 'shopee'" groups="omni_core.group_omni_manager">
+                    <field name="store_ids" nolabel="1" colspan="2" readonly="1">
+                        <list>
+                            <field name="name"/>
+                            <field name="state" widget="badge"/>
+                            <field name="shopee_token_state" widget="badge"
+                                   decoration-success="shopee_token_state == 'valid'"
+                                   decoration-danger="shopee_token_state == 'expired'"/>
+                            <field name="shopee_token_expiry"/>
+                            <field name="shopee_auth_expire_datetime" optional="hide"/>
+                        </list>
+                    </field>
+                </group>
+            </field>
         </field>
     </record>
 

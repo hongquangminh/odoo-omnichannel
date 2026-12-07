@@ -57,6 +57,13 @@
               action="action_omni_store"
               sequence="10"/>
 
+    <menuitem id="menu_omni_channel_account"
+              name="Channel Accounts"
+              parent="menu_omni_config"
+              action="action_omni_channel_account"
+              sequence="15"
+              groups="group_omni_manager"/>
+
     <menuitem id="menu_omni_order_state"
               name="Order States"
               parent="menu_omni_config"

@@ -7,10 +7,9 @@ import time
 from urllib.parse import urlencode
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import ValidationError
 
 from .. import const
-from ..shopee_api import ShopeeAPIClient
 
 
 class OmniShopeeAuthWizard(models.TransientModel):
@@ -66,19 +65,7 @@ class OmniShopeeAuthWizard(models.TransientModel):
     def _oauth_client(self):
         self.ensure_one()
         self._check_shopee_selection()
-        account = self.channel_account_id
-        key = account._get_partner_key() if account else ''
-        if (
-            not account or not key or not (account.partner_id or '').isascii() or not account.partner_id.isdecimal()
-            or account.api_endpoint not in account._valid_api_endpoints()
-        ):
-            raise UserError(self.env._(
-                'Select an active Channel Account with valid Partner ID, Partner Key, and API Endpoint '
-                'before starting authorization.'
-            ))
-        return ShopeeAPIClient({
-            'api_endpoint': account.api_endpoint, 'partner_id': account.partner_id, 'partner_key': key,
-        })
+        return self.channel_account_id._shopee_authorization_client()
 
     def start_oauth(self):
         """Sign the Shopee authorization URL and bind a fresh state to this wizard."""

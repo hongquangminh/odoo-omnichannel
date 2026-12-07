@@ -2,8 +2,12 @@
 # pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring,invalid-name
 # pylint: disable=c-extension-no-member,expression-not-assigned,import-error,no-name-in-module
 """Overview kanban: the Shopee authorization badge and the held-import counter."""
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from lxml import etree
 
+from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests.common import tagged
 
@@ -59,12 +63,26 @@ class TestShopeeStoreOverview(OmniCase):
         _arch, pages = self._form_pages(self.manager_a)
         self.assertEqual(pages[:5], ['products', 'inventory', 'checkpoints', 'shopee_connection', 'shopee_orders'])
 
-    def test_credentials_are_only_in_the_connection_tab(self):
-        arch, _pages = self._form_pages(self.manager_a)
-        for name in ('shopee_partner_key', 'shopee_push_partner_key', 'shopee_partner_id'):
-            owners = {page.get('name') for field in arch.xpath(f"//field[@name='{name}']")
-                      for page in field.xpath('ancestor::page')}
-            self.assertEqual(owners, {'shopee_connection'}, name)
+    def test_connection_view_only_offers_uat_and_legacy_credentials_to_managers_in_debug(self):
+        debug_group = self.env.ref("base.group_no_one")
+        (self.manager_a | self.user_a).write({"group_ids": [Command.link(debug_group.id)]})
+        names = ('shopee_partner_key', 'shopee_push_partner_key', 'shopee_partner_id', 'shopee_endpoint')
+        button = "//page[@name='shopee_connection']//button[@name='action_shopee_paste_token']"
+        manager_arch, _pages = self._form_pages(self.manager_a)
+        self.assertFalse(manager_arch.xpath(button + "[not(@invisible='1')]"))
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            manager_arch, _pages = self._form_pages(self.manager_a)
+            user_arch, _pages = self._form_pages(self.user_a)
+        self.assertTrue(manager_arch.xpath(button + "[@invisible=\"channel != 'shopee'\"]"))
+        self.assertFalse(user_arch.xpath(button))
+        self.assertTrue(manager_arch.xpath("//field[@name='channel_account_id']"))
+        self.assertFalse(user_arch.xpath("//field[@name='channel_account_id']"))
+        self.assertTrue(user_arch.xpath("//field[@name='channel_account_display_name']"))
+        self.assertFalse(manager_arch.xpath("//field[@name='channel_account_display_name']"))
+        for name in names:
+            path = f"//group[@name='shopee_legacy_credentials']//field[@name='{name}'][@readonly='1']"
+            self.assertTrue(manager_arch.xpath(path), name)
+            self.assertFalse(user_arch.xpath(f"//field[@name='{name}']"), name)
 
     def test_the_orders_tab_is_hidden_from_a_user_who_is_not_a_manager(self):
         _arch, pages = self._form_pages(self.user_a)

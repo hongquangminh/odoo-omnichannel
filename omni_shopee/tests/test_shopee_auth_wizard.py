@@ -2,6 +2,9 @@
 # pylint: disable=protected-access,no-member,duplicate-code,missing-function-docstring,c-extension-no-member
 """Tests for Shopee Account selection and the authorization entry points."""
 
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from lxml import etree
@@ -10,6 +13,8 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.service.model import call_kw
 from odoo.tests.common import TransactionCase, new_test_user
+
+from ..shopee_api import ShopeeAPIClient
 
 
 class TestIntegrationAuthShopee(TransactionCase):
@@ -126,11 +131,6 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.assertIn("('channel', '=', 'shopee')", action.domain)
         self.assertIn("('company_id', '=', allowed_company_ids[0])", action.domain)
 
-    def test_store_form_makes_legacy_credentials_readonly_on_linked_store(self):
-        arch = etree.fromstring(self.store.get_view(view_type='form')['arch'])
-        for name in ('shopee_partner_id', 'shopee_partner_key', 'shopee_push_partner_key', 'shopee_endpoint'):
-            self.assertEqual(arch.find(f'.//field[@name="{name}"]').get('readonly'), 'channel_account_id')
-
     def test_done_leaves_token_and_returns_to_store(self):
         self.store._shopee_store_tokens({'key': 'synthetic-newer'})
         wizard = self.Wizard.create({'store_id': self.store.id, 'access_granted': True})
@@ -147,3 +147,87 @@ class TestIntegrationAuthShopee(TransactionCase):
                 call_kw(self.Wizard.with_user(user), name, [[wizard.id]], {})
         with self.assertRaises(AccessError):
             self.store.with_user(user).action_shopee_authorize()
+
+    def test_paste_token_requires_manager_and_debug_even_via_rpc(self):
+        with self.assertRaises(AccessError):
+            self.store.action_shopee_paste_token()
+        user = new_test_user(self.env, login='uat-user', groups='omni_core.group_omni_user,base.group_no_one')
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            with self.assertRaises(AccessError):
+                self.store.with_user(user).action_shopee_paste_token()
+
+    def test_paste_token_verifies_supplied_shop_and_saves_token(self):
+        manager = new_test_user(
+            self.env, login='uat-manager', groups='omni_core.group_omni_manager,base.group_no_one',
+        )
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            action = self.store.with_user(manager).action_shopee_paste_token()
+            wizard = self.env[action['res_model']].with_user(manager).with_context(**action['context']).create({
+                'shopee_shop_id': '89', 'access_token': 'synthetic-access', 'refresh_token': 'synthetic-refresh',
+            })
+            self.assertTrue(wizard.verify_with_shopee)
+        with self.assertRaises(AccessError):
+            call_kw(wizard, 'action_save', [wizard.ids], {})
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            with patch.object(ShopeeAPIClient, '_shopee_request_once', return_value={}):
+                with self.assertRaisesRegex(UserError, 'Shopee could not verify'):
+                    wizard.action_save()
+                self.assertFalse(self.store.shopee_shop_id)
+                self.assertFalse(self.store._shopee_ensure_token().access_token)
+            with patch.object(ShopeeAPIClient, '_shopee_request_once', autospec=True,
+                              return_value={'shop_name': 'Verified synthetic shop'}) as verify:
+                wizard.action_save()
+        client, operation = verify.call_args.args
+        self.assertEqual(operation, 'get_shop_info')
+        self.assertEqual(client.get_settings_value('key'), 'synthetic-access')
+        self.assertEqual(client.get_settings_value('shop_id'), '89')
+        self.assertEqual(self.store.shopee_shop_name, 'Verified synthetic shop')
+        self.assertEqual(self.store.shopee_shop_id, '89')
+        token = self.store._shopee_ensure_token()
+        self.assertEqual(token.access_token, 'synthetic-access')
+        self.assertEqual(token.refresh_token, 'synthetic-refresh')
+        expected_expiry = fields.Datetime.now() + timedelta(hours=4)
+        self.assertLessEqual(abs(token.token_expire_datetime - expected_expiry), timedelta(seconds=5))
+        self.assertFalse(wizard.exists())
+
+    def test_linked_store_token_status_tracks_expiry_and_removal(self):
+        self.assertEqual(self.store.shopee_token_state, 'missing')
+        self.store._shopee_store_tokens({'key': 'synthetic-status'})
+        self.assertEqual(self.store.shopee_token_state, 'unknown')
+        expiry = fields.Datetime.now() + timedelta(minutes=5)
+        self.store._shopee_store_tokens({'token_expire_datetime': expiry})
+        self.assertEqual(self.store.shopee_token_expiry, expiry)
+        self.assertEqual(self.store.shopee_token_state, 'valid')
+        self.store._shopee_store_tokens({'token_expire_datetime': fields.Datetime.now() - timedelta(minutes=1)})
+        self.assertEqual(self.store.shopee_token_state, 'expired')
+        self.store._shopee_store_tokens({'key': False, 'token_expire_datetime': False})
+        self.assertEqual(self.store.shopee_token_state, 'missing')
+
+    def test_paste_token_offline_rejects_duplicates_and_requires_active_account(self):
+        self.env.user.group_ids = [fields.Command.link(self.env.ref('base.group_no_one').id)]
+        other = self.env['omni.store'].create({
+            'name': 'Duplicate synthetic shop', 'channel': 'shopee', 'shopee_shop_id': '90',
+        })
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            action = self.store.action_shopee_paste_token()
+            wizard = self.env[action['res_model']].with_context(**action['context']).create({
+                'shopee_shop_id': other.shopee_shop_id, 'access_token': 'synthetic-offline',
+                'verify_with_shopee': False,
+            })
+            with self.assertRaises(UserError):
+                wizard.action_save()
+            wizard.shopee_shop_id = '91'
+            self.account.active = False
+            with self.assertRaises(UserError):
+                wizard.action_save()
+            self.account.active = True
+            wizard.access_token = ' '
+            with self.assertRaisesRegex(UserError, 'Enter a Shopee access token'):
+                wizard.action_save()
+            wizard.access_token = 'synthetic-offline'
+            with patch.object(ShopeeAPIClient, '_shopee_request_once') as verify:
+                wizard.action_save()
+        verify.assert_not_called()
+        self.assertEqual(self.store.shopee_shop_id, '91')
+        self.assertEqual(self.store._shopee_ensure_token().access_token, 'synthetic-offline')
+        self.assertFalse(self.store._shopee_ensure_token().refresh_token)

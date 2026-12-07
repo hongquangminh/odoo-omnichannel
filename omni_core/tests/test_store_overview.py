@@ -4,6 +4,7 @@
 """The Omnichannel menu tree and the Overview kanban (display only, no business rule)."""
 from lxml import etree
 
+from odoo.exceptions import AccessError
 from odoo.tests.common import tagged
 
 from .common import OmniCase
@@ -73,3 +74,26 @@ class TestStoreOverview(OmniCase):
         self.assertEqual(action["domain"], [("store_id", "=", self.store.id), ("name", "=", "x")])
         self.assertEqual(action["res_model"], "omni.input.record")
         self.assertEqual(action["context"], {})
+
+    def test_channel_account_menu_and_store_button(self):
+        menu = self.env.ref("omni_core.menu_omni_channel_account")
+        stores_menu = self.env.ref("omni_core.menu_omni_store")
+        self.assertEqual(menu.parent_id, stores_menu.parent_id)
+        self.assertEqual(menu.sequence, 15)
+        menus = self.env["ir.ui.menu"]
+        self.assertIn(menu.id, menus.with_user(self.manager_a)._visible_menu_ids(False))
+        self.assertNotIn(menu.id, menus.with_user(self.user_a)._visible_menu_ids(True))
+
+        accounts = self.env["omni.channel.account"].with_user(self.manager_a)
+        account = accounts.create({"name": "Overview Account"})
+        self.store.channel_account_id = account
+        with self.assertRaises(AccessError):
+            account.with_user(self.user_a).read(["name"])
+        self.assertEqual(self.store.with_user(self.user_a).channel_account_display_name, account.name)
+        arch = etree.fromstring(accounts.get_view(view_type="form")["arch"])
+        button = arch.xpath("//button[field[@name='store_count']]")
+        self.assertEqual(len(button), 1)
+        action = self.env["ir.actions.act_window"].browse(int(button[0].get("name")))
+        self.assertEqual(action.res_model, "omni.store")
+        self.assertEqual(action.domain, "[('channel_account_id', '=', active_id)]")
+        self.assertEqual(account.store_count, 1)

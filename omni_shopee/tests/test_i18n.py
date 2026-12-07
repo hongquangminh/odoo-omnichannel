@@ -37,6 +37,8 @@ class TestVietnamese(TransactionCase):
     def test_vietnamese_field_and_menu(self):
         label = self.env["omni.store"].fields_get(["shopee_auth_state"])["shopee_auth_state"]["string"]
         self.assertEqual(label, "Uỷ quyền shop")
+        action = self.env.ref("omni_shopee.action_omni_shopee_paste_token")
+        self.assertEqual(action.name, "Dán token truy cập (UAT)")
         self.assertEqual(self.env.ref("omni_shopee.menu_omni_shopee_order_import_hold").name, "Nhập đơn giữ mốc")
         self.assertEqual(self.env.ref(const.HOLD_ACTIVITY_TYPE).name, "Shopee: nhập đơn bị giữ mốc (cửa sổ dày)")
         self.assertEqual(self.env.ref(const.HOLD_TECH_ACTIVITY_TYPE).name, "Shopee: cửa sổ dày cần kỹ thuật xử lý")

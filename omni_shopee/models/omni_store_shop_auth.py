@@ -8,7 +8,7 @@ import logging
 import requests
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
@@ -43,6 +43,31 @@ class OmniStore(models.Model):
         string='Shop Authorization',
         compute='_compute_shopee_auth_state',
     )
+
+    shopee_token_ids = fields.One2many(
+        'omni.shopee.token', 'store_id', groups='omni_core.group_omni_manager',
+    )
+    shopee_token_state = fields.Selection(
+        [('missing', 'Missing'), ('valid', 'Valid'), ('expired', 'Expired'), ('unknown', 'Unknown')],
+        string='Access Token Status', compute='_compute_shopee_token_status', groups='omni_core.group_omni_manager',
+    )
+    shopee_token_expiry = fields.Datetime(
+        string='Access Token Expires at', compute='_compute_shopee_token_status', groups='omni_core.group_omni_manager',
+    )
+
+    @api.depends('shopee_token_ids.access_token', 'shopee_token_ids.token_expire_datetime')
+    def _compute_shopee_token_status(self):
+        now = fields.Datetime.now()
+        for store in self:
+            token = store.shopee_token_ids
+            expiry = token.token_expire_datetime
+            store.shopee_token_expiry = expiry
+            if not token.access_token:
+                store.shopee_token_state = 'missing'
+            elif not expiry:
+                store.shopee_token_state = 'unknown'
+            else:
+                store.shopee_token_state = 'expired' if expiry <= now else 'valid'
 
     @api.depends('shopee_auth_expire_datetime')
     def _compute_shopee_auth_state(self):
@@ -171,6 +196,24 @@ class OmniStore(models.Model):
         return dict(action, context={
             'default_store_id': self.id, 'default_channel_account_id': self.channel_account_id.id,
         })
+
+    def _check_shopee_uat_access(self):
+        self.ensure_one()
+        if not (
+            self.env.user.has_group('omni_core.group_omni_manager')
+            and self.env.user.has_group('base.group_no_one')
+        ):
+            raise AccessError(self.env._('Only Omnichannel Administrators in debug mode can paste Shopee tokens.'))
+        self.check_access('write')
+        if self.channel != 'shopee':
+            raise UserError(self.env._('Only Shopee stores can accept a pasted access token.'))
+
+    def action_shopee_paste_token(self):
+        """Open the debug-only Shopee token form."""
+        self._check_shopee_uat_access()
+        self.channel_account_id._shopee_authorization_client()
+        action = self.env['ir.actions.actions']._for_xml_id('omni_shopee.action_omni_shopee_paste_token')
+        return dict(action, context={'default_store_id': self.id, 'default_shopee_shop_id': self.shopee_shop_id})
 
     def get_store_lang_code(self):
         """Return the configured store language code."""
