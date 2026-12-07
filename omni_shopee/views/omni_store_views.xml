@@ -33,14 +33,25 @@
                         <field name="shopee_auth_checked_datetime"/>
                         <field name="shopee_auth_state"/>
                     </group>
-                    <group name="shopee_credentials" string="Shopee Credentials" groups="omni_core.group_omni_manager">
-                        <field name="channel_account_id" readonly="1"/>
-                        <field name="shopee_partner_id" readonly="channel_account_id"/>
-                        <field name="shopee_partner_key" password="True" readonly="channel_account_id"/>
-                        <field name="shopee_push_partner_key" password="True" readonly="channel_account_id"/>
-                        <field name="shopee_endpoint" readonly="channel_account_id"/>
-                        <field name="shopee_shop_id"/>
-                        <field name="shopee_shop_name"/>
+                    <group name="shopee_account" string="Channel Account">
+                        <field name="channel_account_id" readonly="shopee_shop_id"
+                               options="{'no_create': True}" groups="omni_core.group_omni_manager"/>
+                        <field name="channel_account_display_name" readonly="1" groups="!omni_core.group_omni_manager"/>
+                        <field name="shopee_shop_id" groups="omni_core.group_omni_manager"/>
+                        <field name="shopee_shop_name" groups="omni_core.group_omni_manager"/>
+                        <div groups="omni_core.group_omni_manager">
+                            <button name="action_shopee_paste_token" string="Paste Access Token (UAT)" type="object"
+                                    class="btn-link" invisible="channel != 'shopee'" groups="base.group_no_one"/>
+                        </div>
+                    </group>
+                    <group groups="omni_core.group_omni_manager">
+                        <group name="shopee_legacy_credentials" string="Deprecated — managed on Channel Account"
+                               groups="base.group_no_one" colspan="2">
+                            <field name="shopee_partner_id" readonly="1"/>
+                            <field name="shopee_partner_key" password="True" readonly="1"/>
+                            <field name="shopee_push_partner_key" password="True" readonly="1"/>
+                            <field name="shopee_endpoint" readonly="1"/>
+                        </group>
                     </group>
                     <group name="shopee_webhooks" string="Webhooks" groups="omni_core.group_omni_manager">
                         <field name="shopee_webhook_order_status"/>

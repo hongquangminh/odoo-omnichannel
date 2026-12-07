@@ -28,6 +28,7 @@ class TestVietnamese(TransactionCase):
     def test_vietnamese_field_and_menu(self):
         self.assertEqual(self.env["omni.store"].fields_get(["channel"])["channel"]["string"], "Kênh")
         self.assertEqual(self.env.ref("omni_core.menu_omni_store").name, "Cửa hàng")
+        self.assertEqual(self.env.ref("omni_core.menu_omni_channel_account").name, "Tài khoản kênh")
 
     def _manager_form_pages(self):
         manager = self.env["res.users"].create({

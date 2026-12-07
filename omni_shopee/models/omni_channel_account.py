@@ -6,6 +6,7 @@ from odoo import fields, models
 from odoo.exceptions import UserError
 
 
+from ..shopee_api import ShopeeAPIClient
 from .omni_store import SHOPEE_ENDPOINT_SELECTION
 
 
@@ -27,6 +28,21 @@ class OmniChannelAccount(models.Model):
         if self.channel == 'shopee':
             return dict(SHOPEE_ENDPOINT_SELECTION)
         return super()._valid_api_endpoints()
+
+    def _shopee_authorization_client(self):
+        key = self._get_partner_key() if self else ''
+        if (
+            not key or self.channel != 'shopee'
+            or not (self.partner_id or '').isascii() or not self.partner_id.isdecimal()
+            or self.api_endpoint not in self._valid_api_endpoints()
+        ):
+            raise UserError(self.env._(
+                'Select an active Channel Account with valid Partner ID, Partner Key, and API Endpoint '
+                'before starting authorization.'
+            ))
+        return ShopeeAPIClient({
+            'api_endpoint': self.api_endpoint, 'partner_id': self.partner_id, 'partner_key': key,
+        })
 
     def action_shopee_authorize_new_store(self):
         """Start a new Store authorization with this Account selected."""

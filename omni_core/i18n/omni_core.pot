@@ -118,6 +118,12 @@ msgid "An external code can only be mapped once per store and model."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_search
+msgid "Archived"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_attachment_count
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_attachment_count
 msgid "Attachment Count"
@@ -197,6 +203,12 @@ msgid "Channel Account"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_channel_account
+#: model:ir.ui.menu,name:omni_core.menu_omni_channel_account
+msgid "Channel Accounts"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/res_partner.py:0
 msgid "Channel Customer"
@@ -260,6 +272,11 @@ msgid "Connect your first store"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+msgid "Connection"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_res_partner
 msgid "Contact"
 msgstr ""
@@ -301,6 +318,11 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__create_date
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__create_date
 msgid "Created on"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+msgid "Credentials"
 msgstr ""
 
 #. module: omni_core
@@ -1708,9 +1730,11 @@ msgid "Store Timezone"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_channel_account_stores
 #: model:ir.actions.act_window,name:omni_core.action_omni_store
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__store_ids
 #: model:ir.ui.menu,name:omni_core.menu_omni_store
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_list
 msgid "Stores"

@@ -319,8 +319,8 @@ msgid "Discount: %s"
 msgstr "Giảm giá: %s"
 
 #. module: omni_core
-#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_core.field_mail_activity__display_name
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__display_name
@@ -541,8 +541,8 @@ msgid "Held"
 msgstr "Giữ mốc"
 
 #. module: omni_core
-#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__id
 #: model:ir.model.fields,field_description:omni_core.field_mail_activity__id
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__id
@@ -1728,9 +1728,11 @@ msgid "Store Timezone"
 msgstr "Múi giờ cửa hàng"
 
 #. module: omni_core
-#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__store_ids
+#: model:ir.actions.act_window,name:omni_core.action_channel_account_stores
 #: model:ir.actions.act_window,name:omni_core.action_omni_store
+#: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__store_ids
 #: model:ir.ui.menu,name:omni_core.menu_omni_store
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_list
 msgid "Stores"
@@ -1919,3 +1921,25 @@ msgstr "Tài khoản kênh phải cùng kênh và công ty với cửa hàng."
 #: code:addons/omni_core/models/omni_store.py:0
 msgid "The company of an existing store cannot be changed."
 msgstr "Không thể đổi công ty của cửa hàng đã tạo."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_search
+msgid "Archived"
+msgstr "Đã lưu trữ"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_channel_account
+#: model:ir.ui.menu,name:omni_core.menu_omni_channel_account
+msgid "Channel Accounts"
+msgstr "Tài khoản kênh"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+msgid "Connection"
+msgstr "Kết nối"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_channel_account_form
+msgid "Credentials"
+msgstr "Thông tin xác thực"

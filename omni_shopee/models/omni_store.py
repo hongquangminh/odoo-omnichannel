@@ -276,7 +276,7 @@ class OmniStore(models.Model):
         if not shop_id:
             return False
         return bool(
-            self.sudo().search_count([
+            self.sudo().with_context(active_test=False).search_count([
                 ('id', '!=', self.id),
                 ('shopee_shop_id', '=', str(shop_id)),
             ])

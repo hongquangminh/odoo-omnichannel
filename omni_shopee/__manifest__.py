@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Shopee",
     "summary": "Shopee marketplace integration for omnichannel",
-    "version": "20.0.1.0.5",
+    "version": "20.0.1.0.6",
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",
@@ -16,6 +16,7 @@
         "data/mail_activity_type.xml",
         "data/ir_cron.xml",
         "wizard/omni_shopee_auth_wizard_views.xml",
+        "wizard/omni_shopee_paste_token_views.xml",
         "wizard/omni_shopee_dense_window_resolve_views.xml",
         "wizard/omni_shopee_order_skipped_confirm_views.xml",
         "views/omni_shopee_import_hold_views.xml",
