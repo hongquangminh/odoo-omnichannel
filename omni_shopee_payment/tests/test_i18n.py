@@ -102,8 +102,9 @@ class TestVietnamese(TransactionCase):
             "name": "Dense escrow", "channel": "shopee", "shopee_escrow_start_date": "2026-09-01"})
         with patch.object(type(store), "_shopee_escrow_list_window", side_effect=EscrowListingIncomplete()):
             self.assertFalse(store._shopee_escrow_discovery())
-        self.assertEqual(store.activity_ids.summary, "Cần xử lý luồng tìm escrow Shopee")
-        self.assertIn("Liên hệ hỗ trợ kỹ thuật", str(store.activity_ids.note))
+        activity = store.activity_ids.filtered(lambda act: act.omni_alert_key == "shopee_escrow_discovery_stalled")
+        self.assertEqual(activity.summary, "Cần xử lý luồng tìm escrow Shopee")
+        self.assertIn("Liên hệ hỗ trợ kỹ thuật", str(activity.note))
 
     def test_upgrade_remaining_notices_preserves_duplicate_notes(self):
         # pylint: disable=too-many-locals
