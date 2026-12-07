@@ -17,8 +17,9 @@ from odoo.tools import html2plaintext, mute_logger
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
-from ..const import ADVISORY_CLASS
 from odoo.addons.omni_core.tests.common import create_store_without_default_products
+
+from ..const import ADVISORY_CLASS
 from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 from .invoice_fixtures import build_invoice_xml
 from .itemised_fixtures import build_itemised_xlsx

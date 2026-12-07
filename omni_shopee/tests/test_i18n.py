@@ -12,7 +12,9 @@ from odoo.tests import TransactionCase, tagged
 from odoo.tools import file_path
 from odoo.tools.translate import code_translations
 
-from odoo.addons.omni_core.tests.common import create_store_without_default_products
+from odoo.addons.omni_core.tests.common import (  # pylint: disable=import-error,no-name-in-module
+    create_store_without_default_products,
+)
 
 from .. import const
 from ..exceptions import DenseWindowError, RetryableJobError, ShopeeAuthError, raise_transient_error
