@@ -4,7 +4,7 @@
 - **Issue:** `#107`
 - **Module liên quan:** `omni_core` (`models/sale_order_state.py`, `models/omni_store_receive.py`), `omni_shopee` (`models/omni_store_import_run.py`)
 - **Mức độ:** Major
-- **Trạng thái:** Chờ **SA** duyệt kiến trúc phân quyền & **Minh Hong** duyệt tay (thay đổi nhạy cảm về phân quyền & ghi nhận hóa đơn) trước khi Omni-TC code
+- **Trạng thái:** **Đã duyệt — Minh Hong 07/12/2026** (Chốt **Phương án (c)** theo kết luận của **SA**; đã mở follow-up `#114` để thay `superuser`)
 - **Người lập:** Omni-FC (07/12/2026)
 
 ---
@@ -50,9 +50,13 @@ Chọn **Phương án (c)** (đẩy job từ `action_omni_import_orders_now` ch�
    - `omni.import.run` ghi nhận `create_uid` / trường `triggered_by_id` là **user thật đã bấm nút** (ví dụ `uat_omni_mgr`), còn `account.move` ghi nhận `create_uid` / `write_uid` là **`sync_user`** (tài khoản đồng bộ tự động của hệ thống), giúp phân biệt rạch ròi với hóa đơn do kế toán lập/duyệt tay.
    - Các hóa đơn có cờ cảnh báo thuế (`omni_tax_review_needed = True` — liên quan Spec #104) hoặc lỗi quy trình sẽ giữ trạng thái kiểm tra theo quy định của kế toán.
 
-### 3.3. Điểm cần SA & Minh Hong chốt
-- **Chuyển SA duyệt phân quyền:** Chọn **(c)** (queue chạy bằng `sync_user` trên `omni.import.run`) hay **(a)** (elevate riêng `_omni_step_validate_invoice`), và xác nhận user nào làm `sync_user` chuẩn (ví dụ `receive_orders_cron_id.user_id` / `base.user_root` hay user bot chuyên trách có quyền `Invoicing`).
-- **Cảnh báo nhạy cảm:** Thay đổi liên quan trực tiếp đến **phân quyền & vào sổ hóa đơn (`action_post`)** → cần đưa vào tuyến **Minh Hong duyệt tay** trước khi Omni-TC triển khai.
+### 3.3. Quyết định chốt & Ràng buộc SA (Đã duyệt — Minh Hong 07/12/2026)
+- **Phương án chốt:** **Phương án (c)** — khi bấm **Nhập đơn ngay** (`action_omni_import_orders_now()`), hệ thống kiểm tra quyền trên **user thật** trước, lưu `triggered_by_id` trên `omni.import.run`, rồi đẩy job chạy dưới `store.receive_orders_cron_id.user_id`.
+- **Ràng buộc SA bắt buộc:**
+  - Không hardcode `superuser` (`base.user_root`) trong code xử lý; luôn lấy từ `store.receive_orders_cron_id.user_id`.
+  - Bắt buộc kiểm tra quyền user thật (`check_access('read')` / quyền Omnichannel, chặn user ngoài `omni_core.group_omni_user`) trước khi enqueue job.
+  - Lưu vết `triggered_by_id` trên `omni.import.run` để giữ audit trail đầy đủ.
+- **Follow-up `#114`:** Đã tách issue `#114` để thay thế `superuser` trên cron bằng user kỹ thuật giới hạn quyền (không chặn PR `#107`).
 
 ---
 

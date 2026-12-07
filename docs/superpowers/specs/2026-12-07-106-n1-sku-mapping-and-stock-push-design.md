@@ -4,7 +4,7 @@
 - **Issue:** `#106`
 - **Module liên quan:** `omni_core` (`models/omni_external_mapping.py`, `models/omni_mapping_mixin.py`, `models/omni_store.py`, `models/omni_store_inventory.py`), `omni_shopee` (`models/omni_store_product.py`, `shopee_api.py`)
 - **Mức độ:** Major
-- **Trạng thái:** Chờ **SA** duyệt kiến trúc/an toàn dữ liệu (và **DA** phân xử nếu cần chốt giữa các phương án) trước khi Omni-TC code
+- **Trạng thái:** **Đã duyệt — Minh Hong 07/12/2026** (Chốt **Phương án P1** theo kết luận kiến trúc của **SA**)
 - **Người lập:** Omni-FC (07/12/2026)
 
 ---
@@ -71,15 +71,14 @@
 
 ---
 
-## 4. Đề xuất & Điểm cần SA / DA chốt
+## 4. Quyết định chốt & Ràng buộc SA (Đã duyệt — Minh Hong 07/12/2026)
 
-1. **Đề xuất Omni-FC:** Chọn **Phương án P1** (Nới N-1 trên `omni.external.mapping` cho `product.product` & `product.template`, giữ `_code_uniq`), kết hợp **đẩy cùng số tồn (`free_qty`) cho tất cả N listing** khi tồn kho thay đổi.
-2. **Chuyển SA duyệt kiến trúc & an toàn dữ liệu:**
-   - Xác nhận phạm vi nới `UniqueIndex` trên `omni.external.mapping` (`_res_uniq` giữ nguyên cho `sale.order`, `stock.location`, `product.attribute`, `product.attribute.value`; chỉ cho phép N-1 với `product.product` & `product.template`).
-   - Duyệt thiết kế xử lý partial failure trong `_omni_inventory_apply()` khi 1 `row` của `omni_inventory_queue` fan-out ra nhiều `code` (tránh `unlink()` sớm khi 1 listing lỗi hoặc đẩy thừa).
-   - Xác nhận hành vi `_omni_check_reference_conflict()` khi nhiều `item_id` Shopee dùng chung 1 `default_code`.
-3. **Chuyển DA (nếu cần phân xử):** Nếu có ý kiến chọn **P3** (chỉ fallback nhập đơn, không map & không đẩy tồn listing phụ) để giảm rủi ro kỹ thuật vs **P1** (đầy đủ cả nhập đơn + đẩy tồn).
-4. **Cảnh báo nhạy cảm:** Do P1 tác động đến **đồng bộ/đẩy tồn kho đa listing**, sau khi SA chốt thiết kế kỹ thuật, cần đưa qua tuyến **Minh Hong duyệt tay** theo quy ước.
+1. **Phương án chốt:** **Phương án P1** (Nới N-1 trên `omni.external.mapping` cho `product.product` & `product.template`, kết hợp đẩy cùng số tồn `free_qty` cho tất cả N listing).
+2. **Các ràng buộc kiến trúc & an toàn dữ liệu của SA (bắt buộc tuân thủ khi triển khai):**
+   - **1-N mapping phạm vi giới hạn:** 1 sản phẩm Odoo (`product.product` / `product.template`) map được N listing Shopee; giữ nguyên `_code_uniq` `(store_id, res_model, code)`. Các model khác (`sale.order`, `stock.location`, `product.attribute`, `product.attribute.value`) giữ nguyên ràng buộc 1-1.
+   - **Đẩy tồn kho đồng nhất:** Đẩy cùng `free_qty` cho mọi `code` listing đang map tới `product.product` đó (Shared Inventory Pool).
+   - **Kiểm tra xung đột SKU (`_omni_check_reference_conflict`):** So sánh theo `res_id` — cho phép nhiều `item_id` Shopee cùng `reference` (SKU) nếu trỏ về cùng 1 `res_id`, chỉ báo xung đột khi trỏ về 2 `product.product` khác nhau trong Odoo.
+   - **An toàn queue tồn kho (`omni_inventory_queue`):** Chỉ xóa (`unlink()`) dòng queue khi **mọi** `code` của `product_id` đều đã ở trạng thái `delivered` hoặc `refused` (và `revision` không đổi); nếu có bất kỳ `code` nào `failed` thì giữ row và `defer` để retry.
 
 ---
 
