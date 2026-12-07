@@ -178,3 +178,71 @@ class TestStoreDefaultProducts(TransactionCase):
         for field in _PRODUCT_CODES:
             self.assertEqual(first[field], second[field])
         self.assertEqual(self._alerts(first | second).res_id, first.id)
+
+    def _service(self, name, **vals):
+        return self.env["product.product"].create({
+            "name": name, "type": "service", "company_id": False, **vals,
+        })
+
+    def test_13_prefers_active_store_product_over_standard_code(self):
+        custom = self._service("Custom Fallback")
+        self._store(state="active", fallback_product_id=custom.id)
+        second = self._store()
+        self.assertEqual(second.fallback_product_id, custom)
+        self.assertEqual(self._product_count(self.env, second.company_id), 2)
+        self.assertFalse(self._alerts(second))
+
+        self._service("Standard Fallback", company_id=second.company_id.id, default_code="OMNI_FALLBACK")
+        self.assertEqual(self._store().fallback_product_id, custom)
+
+    def test_14_ignores_inactive_store_and_archived_store_product(self):
+        custom = self._service("Custom Fallback")
+        self._store(state="inactive", fallback_product_id=custom.id)
+
+        archived = self._service("Archived Fallback")
+        self._store(state="active", fallback_product_id=archived.id)
+        archived.active = False
+
+        standard = self._service("Standard Fallback", company_id=self.env.company.id, default_code="OMNI_FALLBACK")
+        store = self._store()
+        self.assertEqual(store.fallback_product_id, standard)
+        self.assertFalse(self._alerts(store))
+
+    def test_15_ignores_store_in_another_company(self):
+        company = self.env["res.company"].create({"name": "Other Store Company"})
+        custom = self._service("Shared Custom Fallback")
+        self._store(state="active", company_id=company.id, fallback_product_id=custom.id)
+
+        store = self._store()
+        self.assertEqual(store.fallback_product_id.default_code, "OMNI_FALLBACK")
+        self.assertEqual(store.fallback_product_id.company_id, store.company_id)
+
+    def test_16_uses_oldest_eligible_store_for_each_field(self):
+        first = self._store(
+            state="active",
+            fallback_product_id=self._service("Oldest Fallback", company_id=self.env.company.id).id,
+            discount_product_id=self._service("Old Discount").id,
+        )
+        second = self._store(
+            state="active",
+            fallback_product_id=self._service("Newer Fallback").id,
+            discount_product_id=self._service("Newer Discount").id,
+        )
+        first.discount_product_id = False
+
+        store = self._store()
+        self.assertEqual(store.fallback_product_id, first.fallback_product_id)
+        self.assertEqual(store.discount_product_id, second.discount_product_id)
+        self.assertEqual(store.shipping_product_id, first.shipping_product_id)
+        self.assertFalse(self._alerts(store))
+
+    def test_17_reuses_custom_product_from_an_earlier_active_store_in_batch(self):
+        custom = self._service("Batch Custom Fallback")
+        first, second = self.env["omni.store"].create([
+            {"name": "Active Batch First", "state": "active", "fallback_product_id": custom.id},
+            {"name": "Active Batch Second"},
+        ])
+        self.assertEqual(first.fallback_product_id, custom)
+        self.assertEqual(second.fallback_product_id, custom)
+        self.assertEqual(self._product_count(self.env, second.company_id), 2)
+        self.assertFalse(self._alerts(second))

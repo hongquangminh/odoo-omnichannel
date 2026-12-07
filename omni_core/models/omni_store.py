@@ -175,32 +175,40 @@ class OmniStore(models.Model):
     def create(self, vals_list):
         self.check_access("create")
         defaults = self.default_get(["company_id", *_DEFAULT_PRODUCT_CODES])
-        values = [dict(vals) for vals in vals_list]
-        created_products = []
+        store_ids = []
         with self.env.cr.savepoint():
-            for vals in values:
+            for original_vals in vals_list:
+                vals = dict(original_vals)
                 company = self.env["res.company"].browse(vals.get("company_id", defaults.get("company_id")))
                 if not self.env.user.tz and "default_shop_tz" not in self.env.context and "shop_tz" not in vals:
                     vals["shop_tz"] = company.partner_id.tz or "UTC"
-                created_products.append(self._omni_ensure_default_products(vals, defaults, company))
-
-            stores = super().create(values)
-            for store, codes in zip(stores, created_products):
+                codes = self._omni_ensure_default_products(vals, defaults, company)
+                # Make this store available to the next row of the same batch.
+                store = super().create([vals])
+                store_ids.append(store.id)
                 if codes:
                     store.with_company(store.company_id)._omni_alert_default_products(codes)
-        return stores
+        return self.browse(store_ids)
 
     def _omni_ensure_default_products(self, vals, defaults, company):
         created_codes = []
         if not company:
             return created_codes
 
+        stores = self.sudo().with_company(company)
         products = self.env["product.product"].sudo().with_company(company).with_context(active_test=True)
         tax = company.sudo().with_company(company).account_sale_tax_id
         for field, code in _DEFAULT_PRODUCT_CODES.items():
             if vals.get(field, defaults.get(field)):
                 continue
-            product = products.search([("company_id", "=", company.id), ("default_code", "=", code)], limit=1)
+            source = stores.search([
+                ("company_id", "=", company.id),
+                ("state", "=", "active"),
+                (field, "any", [("active", "=", True), ("company_id", "in", [company.id, False])]),
+            ], order="id", limit=1)
+            product = source[field]
+            if not product:
+                product = products.search([("company_id", "=", company.id), ("default_code", "=", code)], limit=1)
             if not product:
                 try:
                     with self.env.cr.savepoint():
