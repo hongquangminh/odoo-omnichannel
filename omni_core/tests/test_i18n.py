@@ -25,6 +25,13 @@ class TestVietnamese(TransactionCase):
             store.action_omni_import_orders_now()
         self.assertEqual(str(caught.exception), 'Chức năng nhập đơn chưa được bật cho cửa hàng "I18N Store".')
 
+    def test_vietnamese_default_product_activity(self):
+        self.env.company.account_sale_tax_id = False
+        store = self.env["omni.store"].create({"name": "I18N Default Products"})
+        activity = store.activity_ids.filtered(lambda act: act.omni_alert_key == "omni_default_products_created")
+        self.assertEqual(activity.summary, "Rà soát thuế và tài khoản doanh thu của sản phẩm mặc định")
+        self.assertIn("chưa gán thuế bán", activity.note)
+
     def test_vietnamese_field_and_menu(self):
         self.assertEqual(self.env["omni.store"].fields_get(["channel"])["channel"]["string"], "Kênh")
         self.assertEqual(self.env.ref("omni_core.menu_omni_store").name, "Cửa hàng")

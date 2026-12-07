@@ -18,6 +18,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
 from ..const import ADVISORY_CLASS
+from odoo.addons.omni_core.tests.common import create_store_without_default_products
 from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 from .invoice_fixtures import build_invoice_xml
 from .itemised_fixtures import build_itemised_xlsx
@@ -606,7 +607,7 @@ class TestInvoiceSettleConcurrency(TransactionCase):
             tax = env['account.tax'].with_context(default_tax_group_id=tax_group.id).create({
                 'name': 'Task 9 input VAT 8%', 'amount': 8, 'amount_type': 'percent', 'type_tax_use': 'purchase',
                 'price_include_override': 'tax_excluded', 'company_id': company.id})
-            store = env['omni.store'].create({
+            store = create_store_without_default_products(env, {
                 'name': 'Task 9 concurrency store', 'channel': 'shopee', 'company_id': company.id,
                 'shopee_shop_id': self.SHOP_ID, 'shopee_escrow_start_date': '2026-09-01',
                 'shopee_wallet_journal_id': wallet.id, 'shopee_vendor_partner_id': vendor.id,

@@ -15,7 +15,7 @@ from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 from odoo.addons.queue_job.exception import RetryableJobError
-from odoo.addons.omni_core.tests.common import OmniCase
+from odoo.addons.omni_core.tests.common import OmniCase, create_store_without_default_products
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
@@ -131,7 +131,7 @@ class TestShopeeStore(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env['omni.store'].create({
+        store = create_store_without_default_products(setup_env, {
             'name': 'Shopee Token Session Store',
             'channel': 'shopee',
             'company_id': self.company.id,
@@ -251,7 +251,7 @@ class TestShopeeStore(OmniCase):
             company_id=self.company.id,
             company_ids=[self.company.id],
         )
-        store = setup_env['omni.store'].create({
+        store = create_store_without_default_products(setup_env, {
             'name': 'Shopee Rollback Job Store',
             'channel': 'shopee',
             'company_id': self.company.id,
@@ -319,7 +319,7 @@ class TestShopeeStore(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env['omni.store'].create({
+        store = create_store_without_default_products(setup_env, {
             'name': 'Shopee Two Cursor Store',
             'channel': 'shopee',
             'company_id': self.company.id,

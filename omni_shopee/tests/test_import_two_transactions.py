@@ -16,6 +16,7 @@ from odoo.sql_db import db_connect
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
+from odoo.addons.omni_core.tests.common import create_store_without_default_products
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import order_sweep
@@ -40,7 +41,7 @@ class TestImportTwoTransactions(TransactionCase):
     def committed_store(self):
         with self.cursor_env() as env:
             last_job_id = env['queue.job'].search([], order='id desc', limit=1).id or 0
-            store = env['omni.store'].create({
+            store = create_store_without_default_products(env, {
                 'name': 'Two Tx Store',
                 'channel': 'shopee',
                 'state': 'active',

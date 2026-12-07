@@ -5,15 +5,22 @@ import logging
 
 import psycopg2.errors
 import requests
+from markupsafe import escape
 
 from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Command
 
 from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
 
 
 _logger = logging.getLogger(__name__)
+_DEFAULT_PRODUCT_CODES = {
+    "fallback_product_id": "OMNI_FALLBACK",
+    "discount_product_id": "OMNI_DISCOUNT",
+    "shipping_product_id": "OMNI_SHIPPING",
+}
 
 
 class MailActivity(models.Model):
@@ -166,13 +173,79 @@ class OmniStore(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        if not self.env.user.tz and 'default_shop_tz' not in self.env.context:
-            default_company_id = self.default_get(['company_id']).get('company_id')
-            for vals in vals_list:
-                if 'shop_tz' not in vals:
-                    company = self.env['res.company'].browse(vals.get('company_id', default_company_id))
-                    vals['shop_tz'] = company.partner_id.tz or 'UTC'
-        return super().create(vals_list)
+        self.check_access("create")
+        defaults = self.default_get(["company_id", *_DEFAULT_PRODUCT_CODES])
+        values = [dict(vals) for vals in vals_list]
+        created_products = []
+        with self.env.cr.savepoint():
+            for vals in values:
+                company = self.env["res.company"].browse(vals.get("company_id", defaults.get("company_id")))
+                if not self.env.user.tz and "default_shop_tz" not in self.env.context and "shop_tz" not in vals:
+                    vals["shop_tz"] = company.partner_id.tz or "UTC"
+                created_products.append(self._omni_ensure_default_products(vals, defaults, company))
+
+            stores = super().create(values)
+            for store, codes in zip(stores, created_products):
+                if codes:
+                    store.with_company(store.company_id)._omni_alert_default_products(codes)
+        return stores
+
+    def _omni_ensure_default_products(self, vals, defaults, company):
+        created_codes = []
+        if not company:
+            return created_codes
+
+        products = self.env["product.product"].sudo().with_company(company).with_context(active_test=True)
+        tax = company.sudo().with_company(company).account_sale_tax_id
+        for field, code in _DEFAULT_PRODUCT_CODES.items():
+            if vals.get(field, defaults.get(field)):
+                continue
+            product = products.search([("company_id", "=", company.id), ("default_code", "=", code)], limit=1)
+            if not product:
+                try:
+                    with self.env.cr.savepoint():
+                        product = products.create({
+                            "name": code,
+                            "default_code": code,
+                            "company_id": company.id,
+                            "type": "service",
+                            "active": True,
+                            "sale_ok": True,
+                            "purchase_ok": False,
+                            "taxes_id": [Command.set(tax.ids)],
+                        })
+                        # The stored template code is computed from the new variant.
+                        self.env.flush_all()
+                except psycopg2.errors.UniqueViolation as ex:
+                    if ex.diag.constraint_name == "product_template_omni_default_product_code_uniq":
+                        raise UserError(self.env._(
+                            "Default products for this company are being set up by another request right now. "
+                            "Please try again."
+                        )) from ex
+                    raise
+                created_codes.append(code)
+            vals[field] = product.id
+        return created_codes
+
+    def _omni_alert_default_products(self, codes):
+        self.ensure_one()
+        tax = self.company_id.sudo().with_company(self.company_id).account_sale_tax_id
+        if tax:
+            note = self.env._(
+                "Created %(products)s with sales tax %(tax)s. Review their sales tax and revenue accounts.",
+                products=", ".join(codes), tax=tax.name,
+            )
+        else:
+            note = self.env._(
+                "Created %(products)s without sales tax. Set the company's default sales tax "
+                "(account_sale_tax_id) and review the sales taxes and revenue accounts on these products.",
+                products=", ".join(codes),
+            )
+        self._omni_alert(
+            summary=self.env._("Review default product tax & revenue account"),
+            note=escape(note),
+            key="omni_default_products_created",
+        )
 
     def write(self, vals):
         if 'company_id' in vals:

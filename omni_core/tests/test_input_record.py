@@ -14,7 +14,7 @@ from odoo.tools import mute_logger
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
 from ..exceptions import OmniError, RetryableJobError
-from .common import OmniCase
+from .common import OmniCase, create_store_without_default_products
 
 
 @tagged("post_install", "-at_install")
@@ -262,7 +262,7 @@ class TestOmniInputRecord(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store_rec = setup_env["omni.store"].create({
+        store_rec = create_store_without_default_products(setup_env, {
             "name": "Store Input Race Test",
             "channel": "none",
             "company_id": self.company.id,

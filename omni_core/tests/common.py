@@ -14,6 +14,13 @@ from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-nam
 from ..adapter import OmniAdapter
 
 
+def create_store_without_default_products(env, values):
+    """Keep unrelated fixtures independent of the product and accounting activity setup."""
+    stores = env["omni.store"]
+    with patch.object(type(stores), "_omni_ensure_default_products", return_value=[]):
+        return stores.create(values)
+
+
 def fixture_server_action_ids(store):
     """Export and import cron server actions created with a store fixture."""
     ids = []

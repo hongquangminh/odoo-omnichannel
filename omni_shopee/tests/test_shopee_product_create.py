@@ -21,6 +21,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.sql_db import db_connect
 from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools import mute_logger
+from odoo.addons.omni_core.tests.common import create_store_without_default_products
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
@@ -931,7 +932,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         created_tmpl_id = None
         try:
             init_env = api.Environment(init_cr, self.env.uid, self.env.context)
-            store = init_env['omni.store'].create({
+            store = create_store_without_default_products(init_env, {
                 'name': 'Locked Row Store',
                 'channel': 'shopee',
                 'state': 'active',
@@ -1051,7 +1052,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             created_ship_id = shipping_prod.id
             diff_prod = init_env['product.product'].create({'name': 'Diff', 'default_code': 'DIFF'})
             created_diff_id = diff_prod.id
-            store = init_env['omni.store'].create({
+            store = create_store_without_default_products(init_env, {
                 'name': 'Locked Hook Store',
                 'channel': 'shopee',
                 'state': 'active',

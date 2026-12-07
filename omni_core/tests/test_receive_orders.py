@@ -19,7 +19,7 @@ from odoo.tests.common import DummyRLock, tagged
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
 from ..exceptions import OmniError
-from .common import FakeOmniAdapter, OmniCase
+from .common import FakeOmniAdapter, OmniCase, create_store_without_default_products
 
 RECEIVE_LOGGER = "odoo.addons.omni_core.models.omni_import_run"
 
@@ -1016,7 +1016,7 @@ class TestReceiveOrdersConcurrency(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env["omni.store"].create({
+        store = create_store_without_default_products(setup_env, {
             "name": "Concurrency Lock Store",
             "channel": "none",
             "company_id": self.company.id,
@@ -1076,7 +1076,7 @@ class TestReceiveOrdersConcurrency(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env["omni.store"].create({
+        store = create_store_without_default_products(setup_env, {
             "name": "Concurrency Start Store",
             "channel": "none",
             "company_id": self.company.id,
@@ -1142,7 +1142,7 @@ class TestReceiveOrdersConcurrency(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env["omni.store"].create({
+        store = create_store_without_default_products(setup_env, {
             "name": "Simultaneous Starts Store",
             "channel": "none",
             "company_id": self.company.id,

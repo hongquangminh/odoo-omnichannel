@@ -297,6 +297,23 @@ msgid "Create a new Omnichannel store"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Created %(products)s with sales tax %(tax)s. Review their sales tax and "
+"revenue accounts."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Created %(products)s without sales tax. Set the company's default sales tax "
+"(account_sale_tax_id) and review the sales taxes and revenue accounts on "
+"these products."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
@@ -350,6 +367,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_core/models/omni_channel_account.py:0
 msgid "Deactivate the linked stores before archiving this channel account."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Default products for this company are being set up by another request right "
+"now. Please try again."
 msgstr ""
 
 #. module: omni_core
@@ -1529,6 +1554,12 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Retry"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "Review default product tax & revenue account"
 msgstr ""
 
 #. module: omni_core
