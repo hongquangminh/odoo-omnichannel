@@ -31,8 +31,11 @@ Shopee), visible to ``omni_core.group_omni_manager``:
    already posted payments into it since the start date whose liquidity line is
    not on the journal's default account, the same money could be booked twice:
    enabling the sync is refused and the message gives the count. Choose a start
-   date after the configuration change, or move that balance to the default
-   account. The start date also cannot be earlier than the escrow sync start date.
+   date after the configuration change, or point the wallet journal's incoming and
+   outgoing payment accounts to its default account, then cancel and repost the
+   affected payments. A separate journal entry leaves the original payment
+   entries unchanged, so the check still blocks activation. The start date also
+   cannot be earlier than the escrow sync start date.
 
 Hourly cron and its user
 ------------------------

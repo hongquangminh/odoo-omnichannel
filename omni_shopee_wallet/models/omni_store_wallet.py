@@ -207,7 +207,8 @@ class OmniStoreWallet(models.Model):
                 problems.append(self.env._(
                     '%(count)s payments of the wallet journal since %(start)s go through an account different from '
                     'the default account (earlier configuration): choose a start date after the configuration '
-                    'change, or move that balance to the default account.', count=legacy, start=start))
+                    'change, or set the wallet journal\'s incoming and outgoing payment accounts to its default '
+                    'account, then cancel and repost those payments.', count=legacy, start=start))
         return problems
 
     @api.constrains(

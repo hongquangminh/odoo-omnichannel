@@ -35,7 +35,11 @@ class TestWalletConfig(ShopeeWalletCase):
         self.invoice(order)
         self.sync(order_sn)
         lines.payment_account_id = self.wallet.default_account_id
-        self.assertBlocked('different from the default account')
+        self.assertBlocked('then cancel and repost those payments')
+        self.env['res.lang']._activate_lang('vi_VN')
+        problems = self.shopee_store.with_context(lang='vi_VN')._shopee_wallet_enable_errors()
+        self.assertEqual(len(problems), 1)
+        self.assertIn('hủy và hạch toán lại', problems[0])
         self.shopee_store.shopee_wallet_start_date = '2026-10-03'
         self.enable_sync()
 
