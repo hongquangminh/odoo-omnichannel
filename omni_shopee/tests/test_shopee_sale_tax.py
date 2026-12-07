@@ -338,6 +338,37 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
         for line in non_diff_lines:
             self.assertEqual(line.tax_ids, self.tax8, f"Line {line.name} ({line.product_id.name}) missing shop tax")
 
+    def test_ads_voucher_matches_goods_for_cancelled_and_regular_orders(self):
+        product = self.env['product.product'].create({'name': 'Synthetic Shopee item', 'type': 'consu'})
+        product._omni_create_mapping(self.integration, '901-0')
+        for status, paid, refund, escrow_voucher, voucher, ads_voucher, total in (
+            ('CANCELLED', 482681, -812420, 0, -136142, -153597, 772420),
+            ('COMPLETED', 140257, 0, 61320, -21547, -39773, 201577),
+        ):
+            with self.subTest(status=status):
+                raw_order = {
+                    'order_sn': f'SYNTHETIC-ADS-VOUCHER-{status}',
+                    'order_status': status,
+                    'payment_method': 'ShopeePay',
+                    'buyer_username': 'synthetic-voucher-buyer',
+                    'recipient_address': {'name': 'Synthetic voucher buyer'},
+                    'total_amount': paid,
+                    'order_income': {'seller_return_refund': refund, 'voucher_from_shopee': escrow_voucher},
+                    'buyer_payment_info': {'shopee_voucher': voucher, 'ads_voucher_discount': ads_voucher},
+                    'item_list': [{
+                        'item_id': 901, 'item_name': 'Synthetic Shopee item',
+                        'model_quantity_purchased': 1, 'model_original_price': total, 'model_discounted_price': total,
+                    }],
+                }
+                record = self.integration._omni_create_input_record(raw_order)
+                record.update_required = False
+                order = self.integration._omni_create_order_from_input(record)
+                if status == 'CANCELLED':
+                    self.assertEqual(order.state, 'cancel')
+                difference = self.integration.negative_price_difference_product_id
+                self.assertFalse(order.order_line.filtered(lambda line: line.product_id == difference))
+                self.assertEqual(order.amount_total, total)
+
     def test_price_difference_line_has_no_tax_and_the_total_matches(self):
         order = self.build(lines=[self.line('A', 108000)], shipping=0, total=108001)
         diff = order.order_line.filtered(
