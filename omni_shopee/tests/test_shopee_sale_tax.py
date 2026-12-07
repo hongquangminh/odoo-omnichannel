@@ -366,7 +366,7 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
                 if status == 'CANCELLED':
                     self.assertEqual(order.state, 'cancel')
                 difference = self.integration.negative_price_difference_product_id
-                self.assertNotIn(difference, order.order_line.product_id)
+                self.assertFalse(order.order_line.filtered(lambda line, diff=difference: line.product_id == diff))
                 self.assertEqual(order.amount_total, total)
 
     def test_price_difference_line_has_no_tax_and_the_total_matches(self):
