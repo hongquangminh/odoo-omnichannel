@@ -152,7 +152,7 @@ class SaleOrder(models.Model):
             if store.channel != 'shopee':
                 continue
             if store.shopee_multi_tax:
-                order._shopee_apply_delivery_taxes(amount)
+                order._shopee_apply_delivery_taxes(store, amount)
             elif store.shopee_sale_tax_id:
                 delivery_lines = order.order_line.filtered('is_delivery')
                 if delivery_lines:
@@ -173,30 +173,37 @@ class SaleOrder(models.Model):
             if not ln.display_type and not ln.is_delivery and ln.omni_tax_alloc_type not in skipped
         )
 
-    def _shopee_drop_lines(self, lines):
+    def _shopee_drop_lines(self, lines, *, allow_retax_write=False):
         """Remove lines that are no longer needed; on a confirmed order they are zeroed, Odoo forbids deleting them."""
         confirmed = lines.filtered(lambda ln: ln.state == 'sale')
         if confirmed:
-            confirmed.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
+            writable = confirmed.sudo() if allow_retax_write else confirmed
+            writable.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
         (lines - confirmed).unlink()
 
-    def _shopee_reallocate(self, lines, parts):
+    def _shopee_reallocate(self, lines, parts, *, allow_retax_write=False):
         """Write ``parts`` (create-values) onto ``lines``: reuse them in order, create the extra ones, drop the rest."""
         self.ensure_one()
         lines = lines.sorted('id')
         for index, vals in enumerate(parts):
             if index < len(lines):
-                lines[index].write({key: val for key, val in vals.items() if key not in ('order_id', 'product_id')})
+                line = lines[index]
+                updates = {key: val for key, val in vals.items() if key not in ('order_id', 'product_id')}
+                # Writing an unchanged quantity can run procurement on a confirmed order.
+                if updates.get('product_uom_qty') == line.product_uom_qty:
+                    updates.pop('product_uom_qty')
+                writable = line.sudo() if allow_retax_write else line
+                writable.write(updates)
             elif lines:
-                lines[0].copy(dict(vals, order_id=self.id))
+                template = lines[0].sudo() if allow_retax_write else lines[0]
+                template.copy(dict(vals, order_id=self.id))
             else:
                 self.env['sale.order.line'].create(dict(vals, order_id=self.id))
-        self._shopee_drop_lines(lines[len(parts):])
+        self._shopee_drop_lines(lines[len(parts):], allow_retax_write=allow_retax_write)
 
-    def _shopee_apply_delivery_taxes(self, amount):
+    def _shopee_apply_delivery_taxes(self, store, amount, *, allow_retax_write=False):
         """Tax the delivery lines of a multi-rate store: fixed shipping tax, else one line per goods tax group."""
         self.ensure_one()
-        store = self.omni_store_id
         lines = self.order_line.filtered('is_delivery')
         if not lines:
             return
@@ -225,26 +232,27 @@ class SaleOrder(models.Model):
                         omni_tax_alloc_type='shipping',
                         omni_tax_alloc_base=bases[group],
                     ))
-        self._shopee_reallocate(lines, parts)
+        self._shopee_reallocate(lines, parts, allow_retax_write=allow_retax_write)
 
-    def _shopee_retax(self, tax_date=None):
+    def _shopee_retax(self, tax_date=None, *, allow_retax_write=False):
         """Re-resolve the date-dependent VAT of the lines for ``tax_date`` (invoice date) and redo the splits.
 
         Only lines whose tax came from the category map or the store default depend on the date; external and
         product taxes are kept. Orders that are locked, cancelled or already invoiced are left alone.
         """
+        self.check_access('read')
         tax_date = tax_date or fields.Date.context_today(self)
         for order in self:
-            store = order.omni_store_id
+            store = order.sudo().omni_store_id
             if store.channel != 'shopee' or not store.shopee_multi_tax:
                 continue
             if order.state == 'cancel' or order.locked or any(order.order_line.mapped('qty_invoiced')):
                 _logger.info('Shopee order %s not re-taxed: locked, cancelled or already invoiced.', order.name)
                 continue
-            order._shopee_retax_one(store, tax_date)
+            order._shopee_retax_one(store, tax_date, allow_retax_write=allow_retax_write)
         return True
 
-    def _shopee_retax_one(self, store, tax_date):
+    def _shopee_retax_one(self, store, tax_date, *, allow_retax_write=False):
         self.ensure_one()
         lines = self.order_line
         changed = False
@@ -253,21 +261,26 @@ class SaleOrder(models.Model):
             if taxes == line.tax_ids:
                 continue
             changed = True
-            line.write({'tax_ids': [Command.set(taxes.ids)], 'omni_tax_source': source})
+            writable = line.sudo() if allow_retax_write else line
+            writable.write({'tax_ids': [Command.set(taxes.ids)], 'omni_tax_source': source})
             if line.omni_external_id:
-                lines.filtered(
+                discounts = lines.filtered(
                     lambda ln, ext=f'{line.omni_external_id}-discount': ln.omni_external_id == ext
-                ).tax_ids = taxes
+                )
+                writable = discounts.sudo() if allow_retax_write else discounts
+                writable.tax_ids = taxes
         self.omni_tax_date = tax_date
         if not changed:
             return
-        self._shopee_resplit_vouchers(store)
+        self._shopee_resplit_vouchers(store, allow_retax_write=allow_retax_write)
         shipping = lines.filtered(lambda ln: ln.is_delivery and ln.omni_tax_alloc_type == 'shipping')
         if shipping:
-            self._shopee_apply_delivery_taxes(sum(shipping.mapped('price_unit')))
+            self._shopee_apply_delivery_taxes(
+                store, sum(shipping.mapped('price_unit')), allow_retax_write=allow_retax_write,
+            )
         self.message_post(body=self.env._('VAT rates re-resolved for %(date)s.', date=tax_date))
 
-    def _shopee_resplit_vouchers(self, store):
+    def _shopee_resplit_vouchers(self, store, *, allow_retax_write=False):
         """Rebuild the order-level voucher lines on the tax groups the goods have now."""
         self.ensure_one()
         vouchers = self.order_line.filtered(lambda ln: ln.omni_tax_alloc_type == 'voucher')
@@ -285,13 +298,12 @@ class SaleOrder(models.Model):
                 'tax_ids': [Command.clear()],
             }
             parts = store._shopee_split_discount_vals(self, template, bases) if bases else [template]
-            self._shopee_reallocate(same, parts)
+            self._shopee_reallocate(same, parts, allow_retax_write=allow_retax_write)
 
     def _create_invoices(self, final=False, grouped=False):
         """Resolve the VAT rates of multi-rate stores for the invoice date before invoicing."""
-        self.filtered(
-            lambda o: o.omni_store_id.channel == 'shopee' and o.omni_store_id.shopee_multi_tax
-        )._shopee_retax()
+        # Allow invoice creators to write only the order lines generated during re-taxing.
+        self._shopee_retax(allow_retax_write=self.env['account.move'].has_access('create'))
         return super()._create_invoices(final=final, grouped=grouped)
 
     def _apply_values_from_external(self, external_data: dict):
