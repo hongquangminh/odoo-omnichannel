@@ -55,7 +55,11 @@ def is_returned(order_income, buyer_payment_info):
 def order_total_adjustments(order_income, buyer_payment_info):
     """Calculate (shopee, third_party, charges) adjustments for total_amount."""
     if is_returned(order_income, buyer_payment_info):
-        shopee = -_amount(buyer_payment_info, 'shopee_voucher') - _amount(buyer_payment_info, 'shopee_coins_redeemed')
+        shopee = (
+            -_amount(buyer_payment_info, 'shopee_voucher')
+            - _amount(buyer_payment_info, 'shopee_coins_redeemed')
+            - _amount(buyer_payment_info, 'ads_voucher_discount')
+        )
         third_party = -_amount(buyer_payment_info, 'credit_card_promotion')
     else:
         shopee = _amount(order_income, 'voucher_from_shopee') + _amount(order_income, 'coins')
