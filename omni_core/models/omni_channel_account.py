@@ -26,6 +26,12 @@ class OmniChannelAccount(models.Model):
     store_count = fields.Integer(compute='_compute_store_count')
 
     @api.model
+    def _mail_get_partner_fields(self, introspect_fields=False):
+        """Exclude the channel's external partner ID from chatter contacts."""
+        partner_fields = super()._mail_get_partner_fields(introspect_fields=introspect_fields)
+        return [name for name in partner_fields if name != 'partner_id']
+
+    @api.model
     def _get_default_form_view(self):
         # The generated form includes secret fields before a dedicated view is installed.
         arch = super()._get_default_form_view()
