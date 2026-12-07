@@ -62,6 +62,7 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__api_endpoint
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
 msgid "API Endpoint"
 msgstr ""
@@ -223,9 +224,15 @@ msgid "Changed After Run"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__channel
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
 #: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__external
 msgid "Channel"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_channel_account
+msgid "Channel Account"
 msgstr ""
 
 #. module: omni_shopee
@@ -437,6 +444,7 @@ msgid "Disconnected"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__display_name
@@ -710,6 +718,7 @@ msgid "Hold"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__id
@@ -1241,16 +1250,19 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_brazil
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_brazil
 msgid "Production Brazil"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_china
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_china
 msgid "Production China"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_singapore
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_singapore
 msgid "Production Singapore"
 msgstr ""
@@ -1411,6 +1423,12 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_order_skipped_confirm__note
 msgid "Review Evidence / Reason"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/migrations/20.0.1.0.4/post-channel-account.py:0
+msgid "Review migrated Shopee credentials"
 msgstr ""
 
 #. module: omni_shopee
@@ -1590,6 +1608,7 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__channel__shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
 msgid "Shopee"
@@ -2269,6 +2288,14 @@ msgid "Stored"
 msgstr ""
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/migrations/20.0.1.0.4/post-channel-account.py:0
+msgid ""
+"Stores with matching partner IDs and endpoints had different keys. Review "
+"the separate account."
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_ship_cutoff_datetime
 msgid ""
 "System migration: orders not yet in Odoo that Shopee handed to a carrier "
@@ -2329,11 +2356,13 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__test
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test
 msgid "Test"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__test_china
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test_china
 msgid "Test China"
 msgstr ""

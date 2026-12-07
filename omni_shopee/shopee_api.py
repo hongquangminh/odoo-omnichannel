@@ -303,6 +303,14 @@ class ShopeeAPIClient(OmniAdapter):
                     'refresh_token': stored_refresh,
                     'access_token_expiration_date': stored_exp,
                 }
+            elif not stored_refresh and token_rec.store_id.channel_account_id:
+                # A refresh token cached before an account change must not restore the cleared authorization.
+                self._load_tokens({
+                    'key': stored_key,
+                    'refresh_token': '',
+                    'access_token_expiration_date': stored_exp,
+                })
+                return False
             else:
                 values = self._request_token_refresh(stored_refresh or self.get_settings_value('refresh_token'))
                 if not values:

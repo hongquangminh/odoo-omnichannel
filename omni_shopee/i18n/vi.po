@@ -71,6 +71,7 @@ msgstr ""
 "2412YYYYYYY"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__api_endpoint
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__api_endpoint
 msgid "API Endpoint"
 msgstr "Endpoint API"
@@ -220,6 +221,8 @@ msgid "Changed After Run"
 msgstr "Đổi sau lần chạy"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__channel
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_source__external
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__channel
 msgid "Channel"
 msgstr "Kênh"
@@ -240,6 +243,7 @@ msgid "Close"
 msgstr "Đóng"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__company_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__company_id
@@ -319,6 +323,7 @@ msgid "Could not process: %s"
 msgstr "Chưa xử lý được: %s"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_uid
@@ -331,6 +336,7 @@ msgid "Created by"
 msgstr "Được tạo bởi"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__create_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__create_date
@@ -422,6 +428,9 @@ msgid "Disconnected"
 msgstr "Bị ngắt kết nối"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__display_name
@@ -705,6 +714,9 @@ msgid "Hold"
 msgstr "Giữ"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__id
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__id
@@ -835,6 +847,7 @@ msgid "Last Seen"
 msgstr "Thấy lần cuối"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_uid
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_uid
@@ -847,6 +860,7 @@ msgid "Last Updated by"
 msgstr "Cập nhật lần cuối bởi"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__write_date
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__write_date
@@ -1205,16 +1219,19 @@ msgstr ""
 " khác."
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_brazil
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_brazil
 msgid "Production Brazil"
 msgstr "Môi trường thật Brazil"
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_china
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_china
 msgid "Production China"
 msgstr "Môi trường thật Trung Quốc"
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__production_singapore
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__production_singapore
 msgid "Production Singapore"
 msgstr "Môi trường thật Singapore"
@@ -1526,6 +1543,7 @@ msgstr ""
 "trên cửa hàng bằng tài khoản chủ shop."
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__channel__shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__channel__shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
 msgid "Shopee"
@@ -2127,6 +2145,7 @@ msgid "Stock Move"
 msgstr "Điều chuyển tồn kho"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__store_id
@@ -2282,11 +2301,13 @@ msgstr ""
 "gồm trong giá. Để trống: dòng không có thuế như trước."
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__test
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test
 msgid "Test"
 msgstr "Kiểm thử"
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_channel_account__api_endpoint__test_china
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_endpoint__test_china
 msgid "Test China"
 msgstr "Thử nghiệm Trung Quốc"
@@ -2763,3 +2784,24 @@ msgstr ""
 "Tổng đơn lệch so với tổng Shopee %(diff)s nhưng gian hàng chưa có sản phẩm "
 "chênh lệch giá (cũng không có sản phẩm dự phòng) để ghi nhận: chênh lệch "
 "chưa được ghi. Hãy cấu hình một sản phẩm, rồi kiểm tra ánh xạ VAT của đơn."
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_channel_account
+msgid "Channel Account"
+msgstr "Tài khoản kênh"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/migrations/20.0.1.0.4/post-channel-account.py:0
+msgid "Review migrated Shopee credentials"
+msgstr "Rà soát thông tin xác thực Shopee đã chuyển"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/migrations/20.0.1.0.4/post-channel-account.py:0
+msgid ""
+"Stores with matching partner IDs and endpoints had different keys. Review "
+"the separate account."
+msgstr ""
+"Các cửa hàng có cùng ID đối tác và điểm cuối nhưng khác khóa. Hãy rà soát "
+"tài khoản được tách riêng."
