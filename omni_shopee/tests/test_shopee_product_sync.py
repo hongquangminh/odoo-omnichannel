@@ -219,7 +219,7 @@ class TestShopeeProductSync(TransactionCase):
             self.assertEqual(v1['ext_product_template_id'], '3001')  # Mandatory C1
             self.assertEqual(v1['price'], 320000.0)
             self.assertEqual(v1['attribute_value_ids'],
-                             ['shopee-attr-value-Mau sac-Do', 'shopee-attr-value-Size-L'])
+                             ['shopee-attr-value-mau sac-do', 'shopee-attr-value-size-l'])
 
     def test_09_get_product_templates_chunking_over_50(self):
         """Verify input template_ids > 50 are chunked into 50-item batches."""

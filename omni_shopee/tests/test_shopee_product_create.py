@@ -8,6 +8,8 @@
 
 import base64
 from io import BytesIO
+from pathlib import Path
+import runpy
 import socket
 from unittest.mock import Mock, patch
 
@@ -40,9 +42,11 @@ _PUBLIC_IMAGE_ADDRESS = [(socket.AF_INET, socket.SOCK_STREAM, 0, '', ('1.1.1.1',
 
 class TestShopeeProductCodes(BaseCase):
 
-    def test_attribute_codes_are_stripped_and_verbatim(self):
-        self.assertEqual(build_attribute_code(' Mau sac '), 'shopee-attr-Mau sac')
-        self.assertEqual(build_attribute_value_code(' Mau sac', 'Do '), 'shopee-attr-value-Mau sac-Do')
+    def test_attribute_codes_use_nfc_strip_and_casefold(self):
+        self.assertEqual(build_attribute_code(' Dung Ti\u0301ch '), 'shopee-attr-dung tích')
+        self.assertEqual(
+            build_attribute_value_code(' Dung Ti\u0301ch', 'Straße '), 'shopee-attr-value-dung tích-strasse',
+        )
 
     def test_normalize_tiers_keeps_options_and_images(self):
         tiers = normalize_tiers(VARIANT_MODELS['tier_variation'])
@@ -96,13 +100,13 @@ class TestShopeeItemBuilder(TransactionCase):
         self.assertEqual(v1['price_extra'], 0.0)
         self.assertEqual(v2['price_extra'], 30000.0)
         self.assertEqual(v1['_attribute_value_ids'],
-                         ['shopee-attr-value-Mau sac-Do', 'shopee-attr-value-Size-L'])
+                         ['shopee-attr-value-mau sac-do', 'shopee-attr-value-size-l'])
         self.assertEqual(v1['attribute_value_ids'], v1['_attribute_value_ids'])
         self.assertEqual(v1['_shopee_image_url'], 'https://cf.shopee.vn/file/red')
         self.assertEqual(v2['_shopee_image_url'], 'https://cf.shopee.vn/file/black')
         self.assertEqual(sorted(tmpl['_attributes']), sorted([
-            'shopee-attr-value-Mau sac-Do', 'shopee-attr-value-Mau sac-Den',
-            'shopee-attr-value-Size-L', 'shopee-attr-value-Size-XL']))
+            'shopee-attr-value-mau sac-do', 'shopee-attr-value-mau sac-den',
+            'shopee-attr-value-size-l', 'shopee-attr-value-size-xl']))
 
     def test_variant_ids_plain_for_import_path(self):
         tmpl = self.adapter._shopee_build_item(VARIANT_ITEM, VARIANT_MODELS, complex_variant_ids=False)
@@ -115,7 +119,7 @@ class TestShopeeItemBuilder(TransactionCase):
             data, failed, _errors = self.adapter.get_product_templates(['3001'])
         self.assertEqual(failed, [])
         self.assertEqual(data['3001']['variants'][0]['attribute_value_ids'],
-                         ['shopee-attr-value-Mau sac-Do', 'shopee-attr-value-Size-L'])
+                         ['shopee-attr-value-mau sac-do', 'shopee-attr-value-size-l'])
 
 
 class TestShopeeProductForImport(TransactionCase):
@@ -305,11 +309,69 @@ class TestShopeeVariantAttributes(TransactionCase):
     def _value(self, code):
         return self.env['product.attribute.value']._omni_from_external(self.integration, code)
 
+    def test_import_page_reuses_case_insensitive_attributes_and_preserves_display_names(self):
+        items = [dict(VARIANT_ITEM, item_id=item_id, image={}) for item_id in (3001, 3002)]
+        models = [
+            {
+                'tier_variation': [{'name': tier, 'option_list': [{'option': option}]}],
+                'model': [{'model_id': 9001, 'model_sku': f'VOLUME-{index}', 'tier_index': [0]}],
+            }
+            for index, (tier, option) in enumerate((('Dung tích', 'Lớn'), ('Dung Tích', 'LỚN')))
+        ]
+        with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value={'item_list': items}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', side_effect=models):
+            self.integration._shopee_import_products_page_job(1, ['3001', '3002'])
+
+        templates = [
+            self.env['product.template']._omni_from_external(self.integration, code)
+            for code in ('3001', '3002')
+        ]
+        value = self._value('shopee-attr-value-dung tích-lớn')
+        self.assertTrue(value)
+        self.assertEqual(value.name, 'Lớn')
+        self.assertEqual(value.attribute_id.name, 'Dung tích')
+        for template in templates:
+            self.assertEqual(template.attribute_line_ids.value_ids, value)
+        mappings = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id),
+            ('res_model', 'in', ['product.attribute', 'product.attribute.value']),
+        ])
+        self.assertEqual({mapping.code: mapping.name for mapping in mappings}, {
+            'shopee-attr-dung tích': 'Dung tích',
+            'shopee-attr-value-dung tích-lớn': 'Lớn',
+        })
+
+    def test_upgrade_normalizes_unique_codes_and_reports_collisions(self):
+        attribute = self.env['product.attribute'].create({'name': 'Dung tích'})
+        values = self.env['product.attribute.value'].create([
+            {'attribute_id': attribute.id, 'name': 'Lớn'},
+            {'attribute_id': attribute.id, 'name': 'LỚN'},
+        ])
+        legacy_codes = ('shopee-attr-Dung ti\u0301ch', 'shopee-attr-value-Dung tích-Lớn',
+                        'shopee-attr-value-dung tích-lớn')
+        mappings = self.env['omni.external.mapping'].create([
+            {'store_id': self.integration.id, 'res_model': record._name, 'res_id': record.id,
+             'code': code, 'name': record.name}
+            for record, code in zip([attribute, *values], legacy_codes)
+        ])
+        self.env.flush_all()
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.7' / 'post-normalize-attribute-codes.py'
+        migrate = runpy.run_path(str(path))['migrate']
+        records = list(zip(mappings[1:].ids, values.ids, values.mapped('name')))
+        with self.assertLogs('<run_path>', level='WARNING') as logs:
+            migrate(self.env.cr, '20.0.1.0.6')
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn(f'store_id={self.integration.id} res_model=product.attribute.value', logs.output[0])
+        self.assertIn(f'preserved records (mapping_id, res_id, name)={records!r}', logs.output[0])
+        mappings.invalidate_recordset(['code'])
+        self.assertEqual(mappings.mapped('code'), ['shopee-attr-dung tích', *legacy_codes[1:]])
+        self.assertEqual(mappings.mapped('name'), ['Dung tích', 'Lớn', 'LỚN'])
+
     def test_creates_attributes_values_and_mappings_once(self):
         tiers = normalize_tiers(VARIANT_MODELS['tier_variation'])
         self.integration._shopee_ensure_variant_attributes(tiers)
         self.integration._shopee_ensure_variant_attributes(tiers)
-        red = self._value('shopee-attr-value-Mau sac-Do')
+        red = self._value('shopee-attr-value-mau sac-do')
         self.assertEqual(red.name, 'Do')
         self.assertEqual(red.attribute_id.name, 'Mau sac')
         self.assertEqual(red.attribute_id.create_variant, 'always')
@@ -326,11 +388,11 @@ class TestShopeeVariantAttributes(TransactionCase):
             {'name': 'Shopee Test Mau', 'option_list': [{'option': 'Do'}]},
             {'name': 'Shopee Test Size', 'option_list': [{'option': 'L'}]},
         ]))
-        size_attr = self._value('shopee-attr-value-Shopee Test Size-L').attribute_id
+        size_attr = self._value('shopee-attr-value-shopee test size-l').attribute_id
         self.assertEqual(size_attr, existing_size)
         self.assertEqual(attr_model.search_count([('name', '=ilike', 'Shopee Test Size')]), 1)
         self.assertNotEqual(size_attr.create_variant, 'no_variant')
-        color_attr = self._value('shopee-attr-value-Shopee Test Mau-Do').attribute_id
+        color_attr = self._value('shopee-attr-value-shopee test mau-do').attribute_id
         self.assertNotEqual(color_attr.create_variant, 'no_variant')
         self.assertNotEqual(color_attr, existing_color)
 
@@ -338,7 +400,7 @@ class TestShopeeVariantAttributes(TransactionCase):
         self.env['product.attribute'].create({'name': '100X Cotton', 'create_variant': 'always'})
         self.integration._shopee_ensure_variant_attributes(
             normalize_tiers([{'name': '100% Cotton', 'option_list': [{'option': 'A_1'}]}]))
-        value = self._value('shopee-attr-value-100% Cotton-A_1')
+        value = self._value('shopee-attr-value-100% cotton-a_1')
         self.assertEqual(value.attribute_id.name, '100% Cotton')
         self.assertEqual(value.name, 'A_1')
 
@@ -347,8 +409,8 @@ class TestShopeeVariantAttributes(TransactionCase):
             {'name': 'Size', 'option_list': [{'option': 'L'}]},
             {'name': 'Kich co', 'option_list': [{'option': 'L'}]},
         ]))
-        a = self._value('shopee-attr-value-Size-L')
-        b = self._value('shopee-attr-value-Kich co-L')
+        a = self._value('shopee-attr-value-size-l')
+        b = self._value('shopee-attr-value-kich co-l')
         self.assertNotEqual(a, b)
         self.assertNotEqual(a.attribute_id, b.attribute_id)
 
