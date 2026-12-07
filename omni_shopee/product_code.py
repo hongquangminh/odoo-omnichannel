@@ -1,6 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Single source of truth for Shopee product codes and SKU selection."""
 
+import unicodedata
+
 IS_FALSE = '0'
 
 
@@ -28,14 +30,19 @@ ATTRIBUTE_CODE_PREFIX = 'shopee-attr-'
 ATTRIBUTE_VALUE_CODE_PREFIX = 'shopee-attr-value-'
 
 
+def normalize_attribute_code_part(value):
+    """Normalize either a component or an existing Shopee attribute code."""
+    return unicodedata.normalize('NFC', value or '').strip().casefold()
+
+
 def build_attribute_code(name):
     """Generate external code for attribute."""
-    return f'{ATTRIBUTE_CODE_PREFIX}{(name or "").strip()}'
+    return f'{ATTRIBUTE_CODE_PREFIX}{normalize_attribute_code_part(name)}'
 
 
 def build_attribute_value_code(name, option):
     """Generate external code for attribute value."""
-    return f'{ATTRIBUTE_VALUE_CODE_PREFIX}{(name or "").strip()}-{(option or "").strip()}'
+    return f'{ATTRIBUTE_VALUE_CODE_PREFIX}{normalize_attribute_code_part(name)}-{normalize_attribute_code_part(option)}'
 
 
 def normalize_tiers(tier_variation):
