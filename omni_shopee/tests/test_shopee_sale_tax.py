@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 
 from odoo import fields
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Command
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, new_test_user
 
 
 class ShopeeSaleTaxCase(TransactionCase):
@@ -803,6 +803,41 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(lines.filtered(lambda ln: ln.product_id == self.products['A']).tax_ids, self.tax10i)
         self.assertNotIn(self.tax8, lines.tax_ids)
         self.assertEqual(invoice.amount_total, 290000)
+
+    def test_accountant_without_store_access_can_invoice_with_current_taxes(self):
+        accountant = new_test_user(self.env, login='shopee-vat-accountant', groups='account.group_account_user')
+        with self.assertRaises(AccessError):
+            self.integration.with_user(accountant).read(['channel'])
+
+        order = self.build(
+            lines=[self.line('A', 108), self.line('C', 120)],
+            vouchers=[self.voucher(11)], shipping=23, total=240)
+        order.action_confirm()
+        self.assertEqual(order.order_line.tax_ids, self.tax8 | self.kct)
+        self.set_map_tax(self.cat8, self.tax10i)
+        journal = self.env['account.journal'].create({
+            'name': 'Shopee VAT Sales',
+            'code': 'SPVAT',
+            'type': 'sale',
+            'company_id': order.company_id.id,
+        })
+        order.omni_state_ids = [Command.create({
+            'store_id': self.integration.id,
+            'code': 'VAT-INVOICE',
+            'name': 'Shopee VAT Invoice',
+            'create_invoice': True,
+            'invoice_journal_id': journal.id,
+        })]
+
+        invoice = order.with_user(accountant)._create_invoices()
+
+        self.assertEqual(invoice.invoice_line_ids.tax_ids, self.tax10i | self.kct)
+        self.assertEqual(self.goods(order, 'A').tax_ids, self.tax10i)
+        self.assertEqual(invoice.amount_total, 240)
+        self.assertEqual(invoice.journal_id, journal)
+        self.assertEqual(invoice.invoice_date, fields.Date.context_today(order, order.date_order))
+        invoice.with_user(accountant).action_post()
+        self.assertEqual(invoice.state, 'posted')
 
     def test_credit_note_keeps_the_original_taxes(self):
         order = self.build(

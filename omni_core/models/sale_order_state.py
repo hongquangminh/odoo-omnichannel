@@ -52,19 +52,19 @@ class SaleOrderState(models.Model):
     def _omni_invoice_date_source(self) -> str:
         """Determine invoice date source from the order status configured to create invoices."""
         self.ensure_one()
-        sources = self.omni_state_ids.filtered("create_invoice").mapped("invoice_date_source")
+        sources = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_date_source")
         return next((s for s in sources if s), "order_date")
 
     def _omni_invoice_journal(self):
         """Retrieve the invoice journal configured on the status that creates invoices."""
         self.ensure_one()
-        journals = self.omni_state_ids.filtered("create_invoice").mapped("invoice_journal_id")
+        journals = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_journal_id")
         return journals[:1] or False
 
     def _prepare_invoice(self):
         """Prepare invoice dictionary with resolved date and journal for omnichannel orders."""
         invoice_vals = super()._prepare_invoice()
-        if self.omni_store_id:
+        if self.sudo().omni_store_id:
             source = self._omni_invoice_date_source()
             if source == "invoice_creation_date":
                 invoice_vals["invoice_date"] = fields.Date.context_today(self)

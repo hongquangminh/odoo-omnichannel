@@ -152,7 +152,7 @@ class SaleOrder(models.Model):
             if store.channel != 'shopee':
                 continue
             if store.shopee_multi_tax:
-                order._shopee_apply_delivery_taxes(amount)
+                order._shopee_apply_delivery_taxes(store, amount)
             elif store.shopee_sale_tax_id:
                 delivery_lines = order.order_line.filtered('is_delivery')
                 if delivery_lines:
@@ -186,17 +186,21 @@ class SaleOrder(models.Model):
         lines = lines.sorted('id')
         for index, vals in enumerate(parts):
             if index < len(lines):
-                lines[index].write({key: val for key, val in vals.items() if key not in ('order_id', 'product_id')})
+                line = lines[index]
+                updates = {key: val for key, val in vals.items() if key not in ('order_id', 'product_id')}
+                # Writing an unchanged quantity can run procurement on a confirmed order.
+                if updates.get('product_uom_qty') == line.product_uom_qty:
+                    updates.pop('product_uom_qty')
+                line.write(updates)
             elif lines:
                 lines[0].copy(dict(vals, order_id=self.id))
             else:
                 self.env['sale.order.line'].create(dict(vals, order_id=self.id))
         self._shopee_drop_lines(lines[len(parts):])
 
-    def _shopee_apply_delivery_taxes(self, amount):
+    def _shopee_apply_delivery_taxes(self, store, amount):
         """Tax the delivery lines of a multi-rate store: fixed shipping tax, else one line per goods tax group."""
         self.ensure_one()
-        store = self.omni_store_id
         lines = self.order_line.filtered('is_delivery')
         if not lines:
             return
@@ -233,9 +237,10 @@ class SaleOrder(models.Model):
         Only lines whose tax came from the category map or the store default depend on the date; external and
         product taxes are kept. Orders that are locked, cancelled or already invoiced are left alone.
         """
+        self.check_access('read')
         tax_date = tax_date or fields.Date.context_today(self)
         for order in self:
-            store = order.omni_store_id
+            store = order.sudo().omni_store_id
             if store.channel != 'shopee' or not store.shopee_multi_tax:
                 continue
             if order.state == 'cancel' or order.locked or any(order.order_line.mapped('qty_invoiced')):
@@ -264,7 +269,7 @@ class SaleOrder(models.Model):
         self._shopee_resplit_vouchers(store)
         shipping = lines.filtered(lambda ln: ln.is_delivery and ln.omni_tax_alloc_type == 'shipping')
         if shipping:
-            self._shopee_apply_delivery_taxes(sum(shipping.mapped('price_unit')))
+            self._shopee_apply_delivery_taxes(store, sum(shipping.mapped('price_unit')))
         self.message_post(body=self.env._('VAT rates re-resolved for %(date)s.', date=tax_date))
 
     def _shopee_resplit_vouchers(self, store):
@@ -289,9 +294,7 @@ class SaleOrder(models.Model):
 
     def _create_invoices(self, final=False, grouped=False):
         """Resolve the VAT rates of multi-rate stores for the invoice date before invoicing."""
-        self.filtered(
-            lambda o: o.omni_store_id.channel == 'shopee' and o.omni_store_id.shopee_multi_tax
-        )._shopee_retax()
+        self._shopee_retax()
         return super()._create_invoices(final=final, grouped=grouped)
 
     def _apply_values_from_external(self, external_data: dict):
