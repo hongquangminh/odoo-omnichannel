@@ -20,7 +20,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools import mute_logger
 
-from odoo.addons.omni_core.tests.common import OmniCase
+from odoo.addons.omni_core.tests.common import OmniCase, create_store_without_default_products
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee import const
@@ -417,7 +417,7 @@ class TestShopeeTokenSession(TransactionCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store = setup_env['omni.store'].create({
+        store = create_store_without_default_products(setup_env, {
             'name': 'Contention Tok Store',
             'channel': 'shopee',
             'shopee_shop_id': '99887766',

@@ -13,7 +13,7 @@ from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
 
 from ..exceptions import OmniError, RetryableJobError
-from .common import OmniCase
+from .common import OmniCase, create_store_without_default_products
 
 
 @tagged("post_install", "-at_install")
@@ -190,7 +190,7 @@ class TestOmniStore(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store_rec = setup_env["omni.store"].create({
+        store_rec = create_store_without_default_products(setup_env, {
             "name": "Store Concurrency Test",
             "channel": "none",
             "company_id": self.company.id,

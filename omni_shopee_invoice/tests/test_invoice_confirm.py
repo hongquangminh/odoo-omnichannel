@@ -19,6 +19,8 @@ from odoo.addons.queue_job.controllers.main import RunJobController
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
+from odoo.addons.omni_core.tests.common import create_store_without_default_products
+
 from ..const import ADVISORY_CLASS
 from .common import BUYER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
 
@@ -473,8 +475,9 @@ class TestInvoiceConfirm(ShopeeInvoiceCase):
                     'name': 'Task 8 lost company misc', 'code': 'T8LC', 'type': 'general', 'company_id': company.id})
                 bill = env['account.move'].create({'move_type': 'entry', 'journal_id': journal.id,
                                                    'company_id': company.id})
-                store = env['omni.store'].create({'name': 'Task 8 lost company store', 'channel': 'shopee',
-                                                  'company_id': company.id})
+                store = create_store_without_default_products(env, {
+                    'name': 'Task 8 lost company store', 'channel': 'shopee', 'company_id': company.id,
+                })
                 ids.update(journal=journal.id, bill=bill.id, store=store.id)
                 invoice = env['omni.shopee.fee.invoice']._sudo_internal().create({
                     'store_id': store.id, 'form_code': '1', 'series': 'C26TAC', 'number': '9000001',

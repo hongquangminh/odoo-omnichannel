@@ -12,7 +12,7 @@ from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
 
 from ..exceptions import OmniError, OmniNotMapped, OmniProductNotFound, RetryableJobError
-from .common import OmniCase
+from .common import OmniCase, create_store_without_default_products
 
 
 @tagged("post_install", "-at_install")
@@ -248,7 +248,7 @@ class TestOmniMapping(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store_rec = setup_env["omni.store"].create({
+        store_rec = create_store_without_default_products(setup_env, {
             "name": "Store Mapping Race Test",
             "channel": "none",
             "company_id": self.company.id,
@@ -362,7 +362,7 @@ class TestOmniMapping(OmniCase):
         setup_cr = self.registry.cursor()
         self.addCleanup(setup_cr.close)
         setup_env = self.env(cr=setup_cr)
-        store_rec = setup_env["omni.store"].create({
+        store_rec = create_store_without_default_products(setup_env, {
             "name": "Store SKU Race Test",
             "channel": "none",
             "company_id": self.company.id,

@@ -13,7 +13,7 @@ from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
 from odoo.tools import mute_logger
 
-from .common import InventoryDispatchCase, OmniCase, fixture_server_action_ids
+from .common import InventoryDispatchCase, OmniCase, create_store_without_default_products, fixture_server_action_ids
 
 TIMEOUT = 30
 COMMITTED_TABLES = (
@@ -530,7 +530,7 @@ class TestInventoryChangeLog(OmniCase):
         """A row committed after ingest read the log still waits for the next run."""
 
         def setup(env):
-            store = env["omni.store"].create({
+            store = create_store_without_default_products(env, {
                 "name": "Late Commit Store",
                 "channel": "none",
                 "state": "active",

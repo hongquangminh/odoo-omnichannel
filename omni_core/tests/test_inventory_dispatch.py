@@ -15,7 +15,9 @@ from ..adapter import OmniAdapter
 from ..exceptions import OmniError
 from ..models.omni_store_inventory import INVENTORY_BATCH_SIZE
 
-from .common import FakeOmniAdapter, InventoryDispatchCase, fixture_server_action_ids
+from .common import (
+    FakeOmniAdapter, InventoryDispatchCase, create_store_without_default_products, fixture_server_action_ids,
+)
 
 
 @tagged("post_install", "-at_install")
@@ -984,7 +986,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         cron_env["omni.store"]._omni_inventory_dispatch_cron()
 
     def _between_requests_setup(self, env):
-        store = env["omni.store"].create({
+        store = create_store_without_default_products(env, {
             "name": "Between Requests Store",
             "channel": "none",
             "state": "active",
@@ -1092,7 +1094,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         self.assertEqual(FakeOmniAdapter.shared_exported_inventory[0]["BETW-B"][0]["qty"], 6.0)
 
     def _stale_sellout_setup(self, env):
-        store = env["omni.store"].create({
+        store = create_store_without_default_products(env, {
             "name": "Stale Sellout Store",
             "channel": "none",
             "state": "active",
@@ -1195,7 +1197,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         """One dispatcher test runs the real `_commit_progress` path on the cron environment."""
 
         def setup(env):
-            store = env["omni.store"].create({
+            store = create_store_without_default_products(env, {
                 "name": "Real Commit Store",
                 "channel": "none",
                 "state": "active",
@@ -1250,7 +1252,7 @@ class TestInventoryDispatchProductionHandoff(TestInventoryDispatch):
         """A log row committed by a real second cursor during the pass survives for the next one."""
 
         def setup(env):
-            store = env["omni.store"].create({
+            store = create_store_without_default_products(env, {
                 "name": "Late Commit Store",
                 "channel": "none",
                 "state": "active",

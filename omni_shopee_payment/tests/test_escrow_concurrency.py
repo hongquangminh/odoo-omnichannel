@@ -10,6 +10,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
+from odoo.addons.omni_core.tests.common import create_store_without_default_products
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -55,7 +56,7 @@ class TestEscrowConcurrency(TransactionCase):
             generated_accounts = wallet.default_account_id
             journal = env['account.journal'].create({'name': 'Task 6 concurrency sale', 'code': 'S2CS',
                                                      'type': 'sale', 'company_id': company.id})
-            store = env['omni.store'].create({
+            store = create_store_without_default_products(env, {
                 'name': 'Task 6 concurrency store', 'channel': 'shopee', 'company_id': company.id,
                 'shopee_escrow_start_date': '2026-09-01', 'shopee_wallet_journal_id': wallet.id,
                 'shopee_vendor_partner_id': partner.id, 'shopee_fee_clearing_account_id': clearing.id,

@@ -261,6 +261,28 @@ msgid "Create a new Omnichannel store"
 msgstr "Tạo cửa hàng Omnichannel mới"
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Created %(products)s with sales tax %(tax)s. Review their sales tax and "
+"revenue accounts."
+msgstr ""
+"Đã tạo %(products)s với thuế bán %(tax)s. Hãy rà soát thuế bán và tài khoản "
+"doanh thu của các sản phẩm này."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Created %(products)s without sales tax. Set the company's default sales tax "
+"(account_sale_tax_id) and review the sales taxes and revenue accounts on "
+"these products."
+msgstr ""
+"Đã tạo %(products)s mà chưa gán thuế bán. Hãy cấu hình thuế bán mặc định của"
+" công ty (account_sale_tax_id) và rà soát thuế bán cùng tài khoản doanh thu "
+"trên các sản phẩm này."
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__create_uid
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__create_uid
@@ -301,6 +323,16 @@ msgstr "Con trỏ"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Deactivate"
 msgstr "Vô hiệu"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid ""
+"Default products for this company are being set up by another request right "
+"now. Please try again."
+msgstr ""
+"Một yêu cầu khác đang thiết lập sản phẩm mặc định cho công ty này. Vui lòng "
+"thử lại."
 
 #. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_order_state
@@ -1541,6 +1573,12 @@ msgstr "Người phụ trách"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Retry"
 msgstr "Thử lại"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store.py:0
+msgid "Review default product tax & revenue account"
+msgstr "Rà soát thuế và tài khoản doanh thu của sản phẩm mặc định"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__revision

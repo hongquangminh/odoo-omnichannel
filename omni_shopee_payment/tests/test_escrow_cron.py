@@ -170,11 +170,13 @@ class TestEscrowCron(ShopeePaymentCase):
             self.assertEqual(activity.user_id, self.accountant)
             activity.summary = 'Operator edited this title'
             self.assertFalse(self.shopee_store._shopee_escrow_discovery())
-            self.assertEqual(self.shopee_store.activity_ids, activity)
+            self.assertEqual(self.shopee_store.activity_ids.filtered(
+                lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled'), activity)
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
         with patch(LIST, autospec=True, return_value=([], False)):
             self.assertTrue(self.shopee_store._shopee_escrow_discovery())
-        self.assertFalse(self.shopee_store.activity_ids)
+        self.assertFalse(self.shopee_store.activity_ids.filtered(
+            lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled'))
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_only_covers_completed_slices(self):

@@ -12,6 +12,10 @@ from odoo.tests import TransactionCase, tagged
 from odoo.tools import file_path
 from odoo.tools.translate import code_translations
 
+from odoo.addons.omni_core.tests.common import (  # pylint: disable=import-error,no-name-in-module
+    create_store_without_default_products,
+)
+
 from .. import const
 from ..exceptions import DenseWindowError, RetryableJobError, ShopeeAuthError, raise_transient_error
 from ..shopee_api import ShopeeAPIClient
@@ -44,7 +48,9 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(self.env.ref(const.HOLD_TECH_ACTIVITY_TYPE).name, "Shopee: cửa sổ dày cần kỹ thuật xử lý")
 
     def test_held_notice_is_shared_across_languages(self):
-        store = self.env["omni.store"].create({"name": "I18N Held Store", "channel": "shopee"})
+        store = create_store_without_default_products(self.env, {
+            "name": "I18N Held Store", "channel": "shopee",
+        })
         store._shopee_notify(const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY, "First note")
         store.with_context(lang="en_US")._shopee_notify(
             const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY, "Second note")
@@ -82,7 +88,9 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(str(caught.exception), "Lỗi máy chủ. Sẽ thử lại...")
 
     def _check_notice_survives_language_change(self, deactivate):
-        store = self.env["omni.store"].create({"name": "Stable Notice", "channel": "shopee"})
+        store = create_store_without_default_products(self.env, {
+            "name": "Stable Notice", "channel": "shopee",
+        })
         notices = ((const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY),
                    (const.HOLD_TECH_ACTIVITY_TYPE, const.HOLD_TECH_ACTIVITY_SUMMARY))
         for activity_type, summary in notices:
@@ -112,7 +120,9 @@ class TestVietnamese(TransactionCase):
         self._check_notice_survives_language_change(deactivate=False)
 
     def test_upgrade_tags_only_legacy_store_notices(self):
-        store = self.env["omni.store"].create({"name": "Legacy Notice", "channel": "shopee"})
+        store = create_store_without_default_products(self.env, {
+            "name": "Legacy Notice", "channel": "shopee",
+        })
         notices = ((const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY),
                    (const.HOLD_TECH_ACTIVITY_TYPE, const.HOLD_TECH_ACTIVITY_SUMMARY))
         for lang in ("en_US", "vi_VN"):
