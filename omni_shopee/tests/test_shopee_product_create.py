@@ -831,6 +831,41 @@ class TestShopeeOrderLineAutoCreate(TransactionCase):
         self.assertNotEqual(product, self.fallback)
         self.assertEqual(product.default_code, 'HELMET-BLACK-XL')
 
+    def test_unknown_simple_item_is_created_by_sync_user(self):
+        sync_user = self.env.ref('omni_core.user_omni_sync')
+        self.integration = self.integration.with_user(sync_user)
+        self.assertFalse(self.integration.env.su)
+        with self.assertLogs('odoo.addons.omni_shopee.models.omni_store_product', level='INFO') as logs:
+            product = self._line('5001-0', 'KD-01', SIMPLE_ITEM)
+        self.assertEqual(product.default_code, 'KD-01')
+        self.assertEqual(product.company_id, self.integration.company_id)
+        self.assertEqual(product.product_tmpl_id.create_uid, sync_user)
+        self.assertFalse(product.env.su)
+        self.assertIn(
+            f'Shopee sync user {sync_user.id} created product template {product.product_tmpl_id.id} '
+            f'with elevated permissions for store {self.integration.id}, company {self.integration.company_id.id}',
+            '\n'.join(logs.output),
+        )
+
+    def test_sync_user_cannot_auto_create_when_disabled(self):
+        self.integration.auto_create_products = False
+        store = self.integration.with_user(self.env.ref('omni_core.user_omni_sync'))
+        with self.assertRaises(AccessError):
+            store._shopee_create_import_template({'name': 'Disabled Catalog Item'}, 'DISABLED')
+
+    def test_sync_user_cannot_auto_create_in_unassigned_company(self):
+        company = self.env['res.company'].create({'name': 'Unassigned Catalog Company'})
+        store = self.env['omni.store'].with_company(company).create({
+            'name': 'Unassigned Store',
+            'channel': 'shopee',
+            'company_id': company.id,
+            'auto_create_products': True,
+        }).with_context(allowed_company_ids=[self.integration.company_id.id])
+        with self.assertRaises(AccessError):
+            store.with_user(self.env.ref('omni_core.user_omni_sync'))._shopee_create_import_template(
+                {'name': 'Unassigned Catalog Item'}, 'UNASSIGNED',
+            )
+
     def test_unknown_simple_item_is_created(self):
         product = self._line('5001-0', 'KD-01', SIMPLE_ITEM)
         self.assertNotEqual(product, self.fallback)
