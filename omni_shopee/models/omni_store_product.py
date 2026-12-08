@@ -412,6 +412,35 @@ class OmniStore(models.Model):
 
         return None
 
+    def _shopee_can_extend_attributes(self, template):
+        """Protect active variants mapped by any store from Odoo variant regeneration."""
+        return not self.env['omni.external.mapping'].sudo().search_count([
+            ('res_model', '=', 'product.product'),
+            ('res_id', 'in', template.product_variant_ids.filtered('active').ids),
+        ], limit=1)
+
+    def _shopee_import_attribute_commands(self, template, variant_details, shared_variants):
+        values = self.env['product.attribute.value'].union(
+            values for code, (_var_id, _sku, values, _var) in variant_details.items()
+            if code not in shared_variants
+        )
+        existing_lines = {line.attribute_id: line for line in template.attribute_line_ids}
+        commands = []
+        for attribute, attribute_values in values.grouped('attribute_id').items():
+            line = existing_lines.get(attribute)
+            if not line:
+                commands.append(fields.Command.create({
+                    'attribute_id': attribute.id,
+                    'value_ids': [fields.Command.set(attribute_values.ids)],
+                }))
+            else:
+                missing_values = attribute_values - line.value_ids
+                if missing_values:
+                    commands.append(fields.Command.update(line.id, {
+                        'value_ids': [fields.Command.link(value.id) for value in missing_values],
+                    }))
+        return commands
+
     def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
@@ -482,133 +511,106 @@ class OmniStore(models.Model):
                     if tiers:
                         self._shopee_ensure_variant_attributes(tiers)
 
-                    # 3. Find or Create template
-                    template = self.env['product.template']._omni_from_external(self, template_code)
-                    simple_product = self.env['product.product']
-                    if not template:
-                        if variants_list:
-                            for var in variants_list:
-                                v_sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                                if v_sku:
-                                    var_id_str = str(var['id'])
-                                    v_code = (
-                                        var_id_str
-                                        if var_id_str.startswith(f"{template_code}-")
-                                        else build_product_code(template_code, var['id'])
-                                    )
-                                    matched_p = self._omni_find_product(v_code, v_sku)
-                                    if matched_p:
-                                        template = matched_p.product_tmpl_id
-                                        break
-                        elif tmpl_sku:
-                            simple_product = self._omni_find_product(f"{template_code}-0", tmpl_sku)
-                            if simple_product:
-                                template = simple_product.product_tmpl_id
-
-                    is_new_template = not bool(template)
-                    pre_existing_variant_ids = set(template.product_variant_ids.ids) if template else set()
-
+                    # 3. Find or create the template and resolve variants before binding codes.
+                    template_model = self.env['product.template']
+                    product_model = self.env['product.product']
+                    mapped_template = template = template_model._omni_from_external(self, template_code)
+                    simple_product = product_model
                     variant_map = {}
+                    shared_variants = {}
+                    reuse_shared_only = False
                     if variants_list:
-                        attr_values_by_attr = {}
+                        value_model = self.env['product.attribute.value']
+                        variant_details = {}
+                        mapped_variants = {}
+                        resolved_variants = {}
                         for var in variants_list:
-                            for val_code in var.get('_attribute_value_ids', []):
-                                val = self.env['product.attribute.value']._omni_from_external(self, val_code)
-                                if val:
-                                    attr_values_by_attr.setdefault(
-                                        val.attribute_id, self.env['product.attribute.value']
-                                    )
-                                    attr_values_by_attr[val.attribute_id] |= val
+                            var_id = str(var['id'])
+                            code = var_id if var_id.startswith(f'{template_code}-') else build_product_code(
+                                template_code, var_id,
+                            )
+                            sku = (var.get('sku') or var.get('external_reference') or '').strip()
+                            values = value_model.union(
+                                value_model._omni_from_external(self, val_code)
+                                for val_code in var.get('_attribute_value_ids', [])
+                            )
+                            variant_details[code] = (var_id, sku, values, var)
+                            mapped = product_model._omni_from_external(self, code)
+                            if mapped:
+                                mapped_variants[code] = mapped
+                            matched = mapped or self._omni_find_product_lookup(code, sku)
+                            if matched:
+                                resolved_variants[code] = matched
+                                if not template:
+                                    template = matched.product_tmpl_id
 
-                        attribute_lines = [
-                            (0, 0, {
-                                'attribute_id': attr.id,
-                                'value_ids': [(6, 0, values.ids)],
-                            })
-                            for attr, values in attr_values_by_attr.items()
-                        ]
+                        shared_variants = {
+                            code: product for code, product in resolved_variants.items()
+                            if product.product_tmpl_id != template
+                        }
+                        attribute_commands = self._shopee_import_attribute_commands(
+                            template, variant_details, shared_variants,
+                        )
+                        if template and attribute_commands and not self._shopee_can_extend_attributes(template):
+                            # Provision only the models that cannot use an existing stock product.
+                            shared_variants = resolved_variants
+                            reuse_shared_only = len(shared_variants) == len(variant_details)
+                            if not reuse_shared_only:
+                                template = template_model
+                            attribute_commands = self._shopee_import_attribute_commands(
+                                template, variant_details, shared_variants,
+                            )
 
-                        if is_new_template:
+                        pre_existing_variant_ids = set(template.product_variant_ids.ids)
+                        if not template:
                             tmpl_vals = {
                                 'name': template_data.get('name') or '',
                                 'list_price': float(template_data.get('price') or 0.0),
                                 'weight': float(template_data.get('weight') or 0.0),
                                 'description_sale': template_data.get('description') or False,
                                 'is_storable': True,
-                                'attribute_line_ids': attribute_lines,
+                                'attribute_line_ids': attribute_commands,
                             }
                             if self.company_id:
                                 tmpl_vals['company_id'] = self.company_id.id
                             if self.shopee_default_categ_id:
                                 tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
-                            template = self.env['product.template'].create(tmpl_vals)
-                        else:
-                            if not template.attribute_line_ids and attribute_lines:
-                                template.write({'attribute_line_ids': attribute_lines})
-                            elif template.attribute_line_ids and attr_values_by_attr:
-                                for attr, values in attr_values_by_attr.items():
-                                    existing_line = template.attribute_line_ids.filtered(
-                                        lambda line: line.attribute_id == attr
-                                    )
-                                    if existing_line:
-                                        missing_vals = values - existing_line.value_ids
-                                        if missing_vals:
-                                            existing_line.write({
-                                                'value_ids': [fields.Command.link(v.id) for v in missing_vals]
-                                            })
-                                    else:
-                                        template.write({
-                                            'attribute_line_ids': [fields.Command.create({
-                                                'attribute_id': attr.id,
-                                                'value_ids': [fields.Command.set(values.ids)],
-                                            })],
-                                        })
+                            template = template_model.create(tmpl_vals)
+                        elif not reuse_shared_only:
                             write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
                             }
+                            if attribute_commands:
+                                write_vals['attribute_line_ids'] = attribute_commands
                             if template_data.get('name'):
                                 write_vals['name'] = template_data['name']
                             if template_data.get('price'):
                                 write_vals['list_price'] = float(template_data['price'])
                             template.write(write_vals)
 
-                        for var in variants_list:
-                            expected_val_ids = set()
-                            for val_code in var.get('_attribute_value_ids', []):
-                                val = self.env['product.attribute.value']._omni_from_external(self, val_code)
-                                if val:
-                                    expected_val_ids.add(val.id)
+                        for code, (var_id, sku, expected_values, var) in variant_details.items():
+                            matched = shared_variants.get(code)
+                            if not matched:
+                                matched = mapped_variants.get(code)
+                                if not matched or matched not in template.product_variant_ids:
+                                    matched = template.product_variant_ids.filtered(lambda p: p.default_code == sku)
+                                    if len(matched) != 1:
+                                        matched = template.product_variant_ids.filtered(
+                                            lambda p: p.product_template_attribute_value_ids.product_attribute_value_id
+                                            == expected_values
+                                        )[:1]
+                                if matched:
+                                    model_price = float(var.get('price') or 0.0)
+                                    matched.write({
+                                        'default_code': sku,
+                                        'omni_variant_extra_price': model_price - template.list_price,
+                                        'weight': float(var.get('weight') or template_data.get('weight') or 0.0),
+                                    })
+                            if matched:
+                                variant_map[var_id] = matched
+                                variant_map[code] = matched
 
-                            v_id_str = str(var['id'])
-                            v_code = (
-                                v_id_str
-                                if v_id_str.startswith(f"{template_code}-")
-                                else build_product_code(template_code, var['id'])
-                            )
-                            var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                            matched_var = self.env['product.product']._omni_from_external(self, v_code)
-                            if matched_var not in template.product_variant_ids:
-                                matched_var = template.product_variant_ids.filtered(lambda p: p.default_code == var_sku)
-                                if len(matched_var) != 1:
-                                    matched_var = template.product_variant_ids.filtered(
-                                        lambda p: set(
-                                            p.product_template_attribute_value_ids.product_attribute_value_id.ids
-                                        ) == expected_val_ids
-                                    )[:1]
-
-                            if matched_var:
-                                model_price = float(var.get('price') or 0.0)
-                                extra_price = model_price - template.list_price
-                                var_weight = float(var.get('weight') or template_data.get('weight') or 0.0)
-                                matched_var.write({
-                                    'default_code': var_sku,
-                                    'omni_variant_extra_price': extra_price,
-                                    'weight': var_weight,
-                                })
-                                variant_map[v_id_str] = matched_var
-                                variant_map[v_code] = matched_var
-
-                        # Unlink ONLY newly created unused combinations (preserve pre-existing variants)
+                        # Shopee can omit combinations generated by Odoo's Cartesian product.
                         unused_variants = template.product_variant_ids.filtered(
                             lambda p: p not in variant_map.values() and p.id not in pre_existing_variant_ids
                         )
@@ -616,7 +618,11 @@ class OmniStore(models.Model):
                             unused_variants.unlink()
 
                     else:
-                        if is_new_template:
+                        if not template and tmpl_sku:
+                            simple_product = self._omni_find_product_lookup(f"{template_code}-0", tmpl_sku)
+                            if simple_product:
+                                template = simple_product.product_tmpl_id
+                        if not template:
                             tmpl_vals = {
                                 'name': template_data.get('name') or '',
                                 'default_code': tmpl_sku or False,
@@ -660,7 +666,7 @@ class OmniStore(models.Model):
                     # 4. Images: template cover & variant cover images
                     for img in external_images or []:
                         if img.ttype == ProductType.PRODUCT_TEMPLATE:
-                            if not (img.is_cover and not template.image_1920):
+                            if reuse_shared_only or not (img.is_cover and not template.image_1920):
                                 continue
                             try:
                                 img_b64 = adapter.get_image_data(img.src)
@@ -688,7 +694,7 @@ class OmniStore(models.Model):
                         elif img.ttype == ProductType.PRODUCT_PRODUCT:
                             v_id = str(getattr(img, 'variant_code', ''))
                             p = variant_map.get(v_id)
-                            if p and not p.image_variant_1920:
+                            if p and p not in shared_variants.values() and not p.image_variant_1920:
                                 try:
                                     img_b64 = adapter.get_image_data(img.src)
                                 except RetryableJobError:
@@ -712,6 +718,8 @@ class OmniStore(models.Model):
                                     )
                                     p.image_variant_1920 = b64_str
 
+                    # Keep the listing parent when new models need a supplemental template.
+                    template = mapped_template or template
                     # 5. Template mapping
                     tmpl_sku = (
                         template.default_code
@@ -728,18 +736,8 @@ class OmniStore(models.Model):
 
                     # 6. Variant mappings
                     if variants_list:
-                        for var in variants_list:
-                            v_id_str = str(var['id'])
-                            v_code = (
-                                v_id_str
-                                if v_id_str.startswith(f"{template_code}-")
-                                else build_product_code(template_code, var['id'])
-                            )
-                            p = variant_map.get(v_code) or variant_map.get(v_id_str)
-                            if not p:
-                                v_sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                                if v_sku:
-                                    p = template.product_variant_ids.filtered(lambda x: x.default_code == v_sku)[:1]
+                        for v_code in variant_details:
+                            p = variant_map.get(v_code)
                             if p:
                                 v_mapping = p._omni_create_mapping(
                                     self,

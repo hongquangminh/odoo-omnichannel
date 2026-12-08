@@ -179,6 +179,21 @@ class TestOmniMapping(OmniCase):
         # Subsequent search finds product via mapping directly
         found_second = self.store._omni_find_product(code="EXT_FIND_100", sku=None)
         self.assertEqual(found_second, product)
+        self.assertEqual(self.store._omni_find_product(code="EXT_FIND_SECOND", sku="SKU_MATCH_100"), product)
+        self.assertEqual(product._omni_to_externals(self.store), ["EXT_FIND_100", "EXT_FIND_SECOND"])
+
+    def test_product_lookup_by_sku_leaves_external_code_unmapped(self):
+        """SKU and mapped-code lookups both leave existing mapping state untouched."""
+        product = self.env["product.product"].create({
+            "name": "Read-only lookup fixture", "default_code": "FIXTURE-LOOKUP-SKU",
+        })
+        code = "FIXTURE-LOOKUP-EXTERNAL"
+        self.assertEqual(self.store._omni_find_product_lookup(code, product.default_code), product)
+        self.assertFalse(product._omni_to_external(self.store))
+        self.assertIsNone(self.store._omni_find_product_lookup(code))
+        mapping = product._omni_create_mapping(self.store, code=code, reference="FIXTURE-ORIGINAL-REFERENCE")
+        self.assertEqual(self.store._omni_find_product_lookup(code, "FIXTURE-DIFFERENT-SKU"), product)
+        self.assertEqual(mapping.reference, "FIXTURE-ORIGINAL-REFERENCE")
 
     def test_05_duplicate_sku_two_products_does_not_match(self):
         """TC-106-06: an ambiguous SKU resolves to no product and creates no mapping."""
