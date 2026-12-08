@@ -811,23 +811,24 @@ class OmniStore(models.Model):
         }
 
     def _shopee_import_products_job(self):
-        """Parent job: fetch template IDs from Shopee and fan out to page jobs."""
+        """Fetch the catalog IDs and enqueue one job per listing."""
         self.ensure_one()
-        adapter = self._omni_get_adapter()
-        template_ids = adapter.get_product_template_ids()
-        if not template_ids:
-            return
-        page_size = const.ITEM_CHUNK_SIZE
-        for page_no, i in enumerate(range(0, len(template_ids), page_size), start=1):
-            chunk = template_ids[i:i + page_size]
-            identity = f"omni-shopee-import-products-{self.id}-page-{page_no}"
-            self.with_company(self.company_id).with_delay(
+        self._shopee_enqueue_product_imports(self._omni_get_adapter().get_product_template_ids())
+
+    def _shopee_enqueue_product_imports(self, template_ids):
+        store = self.with_company(self.company_id)
+        for template_id in dict.fromkeys(template_ids):
+            store.with_delay(
                 channel="root.shopee",
-                identity_key=identity,
-            )._shopee_import_products_page_job(page_no, chunk)
+                identity_key=f"omni-shopee-import-products-{self.id}-item-{template_id}",
+            )._shopee_import_products_item_job(template_id)
 
     def _shopee_import_products_page_job(self, page_no, chunk):
-        """Page job: import one chunk of product templates."""
+        """Dispatch listings from a page job queued before per-listing imports."""
         del page_no
         self.ensure_one()
-        self._import_external_product(chunk, try_to_map=True, raise_error=True)
+        self._shopee_enqueue_product_imports(chunk)
+
+    def _shopee_import_products_item_job(self, template_id):
+        """Import one listing, including all its variants, in one job."""
+        self._import_external_product(template_id, try_to_map=True, raise_error=True)
