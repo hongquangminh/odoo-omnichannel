@@ -21,7 +21,11 @@
     <record id="group_omni_manager" model="res.groups">
         <field name="name">Administrator</field>
         <field name="privilege_id" ref="privilege_omnichannel"/>
-        <field name="implied_ids" eval="[Command.link(ref('group_omni_user')), Command.link(ref('queue_job.group_queue_job_manager'))]"/>
+        <field name="implied_ids" eval="[
+            Command.link(ref('group_omni_user')),
+            Command.link(ref('queue_job.group_queue_job_manager')),
+            Command.link(ref('product.group_product_manager')),
+        ]"/>
         <field name="user_ids" eval="[Command.link(ref('base.user_root')), Command.link(ref('base.user_admin'))]"/>
     </record>
 </odoo>
