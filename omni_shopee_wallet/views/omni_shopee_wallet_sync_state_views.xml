@@ -73,4 +73,19 @@
         <field name="res_model">omni.shopee.wallet.sync.state</field>
         <field name="view_mode">list,form</field>
     </record>
+
+    <record id="action_omni_shopee_wallet_sync_exceptions" model="ir.actions.act_window">
+        <field name="name">Wallet Sync Exceptions</field>
+        <field name="res_model">omni.shopee.wallet.sync.state</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_with_break': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No wallet sync chain breaks
+            </p>
+            <p>
+                Clear the Chain Break filter to inspect all wallet sync states.
+            </p>
+        </field>
+    </record>
 </odoo>

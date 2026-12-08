@@ -16,7 +16,7 @@
                 <field name="residual"/>
                 <field name="unprocessed_count"/>
                 <field name="orphan_payment_count" optional="show"/>
-                <field name="opening_gap" optional="hide"/>
+                <field name="opening_gap" optional="show" decoration-warning="opening_gap != 0"/>
                 <field name="status"/>
                 <button name="action_open_unprocessed" type="object" string="Unprocessed" icon="fa-list"
                         invisible="not unprocessed_count"/>
@@ -77,6 +77,8 @@
                 <field name="store_name"/>
                 <filter name="not_ok" string="Not Matched" domain="[('status', '!=', 'ok')]"/>
                 <filter name="mismatch" string="Mismatch" domain="[('status', '=', 'mismatch')]"/>
+                <separator/>
+                <filter name="has_opening_gap" string="Has Opening Gap" domain="[('opening_gap', '!=', 0)]"/>
                 <group>
                     <filter name="group_store" string="Store" context="{'group_by': 'store_name'}"/>
                     <filter name="group_status" string="Status" context="{'group_by': 'status'}"/>

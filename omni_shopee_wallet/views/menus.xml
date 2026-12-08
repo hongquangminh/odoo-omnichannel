@@ -7,6 +7,9 @@
     <menuitem id="menu_omni_shopee_wallet_balance_check" name="Wallet Balance Checks"
               parent="omni_core.menu_omni_finance" action="action_omni_shopee_wallet_balance_check"
               sequence="40" groups="account.group_account_user,account.group_account_manager"/>
+    <menuitem id="menu_omni_shopee_wallet_sync_exceptions" name="Wallet Sync Exceptions"
+              parent="omni_core.menu_omni_finance" action="action_omni_shopee_wallet_sync_exceptions"
+              sequence="45" groups="account.group_account_user,account.group_account_manager"/>
     <!-- Omnichannel > Technical: administrators in debug mode only (the parent menu carries the administrator group).
          Odoo links each listed group and never replaces the set, so the two accounting groups this menu had before
          are unlinked explicitly: an upgraded database must end with base.group_no_one alone. -->
