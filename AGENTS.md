@@ -54,6 +54,12 @@ SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ en
 - Chạy `.github/scripts/check_i18n.py`, test nghiệm thu `omni_i18n` với `lang=vi_VN`,
   và bộ test module trên DB sạch. Nâng cổng số test theo thống kê thực tế.
 
+## Quy ước tiêu đề PR và commit
+
+- Dùng Conventional Commits cho tiêu đề PR, tiêu đề commit và tiêu đề commit squash khi merge. Định dạng `<type>: <mô tả ngắn>` hoặc `<type>(<scope>): <mô tả ngắn>`.
+- Dùng `feat:` cho tính năng, `fix:` cho sửa lỗi, `chore:` cho bảo trì, `test:` cho thay đổi test và `docs:` cho tài liệu.
+- Ví dụ `fix(core): batch inventory mapping lookups` và `docs: document commit rules`. Khi squash merge, giữ tiêu đề PR đã theo định dạng này.
+
 ## Merge gate (added 2026-12-02)
 
 A PR may be merged only when all of the following hold, even with manual approval:
