@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from odoo import fields
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, new_test_user
 
@@ -369,13 +369,13 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
                 self.assertFalse(order.order_line.filtered(lambda line, diff=difference: line.product_id == diff))
                 self.assertEqual(order.amount_total, total)
 
-    def test_price_difference_line_has_no_tax_and_the_total_matches(self):
+    def test_small_difference_line_keeps_the_included_tax_and_total(self):
         order = self.build(lines=[self.line('A', 108000)], shipping=0, total=108001)
         diff = order.order_line.filtered(
             lambda ln: ln.product_id == self.integration.positive_price_difference_product_id
         )
         self.assertEqual(diff.price_unit, 1)
-        self.assertFalse(diff.tax_ids)
+        self.assertEqual(diff.tax_ids, self.tax8)
         self.assertEqual(order.amount_total, 108001)
         self.assertEqual(order.amount_tax, 8000)
 
@@ -449,12 +449,13 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             'qty': 1.0, 'taxes': [], 'amount': amount,
         }
 
-    def build(self, lines, total, vouchers=(), shipping=0, date_order=None):
+    def build(self, lines, total, vouchers=(), shipping=0, date_order=None, **status_data):
         seq = len(self.env['sale.order'].search([])) + 1
         contract = {
             'id': f'T1_SO_{seq}', 'ref': f'T1_SO_{seq}', 'currency': 'VND',
             'customer': {'name': 'TAX01 buyer'}, 'lines': lines, 'amount_total': total,
             'discounts': [dict(v) for v in vouchers],
+            **status_data,
         }
         tax_date = date.today()
         if date_order:
@@ -962,7 +963,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
     def test_rounding_difference_without_taxed_group_keeps_the_difference_line(self):
         order = self.build(lines=[self.line('C', 100000)], total=100004)
         diff = order.order_line.filtered(lambda ln: ln.product_id == self.difference)
-        self.assertEqual((diff.price_unit, diff.tax_ids), (4, self.env['account.tax']))
+        self.assertEqual((diff.price_unit, diff.tax_ids), (4, self.kct))
         self.assertFalse(order.omni_tax_review_needed)
 
     def test_rounding_difference_over_tolerance_is_flagged_for_review(self):
@@ -1026,3 +1027,156 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
                 self.assertEqual((diff.price_unit, diff.tax_ids), (delta, self.env['account.tax']))
                 self.assertTrue(order.omni_tax_review_needed)
                 self.assertEqual(order.amount_total, 200000 + delta)
+
+    def _enable_invoice_workflow(self):
+        state = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'COMPLETED'),
+        ])
+        state.ensure_one()
+        journal = self.env['account.journal'].search([
+            ('type', '=', 'sale'), ('company_id', '=', self.env.company.id),
+        ], limit=1)
+        state.write({
+            'invoice_journal_id': journal.id,
+            'confirm_order': True,
+            'validate_picking': False,
+            'create_invoice': True,
+            'validate_invoice': True,
+        })
+        return new_test_user(self.env, login='omni-review-accountant', groups='account.group_account_user')
+
+    def _assert_invoice_held(self, order):
+        self.assertTrue(order.omni_tax_review_needed)
+        accountant_group = self.env.ref('account.group_account_user')
+        self.assertTrue(order.activity_ids.filtered(lambda act: accountant_group in act.user_id.all_group_ids))
+        invoice = order.invoice_ids
+        self.assertEqual(invoice.state, 'draft')
+        with self.assertRaises(UserError):
+            invoice.action_post()
+        with self.assertRaises(UserError):
+            invoice._post(soft=False)
+        with self.assertRaises(UserError):
+            invoice.action_send_and_print()
+        return invoice
+
+    def test_104_04_single_rate_positive_difference_blocks_posting_and_edi(self):
+        self._enable_invoice_workflow()
+        self.integration.shopee_multi_tax = False
+        order = self.build(lines=[self.line('A', 108000)], total=108500, status='COMPLETED')
+        invoice = self._assert_invoice_held(order)
+        difference = invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference)
+        self.assertEqual(difference.tax_ids, self.tax8)
+        self.assertTrue(difference.tax_ids.price_include)
+        self.assertEqual(order.amount_total, 108500)
+        self.assertEqual(invoice.amount_total, 108500)
+
+    def test_104_05_mixed_rates_require_an_explicit_tax_choice(self):
+        accountant = self._enable_invoice_workflow()
+        order = self.build(lines=[self.line('A', 108000), self.line('B', 110000)],
+                           total=218500, status='COMPLETED')
+        invoice = self._assert_invoice_held(order).with_user(accountant)
+        difference = invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference)
+        self.assertFalse(difference.tax_ids)
+        self.assertEqual(order.amount_total, 218500)
+        self.assertEqual(invoice.amount_total, 218500)
+        invoice.omni_tax_review_resolution = 'discount'
+        with self.assertRaises(UserError):
+            invoice.action_omni_approve_tax_and_post()
+        self.assertTrue(order.omni_tax_review_needed)
+        difference.tax_ids = self.tax10i
+        invoice.action_omni_approve_tax_and_post()
+        self.assertEqual(invoice.state, 'posted')
+        self.assertEqual(invoice.amount_total, 218500)
+
+    def test_104_06_small_positive_rounding_auto_posts(self):
+        self._enable_invoice_workflow()
+        order = self.build(lines=[self.line('A', 108000)], total=108005, status='COMPLETED')
+        self.assertFalse(order.omni_tax_review_needed)
+        self.assertEqual(self.goods(order, 'A').price_unit, 108005)
+        self.assertEqual(order.invoice_ids.state, 'posted')
+
+    def test_104_07_later_return_preserves_posted_original(self):
+        self._enable_invoice_workflow()
+        order = self.build(lines=[self.line('A', 108000)], total=108000, status='COMPLETED')
+        invoice = order.invoice_ids
+        original_lines = invoice.invoice_line_ids
+        record = self.env['omni.input.record'].search([('order_id', '=', order.id)], limit=1)
+        record.raw_data = {'order_income': {'seller_return_refund': -500}, 'total_amount': 107500}
+        self.assertEqual(self.integration._omni_create_order_from_input(record), order)
+        self.assertEqual(invoice.state, 'posted')
+        self.assertEqual(invoice.invoice_line_ids, original_lines)
+        self.assertEqual(invoice.amount_total, 108000)
+
+    def test_104_08_accountant_approves_and_posts_with_vietnamese_label_and_audit(self):
+        self.env['res.lang']._activate_lang('vi_VN')
+        accountant = self._enable_invoice_workflow()
+        self.difference.default_code = 'OMNI-DIFF-POS'
+        salesperson = new_test_user(self.env, login='omni-review-sales', groups='sales_team.group_sale_manager')
+        order = self.build(lines=[self.line('A', 108000)], total=108500, status='COMPLETED')
+        invoice = self._assert_invoice_held(order).with_user(accountant)
+        difference = invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference)
+        self.assertEqual(difference.name, 'Chiết khấu/điều chỉnh giá')
+        with self.assertRaises(AccessError):
+            order.with_user(salesperson).write({'omni_tax_review_needed': False})
+        with self.assertRaises(AccessError):
+            invoice.with_user(salesperson).action_omni_approve_tax_and_post()
+        with self.assertRaises(UserError):
+            invoice.action_omni_approve_tax_and_post()
+        invoice.omni_tax_review_resolution = 'discount'
+        with patch.object(type(invoice), 'action_post', side_effect=UserError('Forced posting failure')), \
+                self.assertRaises(UserError):
+            invoice.action_omni_approve_tax_and_post()
+        self.assertTrue(order.omni_tax_review_needed)
+        self.assertFalse(order.omni_tax_review_user_id)
+        self.assertTrue(order.activity_ids)
+
+        invoice.action_omni_approve_tax_and_post()
+        self.assertFalse(order.omni_tax_review_needed)
+        self.assertFalse(order.activity_ids)
+        self.assertEqual(order.omni_tax_review_reason, 'discount')
+        self.assertEqual(order.omni_tax_review_user_id, accountant)
+        self.assertTrue(order.omni_tax_review_date)
+        self.assertEqual(invoice.state, 'posted')
+
+    def test_104_negative_difference_reduces_vat_with_the_same_included_rate(self):
+        self._enable_invoice_workflow()
+        order = self.build(lines=[self.line('A', 108000)], total=107460, status='COMPLETED')
+        invoice = self._assert_invoice_held(order)
+        difference = invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference)
+        self.assertEqual(difference.tax_ids, self.tax8)
+        self.assertEqual(difference.price_total - difference.price_subtotal, -40)
+        self.assertEqual(invoice.amount_tax, 7960)
+        self.assertEqual(invoice.amount_total, 107460)
+
+    def test_104_cancelled_order_has_no_difference_line(self):
+        self._enable_invoice_workflow()
+        order = self.build(lines=[self.line('A', 108000)], total=107500, status='CANCELLED', is_cancelled=True)
+        self.assertEqual(order.state, 'cancel')
+        self.assertFalse(order.invoice_ids)
+        self.assertFalse(order.order_line.filtered(lambda line: line.product_id == self.difference))
+
+    def test_104_partial_return_holds_original_without_adding_difference_line(self):
+        self._enable_invoice_workflow()
+        self.products['A']._omni_create_mapping(self.integration, '902-0')
+        record = self.integration._omni_create_input_record({
+            'order_sn': 'SYNTHETIC-PARTIAL-RETURN',
+            'order_status': 'COMPLETED',
+            'payment_method': 'ShopeePay',
+            'buyer_username': 'synthetic-return-buyer',
+            'recipient_address': {'name': 'Synthetic return buyer'},
+            'total_amount': 106700,
+            'order_income': {'seller_return_refund': -1800},
+            'buyer_payment_info': {'shopee_voucher': -500, 'ads_voucher_discount': -300},
+            'item_list': [{
+                'item_id': 902, 'item_name': 'Synthetic return item',
+                'model_quantity_purchased': 1, 'model_original_price': 108000,
+                'model_discounted_price': 108000,
+            }],
+        })
+        record.update_required = False
+        order = self.integration._omni_create_order_from_input(record)
+        invoice = self._assert_invoice_held(order)
+        self.assertEqual(order.omni_tax_difference, -500)
+        self.assertEqual(order.omni_tax_review_reason, 'unknown')
+        self.assertFalse(invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference))
+        self.assertEqual(invoice.amount_total, 108000)

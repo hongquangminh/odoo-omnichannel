@@ -3,7 +3,7 @@
 {
     "name": "Omnichannel Shopee",
     "summary": "Shopee marketplace integration for omnichannel",
-    "version": "20.0.1.0.7",
+    "version": "20.0.1.0.8",
     "category": "Sales",
     "author": "Minh Hong",
     "license": "OPL-1",
@@ -23,6 +23,7 @@
         "views/omni_shopee_order_skipped_views.xml",
         "views/omni_store_views.xml",
         "views/sale_order_views.xml",
+        "views/account_move_views.xml",
         "views/stock_picking_views.xml",
     ],
 }

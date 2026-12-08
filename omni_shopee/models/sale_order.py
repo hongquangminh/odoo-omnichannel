@@ -4,10 +4,21 @@
 
 import logging
 
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import AccessError
 from odoo.fields import Command
 
 _logger = logging.getLogger(__name__)
+
+TAX_REVIEW_REASONS = [
+    ('rounding', 'Rounding'),
+    ('discount', 'Discount'),
+    ('unknown', 'Unknown'),
+]
+TAX_REVIEW_FIELDS = frozenset({
+    'omni_tax_review_needed', 'omni_tax_difference', 'omni_tax_review_reason',
+    'omni_tax_review_user_id', 'omni_tax_review_date',
+})
 
 
 class SaleOrder(models.Model):
@@ -37,16 +48,59 @@ class SaleOrder(models.Model):
     omni_tax_review_needed = fields.Boolean(
         string='VAT Review Needed',
         copy=False,
+        readonly=True,
         index='btree_not_null',
         help='The order total differed from the Shopee total by more than the store tolerance: check the VAT '
-             'mapping before invoicing.',
+             'mapping before posting.',
     )
+    omni_tax_difference = fields.Monetary(string='Shopee Total Difference', copy=False, readonly=True)
+    omni_tax_review_reason = fields.Selection(
+        TAX_REVIEW_REASONS, string='Price Difference Reason', copy=False, readonly=True)
+    omni_tax_review_user_id = fields.Many2one('res.users', string='VAT Reviewer', copy=False, readonly=True)
+    omni_tax_review_date = fields.Datetime(string='VAT Reviewed At', copy=False, readonly=True)
     omni_tax_date = fields.Date(
         string='VAT Date',
         copy=False,
         readonly=True,
         help='Date the VAT rates of the lines were last resolved for (import date, then invoice date).',
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            self._shopee_check_tax_review_fields(
+                field for field in TAX_REVIEW_FIELDS if f'default_{field}' in self.env.context
+            )
+            for vals in vals_list:
+                self._shopee_check_tax_review_fields(vals)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not self.env.su:
+            self._shopee_check_tax_review_fields(vals)
+        return super().write(vals)
+
+    def _shopee_check_tax_review_fields(self, vals):
+        if TAX_REVIEW_FIELDS.intersection(vals):
+            raise AccessError(self.env._('Use the VAT review action on the draft invoice to approve a difference.'))
+
+    def _omni_step_validate_invoice(self, draft_invoices):
+        self.ensure_one()
+        allowed = draft_invoices.filtered(lambda move: not move._omni_orders_pending_tax_review())
+        if not allowed:
+            return None
+        return super()._omni_step_validate_invoice(allowed)
+
+    def _shopee_difference_tax(self):
+        """Return the shared tax only if all nonzero-quantity lines have that one included rate."""
+        self.ensure_one()
+        lines = self.order_line.filtered(
+            lambda line: not line.display_type and line.product_uom_qty
+            and line.omni_tax_alloc_type != 'price_difference')
+        tax = lines.tax_ids
+        if len(tax) == 1 and tax.price_include and all(line.tax_ids == tax for line in lines):
+            return tax
+        return self.env['account.tax']
 
     @property
     def shopee_fulfillment_type(self):
@@ -278,6 +332,10 @@ class SaleOrder(models.Model):
             self._shopee_apply_delivery_taxes(
                 store, sum(shipping.mapped('price_unit')), allow_retax_write=allow_retax_write,
             )
+        differences = lines.filtered(lambda ln: ln.omni_tax_alloc_type == 'price_difference')
+        if differences:
+            writable = differences.sudo() if allow_retax_write else differences
+            writable.tax_ids = self._shopee_difference_tax()
         self.message_post(body=self.env._('VAT rates re-resolved for %(date)s.', date=tax_date))
 
     def _shopee_resplit_vouchers(self, store, *, allow_retax_write=False):

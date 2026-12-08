@@ -64,6 +64,27 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.invoice(origin)  # trigger (c)
         self.assertEqual(len(self._refunds(return_so)), 1)
 
+    def test_credit_note_waits_for_tax_review_then_posts_against_the_original(self):
+        origin, _ = self._origin(invoice=False)
+        self.assertIsNone(self.shopee_store._omni_prepare_price_difference_vals(
+            origin, -500, {'is_returned': True}))
+        invoice = origin._create_invoices()
+        return_so = self.make_return(origin, 'R-TAX', status='REFUND_PAID')
+        self.shopee_store._shopee_after_return_sync(return_so)
+        self.assertFalse(self._refunds(return_so))
+        self.assertEqual(invoice.state, 'draft')
+
+        accountant = new_test_user(self.env, login='sp_review_refund', groups='account.group_account_user')
+        invoice = invoice.with_user(accountant)
+        invoice.omni_tax_review_resolution = 'unknown'
+        invoice.action_omni_approve_tax_and_post()
+
+        self.assertEqual(invoice.state, 'posted')
+        refund = self._refunds(return_so)
+        self.assertEqual(len(refund), 1)
+        self.assertEqual(refund.omni_return_origin_invoice_id, invoice)
+        self.assertFalse(origin.omni_tax_review_needed)
+
     def test_backlog_creates_missed_note_once(self):
         origin, _invoice = self._origin()
         return_so = self.make_return(origin, 'R4', status='REFUND_PAID')

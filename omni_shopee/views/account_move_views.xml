@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_move_form_shopee_tax" model="ir.ui.view">
+        <field name="name">account.move.form.shopee.tax</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form/header" position="inside">
+                <button name="action_omni_approve_tax_and_post" type="object" string="Approve VAT and Post"
+                        class="oe_highlight" groups="account.group_account_user"
+                        invisible="state != 'draft' or not omni_tax_review_needed"/>
+            </xpath>
+            <field name="invoice_date" position="after">
+                <field name="omni_tax_review_needed" invisible="1"/>
+                <field name="omni_tax_review_resolution" groups="account.group_account_user"
+                       invisible="not omni_tax_review_needed and not omni_tax_review_resolution"
+                       readonly="state != 'draft'"/>
+            </field>
+        </field>
+    </record>
+</odoo>
