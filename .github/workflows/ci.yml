@@ -78,6 +78,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check lint suppression baseline
+        run: |
+          python3 .github/scripts/test_check_lint_suppressions.py
+          python3 .github/scripts/check_lint_suppressions.py
+
       - name: Install lint dependencies
         run: pip3 install --break-system-packages flake8==7.5.0 pylint==4.0.10 pylint-odoo==10.0.12
 

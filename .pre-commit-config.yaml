@@ -20,3 +20,9 @@ repos:
         entry: python3 .github/scripts/check_manifest.py
         language: system
         files: (^|/)__manifest__\.py$
+      - id: lint-suppression-ratchet
+        name: Check Pylint suppression baseline
+        entry: python3 .github/scripts/check_lint_suppressions.py
+        language: system
+        pass_filenames: false
+        always_run: true
