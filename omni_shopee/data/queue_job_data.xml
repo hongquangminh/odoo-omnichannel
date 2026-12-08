@@ -25,5 +25,10 @@
             <field name="method">_shopee_import_products_page_job</field>
             <field name="channel_id" ref="channel_shopee"/>
         </record>
+        <record id="job_function_shopee_import_products_item" model="queue.job.function">
+            <field name="model_id" ref="omni_core.model_omni_store"/>
+            <field name="method">_shopee_import_products_item_job</field>
+            <field name="channel_id" ref="channel_shopee"/>
+        </record>
     </data>
 </odoo>

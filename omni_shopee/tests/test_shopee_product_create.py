@@ -37,6 +37,10 @@ from ..shopee_api import ProductType, ShopeeAPIClient
 from .product_fixtures import SIMPLE_ITEM, TINY_PNG_B64, VARIANT_ITEM, VARIANT_MODELS
 
 
+SIMPLE_ITEM_ID = str(SIMPLE_ITEM['item_id'])
+VARIANT_ITEM_ID = str(VARIANT_ITEM['item_id'])
+
+
 _PUBLIC_IMAGE_ADDRESS = [(socket.AF_INET, socket.SOCK_STREAM, 0, '', ('1.1.1.1', 443))]
 
 
@@ -320,7 +324,8 @@ class TestShopeeVariantAttributes(TransactionCase):
         ]
         with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value={'item_list': items}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', side_effect=models):
-            self.integration._shopee_import_products_page_job(1, ['3001', '3002'])
+            for item_id in (VARIANT_ITEM_ID, '3002'):
+                self.integration._shopee_import_products_item_job(item_id)
 
         templates = [
             self.env['product.template']._omni_from_external(self.integration, code)
@@ -522,7 +527,7 @@ class TestShopeeProductCreation(TransactionCase):
                 'sku': 'HELMET-RED-M',
                 'name': 'Mu bao hiem Do M',
             })
-            self.integration._shopee_import_products_page_job(1, ['3001'])
+            self.integration._shopee_import_products_item_job(VARIANT_ITEM_ID)
 
         self.assertTrue(created_prod, "New model should be resolved to a product")
         self.assertEqual(created_prod.default_code, 'HELMET-RED-M')
@@ -703,7 +708,7 @@ class TestShopeeProductCreation(TransactionCase):
         with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value={'item_list': [item]}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value=models), \
                 patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
-            self.integration._shopee_import_products_page_job(1, ['3001'])
+            self.integration._shopee_import_products_item_job(VARIANT_ITEM_ID)
 
     def test_variant_page_maps_remaining_models_when_one_sku_is_already_mapped(self):
         simple = self._create(SIMPLE_ITEM).product_variant_id
@@ -1005,7 +1010,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                           self.integration._shopee_product_create_lock_key('3001'))
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="race-advisory-page"
-            )._shopee_import_products_page_job(1, ['3001'])
+            )._shopee_import_products_item_job(VARIANT_ITEM_ID)
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
@@ -1048,7 +1053,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         with patch.object(cursor_cls, 'execute', autospec=True, side_effect=execute):
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="serial-fail-page"
-            )._shopee_import_products_page_job(1, ['3001'])
+            )._shopee_import_products_item_job(VARIANT_ITEM_ID)
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
@@ -1088,7 +1093,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             created_mapping_id = mapping.id
             job_rec = store.with_delay(
                 channel="root.shopee", identity_key="lock-test-page"
-            )._shopee_import_products_page_job(1, ['3001'])
+            )._shopee_import_products_item_job(VARIANT_ITEM_ID)
             job_uuid = job_rec.uuid if hasattr(job_rec, 'uuid') else str(job_rec)
             init_cr.commit()
         finally:
@@ -1402,8 +1407,9 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         with patch.object(ShopeeAPIClient, "get_product_for_import", return_value=(
             {"name": "Fixture listing", "sku": "42551"}, [], [], [],
         )):
-            self.integration._shopee_import_products_page_job(1, ["101", "102"])
-            self.integration._shopee_import_products_page_job(2, ["102"])
+            self.integration._shopee_import_products_item_job("101")
+            self.integration._shopee_import_products_item_job("102")
+            self.integration._shopee_import_products_item_job("102")
 
         mapping_model = self.env["omni.external.mapping"]
         for listing in ("101", "102"):
@@ -1422,12 +1428,12 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
         self.assertFalse(template.product_variant_id.default_code)
 
     def test_page_job_get_product_for_import_retryable_propagates(self):
-        """When get_product_for_import raises RetryableJobError inside a page job, retry metadata is preserved."""
+        """When get_product_for_import raises RetryableJobError inside an item job, retry metadata is preserved."""
         with patch.object(ShopeeAPIClient, 'get_product_for_import',
                           side_effect=RetryableJobError('Shopee rate limit exceeded', seconds=150)):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-import-retry-page"
-            )._shopee_import_products_page_job(1, ['5001'])
+            )._shopee_import_products_item_job(SIMPLE_ITEM_ID)
             job = Job.load(self.env, job_record.uuid)
             with self.assertRaises(RetryableJobError) as ctx:
                 job.perform()
@@ -1445,7 +1451,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 patch.object(requests.Session, 'get', side_effect=timeout_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-timeout-leak"
-            )._shopee_import_products_page_job(1, ['5001'])
+            )._shopee_import_products_item_job(SIMPLE_ITEM_ID)
             job = Job.load(self.env, job_record.uuid)
             with self.assertLogs('odoo.addons.omni_shopee', level='INFO') as cm:
                 with self.assertRaises(RetryableJobError) as ctx:
@@ -1465,7 +1471,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 patch.object(requests.Session, 'get', side_effect=conn_err):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-conn-leak"
-            )._shopee_import_products_page_job(1, ['5001'])
+            )._shopee_import_products_item_job(SIMPLE_ITEM_ID)
             job = Job.load(self.env, job_record.uuid)
             with self.assertLogs('odoo.addons.omni_shopee', level='INFO') as cm:
                 with self.assertRaises(RetryableJobError) as ctx:
@@ -1475,7 +1481,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             self.assertNotIn(fake_token, full_log)
 
     def test_page_job_image_retryable_error_propagates(self):
-        """When image download raises RetryableJobError inside a page job, the page job raises it."""
+        """When image download raises RetryableJobError inside an item job, the item job raises it."""
         with patch.object(ShopeeAPIClient, 'get_item_base_info',
                           return_value={'item_list': [SIMPLE_ITEM], 'failure_list': []}), \
                 patch.object(ShopeeAPIClient, 'get_model_list', return_value={}), \
@@ -1483,7 +1489,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                              side_effect=RetryableJobError('Image download transient')):
             job_record = self.integration.with_delay(
                 channel="root.shopee", identity_key="test-image-retry-page"
-            )._shopee_import_products_page_job(1, ['5001'])
+            )._shopee_import_products_item_job(SIMPLE_ITEM_ID)
             job = Job.load(self.env, job_record.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
@@ -1529,15 +1535,54 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 patch.object(type(self.env['omni.external.mapping']), 'create', side_effect=unique_err) as mock_create:
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="uniq-test-page"
-            )._shopee_import_products_page_job(1, ['3001'])
+            )._shopee_import_products_item_job(VARIANT_ITEM_ID)
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
             mock_create.assert_called()
 
+    def test_catalog_import_retries_only_the_listing_with_a_mapping_conflict(self):
+        good_id, retry_id = '101', '102'
+        mapping_model = self.env['omni.external.mapping']
+        create_mapping = type(mapping_model).create
+
+        def create_with_conflict(records, vals):
+            if vals['code'] == f'{retry_id}-0':
+                raise psycopg2.errors.UniqueViolation(UNIQ_CODE_MESSAGE)
+            return create_mapping(records, vals)
+
+        items = [
+            dict(SIMPLE_ITEM, item_id=int(item_id), item_sku=f'FIXTURE-{item_id}', image={})
+            for item_id in (good_id, retry_id)
+        ]
+        jobs = self.env['queue.job']
+        identity = f'omni-shopee-import-products-{self.integration.id}'
+        with patch.object(ShopeeAPIClient, 'get_product_template_ids', return_value=[good_id, retry_id]), \
+                patch.object(ShopeeAPIClient, 'get_item_base_info', return_value={'item_list': items}), \
+                patch.object(type(mapping_model), 'create', create_with_conflict):
+            self.integration.action_shopee_import_products()
+            parent = jobs.search([('identity_key', '=', identity)])
+            Job.load(self.env, parent.uuid).perform()
+
+            children = jobs.search([('identity_key', '=like', f'{identity}-%')])
+            self.assertEqual(len(children), 2, 'Each listing must have its own queue job')
+            good_job = children.filtered(lambda job: job.identity_key == f'{identity}-item-{good_id}')
+            retry_job = children.filtered(lambda job: job.identity_key == f'{identity}-item-{retry_id}')
+            with self.env.cr.savepoint():
+                Job.load(self.env, good_job.uuid).perform()
+            with self.assertRaises(RetryableJobError), self.env.cr.savepoint():
+                Job.load(self.env, retry_job.uuid).perform()
+
+        templates = self.env['product.template']
+        products = self.env['product.product']
+        self.assertTrue(templates._omni_from_external(self.integration, good_id))
+        self.assertTrue(products._omni_from_external(self.integration, f'{good_id}-0'))
+        self.assertFalse(templates._omni_from_external(self.integration, retry_id))
+        self.assertFalse(products._omni_from_external(self.integration, f'{retry_id}-0'))
+
     @mute_logger('odoo.sql_db')
     def test_real_page_job_not_null_violation_propagates_unchanged(self):
-        """Permanent NotNullViolation in page job propagates unchanged, not converted to RetryableJobError."""
+        """Permanent NotNullViolation in an item job propagates unchanged, not converted to RetryableJobError."""
         orig_create = type(self.env['product.template']).create
 
         def failing_create(records, vals_list):
@@ -1551,7 +1596,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 patch.object(type(self.env['product.template']), 'create', failing_create):
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="not-null-test-page"
-            )._shopee_import_products_page_job(1, ['3002'])
+            )._shopee_import_products_item_job('3002')
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(psycopg2.errors.NotNullViolation):
                 job.perform()
@@ -1574,12 +1619,25 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
                 patch.object(type(self.env['product.product']), '_omni_create_mapping', side_effect=error):
             job_rec = self.integration.with_delay(
                 channel="root.shopee", identity_key="parallel-mapping-sku-retry"
-            )._shopee_import_products_page_job(1, ['3001'])
+            )._shopee_import_products_item_job(VARIANT_ITEM_ID)
             job = Job.load(self.env, job_rec.uuid)
             with self.assertRaises(RetryableJobError):
                 job.perform()
             with self.assertRaises(UserError):
                 self._line(self.integration)
+
+    def test_queued_catalog_page_dispatches_listing_jobs(self):
+        store = self.integration
+        identity = f'omni-shopee-import-products-{store.id}'
+        page = store.with_delay(
+            channel="root.shopee", identity_key=f'{identity}-page-1',
+        )._shopee_import_products_page_job(1, ['101', '102'])
+        with patch.object(type(store), '_import_external_product') as import_product:
+            Job.load(self.env, page.uuid).perform()
+        import_product.assert_not_called()
+
+        jobs = self.env['queue.job'].search([('identity_key', '=like', f'{identity}-item-%')])
+        self.assertCountEqual(jobs.mapped('identity_key'), [f'{identity}-item-101', f'{identity}-item-102'])
 
     def test_action_import_products_double_click_single_job(self):
         """Verify clicking import products twice only enqueues a single job due to identity key."""
@@ -1644,7 +1702,7 @@ class TestShopeeProductCreateConcurrency(TransactionCase):
             store.action_shopee_import_products()
             jobs = self.env['queue.job']
             identity = f'omni-shopee-import-products-{store.id}'
-            for key in (identity, f'{identity}-page-1'):
+            for key in (identity, f'{identity}-item-{SIMPLE_ITEM_ID}', f'{identity}-item-{VARIANT_ITEM_ID}'):
                 job = jobs.search([('identity_key', '=', key)])
                 self.assertEqual(job.user_id, user)
                 Job.load(self.env, job.uuid).perform()
