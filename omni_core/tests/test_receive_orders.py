@@ -488,7 +488,7 @@ class TestReceiveOrdersPagination(OmniCase):
             "email": "non_omni@example.com",
             "company_id": self.company.id,
             "company_ids": [Command.set([self.company.id])],
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])],
+            "group_ids": [Command.set([self.env.ref("account.group_account_invoice").id])],
         })
         jobs_before = self.env["queue.job"].search([
             ("identity_key", "=like", f"omni-receive-orders-{self.store.id}%"),
@@ -577,15 +577,26 @@ class TestReceiveOrdersPagination(OmniCase):
             })
         self.assert_company_isolated(run)
 
-    def test_job_records_for_plain_user_not_sudo(self):
-        self.store.import_enabled = True
-        self.store.state = "active"
-        self.store.with_user(self.user_a).action_omni_import_orders_now()
+    def test_manual_import_audits_operator_and_uses_configured_cron_user(self):
+        self.store.receive_orders_cron_id.user_id = self.manager_a
+        store = self.store.with_user(self.user_a).with_context(force_company=self.company_b.id)
+        store.action_omni_import_orders_now()
+
         job = self.env["queue.job"].search([
             ("identity_key", "=", f"omni-receive-orders-{self.store.id}"),
-        ], limit=1)
-        self.assertTrue(job)
-        self.assertFalse(job.records.env.su, "Queued page job records should not run as superuser")
+        ])
+        self.assertEqual(len(job), 1)
+        self.assertEqual(job.user_id, self.manager_a)
+        self.assertFalse(job.records.env.su)
+        self.assertEqual(job.records.env.company, self.company)
+        self.assertNotIn("force_company", job.records.env.context)
+        self.assertEqual(job.records.create_uid, self.user_a)
+        self.assertEqual(job.records.triggered_by_id, self.user_a)
+
+    def test_manual_import_requires_cron_user(self):
+        self.store._omni_link_cron(self.env["ir.cron"])
+        with self.assertRaisesRegex(UserError, "configure a synchronization user"):
+            self.store.with_user(self.user_a).action_omni_import_orders_now()
 
     def test_page_refused_if_user_lacks_store_access_before_adapter_call(self):
         run = self.store._omni_import_open_run()

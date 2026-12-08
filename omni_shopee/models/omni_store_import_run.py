@@ -202,9 +202,9 @@ class OmniStore(models.Model):
 
         return bool(new_lo > old_lo or new_state.seq > old_state.seq)
 
-    def _omni_receive_orders_start(self):
+    def _omni_receive_orders_start(self, *, sync_user=None):
         if self.channel != 'shopee':
-            return super()._omni_receive_orders_start()
+            return super()._omni_receive_orders_start(sync_user=sync_user)
         if not self.is_order_import_enabled:
             return False
         if self._shopee_import_held():
@@ -214,7 +214,7 @@ class OmniStore(models.Model):
             _logger.info('Store "%s": skipping automatic import because the previous run is still running in the '
                          'background.', self.name)
             return False
-        return super()._omni_receive_orders_start()
+        return super()._omni_receive_orders_start(sync_user=sync_user)
 
     def action_omni_import_orders_now(self):
         self.ensure_one()

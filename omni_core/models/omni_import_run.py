@@ -35,6 +35,7 @@ class OmniImportRun(models.Model):
         readonly=True,
         index=True,
     )
+    triggered_by_id = fields.Many2one("res.users", readonly=True, copy=False)
     state = fields.Selection(
         selection=[
             ("running", "Running"),

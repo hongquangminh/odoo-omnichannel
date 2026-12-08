@@ -1,17 +1,17 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code
+# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 """Tests for omnichannel status-driven order processing, workflow execution, and error handling."""
 from unittest.mock import patch
 
 import psycopg2.errors
 import requests
 from odoo import fields
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
 from ..exceptions import RetryableJobError
-from .common import OmniCase
+from .common import FakeOmniAdapter, OmniCase
 
 
 @tagged("post_install", "-at_install")
@@ -21,6 +21,9 @@ class TestOmniOrderState(OmniCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.manager_a.group_ids = [Command.link(cls.env.ref(group).id) for group in (
+            "sales_team.group_sale_manager", "stock.group_stock_manager",
+        )]
         cls.invoice_journal = cls.env["account.journal"].search([
             ("type", "=", "sale"),
             ("company_id", "=", cls.company.id),
@@ -66,6 +69,75 @@ class TestOmniOrderState(OmniCase):
             **kwargs,
         }
         return self.env["omni.order.state"].create(vals)
+
+    def _import_invoice_fixture(self, code):
+        self.store.import_enabled = True
+        self.store.fallback_product_id = self.product
+        self._create_state(
+            "READY_TO_INVOICE",
+            confirm_order=True,
+            create_invoice=True,
+            validate_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+        )
+        payload = {
+            "id": code,
+            "customer": {"id": "test-buyer", "name": "Import Invoice Customer"},
+            "status": "READY_TO_INVOICE",
+            "lines": [{"id": "line", "name": "Test item", "qty": 1.0, "price_unit": 50.0}],
+        }
+        FakeOmniAdapter.shared_orders.append(payload)
+
+    def _assert_import_invoice_posted(self, code, sync_user):
+        self.perform_jobs()
+        record = self.env["omni.input.record"].search([
+            ("store_id", "=", self.store.id), ("name", "=", code),
+        ])
+        self.assertEqual(len(record), 1)
+        self.assertEqual(record.company_id, self.store.company_id)
+        self.assertFalse(record.order_id.omni_state_error)
+        invoice = record.order_id.invoice_ids
+        self.assertEqual(invoice.mapped("state"), ["posted"])
+        self.assertEqual(invoice.create_uid, sync_user)
+        self.assertEqual(invoice.write_uid, sync_user)
+
+    def test_manual_import_posts_invoice_for_operations_user(self):
+        """Run the queued import as the cron user and post a real invoice."""
+        self._import_invoice_fixture("MANUAL-INVOICE")
+        sync_user = self.store.receive_orders_cron_id.user_id
+        self.assertFalse(self.manager_a.has_group("account.group_account_invoice"))
+
+        self.store.with_user(self.manager_a).action_omni_import_orders_now()
+
+        self._assert_import_invoice_posted("MANUAL-INVOICE", sync_user)
+
+    def test_operations_user_cannot_post_invoice_directly(self):
+        """Keep the invoice posting ACL for direct accounting operations."""
+        self.order.action_confirm()
+        invoice = self.order._create_invoices()
+        with self.assertRaises(AccessError):
+            invoice.with_user(self.manager_a).action_post()
+        self.assertEqual(invoice.state, "draft")
+
+    def test_scheduled_import_posts_invoice(self):
+        """Run the scheduled import through the existing queue entrypoint."""
+        self._import_invoice_fixture("CRON-INVOICE")
+        sync_user = self.store.receive_orders_cron_id.user_id
+        self.store.with_user(sync_user)._omni_receive_orders_start()
+        self._assert_import_invoice_posted("CRON-INVOICE", sync_user)
+
+    def test_webhook_order_enqueue_posts_invoice_once(self):
+        """Replay an order notification and post one invoice."""
+        self._import_invoice_fixture("PUSH-INVOICE")
+        sync_user = self.store.receive_orders_cron_id.user_id
+        store = self.store.with_user(sync_user)
+        for _attempt in range(2):
+            store._omni_import_order_if_eligible("PUSH-INVOICE", "READY_TO_INVOICE")
+        jobs = self.env["queue.job"].search([
+            ("identity_key", "=", f"omni-import-order-{store.id}-PUSH-INVOICE"),
+        ])
+        self.assertEqual(len(jobs), 1)
+        self._assert_import_invoice_posted("PUSH-INVOICE", sync_user)
 
     def test_unconfigured_status_returns_true_and_noop(self):
         """A status code with no configured omni.order.state record returns True with no changes."""

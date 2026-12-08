@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from odoo.tests.common import new_test_user
 
+from odoo.addons.omni_core.tests.common import FakeOmniAdapter  # pylint: disable=import-error,no-name-in-module
+
 from .common import ShopeePaymentCase
 from .escrow_fixtures import ESCROW_FIXTURES
 
@@ -19,6 +21,50 @@ class TestEscrowPost(ShopeePaymentCase):
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         invoice = self.invoice(order)
         return order, invoice, self.sync(order_sn)
+
+    def test_manual_shopee_import_can_settle_escrow(self):
+        store = self.shopee_store
+        store.import_enabled = True
+        store.fallback_product_id = self.product
+        state = self.env["omni.order.state"].search([
+            ("store_id", "=", store.id), ("code", "=", "READY_TO_SHIP"),
+        ])
+        state.write({
+            "confirm_order": True, "create_invoice": True, "validate_invoice": True,
+            "invoice_journal_id": self.sale_journal.id,
+        })
+        self.partner._omni_create_mapping(store, "test-buyer")
+        self.product._omni_create_mapping(store, "test-product")
+        order_sn = "TEST-MANUAL-ESCROW"
+        amount = 50.0
+        FakeOmniAdapter.shared_orders.append({
+            "id": order_sn, "status": "READY_TO_SHIP", "currency": self.company.currency_id.name,
+            "customer": {"id": "test-buyer"},
+            "lines": [{
+                "id": "line", "product_code": "test-product", "qty": 1.0, "price_unit": amount,
+            }],
+        })
+        self.assertFalse(self.manager_a.has_group("account.group_account_invoice"))
+        with patch.object(type(store), "_omni_get_adapter", autospec=True, side_effect=FakeOmniAdapter):
+            store.with_user(self.manager_a).action_omni_import_orders_now()
+            self.perform_jobs()
+
+        order = self.env["sale.order"]._omni_from_external(store, order_sn)
+        self.assertFalse(order.omni_state_error)
+        invoice = order.invoice_ids
+        self.assertEqual(invoice.mapped("state"), ["posted"])
+        receivable = invoice.line_ids.filtered(lambda line: line.account_id == self.receivable)
+        self.assertEqual(receivable.balance, amount)
+        detail = {
+            "order_sn": order_sn,
+            "order_income": {
+                "cost_of_goods_sold": amount, "escrow_amount": amount, "escrow_amount_after_adjustment": amount,
+            },
+        }
+        escrow = self.sync(order_sn, detail=detail)
+        self.assertEqual(escrow.state, "posted", escrow.review_reason)
+        self.assertTrue(receivable.reconciled)
+        self.assertEqual(invoice.amount_residual, 0)
 
     def test_full_balance_every_plain_fixture(self):
         for order_sn in PLAIN:
