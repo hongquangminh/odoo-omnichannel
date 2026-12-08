@@ -477,24 +477,26 @@ class OmniStore(models.Model):
     def _omni_find_product(self, code: str, sku: str | None = None):
         """Find product by external code mapping, or match uniquely by SKU and create mapping."""
         self.ensure_one()
-        code_str = str(code)
-        mapping = self.env["omni.external.mapping"].search([
-            ("store_id", "=", self.id),
-            ("res_model", "=", "product.product"),
-            ("code", "=", code_str),
-        ], limit=1)
-        if mapping:
-            product = self.env["product.product"].browse(mapping.res_id)
-            if product.exists():
-                return product
+        product = self.env["product.product"]._omni_from_external(self, code)
+        if product:
+            return product
 
+        product = self._omni_find_product_by_sku(sku)
+        if product:
+            product._omni_create_mapping(self, code=code, reference=sku)
+        return product
+
+    def _omni_find_product_lookup(self, code: str, sku: str | None = None):
+        """Resolve a mapped code or a unique SKU without binding the code to the product."""
+        self.ensure_one()
+        return self.env["product.product"]._omni_from_external(self, code) or self._omni_find_product_by_sku(sku)
+
+    def _omni_find_product_by_sku(self, sku):
         if sku and str(sku).strip():
             products = self.env["product.product"].search([
                 ("default_code", "=", sku),
                 ("company_id", "in", [self.company_id.id, False]),
             ])
             if len(products) == 1:
-                products._omni_create_mapping(self, code=code_str, reference=sku)
                 return products
-
         return None

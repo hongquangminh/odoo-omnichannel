@@ -485,11 +485,10 @@ class TestShopeeProductCreation(TransactionCase):
         self.assertTrue(red_l.image_variant_1920)
         self.assertTrue(black_xl.image_variant_1920)
 
-    def test_catalog_growth_adds_new_variant_to_existing_template(self):
-        """When an existing mapped template gains a third Shopee model, the new variant
-        is created, mapped, and priced, while old variants are untouched.
-        """
+    def test_catalog_growth_maps_new_variant_without_extending_mapped_template(self):
+        """New Shopee models can join the listing without modifying mapped attribute lines."""
         template = self._create(VARIANT_ITEM, VARIANT_MODELS)
+        original_values = template.attribute_line_ids.value_ids
         old_v1 = self.env['product.product']._omni_from_external(self.integration, '3001-9001')
         old_v2 = self.env['product.product']._omni_from_external(self.integration, '3001-9002')
         self.assertTrue(old_v1)
@@ -523,12 +522,19 @@ class TestShopeeProductCreation(TransactionCase):
                 'sku': 'HELMET-RED-M',
                 'name': 'Mu bao hiem Do M',
             })
+            self.integration._shopee_import_products_page_job(1, ['3001'])
 
         self.assertTrue(created_prod, "New model should be resolved to a product")
         self.assertEqual(created_prod.default_code, 'HELMET-RED-M')
         self.assertEqual(created_prod.lst_price, 310000.0)
-        self.assertEqual(created_prod.product_tmpl_id, template)
+        self.assertNotEqual(created_prod.product_tmpl_id, template)
+        self.assertEqual(template.attribute_line_ids.value_ids, original_values)
+        self.assertEqual(self.env['product.template']._omni_from_external(self.integration, '3001'), template)
 
+        mapping = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.integration.id), ('res_model', '=', 'product.product'), ('code', '=', '3001-9003'),
+        ])
+        self.assertEqual(mapping.parent_id.res_id, template.id)
         # Mapped via omni external mapping
         mapped_v3 = self.env['product.product']._omni_from_external(self.integration, '3001-9003')
         self.assertEqual(mapped_v3, created_prod)
@@ -681,6 +687,72 @@ class TestShopeeProductCreation(TransactionCase):
         template = self._create(SIMPLE_ITEM)
         self.assertEqual(template, existing.product_tmpl_id)
         self.assertEqual(self.env['product.product'].search_count([('default_code', '=', 'KD-01')]), 1)
+
+    def _import_variant_page_with_shared_simple_sku(self, old_product):
+        item = {**VARIANT_ITEM, 'image': {'image_url_list': []}}
+        models = {
+            'tier_variation': [{'name': 'Volume', 'option_list': [
+                {'option': 'Small'}, {'option': 'Medium'}, {'option': 'Large'},
+            ]}],
+            'model': [
+                {'model_id': 9001, 'model_sku': old_product.default_code, 'tier_index': [0]},
+                {'model_id': 9002, 'model_sku': 'FIXTURE-VOLUME-MEDIUM', 'tier_index': [1]},
+                {'model_id': 9003, 'model_sku': 'FIXTURE-VOLUME-LARGE', 'tier_index': [2]},
+            ],
+        }
+        with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value={'item_list': [item]}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=models), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=False):
+            self.integration._shopee_import_products_page_job(1, ['3001'])
+
+    def test_variant_page_maps_remaining_models_when_one_sku_is_already_mapped(self):
+        simple = self._create(SIMPLE_ITEM).product_variant_id
+        self._import_variant_page_with_shared_simple_sku(simple)
+        template = self.env['product.template']._omni_from_external(self.integration, '3001')
+        self.assertTrue(template.attribute_line_ids)
+        for code, sku in (('3001-9002', 'FIXTURE-VOLUME-MEDIUM'), ('3001-9003', 'FIXTURE-VOLUME-LARGE')):
+            product = self.env['product.product']._omni_from_external(self.integration, code)
+            self.assertEqual(product.product_tmpl_id, template)
+            self.assertEqual(product.default_code, sku)
+
+    def test_variant_page_preserves_mapped_simple_product_without_duplicate_sku(self):
+        old_template = self._create(SIMPLE_ITEM)
+        old_product = old_template.product_variant_id
+        sku = old_product.default_code
+        self._import_variant_page_with_shared_simple_sku(old_product)
+        self._import_variant_page_with_shared_simple_sku(old_product)
+        products = self.env['product.product']
+        self.assertEqual(products._omni_from_external(self.integration, '5001-0'), old_product)
+        self.assertEqual(products._omni_from_external(self.integration, '3001-9001'), old_product)
+        self.assertTrue(old_product.active)
+        self.assertTrue(old_template.active)
+        self.assertFalse(old_template.attribute_line_ids)
+        self.assertEqual(products.with_context(active_test=False).search([('default_code', '=', sku)]), old_product)
+
+    def test_shared_two_tier_combination_leaves_no_local_product(self):
+        other_store = self.integration.copy({'name': 'Other fixture shop', 'shopee_shop_id': '234567'})
+        product = self.env['product.product'].create({'name': 'Shared helmet', 'default_code': 'HELMET-RED-L'})
+        product._omni_create_mapping(other_store, code='FIXTURE-SIMPLE-0', reference=product.default_code)
+        models = {**VARIANT_MODELS, 'model': [
+            VARIANT_MODELS['model'][0],
+            dict(VARIANT_MODELS['model'][1], model_sku='HELMET-BLACK-L', tier_index=[1, 0]),
+            dict(VARIANT_MODELS['model'][0], model_id=9003, model_sku='HELMET-RED-XL', tier_index=[0, 1]),
+        ]}
+        template = self._create(VARIANT_ITEM, models)
+        self.assertEqual(set(template.product_variant_ids.mapped('default_code')), {'HELMET-BLACK-L', 'HELMET-RED-XL'})
+        self.assertEqual(self.env['product.product']._omni_from_external(self.integration, '3001-9001'), product)
+        self.assertTrue(product.active)
+        self.assertFalse(product.product_tmpl_id.attribute_line_ids)
+
+    def test_simple_listing_reuses_variant_from_existing_multi_variant_listing(self):
+        template = self._create(VARIANT_ITEM, VARIANT_MODELS)
+        products = self.env['product.product']
+        variant = products._omni_from_external(self.integration, '3001-9002')
+        simple = {**SIMPLE_ITEM, 'item_sku': variant.default_code}
+        self.assertEqual(self._create(simple), template)
+        self.assertEqual(products._omni_from_external(self.integration, '5001-0'), variant)
+        self.assertEqual(products._omni_from_external(self.integration, '3001-9002'), variant)
+        self.assertEqual(len(template.attribute_line_ids), 2)
 
     def test_reimport_does_not_duplicate(self):
         first = self._create(VARIANT_ITEM, VARIANT_MODELS)
