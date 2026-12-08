@@ -26,6 +26,15 @@ class OmniMappingMixin(models.AbstractModel):
         ], limit=1)
         return mapping.code if mapping else False
 
+    def _omni_to_externals(self, store) -> list[str]:
+        """Find all external codes mapped to this record for the given store."""
+        self.ensure_one()
+        return self.env["omni.external.mapping"].search([
+            ("store_id", "=", store.id),
+            ("res_model", "=", self._name),
+            ("res_id", "=", self.id),
+        ], order="id").mapped("code")
+
     @api.model
     def _omni_from_external(self, store, code: str, raise_error: bool = False):
         """Find the Odoo record mapped to the given external code on the store."""
@@ -93,22 +102,22 @@ class OmniMappingMixin(models.AbstractModel):
                 )
             parent_id_val = parent.id
 
-        # Validate that this record does not already have a different external code on this store
-        existing_by_res = self.env["omni.external.mapping"].search([
-            ("store_id", "=", store.id),
-            ("res_model", "=", self._name),
-            ("res_id", "=", self.id),
-        ], limit=1)
-        if existing_by_res and existing_by_res.code != code_str:
-            msg = self.env._(
-                "Record %(record)s already mapped to external code %(existing)s on store %(store)s, "
-                "cannot map to %(code)s.",
-                record=getattr(self, "display_name", self.name),
-                existing=existing_by_res.code,
-                store=store.name,
-                code=code_str,
-            )
-            raise OmniError(msg)
+        if self._name not in ("product.product", "product.template"):
+            existing_by_res = self.env["omni.external.mapping"].search([
+                ("store_id", "=", store.id),
+                ("res_model", "=", self._name),
+                ("res_id", "=", self.id),
+            ], limit=1)
+            if existing_by_res and existing_by_res.code != code_str:
+                msg = self.env._(
+                    "Record %(record)s already mapped to external code %(existing)s on store %(store)s, "
+                    "cannot map to %(code)s.",
+                    record=getattr(self, "display_name", self.name),
+                    existing=existing_by_res.code,
+                    store=store.name,
+                    code=code_str,
+                )
+                raise OmniError(msg)
 
         existing_by_code = self.env["omni.external.mapping"].search([
             ("store_id", "=", store.id),
@@ -128,18 +137,16 @@ class OmniMappingMixin(models.AbstractModel):
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
-                if existing_by_res:
+                if existing_by_code:
                     write_vals = {}
-                    if name_str and existing_by_res.name != name_str:
+                    if name_str and existing_by_code.name != name_str:
                         write_vals["name"] = name_str
-                    if ref_str != existing_by_res.reference:
+                    if ref_str != existing_by_code.reference:
                         write_vals["reference"] = ref_str
-                    if parent_id_val and existing_by_res.parent_id.id != parent_id_val:
+                    if parent_id_val and existing_by_code.parent_id.id != parent_id_val:
                         write_vals["parent_id"] = parent_id_val
                     if write_vals:
-                        existing_by_res.write(write_vals)
-                    mapping = existing_by_res
-                elif existing_by_code:
+                        existing_by_code.write(write_vals)
                     mapping = existing_by_code
                 else:
                     mapping = self.env["omni.external.mapping"].create({
@@ -152,33 +159,35 @@ class OmniMappingMixin(models.AbstractModel):
                         "parent_id": parent_id_val,
                     })
                 self.env.flush_all()
-        except psycopg2.errors.UniqueViolation as ex:
-            constraint = getattr(ex.diag, "constraint_name", None)
-            if constraint in (
+        except (psycopg2.errors.SerializationFailure, psycopg2.errors.UniqueViolation) as ex:
+            constraint = ex.diag.constraint_name
+            serialization = isinstance(ex, psycopg2.errors.SerializationFailure)
+            if not serialization and constraint not in (
                 "omni_external_mapping_code_uniq",
                 "omni_external_mapping_res_uniq",
-                "omni_external_mapping_reference_uniq",
             ):
-                if self.env.context.get("job_uuid"):
-                    msg = self.env._(
-                        "Concurrent mapping conflict for %(model)s (code: %(code)s, reference: %(ref)s) "
-                        "on store %(store)s; retrying.",
-                        model=self._name,
-                        code=code_str,
-                        ref=ref_str,
-                        store=store.name,
-                    )
-                    raise RetryableJobError(msg) from ex
+                raise
+            if self.env.context.get("job_uuid"):
                 msg = self.env._(
-                    "Mapping unique constraint violated for %(model)s (code: %(code)s, reference: %(ref)s) "
-                    "on store %(store)s.",
+                    "Concurrent mapping conflict for %(model)s (code: %(code)s, reference: %(ref)s) "
+                    "on store %(store)s; retrying.",
                     model=self._name,
                     code=code_str,
                     ref=ref_str,
                     store=store.name,
                 )
-                raise OmniError(msg) from ex
-            raise
+                raise RetryableJobError(msg) from ex
+            if serialization:
+                raise
+            msg = self.env._(
+                "Mapping unique constraint violated for %(model)s (code: %(code)s, reference: %(ref)s) "
+                "on store %(store)s.",
+                model=self._name,
+                code=code_str,
+                ref=ref_str,
+                store=store.name,
+            )
+            raise OmniError(msg) from ex
 
         return mapping
 

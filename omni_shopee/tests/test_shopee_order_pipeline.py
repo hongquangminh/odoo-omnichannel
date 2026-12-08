@@ -7,6 +7,7 @@
 
 from unittest.mock import patch
 from odoo.tests.common import TransactionCase
+from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_core.exceptions import OmniProductNotFound
 
 
@@ -37,6 +38,89 @@ class TestShopeeOrderPipeline(TransactionCase):
         self.integration.discount_product_id = self.discount_product.id
         self.integration.fallback_product_id = self.fallback_product.id
         self.integration.shipping_product_id = self.shipping_product.id
+
+    def test_seven_orders_import_multiple_listings_per_sku(self):
+        """TC-106-01: seven synthetic orders share three physical SKUs."""
+        skus = ("42559", "42551", "98144")
+        products = {
+            sku: self.env["product.product"].create({"name": f"Fixture {sku}", "default_code": sku})
+            for sku in skus
+        }
+        orders = self.env["sale.order"]
+        expected_codes = {}
+        for i, sku in enumerate(skus):
+            code = f"{501 + i}-0"
+            products[sku]._omni_create_mapping(self.integration, code, reference=sku)
+            expected_codes[sku] = [code]
+        for i in range(7):
+            sku = skus[i % len(skus)]
+            item_id = 601 + i
+            model_id = i % 2
+            code = f"{item_id}-{model_id}"
+            expected_codes[sku].append(code)
+            order_sn = f"LISTING-ORDER-{i}"
+            record = self.integration._omni_create_input_record({
+                "id": order_sn,
+                "data": {
+                    "order_sn": order_sn,
+                    "order_status": "UNPAID",
+                    "total_amount": 10.0,
+                    "payment_method": "Shopee",
+                    "create_time": 1700000000,
+                    "currency": self.integration.company_id.currency_id.name,
+                    "recipient_address": {"name": "Fixture Buyer"},
+                    "item_list": [{
+                        "item_id": item_id, "model_id": model_id, "item_name": "Fixture Item",
+                        "item_sku": sku if not model_id else "", "model_sku": sku if model_id else "",
+                        "model_quantity_purchased": 1, "model_original_price": 10.0,
+                    }],
+                },
+            })
+            record.update_required = False
+            order = self.integration._omni_create_order_from_input(record)
+            item_line = order.order_line.filtered_domain([("omni_external_id", "=", code)])
+            self.assertEqual(item_line.product_id, products[sku])
+            orders |= order
+        self.assertEqual(len(orders), 7)
+        for sku, product in products.items():
+            mappings = self.env["omni.external.mapping"].search([
+                ("store_id", "=", self.integration.id),
+                ("res_model", "=", "product.product"),
+                ("res_id", "=", product.id),
+            ])
+            self.assertCountEqual(mappings.mapped("code"), expected_codes[sku])
+            self.assertEqual(set(mappings.mapped("reference")), {sku})
+
+    def test_order_with_ambiguous_sku_never_chooses_a_variant(self):
+        """TC-106-06: an ambiguous SKU remains unresolved for manual handling."""
+        sku = "98144"
+        self.env["product.product"].create([
+            {"name": "Ambiguous product A", "default_code": sku},
+            {"name": "Ambiguous product B", "default_code": sku},
+        ])
+        self.integration.write({"auto_create_products": False, "fallback_product_id": False})
+        record = self.integration._omni_create_input_record({
+            "id": "ORDER-AMBIGUOUS-SKU",
+            "data": {
+                "order_sn": "ORDER-AMBIGUOUS-SKU",
+                "order_status": "UNPAID",
+                "total_amount": 10.0,
+                "payment_method": "Shopee",
+                "currency": self.integration.company_id.currency_id.name,
+                "recipient_address": {"name": "Fixture Buyer"},
+                "item_list": [{
+                    "item_id": 701, "item_name": "Ambiguous item", "item_sku": sku,
+                    "model_quantity_purchased": 1, "model_original_price": 10.0,
+                }],
+            },
+        })
+        record.update_required = False
+        self.assertIsNone(self.integration._omni_find_product("701-0", sku))
+        self.assertEqual(record.state, "pending")
+        with self.assertRaises(OmniProductNotFound), self.env.cr.savepoint():
+            Job.load(self.env, record.job_uuid).perform()
+        self.assertFalse(record.order_id)
+        self.assertFalse(self.env["product.product"]._omni_from_external(self.integration, "701-0"))
 
     def test_try_get_odoo_product_shopee_discount(self):
         prod_data = {

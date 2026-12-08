@@ -1497,11 +1497,6 @@ msgstr ""
 "và chưa cấu hình sản phẩm thay thế."
 
 #. module: omni_core
-#: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_reference_uniq
-msgid "Product reference (SKU) must be unique per store."
-msgstr "Mã sản phẩm (SKU) phải duy nhất trên mỗi cửa hàng."
-
-#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
 msgid ""
