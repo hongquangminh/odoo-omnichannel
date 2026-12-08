@@ -223,22 +223,25 @@ class OmniStore(models.Model):
         self.ensure_one()
         group = self.env.ref('account.group_account_user')
         users = self.env['res.users'].search([
-            ('group_ids', 'in', group.ids),
+            ('all_group_ids', 'in', group.ids),
             ('company_ids', 'in', self.company_id.ids),
             ('share', '=', False),
         ])
         return users or self.alert_user_ids or self.user_id or self.env.user
 
     def _shopee_flag_tax_review(self, order, reason):
-        """Mark ``order`` for tax review with ``reason`` and ask the accountants to check it; never blocks."""
+        """Mark ``order`` for tax review with ``reason`` and ask the accountants to check it."""
         self.ensure_one()
         if order.omni_tax_review_needed:
             order.message_post(body=reason)
             return
-        order.omni_tax_review_needed = True
+        order.sudo().omni_tax_review_needed = True
         summary = self.env._('Check the VAT of the order')
         for user in self._shopee_review_users():
-            order.activity_schedule('mail.mail_activity_data_todo', summary=summary, note=reason, user_id=user.id)
+            order.activity_schedule(
+                'mail.mail_activity_data_todo', summary=summary, note=reason, user_id=user.id,
+                omni_alert_key='shopee_tax_review',
+            )
 
     def _shopee_fold_difference(self, order, diff):
         """Add a small ``diff`` to the largest taxed goods line; return what is left to book (``diff`` if none)."""
@@ -261,13 +264,22 @@ class OmniStore(models.Model):
         return float_round(diff - (order.amount_total - total_before), precision_rounding=currency.rounding)
 
     def _omni_prepare_price_difference_vals(self, order, diff, data):
-        """Multi-rate stores keep a small difference inside a taxed line and never fail on a missing product."""
-        if self.channel != 'shopee' or not self.shopee_multi_tax:
+        """Review large gaps and only inherit a single included VAT rate."""
+        if self.channel != 'shopee':
             return super()._omni_prepare_price_difference_vals(order, diff, data)
         currency = order.currency_id
         over_tolerance = float_compare(
             abs(diff), self.price_difference_tolerance, precision_rounding=currency.rounding) > 0
-        if not over_tolerance:
+        returned = data.get('is_cancelled') or data.get('is_returned')
+        order.sudo().write({
+            'omni_tax_difference': diff,
+            'omni_tax_review_reason': 'unknown' if over_tolerance or returned else 'rounding',
+        })
+        if returned:
+            if over_tolerance:
+                self._shopee_flag_difference(order, diff)
+            return None
+        if not over_tolerance and self.shopee_multi_tax:
             diff = self._shopee_fold_difference(order, diff)
             if currency.is_zero(diff):
                 return None
@@ -282,10 +294,20 @@ class OmniStore(models.Model):
             ))
             return None
         if over_tolerance:
-            self._shopee_flag_tax_review(order, self.env._(
-                'The order total differs from the Shopee total by %(diff)s, more than the tolerance of '
-                '%(tolerance)s. Check the VAT mapping of the products (tax included, category map).',
-                diff=diff,
-                tolerance=self.price_difference_tolerance,
-            ))
-        return dict(vals, omni_tax_alloc_type='price_difference')
+            self._shopee_flag_difference(order, diff)
+        taxes = order._shopee_difference_tax()
+        # Invoice lines copy the sale line description, independent of the sync user's language.
+        label_env = order.with_context(lang='vi_VN').env if self.env['res.lang']._lang_get('vi_VN') else order.env
+        return dict(
+            vals, name=label_env._('Discount/price adjustment'),
+            tax_ids=[Command.set(taxes.ids)], omni_tax_alloc_type='price_difference',
+        )
+
+    def _shopee_flag_difference(self, order, diff):
+        """Explain the signed difference and the configured threshold on the review activity."""
+        self._shopee_flag_tax_review(order, self.env._(
+            'The order total differs from the Shopee total by %(diff)s, more than the tolerance of '
+            '%(tolerance)s. Check the VAT mapping of the products (tax included, category map).',
+            diff=diff,
+            tolerance=self.price_difference_tolerance,
+        ))

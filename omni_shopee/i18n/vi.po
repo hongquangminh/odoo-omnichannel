@@ -2515,8 +2515,10 @@ msgid "Undo Confirmation"
 msgstr "Huỷ xác nhận"
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__unknown
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__unknown
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__unknown
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__unknown
 msgid "Unknown"
 msgstr "Chưa rõ"
 
@@ -2745,10 +2747,10 @@ msgstr ""
 #: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_review_needed
 msgid ""
 "The order total differed from the Shopee total by more than the store "
-"tolerance: check the VAT mapping before invoicing."
+"tolerance: check the VAT mapping before posting."
 msgstr ""
 "Tổng đơn lệch so với tổng Shopee vượt ngưỡng của gian hàng: hãy kiểm tra ánh"
-" xạ VAT trước khi xuất hoá đơn."
+" xạ VAT trước khi vào sổ."
 
 #. module: omni_shopee
 #. odoo-python
@@ -2782,6 +2784,8 @@ msgid "VAT Date"
 msgstr "Ngày tính VAT"
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_bank_statement_line__omni_tax_review_needed
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__omni_tax_review_needed
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_needed
 msgid "VAT Review Needed"
 msgstr "Cần rà soát VAT"
@@ -2830,7 +2834,6 @@ msgstr "Hiệu lực đến"
 msgid "Check the VAT of the order"
 msgstr "Kiểm tra VAT của đơn hàng"
 
-
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_tax.py:0
@@ -2840,7 +2843,6 @@ msgid ""
 msgstr ""
 "Chiết khấu %(name)s trị giá %(amount)s lớn hơn giá trị hàng hoá có thể phân "
 "bổ (%(base)s): %(left)s chưa được phân bổ vào các nhóm thuế."
-
 
 #. module: omni_shopee
 #. odoo-python
@@ -2985,3 +2987,97 @@ msgstr "Xác minh qua API Shopee"
 #: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
 msgid "Enter a Shopee access token."
 msgstr "Nhập token truy cập Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "Discount/price adjustment"
+msgstr "Chiết khấu/điều chỉnh giá"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid ""
+"Use the VAT review action on the draft invoice to approve a difference."
+msgstr ""
+"Dùng thao tác duyệt thuế GTGT trên hóa đơn nháp để duyệt khoản chênh lệch."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "An accountant must review the Shopee price difference before posting."
+msgstr "Kế toán phải rà soát khoản chênh lệch giá Shopee trước khi vào sổ."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Only accountants can approve a Shopee price difference."
+msgstr "Chỉ kế toán mới được duyệt khoản chênh lệch giá Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Select a draft invoice that is waiting for VAT review."
+msgstr "Chọn hóa đơn nháp đang chờ rà soát thuế GTGT."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Select a reason for the Shopee price difference before approving."
+msgstr "Chọn nguyên nhân chênh lệch giá Shopee trước khi duyệt."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Set the applicable tax on each price adjustment line before approving."
+msgstr "Gán thuế phù hợp cho từng dòng điều chỉnh giá trước khi duyệt."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "The invoice must be posted to complete the VAT review."
+msgstr "Hóa đơn phải được vào sổ để hoàn tất rà soát thuế GTGT."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_difference
+msgid "Shopee Total Difference"
+msgstr "Chênh lệch tổng tiền Shopee"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_bank_statement_line__omni_tax_review_resolution
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__omni_tax_review_resolution
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_reason
+msgid "Price Difference Reason"
+msgstr "Nguyên nhân chênh lệch giá"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_user_id
+msgid "VAT Reviewer"
+msgstr "Người duyệt thuế GTGT"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_date
+msgid "VAT Reviewed At"
+msgstr "Thời điểm duyệt thuế GTGT"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__rounding
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__rounding
+msgid "Rounding"
+msgstr "Làm tròn"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__discount
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__discount
+msgid "Discount"
+msgstr "Chiết khấu"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
+msgid "Approve VAT and Post"
+msgstr "Duyệt thuế GTGT và vào sổ"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_account_move
+msgid "Journal Entry"
+msgstr "Bút toán"

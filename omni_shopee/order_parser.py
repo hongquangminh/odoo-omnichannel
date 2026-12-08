@@ -167,6 +167,7 @@ class ShopeeOrderParser:
             'current_order_state': order_status,
             'order_workflow_states': [order_status] if order_status else [],
             'is_cancelled': is_cancelled,
+            'is_returned': bool(_amount(self.raw_data.get('order_income'), 'seller_return_refund')),
             'customer': customer_data,
             'billing': billing_data,
             'shipping': shipping_data,

@@ -99,6 +99,17 @@ msgid "Also applies to the sub-categories that have no map of their own."
 msgstr ""
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "An accountant must review the Shopee price difference before posting."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
+msgid "Approve VAT and Post"
+msgstr ""
+
+#. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "Are you sure you want to disconnect this Shopee shop?"
 msgstr ""
@@ -447,6 +458,19 @@ msgid "Discarded (incomplete run)"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__discount
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__discount
+msgid "Discount"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
+msgid "Discount/price adjustment"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__display_name
@@ -747,6 +771,7 @@ msgid "Hold"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_channel_account__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_auth_wizard__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__id
@@ -869,6 +894,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__omni_shopee_is_picking
 msgid "Is Shopee Picking"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_account_move
+msgid "Journal Entry"
 msgstr ""
 
 #. module: omni_shopee
@@ -1111,6 +1141,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Only accountants can approve a Shopee price difference."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 #: code:addons/omni_shopee/wizard/omni_shopee_order_skipped_confirm.py:0
 msgid "Only accountants or administrators may perform this action."
@@ -1279,6 +1315,13 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/stock_picking.py:0
 msgid "Please arrange shipment first before printing AWB."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_bank_statement_line__omni_tax_review_resolution
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__omni_tax_review_resolution
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_reason
+msgid "Price Difference Reason"
 msgstr ""
 
 #. module: omni_shopee
@@ -1516,6 +1559,12 @@ msgid "Review migrated Shopee credentials"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__rounding
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__rounding
+msgid "Rounding"
+msgstr ""
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid "Rounding difference of %(diff)s added to the price of %(line)s."
@@ -1629,6 +1678,18 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Select a draft invoice that is waiting for VAT review."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Select a reason for the Shopee price difference before approving."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_channel_account.py:0
 msgid ""
 "Select an active Channel Account with valid Partner ID, Partner Key, and API"
@@ -1643,6 +1704,12 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order_line__omni_tax_alloc_type__voucher
 msgid "Seller voucher share"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "Set the applicable tax on each price adjustment line before approving."
 msgstr ""
 
 #. module: omni_shopee
@@ -1939,6 +2006,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_token_ids
 msgid "Shopee Token"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_difference
+msgid "Shopee Total Difference"
 msgstr ""
 
 #. module: omni_shopee
@@ -2558,10 +2630,16 @@ msgid "The input file still has status %(old)s; Shopee has %(new)s"
 msgstr ""
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/account_move.py:0
+msgid "The invoice must be posted to complete the VAT review."
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_review_needed
 msgid ""
 "The order total differed from the Shopee total by more than the store "
-"tolerance: check the VAT mapping before invoicing."
+"tolerance: check the VAT mapping before posting."
 msgstr ""
 
 #. module: omni_shopee
@@ -2684,8 +2762,10 @@ msgid "Undo Confirmation"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__account_move__omni_tax_review_resolution__unknown
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_auth_state__unknown
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_store__shopee_token_state__unknown
+#: model:ir.model.fields.selection,name:omni_shopee.selection__sale_order__omni_tax_review_reason__unknown
 msgid "Unknown"
 msgstr ""
 
@@ -2702,6 +2782,13 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_candidate__update_time
 msgid "Update Time"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid ""
+"Use the VAT review action on the draft invoice to approve a difference."
 msgstr ""
 
 #. module: omni_shopee
@@ -2725,8 +2812,20 @@ msgid "VAT Date"
 msgstr ""
 
 #. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_account_bank_statement_line__omni_tax_review_needed
+#: model:ir.model.fields,field_description:omni_shopee.field_account_move__omni_tax_review_needed
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_needed
 msgid "VAT Review Needed"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_date
+msgid "VAT Reviewed At"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_sale_order__omni_tax_review_user_id
+msgid "VAT Reviewer"
 msgstr ""
 
 #. module: omni_shopee

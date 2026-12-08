@@ -8,6 +8,10 @@
             <field name="client_order_ref" position="after">
                 <field name="omni_tax_review_needed" readonly="1" invisible="not omni_tax_review_needed"
                        decoration-danger="omni_tax_review_needed"/>
+                <field name="omni_tax_difference" invisible="not omni_tax_difference"/>
+                <field name="omni_tax_review_reason" invisible="not omni_tax_review_reason"/>
+                <field name="omni_tax_review_user_id" invisible="not omni_tax_review_user_id"/>
+                <field name="omni_tax_review_date" invisible="not omni_tax_review_date"/>
                 <field name="omni_tax_date" readonly="1" invisible="not omni_tax_date"/>
             </field>
         </field>
