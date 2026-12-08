@@ -1,9 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,abstract-method,no-member,duplicate-code
+# pylint: disable=protected-access,abstract-method,no-member,consider-merging-classes-inherited
 # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-return-statements
-# pylint: disable=too-many-nested-blocks
-# pylint: disable=broad-exception-caught,cell-var-from-loop,consider-merging-classes-inherited
-# pylint: disable=no-name-in-module,import-error,try-except-raise
+# pylint: disable=cell-var-from-loop
+# pylint: disable=no-name-in-module,import-error
 """Shopee product import, mapping, and stock synchronization."""
 
 import logging
@@ -700,7 +699,7 @@ class OmniStore(models.Model):
                                 raise
                             except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                 raise
-                            except Exception as img_err:
+                            except Exception as img_err:  # pylint: disable=broad-exception-caught
                                 if isinstance(img_err, RetryableJobError):
                                     raise img_err
                                 self._omni_reraise_if_transient(img_err)
@@ -727,7 +726,7 @@ class OmniStore(models.Model):
                                     raise
                                 except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
                                     raise
-                                except Exception as img_err:
+                                except Exception as img_err:  # pylint: disable=broad-exception-caught
                                     if isinstance(img_err, RetryableJobError):
                                         raise img_err
                                     self._omni_reraise_if_transient(img_err)
@@ -786,7 +785,7 @@ class OmniStore(models.Model):
                             )
                             ext_variants |= v_mapping
 
-            except Exception as ex:
+            except Exception as ex:  # pylint: disable=broad-exception-caught
                 if isinstance(ex, RetryableJobError):
                     raise ex
                 self._omni_reraise_if_transient(ex)

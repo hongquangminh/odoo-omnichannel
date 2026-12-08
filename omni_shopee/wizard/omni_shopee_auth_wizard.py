@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,abstract-method,redefined-outer-name
+# pylint: disable=protected-access,abstract-method,redefined-outer-name
 """Authorize Shopee stores using a Channel Account."""
 
 import secrets

@@ -1,6 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-return-statements
-# pylint: disable=too-many-branches,broad-exception-caught,missing-class-docstring,missing-function-docstring
+# pylint: disable=protected-access,too-many-return-statements
 # pylint: disable=import-error,no-name-in-module
 """Shopee webhook controller."""
 

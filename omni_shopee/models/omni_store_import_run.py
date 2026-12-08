@@ -1,9 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
-# pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-# pylint: disable=consider-merging-classes-inherited,abstract-method,prefer-env-translation,too-many-return-statements
+# pylint: disable=protected-access,no-member,consider-merging-classes-inherited
+# pylint: disable=no-name-in-module
+# pylint: disable=missing-class-docstring,missing-function-docstring
+# pylint: disable=abstract-method,prefer-env-translation,too-many-return-statements
 """Import run identity (spec 2026-10-14, 3.1b): a page runs only if it belongs to the current run and is the
 page the run expects next. A stale, requeued or pre-upgrade job is refused before any Shopee call.
 """

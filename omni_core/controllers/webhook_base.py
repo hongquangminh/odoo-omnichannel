@@ -1,5 +1,4 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-class-docstring,missing-function-docstring
 """Generic webhook controller base for Omnichannel connectors."""
 
 import json

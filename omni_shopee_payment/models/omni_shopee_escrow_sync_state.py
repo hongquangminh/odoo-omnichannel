@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,protected-access
+# pylint: disable=abstract-method
 """Discovery cursor stored separately from the store row."""
 from odoo import fields, models
 

@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,abstract-method,no-member,duplicate-code
-# pylint: disable=too-many-return-statements,broad-exception-caught,except-pass,no-name-in-module
+# pylint: disable=protected-access,abstract-method,no-member
+# pylint: disable=too-many-return-statements,except-pass,no-name-in-module
 """Shopee channel extension on omni.store."""
 
 from contextlib import contextmanager
@@ -413,7 +413,7 @@ class OmniStore(models.Model):
                 status_applied = self._shopee_process_order_status_webhook(
                     existing.name, new_status, update_time=update_time
                 )
-        except Exception as ex:
+        except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             if isinstance(ex, (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable,
                                psycopg2.errors.DeadlockDetected)):

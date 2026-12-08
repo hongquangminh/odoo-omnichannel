@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+# pylint: disable=abstract-method,no-member,protected-access
 # pylint: disable=consider-merging-classes-inherited
 """What each wallet transaction type does. Every document is created, posted and reconciled with the rights of the
 user who runs the job: only the booking record and the transaction itself (read-only for users) are written by the

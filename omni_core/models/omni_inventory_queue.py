@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,duplicate-code
+# pylint: disable=abstract-method
 """Per-store queue of products whose stock level must be pushed to the channel."""
 from odoo import fields, models
 

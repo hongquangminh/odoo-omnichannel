@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access
+# pylint: disable=abstract-method,protected-access
 """Daily comparison of the Shopee wallet and its journal."""
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta

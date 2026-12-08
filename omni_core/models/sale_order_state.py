@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,broad-exception-caught,protected-access,consider-merging-classes-inherited
-# pylint: disable=assignment-from-none,assignment-from-no-return,duplicate-code
+# pylint: disable=abstract-method,no-member,protected-access,consider-merging-classes-inherited
+# pylint: disable=assignment-from-no-return
 """Status-driven order processing and workflow execution extensions for sale.order."""
 from odoo import fields, models
 from odoo.exceptions import UserError
@@ -95,7 +95,7 @@ class SaleOrderState(models.Model):
         try:
             with self.env.cr.savepoint():
                 channel_res = self._omni_handle_channel_status(code)
-        except Exception as ex:
+        except Exception as ex:  # pylint: disable=broad-exception-caught
             return True, self._omni_handle_step_exception(ex)
 
         if channel_res is None:
@@ -146,7 +146,7 @@ class SaleOrderState(models.Model):
                 if draft_invoices:
                     with self.env.cr.savepoint():
                         self._omni_step_validate_invoice(draft_invoices)
-        except Exception as ex:
+        except Exception as ex:  # pylint: disable=broad-exception-caught
             return self._omni_handle_step_exception(ex)
 
         return True

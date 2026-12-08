@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,duplicate-code
+# pylint: disable=abstract-method
 """Shopee OAuth token storage model."""
 
 from odoo import api, fields, models

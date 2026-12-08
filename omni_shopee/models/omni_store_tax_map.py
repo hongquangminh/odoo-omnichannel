@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,abstract-method
+# pylint: disable=protected-access,abstract-method
 """Product category to VAT map of a Shopee store, effective by date."""
 
 from odoo import api, fields, models
