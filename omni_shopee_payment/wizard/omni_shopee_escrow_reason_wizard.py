@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,protected-access
+# pylint: disable=abstract-method
 """Reason wizard ported from XEDAP P/ at 7c945c2."""
 from odoo import fields, models
 

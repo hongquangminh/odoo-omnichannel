@@ -1,8 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
-# pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=protected-access,no-member,duplicate-code
+# pylint: disable=import-error,no-name-in-module
+# pylint: disable=missing-class-docstring,too-many-locals
 # pylint: disable=prefer-env-translation,translation-not-lazy,abstract-method,too-many-branches,try-except-raise
 """Runs that hold the resume date because of dense windows (spec 2026-10-14, 3.1a and 3.1b).
 
@@ -172,7 +171,8 @@ class OmniShopeeImportHold(models.Model):
             RetryableJobError,
         ):
             raise
-        except Exception as ex:  # the hold stays and the to-do asks for the button
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            # the hold stays and the to-do asks for the button
             store._omni_reraise_if_transient(ex)
             if isinstance(ex, RetryableJobError):
                 raise
@@ -626,7 +626,8 @@ class OmniShopeeImportHoldLine(models.Model):
             psycopg2.errors.LockNotAvailable,
         ):
             raise  # queue_job must retry the transaction with a fresh snapshot
-        except Exception as ex:  # one order must not stop the others; transient ones retry
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            # one order must not stop the others; transient ones retry
             store._omni_reraise_if_transient(ex)
             return 'error', str(ex)[:250]
 

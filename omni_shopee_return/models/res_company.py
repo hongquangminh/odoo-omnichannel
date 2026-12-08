@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access
+# pylint: disable=abstract-method,no-member
 """Create return sequences through Odoo's existing company initialization hook."""
 from odoo import api, models
 

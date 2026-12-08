@@ -1,7 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=consider-merging-classes-inherited
 # pylint: disable=abstract-method,no-member,protected-access,too-many-locals,too-many-branches,too-many-statements
-# pylint: disable=too-many-return-statements,too-many-arguments,too-many-positional-arguments
+# pylint: disable=too-many-return-statements
 # pylint: disable=import-error,no-name-in-module
 """Shopee return processing ported from XEDAP R/models/sale_integration.py at 7c945c2."""
 import logging

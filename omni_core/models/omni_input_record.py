@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access
+# pylint: disable=abstract-method,protected-access
 """Omnichannel raw input records model."""
 import json
 from odoo import api, fields, models

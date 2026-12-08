@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,missing-function-docstring
+# pylint: disable=abstract-method,no-member,protected-access
 """The settlement itself: bill, refund entry, one reconciliation, Checks A and B, variance entry, record."""
 
 from odoo import models

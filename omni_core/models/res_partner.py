@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,too-many-locals,too-many-branches,too-many-statements
+# pylint: disable=abstract-method,protected-access,too-many-locals,too-many-branches,too-many-statements
 """Omnichannel extensions for res.partner customer resolution and unmasking."""
 from odoo import api, models
 

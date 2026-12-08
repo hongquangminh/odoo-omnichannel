@@ -1,8 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
-# pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=protected-access
+# pylint: disable=missing-module-docstring
+# pylint: disable=missing-class-docstring,missing-function-docstring
 # pylint: disable=abstract-method
 from odoo import api, fields, models
 from odoo.exceptions import AccessError

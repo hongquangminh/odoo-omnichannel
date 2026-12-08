@@ -1,6 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,missing-function-docstring
-# pylint: disable=consider-merging-classes-inherited
+# pylint: disable=abstract-method,no-member,missing-function-docstring
 """Overview kanban counter: returns still waiting for their origin order."""
 from odoo import fields, models
 

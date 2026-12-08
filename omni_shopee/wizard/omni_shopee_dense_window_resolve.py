@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,abstract-method
+# pylint: disable=protected-access,abstract-method
 """Shopee dense window resolve wizard."""
 import re
 

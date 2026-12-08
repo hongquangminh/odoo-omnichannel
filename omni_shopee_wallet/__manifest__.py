@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-module-docstring,manifest-superfluous-key
+# pylint: disable=missing-module-docstring
 {  # noqa: B018
     'name': 'Omnichannel Shopee Wallet',
     'version': '20.0.1.0.3',

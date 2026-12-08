@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-module-docstring,pointless-statement
+# pylint: disable=missing-module-docstring
 {
     "name": "Omnichannel Shopee Returns MRP",
     "summary": "Kit return gate for Shopee return orders",

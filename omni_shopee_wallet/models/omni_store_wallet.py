@@ -1,6 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=consider-merging-classes-inherited
-# pylint: disable=abstract-method,no-member,protected-access,import-error,no-name-in-module
+# pylint: disable=abstract-method,no-member,protected-access
 """Wallet accounting settings of a store, read without granting access to store operations."""
 
 from datetime import datetime, timezone

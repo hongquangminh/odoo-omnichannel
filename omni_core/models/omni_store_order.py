@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access
-# pylint: disable=too-many-locals,too-many-branches,too-many-statements,consider-merging-classes-inherited
+# pylint: disable=abstract-method,no-member,protected-access,consider-merging-classes-inherited
+# pylint: disable=too-many-locals,too-many-branches,too-many-statements
 """Order builder implementation from normalized order dictionary contract."""
 from datetime import datetime
 import logging

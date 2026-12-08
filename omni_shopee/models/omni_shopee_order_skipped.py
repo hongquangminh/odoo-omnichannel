@@ -1,8 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
-# pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
-# pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
-# pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
+# pylint: disable=protected-access,no-member
+# pylint: disable=import-error,no-name-in-module
+# pylint: disable=missing-class-docstring,missing-function-docstring
 # pylint: disable=abstract-method,prefer-env-translation,translation-not-lazy
 # pylint: disable=try-except-raise
 """Orders not imported because of the ship cut-off (spec 9.1)."""
@@ -254,7 +253,7 @@ class OmniShopeeOrderSkipped(models.Model):
             psycopg2.errors.LockNotAvailable,
         ):
             raise
-        except Exception as ex:  # shown on the row, "Thử lại" runs it again
+        except Exception as ex:  # shown on the row, "Thử lại" runs it again  # pylint: disable=broad-exception-caught
             if self.env.context.get('job_uuid'):
                 self.store_id.sudo(False)._omni_reraise_if_transient(ex)
             _logger.warning('Shopee "%s": import of skipped order %s failed: %s',

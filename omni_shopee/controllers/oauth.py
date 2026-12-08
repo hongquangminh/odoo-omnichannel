@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,too-many-locals
+# pylint: disable=protected-access,no-member,too-many-locals
 """Authorize one or more Shopee Stores from an authenticated callback."""
 
 from datetime import timedelta

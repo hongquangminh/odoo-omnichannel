@@ -1,6 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,missing-module-docstring,missing-class-docstring
-# pylint: disable=missing-function-docstring
+# pylint: disable=abstract-method,no-member,missing-module-docstring,missing-class-docstring
 # pylint: disable=too-many-arguments,too-many-positional-arguments
 from odoo import models
 

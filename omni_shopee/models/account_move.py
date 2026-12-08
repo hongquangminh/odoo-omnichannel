@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,no-member,protected-access,consider-merging-classes-inherited
+# pylint: disable=abstract-method,no-member,protected-access
 """Hold customer invoices for accountant review of Shopee order differences."""
 
 from odoo import api, fields, models

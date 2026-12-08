@@ -1,5 +1,5 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=abstract-method,import-error,no-name-in-module,protected-access
+# pylint: disable=abstract-method,protected-access
 """Undiscounted sales subtotal for the Shopee P&L SQL view."""
 from odoo import api, fields, models
 

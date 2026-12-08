@@ -1,5 +1,5 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-function-docstring,too-many-locals,too-many-branches,too-many-statements,translation-required
+# pylint: disable=missing-function-docstring,too-many-locals
 """Shopee order parser converting raw channel payload to omnichannel contract."""
 
 from datetime import datetime, timezone

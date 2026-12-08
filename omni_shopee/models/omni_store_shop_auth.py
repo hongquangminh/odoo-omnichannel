@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=protected-access,no-member,duplicate-code,abstract-method
-# pylint: disable=import-error,no-name-in-module,consider-merging-classes-inherited
+# pylint: disable=protected-access,no-member,abstract-method,consider-merging-classes-inherited
+# pylint: disable=import-error,no-name-in-module
 """Shopee shop authorization expiry check, notifications, and alert management."""
 
 from datetime import datetime, timedelta, timezone
