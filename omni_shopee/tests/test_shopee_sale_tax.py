@@ -967,12 +967,13 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertFalse(order.omni_tax_review_needed)
 
     def test_rounding_difference_over_tolerance_is_flagged_for_review(self):
+        accountants = self._make_review_accountants()
         order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200050)
         diff = order.order_line.filtered(lambda ln: ln.product_id == self.difference)
         self.assertEqual((diff.price_unit, diff.tax_ids), (50, self.env['account.tax']))
         self.assertEqual(order.amount_total, 200050)
         self.assertTrue(order.omni_tax_review_needed)
-        self.assertTrue(order.activity_ids)
+        self._assert_review_activities(order, accountants)
         # the tolerance is per store
         self.integration.price_difference_tolerance = 100
         order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200050)
@@ -997,11 +998,13 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(order.amount_total, total)
 
     def test_missing_difference_product_over_tolerance_flags_the_order_and_does_not_raise(self):
+        accountants = self._make_review_accountants()
         self.clear_difference_products()
         for delta in (50, -50):
-            with self.subTest(delta=delta):
+            with self.subTest(delta=delta), self.env.cr.savepoint():
                 order = self.build(lines=[self.line('A', 100000), self.line('B', 100000)], total=200000 + delta)
                 self.assert_unbooked_difference(order, 200000)
+                self._assert_review_activities(order, accountants)
                 self.assertIn('no price difference product', order.activity_ids[0].note)
 
     def test_missing_difference_product_within_tolerance_without_taxed_goods_flags_the_order(self):
@@ -1027,6 +1030,33 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
                 self.assertEqual((diff.price_unit, diff.tax_ids), (delta, self.env['account.tax']))
                 self.assertTrue(order.omni_tax_review_needed)
                 self.assertEqual(order.amount_total, 200000 + delta)
+
+    def _make_review_accountants(self):
+        return self.env['res.users'].union(
+            new_test_user(
+                self.env, login=f'omni-review-accountant-{index}', groups='account.group_account_user',
+                company_id=self.env.company.id, company_ids=[Command.set(self.env.company.ids)],
+            )
+            for index in range(3)
+        )
+
+    def _assert_review_activities(self, order, accountants):
+        activities = order.sudo().activity_ids.filtered('active')
+        self.assertTrue(accountants <= activities.user_id)
+        self.assertCountEqual(
+            [(activity.user_id.id, activity.omni_alert_key) for activity in activities],
+            [(user.id, f'shopee_tax_review:{user.id}') for user in activities.user_id],
+        )
+        return activities
+
+    def test_flagging_tax_review_again_keeps_the_same_open_activities(self):
+        accountants = self._make_review_accountants()
+        order = self.build(lines=[self.line('A', 108000)], total=108500)
+        activities = self._assert_review_activities(order, accountants)
+
+        self.integration._shopee_flag_tax_review(order, 'Repeated tax difference')
+
+        self.assertEqual(self._assert_review_activities(order, accountants), activities)
 
     def _enable_invoice_workflow(self):
         state = self.env['omni.order.state'].search([
@@ -1109,11 +1139,21 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
 
     def test_104_08_accountant_approves_and_posts_with_vietnamese_label_and_audit(self):
         self.env['res.lang']._activate_lang('vi_VN')
-        accountant = self._enable_invoice_workflow()
+        self._enable_invoice_workflow()
+        accountants = self._make_review_accountants()
+        accountant = accountants[0]
         self.difference.default_code = 'OMNI-DIFF-POS'
         salesperson = new_test_user(self.env, login='omni-review-sales', groups='sales_team.group_sale_manager')
         order = self.build(lines=[self.line('A', 108000)], total=108500, status='COMPLETED')
         invoice = self._assert_invoice_held(order).with_user(accountant)
+        activities = self._assert_review_activities(order, accountants)
+        legacy = order.activity_schedule(
+            'mail.mail_activity_data_todo', user_id=accountants[1].id, omni_alert_key='shopee_tax_review',
+        )
+        unrelated = order.activity_schedule(
+            'mail.mail_activity_data_todo', user_id=accountants[1].id, omni_alert_key='shopeeXtaxXreview:other',
+        )
+        self.assertNotIn(accountant, legacy.create_uid | legacy.user_id)
         difference = invoice.invoice_line_ids.filtered(lambda line: line.product_id == self.difference)
         self.assertEqual(difference.name, 'Chiết khấu/điều chỉnh giá')
         with self.assertRaises(AccessError):
@@ -1124,15 +1164,20 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             invoice.action_omni_approve_tax_and_post()
         invoice.omni_tax_review_resolution = 'discount'
         with patch.object(type(invoice), 'action_post', side_effect=UserError('Forced posting failure')), \
-                self.assertRaises(UserError):
+                self.assertRaisesRegex(UserError, 'Forced posting failure'):
             invoice.action_omni_approve_tax_and_post()
-        self.assertTrue(order.omni_tax_review_needed)
-        self.assertFalse(order.omni_tax_review_user_id)
-        self.assertTrue(order.activity_ids)
+        self.assertRecordValues(order, [{
+            'omni_tax_review_needed': True,
+            'omni_tax_review_reason': 'unknown',
+            'omni_tax_review_user_id': False,
+            'omni_tax_review_date': False,
+        }])
+        self.assertEqual(invoice.state, 'draft')
+        self.assertEqual(order.sudo().activity_ids.filtered('active'), activities | legacy | unrelated)
 
         invoice.action_omni_approve_tax_and_post()
         self.assertFalse(order.omni_tax_review_needed)
-        self.assertFalse(order.activity_ids)
+        self.assertEqual(order.sudo().activity_ids.filtered('active'), unrelated)
         self.assertEqual(order.omni_tax_review_reason, 'discount')
         self.assertEqual(order.omni_tax_review_user_id, accountant)
         self.assertTrue(order.omni_tax_review_date)
