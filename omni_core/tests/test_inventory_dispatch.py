@@ -260,6 +260,51 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(store, first))
         self.assertFalse(self.queue_row(store, second))
 
+    def test_upsert_mapping_queries_do_not_grow_with_stores(self):
+        """One mapping lookup serves all stores and each store queues its company's share."""
+        companies = self.company | self.company_b
+        stores = self.env["omni.store"].create([
+            {
+                "name": f"Batch Mapping Store {index}",
+                "channel": "none",
+                "state": "active",
+                "company_id": companies[index % len(companies)].id,
+            }
+            for index in range(8)
+        ])
+        product_a, product_b = self.env["product.product"].create([
+            {"name": "Batch Mapping A", "company_id": False},
+            {"name": "Batch Mapping B", "company_id": False},
+        ])
+        for store in stores:
+            self.create_mapping(product_a, store, "BATCH-A")
+            self.create_mapping(product_b, store, "BATCH-B")
+        self.create_mapping(product_a, stores[0], "BATCH-ALIAS")
+        expected_by_company = {self.company.id: product_a, self.company_b.id: product_b}
+        batch = {
+            "logged_at_by_product": {},
+            "pending_by_product": {},
+            "batch_times": (self.clock.now, self.clock.now),
+            "bom_changed_ids": set(),
+            "affected_by_company": {
+                company_id: {product.id} for company_id, product in expected_by_company.items()
+            },
+        }
+
+        def lookup_queries(selected_stores):
+            self.env.flush_all()
+            self.env.invalidate_all()
+            before = self.env.cr.sql_log_count
+            stores._omni_inventory_upsert_changes(selected_stores, batch)
+            # Each store still runs one queue upsert.
+            return self.env.cr.sql_log_count - before - len(selected_stores)
+
+        single = lookup_queries(stores[:1])
+        multiple = lookup_queries(stores)
+        for store in stores:
+            self.assertEqual(self.queue_rows(store).product_id, expected_by_company[store.company_id.id])
+        self.assertEqual(multiple, single, f"Lookup queries for eight stores: {multiple}, for one: {single}")
+
     def test_drop_stale_query_count_does_not_grow_with_rows(self):
         """Checking 30 or 120 queued rows for staleness costs the same handful of queries."""
         store = self.make_eligible(self.store)
