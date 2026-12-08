@@ -56,5 +56,13 @@ class AccountMove(models.Model):
             result = self.action_post()
             if self.state != 'posted':
                 raise UserError(self.env._('The invoice must be posted to complete the VAT review.'))
-            orders.activity_ids.filtered(lambda activity: activity.omni_alert_key == 'shopee_tax_review').action_done()
+            # The accountant may lack permission to complete activities assigned to other users.
+            self.env['mail.activity'].sudo().search([
+                ('res_model', '=', 'sale.order'),
+                ('res_id', 'in', orders.ids),
+                ('active', '=', True),
+                '|',
+                ('omni_alert_key', '=', 'shopee_tax_review'),
+                ('omni_alert_key', '=like', r'shopee\_tax\_review:%'),
+            ]).action_done()
         return result

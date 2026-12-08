@@ -240,7 +240,7 @@ class OmniStore(models.Model):
         for user in self._shopee_review_users():
             order.activity_schedule(
                 'mail.mail_activity_data_todo', summary=summary, note=reason, user_id=user.id,
-                omni_alert_key='shopee_tax_review',
+                omni_alert_key=f'shopee_tax_review:{user.id}',
             )
 
     def _shopee_fold_difference(self, order, diff):
