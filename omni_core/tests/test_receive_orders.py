@@ -942,6 +942,36 @@ class TestReceiveOrdersCronAndCompany(OmniCase):
         shop.unlink()
         self.assertFalse(self.env["ir.cron"].sudo().browse(linked_cron_id).exists())
 
+    def test_sync_user_cannot_import_orders_for_an_unassigned_company(self):
+        sync_user = self.env.ref("omni_core.user_omni_sync")
+        other_store = create_store_without_default_products(self.env, {
+            "name": "Other Company Store",
+            "channel": "none",
+            "state": "active",
+            "company_id": self.company_b.id,
+            "import_enabled": True,
+        })
+        self.assertNotIn(self.company_b, sync_user.company_ids)
+        self.assert_company_isolated(other_store, sync_user)
+        with self.assertRaises(AccessError):
+            self.env["res.company"].with_user(sync_user).create({"name": "Forbidden Company"})
+        with self.assertRaises(AccessError):
+            self.env["res.partner"].with_user(sync_user).create({"name": "Forbidden Contact"})
+        self.assertFalse(self.env["delivery.carrier"].with_user(sync_user).has_access("create"))
+
+        cron_action = other_store.receive_orders_cron_id.ir_actions_server_id
+        with self.assertRaises(AccessError):
+            cron_action.with_user(sync_user).run()
+        self.assertFalse(other_store.import_run_ids)
+
+    def test_disabled_import_cron_does_not_start_a_run(self):
+        cron = self.store.receive_orders_cron_id
+        self.assertFalse(self.store.import_enabled)
+        self.assertFalse(cron.active)
+        cron.ir_actions_server_id.with_user(cron.user_id).run()
+        self.assertFalse(self.store.import_run_ids)
+        self.assertFalse(self.store.last_order_sync_datetime)
+
     def test_manager_cannot_set_cron_id(self):
         foreign_cron = self.env["ir.cron"].sudo().create({
             "name": "Independent System Cron",
