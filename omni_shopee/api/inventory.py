@@ -1,0 +1,207 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Shopee warehouse mapping and inventory export."""
+
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+
+from .. import const
+from ..exceptions import ShopeeAPIError, is_transient_error, reraise_if_transient
+from ..product_code import split_product_code
+from . import _logger
+from ._pinned_image import _is_promotion_rejection
+
+_INVENTORY_OUTCOME_RANK = {'delivered': 0, 'refused': 1, 'failed': 2}
+
+
+class InventoryMixin:
+    """Shopee warehouse mapping and inventory export."""
+
+    def get_warehouse_detail(self):
+        """Fetch the warehouse details for the shop."""
+        return self._shopee_request('get_warehouse_detail', method='GET')
+
+    def update_stock(self, item_id, stock_list, *, replay_on_auth=True, token_nowait=False):
+        """Send updated variant stock levels for an item."""
+        body = {
+            'item_id': int(item_id),
+            'stock_list': stock_list,
+        }
+        return self._shopee_request(
+            'update_stock', method='POST', body=body,
+            replay_on_auth=replay_on_auth, token_nowait=token_nowait,
+        )
+
+    def get_locations(self):
+        """Convert Shopee warehouse information into adapter locations."""
+        _logger.info('Shopee "%s": get_locations()', self._store_name)
+        try:
+            res = self.get_warehouse_detail()
+            wh_list = res.get('warehouse_list') or []
+            if wh_list:
+                return [
+                    {
+                        'id': str(w.get('location_id') or w.get('warehouse_id')),
+                        'name': w.get('warehouse_name') or 'Warehouse',
+                    }
+                    for w in wh_list
+                ]
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            reraise_if_transient(self._bound_env(), ex)
+            _logger.warning(
+                'Shopee "%s": get_locations failed (%s), falling back to default warehouse.',
+                self._store_name, ex,
+            )
+
+        return [{
+            'id': const.DEFAULT_LOCATION_ID,
+            'name': 'Shopee Default Warehouse',
+        }]
+
+    # pylint: disable-next=too-many-locals,too-many-branches,too-many-statements
+    def iter_export_inventory(self, inventory: dict) -> Iterator[list[tuple[str, str, str]]]:
+        """Push stock one request at a time and yield the final outcome of finished codes.
+
+        Every step sends at most one update_stock request and then yields the codes whose
+        every part is answered. Locally refused codes are yielded first without a request.
+        A transient error fails the codes still pending and ends the generator, never raising;
+        the generator then returns True so the caller can rest the shop, otherwise it returns False.
+        """
+        _logger.info('Shopee "%s": iter_export_inventory() for %d items', self._store_name, len(inventory))
+        if not inventory:
+            return False
+
+        items_data = defaultdict(list)
+        ordered_codes = []
+        local_results = []
+        code_parts = {}
+
+        for external_code, data_list in inventory.items():
+            try:
+                item_id, model_id = split_product_code(external_code)
+            except (ValueError, TypeError) as ex:
+                _logger.error(
+                    'Shopee "%s": invalid external_code "%s": %s',
+                    self._store_name, external_code, ex,
+                )
+                local_results.append((external_code, 'refused', 'invalid_external_code'))
+                continue
+
+            stock_list = []
+            for item_data in data_list:
+                raw_qty = item_data.get('qty', 0.0) or 0.0
+                stock_entry = {
+                    'model_id': model_id,
+                    'normal_stock': max(0, int(raw_qty)),
+                }
+                ext_loc_id = item_data.get('external_location_id')
+                if ext_loc_id and str(ext_loc_id) != const.DEFAULT_LOCATION_ID:
+                    stock_entry['location_id'] = str(ext_loc_id)
+                stock_list.append(stock_entry)
+
+            if not stock_list:
+                local_results.append((external_code, 'failed', 'no_stock_data'))
+                continue
+            ordered_codes.append(external_code)
+            code_parts[external_code] = len(stock_list)
+            items_data[item_id].extend((entry, external_code) for entry in stock_list)
+
+        if local_results:
+            yield local_results
+        if not ordered_codes:
+            return False
+
+        outcomes = {}
+        remaining = dict(code_parts)
+        reported = set()
+
+        def resolve(codes, part_counts, status, reason):
+            for code in codes:
+                current = outcomes.get(code)
+                if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
+                    outcomes[code] = (status, reason)
+                remaining[code] -= part_counts[code]
+
+        def drain():
+            batch = []
+            for code in ordered_codes:
+                if code in reported or remaining[code] > 0:
+                    continue
+                status, reason = outcomes.get(code, ('failed', 'no_stock_data'))
+                batch.append((code, status, reason))
+                reported.add(code)
+            return batch
+
+        def fail_pending(reason):
+            for code in ordered_codes:
+                if code in reported:
+                    continue
+                outcomes[code] = ('failed', reason)
+                remaining[code] = 0
+            return drain()
+
+        for item_id, stock_data in items_data.items():
+            for start in range(0, len(stock_data), const.STOCK_CHUNK_SIZE):
+                chunk = stock_data[start:start + const.STOCK_CHUNK_SIZE]
+                part_counts = Counter(code for _, code in chunk)
+                model_codes = defaultdict(set)
+                for entry, code in chunk:
+                    model_codes[entry['model_id']].add(code)
+                try:
+                    response = self.update_stock(
+                        item_id,
+                        [entry for entry, _ in chunk],
+                        replay_on_auth=False,
+                        token_nowait=True,
+                    )
+                except ShopeeAPIError as ex:
+                    if _is_promotion_rejection(ex.error_message):
+                        req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
+                        _logger.warning(
+                            'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
+                            self._store_name, item_id, ex.error_code, req_info,
+                        )
+                        for codes in model_codes.values():
+                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
+                    elif is_transient_error(ex):
+                        _logger.warning(
+                            'Shopee "%s": inventory export stopped on item %s: %s',
+                            self._store_name, item_id, type(ex).__name__,
+                        )
+                        yield fail_pending(type(ex).__name__)
+                        return True
+                    else:
+                        reason = str(ex)
+                        _logger.error(
+                            'Shopee "%s": failed to update stock for item %s: %s',
+                            self._store_name, item_id, reason,
+                        )
+                        for codes in model_codes.values():
+                            resolve(codes, part_counts, 'failed', reason)
+                except Exception as ex:  # pylint: disable=broad-except
+                    _logger.warning(
+                        'Shopee "%s": inventory export stopped on item %s: %s',
+                        self._store_name, item_id, type(ex).__name__,
+                    )
+                    yield fail_pending(type(ex).__name__)
+                    return True
+                else:
+                    failed_models = {}
+                    for fail_entry in (response.get('failure_stock') or []):
+                        f_mid = fail_entry.get('model_id')
+                        f_reason = (
+                            fail_entry.get('failed_reason')
+                            or fail_entry.get('failure_reason')
+                            or ''
+                        )
+                        if f_mid is not None:
+                            failed_models[f_mid] = f_reason
+                    for m_id, codes in model_codes.items():
+                        reason = failed_models.get(m_id)
+                        if reason is None:
+                            resolve(codes, part_counts, 'delivered', '')
+                        elif _is_promotion_rejection(reason):
+                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
+                        else:
+                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
+                yield drain()
+        return False
