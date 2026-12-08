@@ -4,7 +4,7 @@
 """Omnichannel store inventory export, location mappings, and the one-minute dispatcher."""
 import logging
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from markupsafe import Markup
@@ -247,16 +247,25 @@ class OmniStore(models.Model):
         pending_by_product = batch["pending_by_product"]
         bom_changed_ids = batch["bom_changed_ids"]
         affected_by_company = batch["affected_by_company"]
-        mapping_model = self.env["omni.external.mapping"]
+        stores = stores.filtered(lambda store: affected_by_company.get(store.company_id.id))
+        if not stores:
+            return
+        affected_by_store = {store.id: affected_by_company[store.company_id.id] for store in stores}
+        product_ids = set().union(*affected_by_store.values())
+        mappings = self.env["omni.external.mapping"].search_read([
+            ("store_id", "in", stores.ids),
+            ("res_model", "=", "product.product"),
+            ("res_id", "in", sorted(product_ids)),
+        ], ["store_id", "res_id"], load="")
+        mapped_by_store = defaultdict(set)
+        for mapping in mappings:
+            store_id = mapping["store_id"]
+            product_id = mapping["res_id"]
+            if product_id in affected_by_store[store_id]:
+                mapped_by_store[store_id].add(product_id)
+
         for store in stores:
-            product_ids = affected_by_company.get(store.company_id.id)
-            if not product_ids:
-                continue
-            mapped_ids = mapping_model.search([
-                ("store_id", "=", store.id),
-                ("res_model", "=", "product.product"),
-                ("res_id", "in", sorted(product_ids)),
-            ]).mapped("res_id")
+            mapped_ids = mapped_by_store.get(store.id)
             if not mapped_ids:
                 continue
             self._omni_inventory_queue_rows(
