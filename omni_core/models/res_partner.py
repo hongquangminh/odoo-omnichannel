@@ -19,6 +19,14 @@ class ResPartner(models.Model):
             return None
         return stripped
 
+    @api.private
+    def _omni_create_import_partner(self, store, vals):
+        # The cron user can create sanitized import contacts without general Contact Creation access.
+        if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
+            store.sudo(False).check_access("read")
+            return self.sudo().create(vals).with_env(self.env)
+        return self.create(vals)
+
     @api.model
     def _omni_find_or_create_partner(
         self,
@@ -36,7 +44,7 @@ class ResPartner(models.Model):
                 ("company_id", "in", [store.company_id.id, False]),
             ], limit=1)
             if not default_partner:
-                default_partner = self.create({
+                default_partner = self._omni_create_import_partner(store, {
                     "name": self.env._("Channel Customer"),
                 })
             return default_partner
@@ -106,7 +114,7 @@ class ResPartner(models.Model):
             if state_rec:
                 vals["state_id"] = state_rec.id
 
-        partner = self.create(vals)
+        partner = self._omni_create_import_partner(store, vals)
         if buyer_code:
             partner._omni_create_mapping(store, code=buyer_code, name=partner.name)
 

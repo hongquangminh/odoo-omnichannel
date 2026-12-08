@@ -113,12 +113,16 @@ class OmniStore(models.Model):
                         carrier=carrier_name,
                     )
                 )
-            carrier = self.env["delivery.carrier"].create({
+            carrier_model = self.env["delivery.carrier"]
+            if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
+                self.sudo(False).check_access("read")
+                carrier_model = carrier_model.sudo()
+            carrier = carrier_model.create({
                 "name": carrier_name,
                 "delivery_type": "fixed",
                 "product_id": shipping_product.id,
                 "company_id": self.company_id.id,
-            })
+            }).with_env(self.env)
         return carrier
 
     def _omni_payment_type_from(self, data: dict):
@@ -318,7 +322,17 @@ class OmniStore(models.Model):
         data = adapter.parse_order(record._to_dict())
 
         order_vals = store._omni_prepare_order_vals(data)
-        order = store.env["sale.order"].with_company(store.company_id).create(order_vals)
+        order_model = store.env["sale.order"]
+        assignment = {}
+        if store.env.uid == store.env.ref("omni_core.user_omni_sync").id:
+            # Salespeople can only create their own orders and lines.
+            salesperson = order_model.new(order_vals).user_id
+            if salesperson and salesperson.id != store.env.uid:
+                assignment = {"user_id": salesperson.id}
+                if "team_id" in order_vals:
+                    assignment["team_id"] = order_vals["team_id"]
+                order_vals["user_id"] = store.env.uid
+        order = order_model.create(order_vals)
 
         # Build order product lines and per-product discount lines
         lines_vals = []
@@ -373,6 +387,9 @@ class OmniStore(models.Model):
                 diff_vals = store._omni_prepare_price_difference_vals(order, diff, data)
                 if diff_vals:
                     store.env["sale.order.line"].create({"order_id": order.id, **diff_vals})
+
+        if assignment:
+            order.write(assignment)
 
         # Hook for post creation customizations
         store._omni_post_create_order(order, data)

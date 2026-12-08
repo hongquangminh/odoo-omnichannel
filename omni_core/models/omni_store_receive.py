@@ -9,6 +9,7 @@ import pytz
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 
 from ..exceptions import OmniError
 
@@ -125,7 +126,9 @@ class OmniStore(models.Model):
             "interval_type": "minutes",
             "active": active,
             "code": f"model.browse({self.id})._omni_receive_orders_start()",
-            "user_id": self.env.ref("base.user_root").id,
+            "user_id": self.env.ref("omni_core.user_omni_sync").id,
+            # Odoo otherwise requires write access on the server action's model.
+            "group_ids": [Command.set([self.env.ref("omni_core.group_omni_user").id])],
         })
         self._omni_link_cron(cron)
         return cron

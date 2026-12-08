@@ -8,6 +8,7 @@ import requests
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
+from odoo.orm.utils import SUPERUSER_ID
 from odoo.tests.common import tagged
 
 from ..exceptions import RetryableJobError
@@ -76,6 +77,7 @@ class TestOmniOrderState(OmniCase):
         self._create_state(
             "READY_TO_INVOICE",
             confirm_order=True,
+            validate_picking=True,
             create_invoice=True,
             validate_invoice=True,
             invoice_journal_id=self.invoice_journal.id,
@@ -84,6 +86,7 @@ class TestOmniOrderState(OmniCase):
             "id": code,
             "customer": {"id": "test-buyer", "name": "Import Invoice Customer"},
             "status": "READY_TO_INVOICE",
+            "delivery": {"carrier": "New Import Carrier", "amount": 5.0},
             "lines": [{"id": "line", "name": "Test item", "qty": 1.0, "price_unit": 50.0}],
         }
         FakeOmniAdapter.shared_orders.append(payload)
@@ -95,8 +98,14 @@ class TestOmniOrderState(OmniCase):
         ])
         self.assertEqual(len(record), 1)
         self.assertEqual(record.company_id, self.store.company_id)
-        self.assertFalse(record.order_id.omni_state_error)
-        invoice = record.order_id.invoice_ids
+        order = record.order_id
+        self.assertFalse(order.omni_state_error, order.omni_state_error)
+        self.assertEqual(order.state, "sale")
+        self.assertEqual(order.picking_ids.mapped("state"), ["done"])
+        self.assertEqual(order.create_uid, sync_user)
+        self.assertEqual(order.carrier_id.name, "New Import Carrier")
+        self.assertEqual(order.carrier_id.company_id, self.store.company_id)
+        invoice = order.invoice_ids
         self.assertEqual(invoice.mapped("state"), ["posted"])
         self.assertEqual(invoice.create_uid, sync_user)
         self.assertEqual(invoice.write_uid, sync_user)
@@ -121,10 +130,34 @@ class TestOmniOrderState(OmniCase):
 
     def test_scheduled_import_posts_invoice(self):
         """Run the scheduled import through the existing queue entrypoint."""
+        self.store.user_id = self.manager_a
         self._import_invoice_fixture("CRON-INVOICE")
         sync_user = self.store.receive_orders_cron_id.user_id
-        self.store.with_user(sync_user)._omni_receive_orders_start()
+        self.assertNotEqual(sync_user.id, SUPERUSER_ID)
+        self.assertFalse(sync_user.has_group("base.group_system"))
+        self.assertFalse(sync_user.has_group("omni_core.group_omni_manager"))
+        self.assertFalse(sync_user.has_group("account.group_account_manager"))
+        for group in (
+            "omni_core.group_omni_user",
+            "sales_team.group_sale_salesman",
+            "stock.group_stock_user",
+            "account.group_account_invoice",
+        ):
+            self.assertTrue(sync_user.has_group(group), group)
+
+        start = type(self.store)._omni_receive_orders_start
+
+        def assert_cron_user(store):
+            self.assertEqual(store.env.user, sync_user)
+            self.assertFalse(store.env.su)
+            return start(store)
+
+        cron_action = self.store.receive_orders_cron_id.ir_actions_server_id
+        with patch.object(type(self.store), "_omni_receive_orders_start", assert_cron_user):
+            cron_action.with_user(sync_user).run()
         self._assert_import_invoice_posted("CRON-INVOICE", sync_user)
+        order = self.env["sale.order"].search([("omni_external_ref", "=", "CRON-INVOICE")])
+        self.assertEqual(order.user_id, self.manager_a)
 
     def test_webhook_order_enqueue_posts_invoice_once(self):
         """Replay an order notification and post one invoice."""

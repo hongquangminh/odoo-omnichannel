@@ -1210,6 +1210,12 @@ class TestShopeeTask10Additional(OmniCase):
         })
         self.assertNotIn(group_manager, self.user_a.group_ids)
 
+        self._run_order_import_end_to_end(create_product=False)
+
+    def test_sync_cron_import_creates_unknown_sku(self):
+        self._run_order_import_end_to_end(create_product=True)
+
+    def _run_order_import_end_to_end(self, create_product):
         start_dt = fields.Datetime.now() - timedelta(hours=2)
         t_order = int(datetime.now(timezone.utc).timestamp()) - 3600
         shipping_product = self.env['product.product'].create({'name': 'Shopee Delivery', 'type': 'service'})
@@ -1229,14 +1235,17 @@ class TestShopeeTask10Additional(OmniCase):
             'shopee_partner_key': 'test_partner_key',
             'shopee_shop_id': '998877',
             'import_enabled': True,
+            'auto_create_products': create_product,
             'last_receive_orders_datetime': start_dt,
             'shipping_product_id': shipping_product.id,
             'fallback_product_id': shipping_product.id,
         })
         self.integration._shopee_store_tokens({'key': 'test_token', 'refresh_token': 'test_rt'})
-        self.product.taxes_id = [fields.Command.clear()]
-        self.product.default_code = 'SKU-USER-E2E'
-        self.product._omni_create_mapping(self.integration, code='101-201', reference='SKU-USER-E2E')
+        model_id = 0 if create_product else 201
+        if not create_product:
+            self.product.taxes_id = [fields.Command.clear()]
+            self.product.default_code = 'SKU-USER-E2E'
+            self.product._omni_create_mapping(self.integration, code='101-201', reference='SKU-USER-E2E')
         self.partner._omni_create_mapping(self.integration, code='1234', name='buyer_test')
 
         def fake_shopee_request(client, operation, method='GET', params=None, body=None, is_file=False):
@@ -1260,7 +1269,7 @@ class TestShopeeTask10Additional(OmniCase):
                         'buyer_username': 'buyer_test',
                         'item_list': [{
                             'item_id': 101,
-                            'model_id': 201,
+                            'model_id': model_id,
                             'item_name': 'Test Item',
                             'model_name': 'Standard',
                             'model_sku': 'SKU-USER-E2E',
@@ -1269,19 +1278,36 @@ class TestShopeeTask10Additional(OmniCase):
                         }],
                     }],
                 }
-            if operation == 'get_escrow_detail':
-                return {}
+            if operation == 'get_item_base_info':
+                return {'item_list': [{
+                    'item_id': 101,
+                    'item_name': 'Test Item',
+                    'item_sku': 'SKU-USER-E2E',
+                    'has_model': False,
+                }]}
             return {}
 
-        store_as_user = self.integration.with_user(self.user_a)
+        cron = self.integration.receive_orders_cron_id
+        sync_user = self.env.ref('omni_core.user_omni_sync')
         with patch.object(ShopeeAPIClient, '_shopee_request', autospec=True, side_effect=fake_shopee_request):
-            started = store_as_user._omni_receive_orders_start()
-            self.assertTrue(started)
+            if create_product:
+                self.assertEqual(cron.user_id, sync_user)
+                cron.ir_actions_server_id.with_user(sync_user).run()
+            else:
+                self.assertTrue(self.integration.with_user(self.user_a)._omni_receive_orders_start())
             self.perform_jobs()
 
         order = self.env['sale.order'].search([('omni_external_ref', '=', 'SN_USER_E2E')])
-        self.assertTrue(order, "Sale order must be created by the job chain under omni_user")
+        self.assertTrue(order)
         self.assertEqual(order.omni_store_id, self.integration)
+        self.assertEqual(order.create_uid, sync_user if create_product else self.user_a)
+        if create_product:
+            product = self.env['product.product']._omni_from_external(self.integration, '101-0')
+            self.assertTrue(product)
+            self.assertEqual(product.default_code, 'SKU-USER-E2E')
+            self.assertEqual(product.company_id, self.integration.company_id)
+            self.assertEqual(product.product_tmpl_id.create_uid, sync_user)
+            self.assertIn(product, order.order_line.product_id)
         self.integration.invalidate_recordset()
         self.assertGreater(
             self.integration.last_receive_orders_datetime,

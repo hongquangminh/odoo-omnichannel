@@ -13,7 +13,7 @@ from markupsafe import Markup
 import psycopg2.errors
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.sql import escape_like_value
 
 from odoo.addons.omni_core.exceptions import OmniProductNotFound
@@ -441,6 +441,32 @@ class OmniStore(models.Model):
                     }))
         return commands
 
+    @api.private
+    def _shopee_create_import_template(self, vals, sku):
+        """Allow the sync user to create a template for an accessible, opted-in store."""
+        self.ensure_one()
+        templates = self.env['product.template']
+        if self.env.uid != self.env.ref('omni_core.user_omni_sync').id:
+            return templates.create(vals)
+
+        store = self.sudo(False)
+        store.check_access('read')
+        if not store.auto_create_products:
+            raise AccessError(store.env._(
+                'Shopee product %(code)s%(sku)s has no matching Odoo product '
+                'and automatic product creation is off.',
+                code=sku,
+                sku='',
+            ))
+
+        vals = dict(vals, company_id=store.company_id.id)
+        template = store.env['product.template'].sudo().create(vals).with_env(store.env)
+        _logger.info(
+            'Shopee sync user %s created product template %s with elevated permissions for store %s, company %s',
+            store.env.uid, template.id, store.id, vals['company_id'],
+        )
+        return template
+
     def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
@@ -575,7 +601,7 @@ class OmniStore(models.Model):
                                 tmpl_vals['company_id'] = self.company_id.id
                             if self.shopee_default_categ_id:
                                 tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
-                            template = template_model.create(tmpl_vals)
+                            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
                         elif not reuse_shared_only:
                             write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
@@ -635,7 +661,7 @@ class OmniStore(models.Model):
                                 tmpl_vals['company_id'] = self.company_id.id
                             if self.shopee_default_categ_id:
                                 tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
-                            template = self.env['product.template'].create(tmpl_vals)
+                            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
                         else:
                             if not simple_product:
                                 simple_product = self.env['product.product']._omni_from_external(
