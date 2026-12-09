@@ -1062,6 +1062,13 @@ msgid "Import"
 msgstr ""
 
 #. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+msgid ""
+"Invoice XML is required (max 5 MB). PDF and itemised Excel (.xlsx, max 20 "
+"MB) are optional."
+msgstr ""
+
+#. module: omni_shopee_invoice
 #: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice_import_wizard
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
 msgid "Import Fee Invoice"
@@ -1771,6 +1778,11 @@ msgstr ""
 #. module: omni_shopee_invoice
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
 msgid "Reload Itemised File"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Reloading replaces the current itemised file and its rows. Continue?"
 msgstr ""
 
 #. module: omni_shopee_invoice

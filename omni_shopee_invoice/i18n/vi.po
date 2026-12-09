@@ -1092,6 +1092,15 @@ msgid "Import"
 msgstr "Nhập"
 
 #. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_import_wizard_form
+msgid ""
+"Invoice XML is required (max 5 MB). PDF and itemised Excel (.xlsx, max 20 "
+"MB) are optional."
+msgstr ""
+"Bắt buộc có tệp hóa đơn XML (tối đa 5 MB). Có thể đính kèm tệp PDF và bảng "
+"kê Excel (.xlsx, tối đa 20 MB)."
+
+#. module: omni_shopee_invoice
 #: model:ir.actions.act_window,name:omni_shopee_invoice.action_shopee_fee_invoice_import_wizard
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
 msgid "Import Fee Invoice"
@@ -1815,6 +1824,13 @@ msgstr "Giải phóng trước khi bắt đầu đồng bộ escrow"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
 msgid "Reload Itemised File"
 msgstr "Tải lại bảng kê"
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
+msgid "Reloading replaces the current itemised file and its rows. Continue?"
+msgstr ""
+"Tải lại sẽ thay thế tệp bảng kê hiện tại và các dòng trong đó. Bạn có muốn "
+"tiếp tục?"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__residual_amount

@@ -1336,6 +1336,11 @@ msgid "Regenerate AWB"
 msgstr "Tạo lại vận đơn"
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Delete the cached AWB label and request a new one from Shopee?"
+msgstr "Xóa nhãn vận đơn đã lưu và yêu cầu Shopee cấp nhãn mới?"
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__release_checks
 msgid "Release Checks"
 msgstr "Kiểm tra mở mốc"
@@ -1521,6 +1526,14 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
 msgid "Ship to Shopee"
 msgstr "Giao hàng qua Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid ""
+"Arrange shipment with Shopee and request a tracking number for this "
+"delivery?"
+msgstr ""
+"Sắp xếp giao hàng với Shopee và yêu cầu mã vận đơn cho lần giao hàng này?"
 
 #. module: omni_shopee
 #. odoo-python
@@ -3076,6 +3089,15 @@ msgstr "Chiết khấu"
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
 msgid "Approve VAT and Post"
 msgstr "Duyệt thuế GTGT và vào sổ"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
+msgid ""
+"Choose a Price Difference Reason and set the applicable tax on each price "
+"adjustment line, then select Approve VAT and Post."
+msgstr ""
+"Chọn Nguyên nhân chênh lệch giá và đặt thuế áp dụng cho từng dòng điều chỉnh"
+" giá, sau đó chọn Duyệt thuế GTGT và vào sổ."
 
 #. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_account_move

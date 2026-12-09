@@ -268,7 +268,7 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
-msgid "Connect your first store"
+msgid "No stores are visible"
 msgstr ""
 
 #. module: omni_core
@@ -601,7 +601,9 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
-msgid "Go to Configuration → Stores to create and connect your first store."
+msgid ""
+"An Omnichannel manager can create and connect a store in Configuration → "
+"Stores."
 msgstr ""
 
 #. module: omni_core

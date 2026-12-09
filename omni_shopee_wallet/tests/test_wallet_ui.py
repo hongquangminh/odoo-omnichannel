@@ -67,6 +67,19 @@ class TestWalletUi(ShopeeWalletCase):
             self.assertTrue(self.env.ref(f'{MODULE}.{xmlid}'), xmlid)
         self.assertTrue(self.env.ref(f'{MODULE}.ir_cron_shopee_wallet').active)
 
+    def test_booking_confirmations_by_role(self):
+        salesperson = new_test_user(self.env, login='wallet_ui_sales', groups='sales_team.group_sale_salesman')
+        for user in (self.accountant, self.manager, salesperson):
+            with self.subTest(user=user.login):
+                arch = etree.fromstring(self.Tx.with_user(user).get_view(view_type='form')['arch'])
+                suspense = arch.xpath('//button[@name="action_book_suspense"]/@confirm')
+                self.assertEqual(suspense, [] if user == salesperson else
+                                 ['Book this wallet transaction to the suspense account?'])
+                self.assertEqual(bool(arch.xpath('//button[@name="action_book_suspense"]')), user != salesperson)
+                if user == self.manager:
+                    self.assertEqual(arch.xpath('//button[@name="action_close_credit_note_with_difference"]/@confirm'),
+                                     ['Close this credit note and book the difference to the adjustment account?'])
+
     def test_bulk_retry_action(self):
         first, second = self.make_tx(T_FSF, -1), self.make_tx(T_FSF, -2)
         (first | second)._to_review('config', 'x')

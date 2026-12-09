@@ -218,6 +218,11 @@ msgid "Book to Suspense Account"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Book this wallet transaction to the suspense account?"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__booked
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
 msgid "Booked"
@@ -338,6 +343,12 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
 msgid "Close Credit Note and Book Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid ""
+"Close this credit note and book the difference to the adjustment account?"
 msgstr ""
 
 #. module: omni_shopee_wallet

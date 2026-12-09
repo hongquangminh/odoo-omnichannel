@@ -60,6 +60,7 @@
                     <button name="action_open_itemised_wizard" type="object" string="Load Itemised File"
                             class="btn-primary" invisible="state not in ('draft', 'billed') or items_digest"/>
                     <button name="action_open_itemised_wizard" type="object" string="Reload Itemised File"
+                            confirm="Reloading replaces the current itemised file and its rows. Continue?"
                             invisible="state not in ('draft', 'billed') or not items_digest"/>
                     <button name="action_create_bill" type="object" string="Create Draft Bill" class="btn-primary"
                             invisible="state != 'draft' or not items_digest"/>

@@ -3,6 +3,8 @@
 """Profit and loss report: AC-FIN-01 (revenue and fees), AC-FIN-02 (returns), AC-FIN-03 (COGS), access, volume."""
 from datetime import datetime, time, timedelta
 
+from lxml.etree import fromstring
+
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
@@ -341,6 +343,13 @@ class TestPnlAccess(PnlCase):
         self.assertEqual(result['records'][0]['store_id']['display_name'], self.shopee_store.display_name)
         with self.assertRaises(AccessError):
             self.shopee_store.with_user(user).read(['name'])
+        row = self.row(order).with_user(user)
+        form = fromstring(row.get_view(view_type='form')['arch'])
+        for method in ('action_open_order', 'action_open_escrow'):
+            with self.subTest(method=method):
+                self.assertFalse(form.xpath('//button[@name=$name]', name=method))
+                with self.assertRaises(AccessError):
+                    getattr(row, method)()
 
     def test_accounting_manager_gains_no_store_access(self):
         """account.group_account_manager implies the report group, which must not open the Omnichannel stores."""
@@ -355,7 +364,10 @@ class TestPnlViews(PnlCase):
 
     def test_drill_down(self):
         order, escrow = self.settle_escrow(SETTLED_SN)
-        row = self.row(order)
+        row = self.row(order).with_user(self.manager)
+        form = fromstring(row.get_view(view_type='form')['arch'])
+        self.assertTrue(form.xpath('//button[@name="action_open_order"]'))
+        self.assertTrue(form.xpath('//button[@name="action_open_escrow"]'))
         self.assertEqual(row.action_open_order()['res_id'], order.id)
         self.assertEqual(row.action_open_escrow()['res_id'], escrow.id)
 

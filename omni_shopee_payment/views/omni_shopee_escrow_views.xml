@@ -7,11 +7,13 @@
             <list decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
                 <field name="order_sn"/>
                 <field name="order_id"/>
+                <field name="store_id" optional="show" options="{'no_open': True}"/>
                 <field name="release_time"/>
                 <field name="escrow_amount_after_adjustment"/>
                 <field name="fee_total"/>
                 <field name="difference"/>
                 <field name="state"/>
+                <field name="review_reason" optional="show"/>
                 <field name="omni_payment_type" optional="show"/>
                 <field name="omni_cod_status" optional="show"/>
                 <field name="skip_reason" optional="hide"/>

@@ -227,6 +227,11 @@ msgid "Book to Suspense Account"
 msgstr "Ghi vào TK chờ xử lý"
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid "Book this wallet transaction to the suspense account?"
+msgstr "Hạch toán giao dịch ví này vào tài khoản chờ xử lý?"
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__state__booked
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
 msgid "Booked"
@@ -344,6 +349,14 @@ msgstr "Đóng credit note"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
 msgid "Close Credit Note and Book Difference"
 msgstr "Đóng credit note và ghi sổ chênh lệch"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
+msgid ""
+"Close this credit note and book the difference to the adjustment account?"
+msgstr ""
+"Đóng hóa đơn điều chỉnh giảm này và hạch toán phần chênh lệch vào tài khoản "
+"điều chỉnh?"
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note_diff

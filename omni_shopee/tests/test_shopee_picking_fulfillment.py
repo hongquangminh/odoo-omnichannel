@@ -4,6 +4,8 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,import-error,no-name-in-module
 from unittest.mock import MagicMock, patch
 
+from lxml.etree import fromstring
+
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase
@@ -274,6 +276,16 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.order._shopee_sync_fbs_tracking()
         self.assertEqual(self.picking.carrier_tracking_ref, 'FBS_TRK_2')
         self.assertFalse(receipt.carrier_tracking_ref)
+
+    def test_shipping_confirmations_and_incoming_guard(self):
+        view = self.env.ref('stock.view_picking_form')
+        arch = fromstring(self.picking.get_view(view.id, 'form')['arch'])
+        ship, = arch.xpath('/form/header/button[@name="action_shopee_ship_order"]')
+        self.assertIn("picking_type_code == 'incoming'", ship.get('invisible'))
+        self.assertEqual(ship.get('confirm'),
+                         'Arrange shipment with Shopee and request a tracking number for this delivery?')
+        regenerate, = arch.xpath('/form/header/button[@name="action_shopee_regenerate_awb"]')
+        self.assertEqual(regenerate.get('confirm'), 'Delete the cached AWB label and request a new one from Shopee?')
 
     def test_action_shopee_ship_order_server_side_validation(self):
         # Fails when picking is draft

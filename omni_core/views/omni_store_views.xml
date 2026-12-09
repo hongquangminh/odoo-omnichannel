@@ -137,10 +137,10 @@
         <field name="context">{'create': False}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
-                Connect your first store
+                No stores are visible
             </p>
             <p>
-                Go to Configuration → Stores to create and connect your first store.
+                An Omnichannel manager can create and connect a store in Configuration → Stores.
             </p>
         </field>
     </record>
