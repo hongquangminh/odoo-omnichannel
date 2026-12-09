@@ -86,6 +86,7 @@ jobs:
 
       - name: Check lint suppression baseline
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 .github/scripts/test_check_lint_suppressions.py
           python3 .github/scripts/check_lint_suppressions.py
 
