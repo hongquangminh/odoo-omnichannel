@@ -11,6 +11,7 @@ from unittest.mock import patch
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
+from ..exceptions import ShopeeResponseFormatError
 from ..shopee_api import ShopeeAPIClient
 from .import_reliability_common import DAY, NOW, INTEGRATION_LOGGER, ImportCase
 
@@ -126,6 +127,22 @@ class TestImportSweep(ImportCase):
         asked = [p for op, p in self.fake.calls if op == 'get_order_detail'
                  and 'O00003' in p['order_sn_list'].split(',')]
         self.assertEqual(len(asked), 2)             # once, then once more, never a third time
+
+    def test_malformed_order_detail_stops_the_import_before_cursor_advance(self):
+        self.fake.add('TEST-ORDER', NOW - 60)
+        resume = self.resume_ts()
+
+        def request(client, operation, *args, **kwargs):
+            if operation == 'get_order_detail':
+                return {'order_list': [{'order_sn': 'OTHER-ORDER'}]}
+            return self.fake.request(client, operation, *args, **kwargs)
+
+        with patch.object(ShopeeAPIClient, '_shopee_request', new=request):
+            self.assertTrue(self.integration._omni_receive_orders_start())
+            with self.assertRaises(ShopeeResponseFormatError):
+                self.perform(self.pending_pages()[:1])
+        self.assertEqual(self.resume_ts(), resume)
+        self.assertFalse(self.input_file('TEST-ORDER'))
 
     # scenario 8, criterion 4 (path E)
     def test_forty_day_backlog_is_swept_without_cut(self):

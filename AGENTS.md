@@ -18,7 +18,7 @@ Dừng ở bậc đầu tiên còn dùng được, theo thứ tự:
 4. Có field hoặc hook có sẵn của Odoo (`sale.order`, `stock.move`, `account.move`...) có thể kế thừa thay vì tạo model mới không?
 5. Chỉ khi hết các bậc trên mới viết code mới — viết đúng mức tối thiểu để đúng brief/spec, không thêm bất cứ gì brief không yêu cầu.
 
-Lazy về giải pháp, không lazy về việc đọc hiểu: phải đọc code vùng bị đổi và luồng thực tế (bao gồm R/ cho phần shopee_return, P/ cho shopee_payment — không bao giờ đọc `A/` hay `integration/`) trước khi chọn bậc.
+Lazy về giải pháp, không lazy về việc đọc hiểu: đọc code vùng bị đổi và luồng thực tế trước khi chọn bậc. Xem `omni_shopee_return/` cho luồng trả hàng và `omni_shopee_payment/` cho luồng thanh toán.
 
 **Không bao giờ cắt bớt:** validate ở biên tin cậy (webhook, input Shopee), xử lý mất dữ liệu, bảo mật (không để lộ token/secret ra log hay traceback — xem tiền lệ trong README), và các bảo đảm nghiệp vụ đã liệt kê trong `docs/GUARANTEES.md`.
 
@@ -28,7 +28,7 @@ Khi thêm test Odoo, phải chạy trên DB sạch, đọc số thực tế ở 
 
 Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, rủi ro nào người đọc cần biết.
 
-Dùng `pre-commit install` để chạy tự động các kiểm tra nhanh XML, manifest, khoảng trắng và flake8 khi commit.
+Chạy `pre-commit install --hook-type pre-commit --hook-type commit-msg` để bật kiểm tra mã nguồn và định dạng tiêu đề commit.
 
 ## Checklist review (QA từng task, SA toàn branch)
 
@@ -64,7 +64,7 @@ SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ en
 
 A PR may be merged only when all of the following hold, even with manual approval:
 
-1. CI is green on all **6/6 required jobs** (`SUCCESS`) for the exact head SHA: `Detect documentation-only change`, `lint`, the three `Tests (...)` jobs and `Upgrade (legacy inventory jobs)`. Any PR that changes code, or whose docs-only status is not proven at that head SHA, must show 6/6. A skipped job never counts as green for such a PR.
+1. CI is green on all **6/6 required jobs** (`SUCCESS`) for the exact head SHA: `Detect documentation-only change`, `lint`, the three `Tests (...)` jobs and `Upgrade (legacy inventory jobs)`. Any PR that changes code, or whose docs-only status is not proven at that head SHA, must show 6/6. A skipped job never counts as green for such a PR. Match the CI run to the PR head SHA. The workflow checks out GitHub’s synthetic merge commit, whose second parent is that head.
 2. An independent QA run PASSed on that same head SHA, unless the PR is docs-only.
 3. Every blocking review item from DevOps / SA / DA is closed with a commit that proves the fix at the current head SHA. CI being green or a manual approval does not substitute for that proof.
 4. No in-flight fix plan covers the same scope.

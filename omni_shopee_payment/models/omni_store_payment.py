@@ -13,9 +13,10 @@ import pytz
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, raise_transient_error
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError, raise_transient_error
 from odoo.addons.omni_shopee import const as shopee_const
 
+from ..escrow_normalizer import normalize_escrow
 from ..const import DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
 from .sale_order import BUSINESS_ERRORS
 
@@ -200,30 +201,40 @@ class OmniStorePayment(models.Model):
             detail = self.adapter.get_escrow_detail_full(order_sn)
         except ShopeeAPIError as ex:
             self._omni_reraise_if_transient(ex)
+            # A discovered release already has a durable job. Surface the failure there.
+            if release_time:
+                raise ShopeeResponseFormatError('get_escrow_detail', 'released_escrow') from None
             _logger.info('Shopee escrow unavailable [%s]', ex.base_code)
             return None
+        if not isinstance(detail, dict) or detail.get('order_sn') != str(order_sn):
+            raise ShopeeResponseFormatError('get_escrow_detail', 'order_sn')
         if escrow:
             # The API call may outlast a backlog settlement; re-read under its posting lock.
             escrow._lock_row()
         if escrow and escrow.state == 'posted':
+            normalize_escrow(detail)
             escrow._refresh_refund_evidence(detail)
             escrow._uncredited_return_orders().with_env(self.env)._shopee_credit_note_safely()
             escrow._check_post_release_return()
             return escrow
-        order = self.env['sale.order']._omni_from_external(self, order_sn, raise_error=False)
-        if not escrow:
-            try:
-                with self.env.cr.savepoint():
-                    escrow = escrow_model.create({
-                        'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
-            except psycopg2.errors.UniqueViolation:
-                raise_transient_error(
-                    self.env, self.env._('Escrow %s is being created in another transaction.', order_sn), seconds=30)
-        elif order and not escrow.order_id:
-            escrow.order_id = order
-        if not escrow.currency_id:
-            escrow.currency_id = self._shopee_order_currency(order_sn)
-        escrow._apply_escrow_detail(detail, release_time=release_time)
+        # Roll back partial changes even if an inline caller catches the validation error.
+        with self.env.cr.savepoint():
+            order = self.env['sale.order']._omni_from_external(self, order_sn, raise_error=False)
+            if not escrow:
+                try:
+                    with self.env.cr.savepoint():
+                        escrow = escrow_model.create({
+                            'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
+                except psycopg2.errors.UniqueViolation:
+                    raise_transient_error(
+                        self.env, self.env._('Escrow %s is being created in another transaction.', order_sn),
+                        seconds=30,
+                    )
+            elif order and not escrow.order_id:
+                escrow.order_id = order
+            if not escrow.currency_id:
+                escrow.currency_id = self._shopee_order_currency(order_sn)
+            escrow._apply_escrow_detail(detail, release_time=release_time)
         escrow._sync_state_after_apply()
         escrow._try_post()
         # The escrow is where a refund shows up (Shopee's return status does not move): credit notes of its

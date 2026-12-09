@@ -37,7 +37,7 @@ class TestShopeeEscrowApi(BaseCase):
         mock_request.assert_called_once_with('get_escrow_list', method='GET', params={
             'release_time_from': 100, 'release_time_to': 200,
             'page_no': 2, 'page_size': const.ESCROW_LIST_PAGE_SIZE,
-        })
+        }, strict_envelope=True)
 
     @patch.object(ShopeeAPIClient, '_shopee_request')
     def test_get_escrow_list_empty(self, mock_request):
@@ -50,7 +50,8 @@ class TestShopeeEscrowApi(BaseCase):
                                      'return_order_sn_list': ['R1']}
         res = self.client.get_escrow_detail_full('SN1')
         self.assertEqual(res['return_order_sn_list'], ['R1'])
-        mock_request.assert_called_once_with('get_escrow_detail', method='GET', params={'order_sn': 'SN1'})
+        mock_request.assert_called_once_with('get_escrow_detail', method='GET', params={'order_sn': 'SN1'},
+                                             strict_envelope=True)
 
     def test_operation_registered(self):
         self.assertEqual(const.API_OPERATIONS_MAPPING['get_escrow_list']['url_path'],
