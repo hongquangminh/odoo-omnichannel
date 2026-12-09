@@ -93,7 +93,9 @@ class TransportMixin:
         except requests.exceptions.HTTPError as ex:
             response = getattr(ex, 'response', None)
             status_code = response.status_code if response is not None else 0
-            if status_code in (429, 500, 502, 503, 504):
+            if status_code in (429, 500, 502, 503, 504) or (
+                operation == 'get_order_detail' and 500 <= status_code < 600
+            ):
                 raise_transient_error(
                     self._bound_env(),
                     self._translate(_lt(

@@ -2030,6 +2030,12 @@ msgstr "Shopee ship_order thất bại (%(error_code)s)%(req_info)s"
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee status could not be verified for order %s"
+msgstr "Không xác minh được trạng thái Shopee của đơn hàng %s"
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/shopee_api.py:0
 msgid "Shopee token refresh connection error: %(__name__)s"
 msgstr "Lỗi kết nối làm mới token Shopee: %(__name__)s"
@@ -2755,6 +2761,13 @@ msgid ""
 "Tax-included value of the tax group this share was computed from (S_k)."
 msgstr ""
 "Giá trị đã gồm thuế của nhóm thuế dùng để tính phần phân bổ này (S_k)."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"The order status was kept. Check the current status in Shopee Seller Center."
+msgstr "Trạng thái đơn hàng được giữ nguyên. Hãy kiểm tra trạng thái hiện tại trên Kênh Người Bán Shopee."
 
 #. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_sale_order__omni_tax_review_needed
