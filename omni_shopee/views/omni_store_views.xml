@@ -9,6 +9,15 @@
                 <button name="action_shopee_authorize" string="Connect Shopee" type="object" invisible="channel != 'shopee'" groups="omni_core.group_omni_manager"/>
                 <button name="action_shopee_import_products" string="Import Shopee Products" type="object" invisible="channel != 'shopee' or state != 'active'" groups="omni_core.group_omni_manager"/>
             </xpath>
+            <xpath expr="//button[@name='action_omni_import_orders_now']" position="attributes">
+                <attribute name="invisible" add="shopee_import_is_held" separator=" or "/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_omni_open_held_imports" type="object" class="oe_stat_button" icon="schedule"
+                        groups="omni_core.group_omni_manager" invisible="channel != 'shopee' or not shopee_held_count">
+                    <field name="shopee_held_count" widget="statinfo" string="Held Imports"/>
+                </button>
+            </xpath>
             <xpath expr="//div[@name='omni_alerts']" position="inside">
                 <field name="shopee_import_is_held" invisible="1"/>
                 <div class="alert alert-danger" role="alert" invisible="channel != 'shopee' or not shopee_import_is_held">

@@ -5,6 +5,13 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_omni_open_escrow_review" type="object" class="oe_stat_button" icon="warning"
+                        groups="account.group_account_user,account.group_account_manager"
+                        invisible="channel != 'shopee' or not escrow_review_count">
+                    <field name="escrow_review_count" widget="statinfo" string="Escrow Review"/>
+                </button>
+            </xpath>
             <xpath expr="//page[@name='shopee_orders']" position="after">
                 <page name="shopee_payment" string="Payments" invisible="channel != 'shopee'"
                       groups="omni_core.group_omni_manager">
@@ -36,7 +43,11 @@
                         <group name="shopee_payment_escrow_sync" string="Escrow Sync">
                             <field name="shopee_escrow_sync_enabled"/>
                             <field name="shopee_escrow_start_date"/>
-                            <field name="shopee_escrow_sync_state_ids" readonly="1" colspan="2"/>
+                            <field name="shopee_escrow_sync_state_ids" readonly="1" colspan="2" nolabel="1">
+                                <list create="0" edit="0" delete="0">
+                                    <field name="last_release_time"/>
+                                </list>
+                            </field>
                         </group>
                     </group>
                 </page>

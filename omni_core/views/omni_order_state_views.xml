@@ -9,11 +9,11 @@
                 <field name="store_id"/>
                 <field name="code"/>
                 <field name="name"/>
-                <field name="confirm_order"/>
-                <field name="validate_picking"/>
-                <field name="create_invoice"/>
-                <field name="validate_invoice"/>
-                <field name="cancel_order"/>
+                <field name="confirm_order" string="Confirm"/>
+                <field name="validate_picking" string="Pick"/>
+                <field name="create_invoice" string="Invoice"/>
+                <field name="validate_invoice" string="Post Inv"/>
+                <field name="cancel_order" string="Cancel"/>
                 <field name="invoice_journal_id"/>
                 <field name="invoice_date_source"/>
             </list>

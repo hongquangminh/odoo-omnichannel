@@ -430,3 +430,13 @@ msgstr "Chờ giải ngân"
 #: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__wallet
 msgid "Wallet Entry without Order"
 msgstr "Khoản ví không có đơn hàng"
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+msgid "No COGS"
+msgstr "Thiếu giá vốn"
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+msgid "Unsettled"
+msgstr "Chưa đối soát"

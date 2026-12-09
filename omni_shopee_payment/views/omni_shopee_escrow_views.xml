@@ -4,18 +4,18 @@
         <field name="name">omni.shopee.escrow.list</field>
         <field name="model">omni.shopee.escrow</field>
         <field name="arch" type="xml">
-            <list decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
+            <list create="0" decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
                 <field name="order_sn"/>
                 <field name="order_id"/>
                 <field name="store_id" optional="show" options="{'no_open': True}"/>
                 <field name="release_time"/>
-                <field name="escrow_amount_after_adjustment"/>
+                <field name="escrow_amount_after_adjustment" string="Escrow"/>
                 <field name="fee_total"/>
                 <field name="difference"/>
                 <field name="state"/>
                 <field name="review_reason" optional="show"/>
-                <field name="omni_payment_type" optional="show"/>
-                <field name="omni_cod_status" optional="show"/>
+                <field name="omni_payment_type" optional="hide"/>
+                <field name="omni_cod_status" optional="hide"/>
                 <field name="skip_reason" optional="hide"/>
                 <field name="currency_id" column_invisible="1"/>
             </list>
@@ -69,6 +69,10 @@
                     <field name="state" widget="statusbar" statusbar_visible="pending,ready,posted"/>
                 </header>
                 <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="state != 'to_review'">
+                        Review required:
+                        <field name="review_reason" readonly="1" nolabel="1" class="ms-1"/>
+                    </div>
                     <div class="oe_title"><h1><field name="order_sn" readonly="1"/></h1></div>
                     <group>
                         <group>
@@ -79,7 +83,7 @@
                             <field name="omni_cod_status" readonly="1" invisible="not omni_cod_status"/>
                             <field name="release_time" readonly="1"/>
                             <field name="skip_reason" readonly="1" invisible="state != 'skipped'"/>
-                            <field name="review_reason" readonly="1" invisible="not review_reason"/>
+                            <field name="review_reason" readonly="1" invisible="state == 'to_review' or not review_reason"/>
                             <field name="post_release_return" readonly="1" invisible="not post_release_return"/>
                         </group>
                         <group>
@@ -88,8 +92,8 @@
                             <field name="fee_total" readonly="1"/>
                             <field name="receivable_at_check" readonly="1"/>
                             <field name="difference" readonly="1"/>
-                            <field name="settlement_type" readonly="1"/>
-                            <field name="payment_id" readonly="1"/>
+                            <field name="settlement_type" readonly="1" invisible="not settlement_type"/>
+                            <field name="payment_id" readonly="1" invisible="not payment_id"/>
                         </group>
                     </group>
                     <notebook>

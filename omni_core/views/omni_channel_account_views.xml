@@ -34,7 +34,7 @@
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="%(action_channel_account_stores)d" type="action" class="oe_stat_button"
-                                icon="fa-shopping-bag" invisible="not id" groups="omni_core.group_omni_manager">
+                                icon="shopping_cart" invisible="not id" groups="omni_core.group_omni_manager">
                             <field name="store_count" widget="statinfo" string="Stores"/>
                         </button>
                     </div>

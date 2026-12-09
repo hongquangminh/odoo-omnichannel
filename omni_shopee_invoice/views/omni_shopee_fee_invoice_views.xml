@@ -12,14 +12,14 @@
                             groups="account.group_account_user,account.group_account_manager"/>
                 </header>
                 <field name="name"/>
-                <field name="invoice_date"/>
-                <field name="period_from"/>
-                <field name="period_to"/>
+                <field name="invoice_date" string="Invoice Date"/>
+                <field name="period_from" optional="hide"/>
+                <field name="period_to" optional="hide"/>
                 <field name="store_name"/>
                 <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
-                <field name="amount_total" sum="Total"/>
-                <field name="refund_total"/>
-                <field name="variance_total"/>
+                <field name="amount_total" string="Total" sum="Total" width="150px"/>
+                <field name="refund_total" string="Refunds" width="120px"/>
+                <field name="variance_total" string="Variance" width="150px"/>
                 <field name="state"/>
                 <field name="currency_id" column_invisible="1"><!-- company currency (VND) is fixed; kept for the monetary fields --></field>
             </list>
@@ -89,7 +89,7 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_open_items" type="object" class="oe_stat_button" icon="fa-list"
+                        <button name="action_open_items" type="object" class="oe_stat_button" icon="format_list_bulleted"
                                 invisible="not item_count">
                             <field name="item_count" widget="statinfo" string="Itemised Rows"/>
                         </button>

@@ -5,6 +5,13 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_omni_open_returns_awaiting" type="object" class="oe_stat_button" icon="undo"
+                        groups="account.group_account_user,omni_core.group_omni_manager"
+                        invisible="channel != 'shopee' or not return_awaiting_count">
+                    <field name="return_awaiting_count" widget="statinfo" string="Returns Awaiting"/>
+                </button>
+            </xpath>
             <xpath expr="//group[@name='shopee_webhooks']" position="inside">
                 <field name="shopee_webhook_return"/>
             </xpath>

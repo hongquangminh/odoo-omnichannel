@@ -13,9 +13,9 @@
                        decoration-success="state == 'done'"
                        decoration-muted="state == 'stopped'"/>
                 <field name="stop_reason"/>
-                <field name="seq"/>
-                <field name="orders_seen"/>
-                <field name="newest_change"/>
+                <field name="seq" optional="hide"/>
+                <field name="orders_seen" string="Orders"/>
+                <field name="newest_change" optional="hide"/>
                 <field name="started_at"/>
                 <field name="ended_at"/>
             </list>
@@ -57,10 +57,32 @@
         </field>
     </record>
 
+    <record id="view_omni_import_run_search" model="ir.ui.view">
+        <field name="name">omni.import.run.search</field>
+        <field name="model">omni.import.run</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="store_id"/>
+                <field name="triggered_by_id"/>
+                <filter name="running" string="Running" domain="[('state', '=', 'running')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="stopped" string="Stopped" domain="[('state', '=', 'stopped')]"/>
+                <separator/>
+                <filter name="started_at" string="Started At" date="started_at"/>
+                <group>
+                    <filter name="group_store" string="Store" context="{'group_by': 'store_id'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_started_at" string="Started Date" context="{'group_by': 'started_at:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
     <record id="action_omni_import_run" model="ir.actions.act_window">
         <field name="name">Import Runs</field>
         <field name="res_model">omni.import.run</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_import_run_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No import runs recorded yet.

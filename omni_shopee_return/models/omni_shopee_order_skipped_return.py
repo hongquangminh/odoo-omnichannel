@@ -75,11 +75,21 @@ class ShopeeOrderSkippedReturn(models.Model):
         if not self.env.user.has_group('account.group_account_user'):
             raise AccessError(self.env._('Only Shopee accountants may perform this action.'))
         self.sudo(False).check_access('read')
-        for rec in self.filtered(lambda r: not r.processed_at):
+        replayed, unresolved, failed, skipped = 0, 0, 0, 0
+        for rec in self:
+            if rec.processed_at:
+                skipped += 1
+                continue
             try:
                 with self.env.cr.savepoint():
                     # The group and company read check above authorize only this pending-return replay.
-                    rec.store_id.sudo().with_company(rec.company_id)._shopee_replay_pending_return(rec.id)
+                    result = rec.store_id.sudo().with_company(rec.company_id)._shopee_replay_pending_return(rec.id)
+                if result in ('done', 'closed'):
+                    replayed += 1
+                elif result == 'pending':
+                    unresolved += 1
+                else:
+                    skipped += 1
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 # shown on the row, the button can be pressed again
                 rec.store_id._omni_reraise_if_transient(ex)
@@ -87,7 +97,22 @@ class ShopeeOrderSkippedReturn(models.Model):
                 # Record only a safe error category on the accounting-only pending row.
                 rec.sudo().write({'replay_result': 'pending',
                                   'replay_reason': f'{fields.Datetime.now()} UTC: {type(ex).__name__}'})
-        return True
+                failed += 1
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': self.env._('Reprocess Return Requests'),
+                'message': self.env._(
+                    '%(replayed)s return(s) reprocessed; %(unresolved)s still pending; '
+                    '%(failed)s failed; %(skipped)s skipped.',
+                    replayed=replayed, unresolved=unresolved, failed=failed, skipped=skipped,
+                ),
+                'type': 'warning' if (failed or unresolved or not replayed) else 'success',
+                'sticky': bool(failed),
+                'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+            },
+        }
 
 
 class ShopeeOrderSkipped(models.Model):

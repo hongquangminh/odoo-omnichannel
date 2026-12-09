@@ -110,6 +110,11 @@
         <field name="res_model">omni.shopee.order.skipped</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_omni_shopee_order_skipped_search"/>
+        <field name="context">{'search_default_pending_review': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No skipped Shopee orders awaiting review.</p>
+            <p>Clear the Awaiting Review filter to see orders confirmed as legacy or already queued for import.</p>
+        </field>
     </record>
 
     <menuitem id="menu_omni_shopee_order_skipped" name="Skipped Shopee Orders" parent="omni_core.menu_omni_exceptions"

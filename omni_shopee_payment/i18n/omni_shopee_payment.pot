@@ -354,6 +354,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__escrow_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__escrow_id
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_form_shopee_escrow
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_list
 msgid "Escrow"
 msgstr ""
 
@@ -395,6 +396,11 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__escrow_amount_after_adjustment
 msgid "Escrow Amount After Adjustment"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Escrow Review"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1020,6 +1026,11 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__review_reason
 msgid "Review Reason"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_form
+msgid "Review required:"
 msgstr ""
 
 #. module: omni_shopee_payment

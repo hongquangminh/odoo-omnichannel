@@ -63,6 +63,11 @@ class TestWalletUi(ShopeeWalletCase):
             for view_type in ('form',) if model.endswith('wizard') else ('list', 'form', 'search'):
                 with self.subTest(model=model, view_type=view_type):
                     self.assertTrue(self.env[model].with_user(self.manager).get_view(view_type=view_type)['arch'])
+        search = etree.fromstring(self.Tx.get_view(view_type='search')['arch'])
+        ledger = search.find("filter[@name='ledger']")
+        self.assertIsNotNone(ledger)
+        self.assertEqual(ledger.get('string'), 'On or After Opening Date')
+        self.assertEqual(ledger.get('domain'), "[('pre_start', '=', False)]")
         for xmlid in MENUS:
             self.assertTrue(self.env.ref(f'{MODULE}.{xmlid}'), xmlid)
         self.assertTrue(self.env.ref(f'{MODULE}.ir_cron_shopee_wallet').active)

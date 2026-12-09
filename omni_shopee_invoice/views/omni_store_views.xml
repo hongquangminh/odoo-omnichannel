@@ -5,6 +5,13 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee.view_omni_store_form_shopee"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_omni_open_draft_fee_invoices" type="object" class="oe_stat_button" icon="article"
+                        groups="account.group_account_user,account.group_account_manager"
+                        invisible="channel != 'shopee' or not draft_fee_invoice_count">
+                    <field name="draft_fee_invoice_count" widget="statinfo" string="Draft Invoices"/>
+                </button>
+            </xpath>
             <!-- Anchored on the payment tab (the module depends on omni_shopee_payment): Fee Invoices follows Payments -->
             <xpath expr="//page[@name='shopee_payment']" position="after">
                 <page name="shopee_invoice" string="Fee Invoices" invisible="channel != 'shopee'"

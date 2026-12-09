@@ -3103,3 +3103,43 @@ msgstr ""
 #: model:ir.model,name:omni_shopee.model_account_move
 msgid "Journal Entry"
 msgstr "Bút toán"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Abandoned"
+msgstr "Đã bỏ qua"
+
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_skipped
+msgid ""
+"Clear the Awaiting Review filter to see orders confirmed as legacy or "
+"already queued for import."
+msgstr ""
+"Xoá bộ lọc Chờ đối chiếu để xem các đơn đã xác nhận thuộc hệ thống cũ hoặc "
+"đã xếp hàng nhập."
+
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "Shopee records dense order-import windows here when they need recovery."
+msgstr "Shopee ghi lại ở đây các khoảng thời gian có quá nhiều đơn hàng cần nhập khi cần khôi phục việc nhập đơn."
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Held"
+msgstr "Giữ mốc"
+
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "No import holds"
+msgstr "Không có lượt nhập đơn nào đang giữ mốc"
+
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_skipped
+msgid "No skipped Shopee orders awaiting review."
+msgstr "Không có đơn Shopee bỏ qua nào đang chờ đối chiếu."
+
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Retry Skipped Shopee Orders"
+msgstr "Thử lại đơn Shopee đã bỏ qua"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Status"
+msgstr "Trạng thái"
+
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "%(retried)s order(s) retried; %(failed)s failed; %(skipped)s skipped."
+msgstr "Đã thử lại %(retried)s đơn; lỗi %(failed)s; bỏ qua %(skipped)s."

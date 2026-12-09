@@ -86,7 +86,8 @@ msgstr "%(label)s phải là tài khoản chi phí hoặc doanh thu (%(acc)s)."
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
 msgid "%(label)s of the bill is %(have)s, the XML invoice is %(want)s."
-msgstr "%(label)s của hoá đơn nhà cung cấp là %(have)s, hoá đơn XML là %(want)s."
+msgstr ""
+"%(label)s của hoá đơn nhà cung cấp là %(have)s, hoá đơn XML là %(want)s."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -292,7 +293,9 @@ msgstr "Hoá đơn nhà cung cấp"
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
 msgid ""
 "Bill %(bill)s is already posted: the accounting date cannot be changed."
-msgstr "Hoá đơn nhà cung cấp %(bill)s đã được hạch toán: không thể đổi ngày hạch toán."
+msgstr ""
+"Hoá đơn nhà cung cấp %(bill)s đã được hạch toán: không thể đổi ngày hạch "
+"toán."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -300,7 +303,9 @@ msgstr "Hoá đơn nhà cung cấp %(bill)s đã được hạch toán: không t
 msgid ""
 "Bill %(bill)s is already posted: use \"Detach bill\" and handle the bill "
 "with the standard documents."
-msgstr "Hoá đơn nhà cung cấp %(bill)s đã được hạch toán: hãy dùng \"Gỡ hoá đơn nhà cung cấp\" và xử lý hoá đơn nhà cung cấp bằng chứng từ chuẩn."
+msgstr ""
+"Hoá đơn nhà cung cấp %(bill)s đã được hạch toán: hãy dùng \"Gỡ hoá đơn nhà "
+"cung cấp\" và xử lý hoá đơn nhà cung cấp bằng chứng từ chuẩn."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -313,7 +318,9 @@ msgstr "Hoá đơn nhà cung cấp %(bill)s đang ở trạng thái %(state)s."
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_settle.py:0
 msgid ""
 "Bill %(bill)s is posted, reconciled or already settled: handle it by hand."
-msgstr "Hoá đơn nhà cung cấp %(bill)s đã được hạch toán, đối trừ hoặc đã tất toán: hãy xử lý thủ công."
+msgstr ""
+"Hoá đơn nhà cung cấp %(bill)s đã được hạch toán, đối trừ hoặc đã tất toán: "
+"hãy xử lý thủ công."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -321,7 +328,9 @@ msgstr "Hoá đơn nhà cung cấp %(bill)s đã được hạch toán, đối t
 msgid ""
 "Bill %(bill)s was posted outside the flow and still matches the XML invoice:"
 " the settlement continues."
-msgstr "Hoá đơn nhà cung cấp %(bill)s được hạch toán ngoài luồng nhưng vẫn khớp hoá đơn XML: tiếp tục tất toán."
+msgstr ""
+"Hoá đơn nhà cung cấp %(bill)s được hạch toán ngoài luồng nhưng vẫn khớp hoá "
+"đơn XML: tiếp tục tất toán."
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice__accounting_date
@@ -696,7 +705,9 @@ msgstr "Gỡ hoá đơn nhà cung cấp"
 msgid ""
 "Detach a bill that was posted outside this flow? Accountants handle the bill"
 " with the standard documents."
-msgstr "Gỡ một hoá đơn nhà cung cấp đã được hạch toán ngoài luồng? Kế toán xử lý hoá đơn nhà cung cấp bằng chứng từ chuẩn."
+msgstr ""
+"Gỡ một hoá đơn nhà cung cấp đã được hạch toán ngoài luồng? Kế toán xử lý hoá"
+" đơn nhà cung cấp bằng chứng từ chuẩn."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -949,7 +960,11 @@ msgid ""
 "tax %(x_tax)s, tax amount %(x_tax_amount)s, total %(x_total)s; bill untaxed "
 "%(b_untaxed)s, tax %(b_tax)s, tax amount %(b_tax_amount)s, total "
 "%(b_total)s."
-msgstr "Dòng phí \"%(line)s\" không khớp hoá đơn nhà cung cấp: XML chưa thuế %(x_untaxed)s, thuế %(x_tax)s, tiền thuế %(x_tax_amount)s, tổng %(x_total)s; hoá đơn nhà cung cấp chưa thuế %(b_untaxed)s, thuế %(b_tax)s, tiền thuế %(b_tax_amount)s, tổng %(b_total)s."
+msgstr ""
+"Dòng phí \"%(line)s\" không khớp hoá đơn nhà cung cấp: XML chưa thuế "
+"%(x_untaxed)s, thuế %(x_tax)s, tiền thuế %(x_tax_amount)s, tổng %(x_total)s;"
+" hoá đơn nhà cung cấp chưa thuế %(b_untaxed)s, thuế %(b_tax)s, tiền thuế "
+"%(b_tax_amount)s, tổng %(b_total)s."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -1284,7 +1299,9 @@ msgstr "Kỳ kết thúc hoá đơn"
 msgid ""
 "Invoice line %(line)s is for an unsupported service. Enter it as a regular "
 "vendor bill."
-msgstr "Dòng hoá đơn %(line)s thuộc dịch vụ không hỗ trợ. Hãy nhập như hoá đơn nhà cung cấp thông thường."
+msgstr ""
+"Dòng hoá đơn %(line)s thuộc dịch vụ không hỗ trợ. Hãy nhập như hoá đơn nhà "
+"cung cấp thông thường."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -1361,7 +1378,9 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_itemised.py:0
 msgid "Itemised files can only be loaded on draft or billed invoices."
-msgstr "Bảng kê chỉ được tải lên hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn nhà cung cấp."
+msgstr ""
+"Bảng kê chỉ được tải lên hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn nhà "
+"cung cấp."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -1657,20 +1676,26 @@ msgstr "Chỉ kế toán trưởng mới được thực hiện thao tác này."
 msgid ""
 "Only detach a bill that was posted outside the flow; cancel a draft bill "
 "instead."
-msgstr "Chỉ gỡ hoá đơn nhà cung cấp đã được hạch toán ngoài luồng; hoá đơn nhà cung cấp nháp thì dùng huỷ."
+msgstr ""
+"Chỉ gỡ hoá đơn nhà cung cấp đã được hạch toán ngoài luồng; hoá đơn nhà cung "
+"cấp nháp thì dùng huỷ."
 
 #. module: omni_shopee_invoice
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice.py:0
 msgid ""
 "Only draft invoices without a bill or settlement history can be deleted."
-msgstr "Chỉ xoá được hoá đơn nháp không có hoá đơn nhà cung cấp hoặc lịch sử tất toán."
+msgstr ""
+"Chỉ xoá được hoá đơn nháp không có hoá đơn nhà cung cấp hoặc lịch sử tất "
+"toán."
 
 #. module: omni_shopee_invoice
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_expected.py:0
 msgid "Only draft or billed invoices can be recomputed."
-msgstr "Chỉ tính lại được hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn nhà cung cấp."
+msgstr ""
+"Chỉ tính lại được hoá đơn ở trạng thái nháp hoặc đã lập hoá đơn nhà cung "
+"cấp."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2235,7 +2260,9 @@ msgstr "Không thể đổi ngày hạch toán trong hoặc sau khi tất toán.
 msgid ""
 "The bill accounting date is missing or differs from the fee invoice "
 "accounting date (%(date)s)."
-msgstr "Ngày hạch toán hoá đơn nhà cung cấp bị thiếu hoặc khác ngày hạch toán hoá đơn phí (%(date)s)."
+msgstr ""
+"Ngày hạch toán hoá đơn nhà cung cấp bị thiếu hoặc khác ngày hạch toán hoá "
+"đơn phí (%(date)s)."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2255,7 +2282,9 @@ msgstr "Hoá đơn nhà cung cấp có %(count)s dòng phải trả; cần đún
 msgid ""
 "The bill has an extra line \"%(line)s\" (untaxed %(untaxed)s, tax %(tax)s, "
 "tax amount %(tax_amount)s, total %(total)s)."
-msgstr "Hoá đơn nhà cung cấp có dòng thừa \"%(line)s\" (chưa thuế %(untaxed)s, thuế %(tax)s, tiền thuế %(tax_amount)s, tổng %(total)s)."
+msgstr ""
+"Hoá đơn nhà cung cấp có dòng thừa \"%(line)s\" (chưa thuế %(untaxed)s, thuế "
+"%(tax)s, tiền thuế %(tax_amount)s, tổng %(total)s)."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2285,13 +2314,15 @@ msgstr "Hoá đơn nhà cung cấp phải thuộc công ty %(company)s và dùng
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
 msgid "The bill must have exactly one payable line (it has %(count)s)."
-msgstr "Hoá đơn nhà cung cấp phải có đúng một dòng phải trả (hiện có %(count)s)."
+msgstr ""
+"Hoá đơn nhà cung cấp phải có đúng một dòng phải trả (hiện có %(count)s)."
 
 #. module: omni_shopee_invoice
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
 msgid "The bill must not use the Shopee wallet accounts (%(accounts)s)."
-msgstr "Hoá đơn nhà cung cấp không được dùng tài khoản ví Shopee (%(accounts)s)."
+msgstr ""
+"Hoá đơn nhà cung cấp không được dùng tài khoản ví Shopee (%(accounts)s)."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2318,7 +2349,10 @@ msgid ""
 "The bill, the refund entry, the variance entry or a settlement line was "
 "reconciled with another document (%(lines)s): handle it manually before "
 "cancelling the settlement."
-msgstr "Hoá đơn nhà cung cấp, bút toán hoàn phí, bút toán chênh lệch hoặc một dòng tất toán đã được đối trừ với chứng từ khác (%(lines)s): hãy xử lý thủ công trước khi huỷ tất toán."
+msgstr ""
+"Hoá đơn nhà cung cấp, bút toán hoàn phí, bút toán chênh lệch hoặc một dòng "
+"tất toán đã được đối trừ với chứng từ khác (%(lines)s): hãy xử lý thủ công "
+"trước khi huỷ tất toán."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2344,7 +2378,8 @@ msgstr ""
 #: code:addons/omni_shopee_invoice/models/omni_store_invoice.py:0
 msgid ""
 "The fee bill journal must be a purchase journal for company %(company)s."
-msgstr "Sổ nhật ký hoá đơn nhà cung cấp phải là sổ mua hàng cho công ty %(company)s."
+msgstr ""
+"Sổ nhật ký hoá đơn nhà cung cấp phải là sổ mua hàng cho công ty %(company)s."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2358,7 +2393,9 @@ msgstr "Kỳ phí và cửa hàng chỉ được đổi trên hoá đơn nháp."
 msgid ""
 "The fee refund and variance journal must be a miscellaneous journal for "
 "company %(company)s."
-msgstr "Sổ nhật ký hoàn phí và chênh lệch phải là sổ nhật ký khác cho công ty %(company)s."
+msgstr ""
+"Sổ nhật ký hoàn phí và chênh lệch phải là sổ nhật ký khác cho công ty "
+"%(company)s."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2503,13 +2540,17 @@ msgstr "Bảng kê quá lớn (tối đa 20 MB)."
 msgid ""
 "The payable line of the bill must be on the provisional payable account "
 "%(account)s."
-msgstr "Dòng phải trả của hoá đơn nhà cung cấp phải nằm trên tài khoản tạm tính phí %(account)s."
+msgstr ""
+"Dòng phải trả của hoá đơn nhà cung cấp phải nằm trên tài khoản tạm tính phí "
+"%(account)s."
 
 #. module: omni_shopee_invoice
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py:0
 msgid "The payable line of the bill must equal -%(total)s (it is %(have)s)."
-msgstr "Dòng phải trả của hoá đơn nhà cung cấp phải bằng -%(total)s (hiện là %(have)s)."
+msgstr ""
+"Dòng phải trả của hoá đơn nhà cung cấp phải bằng -%(total)s (hiện là "
+"%(have)s)."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -2565,7 +2606,9 @@ msgstr "Không thể tất toán: %(message)s"
 msgid ""
 "The settlement job is \"%(state)s\": the invoice goes back to \"Billed\" "
 "only when the job has failed or was cancelled."
-msgstr "Job tất toán đang \"%(state)s\": hoá đơn chỉ về \"Đã lập hoá đơn nhà cung cấp\" khi job đã thất bại hoặc bị huỷ."
+msgstr ""
+"Job tất toán đang \"%(state)s\": hoá đơn chỉ về \"Đã lập hoá đơn nhà cung "
+"cấp\" khi job đã thất bại hoặc bị huỷ."
 
 #. module: omni_shopee_invoice
 #. odoo-python
@@ -3002,3 +3045,19 @@ msgstr "Đối tác Shopee"
 #: code:addons/omni_shopee_invoice/const.py:0
 msgid "write_off"
 msgstr "Hạch toán vào tài khoản điều chỉnh"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Draft Invoices"
+msgstr "Hoá đơn nháp"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Invoice Date"
+msgstr "Ngày hoá đơn"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Refunds"
+msgstr "Hoàn phí"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Variance"
+msgstr "Chênh lệch"
