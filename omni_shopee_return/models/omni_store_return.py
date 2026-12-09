@@ -124,11 +124,11 @@ class OmniStore(models.Model):
 
         Shopee deducts a returned item at its price after the item's own seller discount, and re-allocates
         the shop voucher to the items that remain; so a returned unit gives back its item discount and its
-        share of the voucher (Phase 9 acceptance, cases 4 and 5). Item discount lines are the discount
-        product lines naming the product line just before them ("Discount for [code] ..."); the other
-        discount product lines are order-level and are split over the product lines in proportion to their
-        value after item discounts, rounded per line, the last line taking the remainder (Shopee splits the
-        voucher of 260825960EF4AU 12,171 / 8,914 / 8,915; this gives 12,171 / 8,915 / 8,914)."""
+        share of the voucher (Phase 9 acceptance, cases 4 and 5). The import writes each item discount
+        immediately after its product line, with the same external ID plus the "-discount" suffix.
+        Legacy item discounts identify that product by name or SKU. Order-level discounts are split
+        proportionally over the positive values after item discounts, with the last paid line taking
+        the rounding remainder."""
         self.ensure_one()
         discount_product = self.discount_product_id
         corrections = self.positive_price_difference_product_id | self.negative_price_difference_product_id
@@ -137,7 +137,7 @@ class OmniStore(models.Model):
         for line in origin.order_line.filtered(lambda ol: not ol.display_type).sorted(lambda ol: (ol.sequence, ol.id)):
             if discount_product and line.product_id == discount_product:
                 amount = line.price_unit * line.product_uom_qty
-                if last and self._shopee_names_product(line.name, last.product_id):
+                if last and self._shopee_is_item_discount(line, last):
                     values[last] += amount
                 else:
                     order_discount += amount
@@ -147,17 +147,20 @@ class OmniStore(models.Model):
             products.append(line)
             values[line] = line.price_unit * (1 - (line.discount or 0.0) / 100) * line.product_uom_qty
             last = line
-        base = sum(values[line] for line in products)
+        paid_lines = [line for line in products if values[line] > 0]
+        base = sum(values[line] for line in paid_lines)
         remaining = order_discount
-        prices = {}
-        for index, line in enumerate(products):
-            if index == len(products) - 1:
-                share = remaining
-            else:
-                share = currency.round(order_discount * values[line] / base) if base else 0.0
-                remaining -= share
-            prices[line] = (values[line] + share) / line.product_uom_qty
-        return prices
+        for line in paid_lines:
+            share = remaining if line == paid_lines[-1] else currency.round(order_discount * values[line] / base)
+            values[line] += share
+            remaining -= share
+        return {line: values[line] / line.product_uom_qty for line in products}
+
+    def _shopee_is_item_discount(self, discount, product_line):
+        if discount.omni_external_id:
+            return bool(product_line.omni_external_id
+                        and discount.omni_external_id == f'{product_line.omni_external_id}-discount')
+        return self._shopee_names_product(discount.name, product_line.product_id)
 
     @staticmethod
     def _shopee_names_product(name, product):
