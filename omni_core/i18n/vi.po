@@ -1912,6 +1912,15 @@ msgstr ""
 "này."
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid ""
+"Deactivate this store? Scheduled order imports and inventory exports will "
+"stop until it is reactivated."
+msgstr ""
+"Ngừng kích hoạt cửa hàng này? Việc nhập đơn hàng và đẩy tồn kho theo lịch "
+"sẽ dừng cho đến khi kích hoạt lại."
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__partner_id
 msgid "Partner ID"
 msgstr "ID đối tác"

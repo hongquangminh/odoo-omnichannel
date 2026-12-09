@@ -20,7 +20,11 @@ from ..wallet_normalizer import normalize_wallet_tx
 from .common import ShopeeWalletCase
 
 MODULE = 'omni_shopee_wallet'
-MENUS = ('menu_omni_shopee_wallet_transaction', 'menu_omni_shopee_wallet_balance_check')   # Omnichannel > Finance
+MENUS = (
+    'menu_omni_shopee_wallet_transaction',
+    'menu_omni_shopee_wallet_balance_check',
+    'menu_omni_shopee_wallet_sync_exceptions',
+)   # Omnichannel > Finance
 TECHNICAL_MENU = 'menu_omni_shopee_wallet_sync_state'                                      # Omnichannel > Technical
 VIEWED = ('omni.shopee.wallet.transaction', 'omni.shopee.wallet.balance.check', 'omni.shopee.wallet.sync.state')
 BULK_ACTION = f'{MODULE}.action_omni_shopee_wallet_transaction_bulk_retry'
@@ -211,9 +215,12 @@ class TestWalletUi(ShopeeWalletCase):
         for xmlid in MENUS:
             self.assertEqual(self.env.ref(f'{MODULE}.{xmlid}').parent_id, self.env.ref('omni_core.menu_omni_finance'))
         for name, action in (('transaction', 'action_omni_shopee_wallet_transaction'),
-                             ('balance_check', 'action_omni_shopee_wallet_balance_check')):
+                             ('balance_check', 'action_omni_shopee_wallet_balance_check'),
+                             ('sync_exceptions', 'action_omni_shopee_wallet_sync_exceptions')):
             self.assertEqual(self.env.ref(f'{MODULE}.menu_omni_shopee_wallet_{name}').action,
                              self.env.ref(f'{MODULE}.{action}'))
+        exc_action = self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_exceptions')
+        self.assertEqual(safe_eval(exc_action.context).get('search_default_with_break'), 1)
         sync_menu = self.env.ref(f'{MODULE}.{TECHNICAL_MENU}')
         self.assertEqual(sync_menu.parent_id, self.env.ref('omni_core.menu_omni_technical'))
         self.assertEqual(sync_menu.action, self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_state'))
@@ -311,3 +318,17 @@ class TestWalletUi(ShopeeWalletCase):
         self.assertEqual((message.model, message.res_id), ('omni.shopee.wallet.sync.state', state.id))
         with self.assertRaises(AccessError):
             opened.write({'break_count': 1})                         # still read-only for the accountant
+
+    def test_balance_check_opening_gap_visibility_and_filter(self):
+        checks = self.env['omni.shopee.wallet.balance.check'].with_user(self.accountant)
+        listing = etree.fromstring(checks.get_view(view_type='list')['arch'])
+        gap_col = listing.xpath('//field[@name="opening_gap"]')
+        self.assertEqual(len(gap_col), 1)
+        self.assertEqual(gap_col[0].get('optional'), 'show')
+        self.assertEqual(gap_col[0].get('decoration-warning'), 'opening_gap != 0')
+        search = etree.fromstring(checks.get_view(view_type='search')['arch'])
+        gap_filter = search.xpath('//filter[@name="has_opening_gap"]')
+        self.assertEqual(len(gap_filter), 1)
+        domain = safe_eval(gap_filter[0].get('domain'))
+        self.assertEqual(domain, [('opening_gap', '!=', 0)])
+        checks.search(domain)

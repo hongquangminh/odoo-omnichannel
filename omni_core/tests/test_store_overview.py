@@ -97,3 +97,18 @@ class TestStoreOverview(OmniCase):
         self.assertEqual(action.res_model, "omni.store")
         self.assertEqual(action.domain, "[('channel_account_id', '=', active_id)]")
         self.assertEqual(account.store_count, 1)
+
+    def test_08_store_form_deactivate_confirm_and_inventory_button(self):
+        """Deactivate requires confirmation and Export Inventory lives on the Inventory page."""
+        arch = etree.fromstring(self.env["omni.store"].with_user(self.manager_a).get_view(view_type="form")["arch"])
+        deactivate = arch.xpath("//header//button[@name='action_omni_deactivate']")
+        self.assertEqual(len(deactivate), 1)
+        confirm = (deactivate[0].get("confirm") or "").lower()
+        self.assertIn("order import", confirm)
+        self.assertIn("inventory export", confirm)
+        self.assertFalse(arch.xpath("//header//button[@name='action_omni_export_inventory']"))
+        export_btn = arch.xpath("//page[@name='inventory']//button[@name='action_omni_export_inventory']")
+        self.assertEqual(len(export_btn), 1)
+        self.assertEqual(export_btn[0].get("invisible"), "state != 'active' or not inventory_export_enabled")
+        user_arch = etree.fromstring(self.env["omni.store"].with_user(self.user_a).get_view(view_type="form")["arch"])
+        self.assertFalse(user_arch.xpath("//button[@name='action_omni_export_inventory']"))

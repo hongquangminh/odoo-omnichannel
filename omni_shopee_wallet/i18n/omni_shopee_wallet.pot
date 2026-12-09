@@ -326,6 +326,11 @@ msgid "Choose the wallet suspense account."
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.actions.act_window,help:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+msgid "Clear the Chain Break filter to inspect all wallet sync states."
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note
 msgid "Close Credit Note"
 msgstr ""
@@ -627,6 +632,11 @@ msgid "Has Message"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Has Opening Gap"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
@@ -844,6 +854,11 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__skip_reason__no_action
 msgid "No Accounting Action"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.actions.act_window,help:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+msgid "No wallet sync chain breaks"
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1736,6 +1751,12 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
 msgid "Wallet Sync"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_exceptions
+msgid "Wallet Sync Exceptions"
 msgstr ""
 
 #. module: omni_shopee_wallet

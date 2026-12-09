@@ -331,6 +331,11 @@ msgid "Choose the wallet suspense account."
 msgstr "Hãy chọn TK chờ xử lý ví."
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.actions.act_window,help:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+msgid "Clear the Chain Break filter to inspect all wallet sync states."
+msgstr "Bỏ bộ lọc Đứt chuỗi để xem toàn bộ trạng thái đồng bộ ví."
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_booking__kind__credit_note
 msgid "Close Credit Note"
 msgstr "Đóng credit note"
@@ -631,6 +636,11 @@ msgid "Has Message"
 msgstr "Có tin nhắn"
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
+msgid "Has Opening Gap"
+msgstr "Có chênh lệch đầu kỳ"
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
@@ -856,6 +866,11 @@ msgstr "Không cần xử lý kế toán"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_search
 msgid "Not Matched"
 msgstr "Chưa khớp"
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.actions.act_window,help:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+msgid "No wallet sync chain breaks"
+msgstr "Không có đứt chuỗi đồng bộ ví"
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_needaction_counter
@@ -1785,6 +1800,12 @@ msgstr "TK chờ xử lý ví"
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_state
 msgid "Wallet Sync"
 msgstr "Đồng bộ ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.actions.act_window,name:omni_shopee_wallet.action_omni_shopee_wallet_sync_exceptions
+#: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_sync_exceptions
+msgid "Wallet Sync Exceptions"
+msgstr "Ngoại lệ đồng bộ ví"
 
 #. module: omni_shopee_wallet
 #: model:ir.ui.menu,name:omni_shopee_wallet.menu_omni_shopee_wallet_transaction
