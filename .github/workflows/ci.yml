@@ -73,15 +73,16 @@ jobs:
       image: odoo:20.0-20261102
       options: --user root
     steps:
+      # The odoo image ships without git. Install it before checkout so
+      # checkout produces a real clone: the suppression baseline script runs
+      # `git ls-files` and its tests create throwaway repos.
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-
-      # The suppression-baseline tests create throwaway git repos; the odoo
-      # image ships without git.
-      - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git
 
       - name: Check lint suppression baseline
         run: |
