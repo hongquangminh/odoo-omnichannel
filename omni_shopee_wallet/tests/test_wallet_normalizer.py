@@ -3,6 +3,7 @@
 """Tests for strict wallet transaction normalization."""
 
 from copy import deepcopy
+from itertools import permutations
 
 from odoo.tests.common import BaseCase
 
@@ -58,6 +59,19 @@ class TestWalletNormalizer(BaseCase):
             for item in sorted(items, key=lambda item: (item['create_time'], sequence_key(item['transaction_id'])))
         ]
         self.assertEqual([item['transaction_id'] for item in dedupe_sorted(shuffled)], expected)
+
+    def test_duplicate_results_are_independent_of_input_order(self):
+        first, second = (normalize_wallet_tx(raw) for raw in CONSECUTIVE[:2])
+        for items in permutations((first, second, deepcopy(first))):
+            self.assertEqual(dedupe_sorted(items), [first, second])
+
+        for field in ('amount', 'current_balance', 'transaction_fee'):
+            conflict = dict(first, **{field: first[field] + 1})
+            for items in permutations((first, second, conflict)):
+                with self.subTest(field=field):
+                    with self.assertRaises(WalletFormatError) as caught:
+                        dedupe_sorted(items)
+                    self.assertEqual((caught.exception.field, caught.exception.kind), (field, 'duplicate_conflict'))
 
     def test_same_second_ordered_by_numeric_id(self):
         before = {'transaction_id': '99', 'create_time': 5}
