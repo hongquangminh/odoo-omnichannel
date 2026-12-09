@@ -11,7 +11,7 @@ class FinanceMixin:
 
     def _fetch_order_escrow(self, order_sn):
         try:
-            return self._shopee_request('get_escrow_detail', method='GET', params={'order_sn': order_sn})
+            return self.get_escrow_detail_full(order_sn)
         except ShopeeAPIError as ex:
             reraise_if_transient(self._bound_env(), ex)
             _logger.info('Shopee escrow for order %s not available: %s', order_sn, ex)
@@ -29,12 +29,18 @@ class FinanceMixin:
             'release_time_to': int(release_time_to),
             'page_no': page_no,
             'page_size': page_size,
-        })
+        }, strict_envelope=True)
+        if not isinstance(res, dict):
+            raise ShopeeResponseFormatError('get_escrow_list', 'response')
         return res.get('escrow_list') or [], bool(res.get('more'))
 
     def get_escrow_detail_full(self, order_sn):
         """Fetch the full escrow detail for a Shopee order."""
-        return self._shopee_request('get_escrow_detail', method='GET', params={'order_sn': str(order_sn)})
+        operation = 'get_escrow_detail'
+        detail = self._shopee_request(operation, method='GET', params={'order_sn': str(order_sn)}, strict_envelope=True)
+        if not isinstance(detail, dict) or detail.get('order_sn') != str(order_sn):
+            raise ShopeeResponseFormatError(operation, 'order_sn')
+        return detail
 
     def get_wallet_transaction_list(
         self, create_time_from, create_time_to, page_no=1, page_size=const.WALLET_LIST_PAGE_SIZE

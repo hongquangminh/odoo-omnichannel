@@ -1248,7 +1248,7 @@ class TestShopeeTask10Additional(OmniCase):
             self.product._omni_create_mapping(self.integration, code='101-201', reference='SKU-USER-E2E')
         self.partner._omni_create_mapping(self.integration, code='1234', name='buyer_test')
 
-        def fake_shopee_request(client, operation, method='GET', params=None, body=None, is_file=False):
+        def fake_shopee_request(client, operation, method='GET', params=None, body=None, **kwargs):
             if operation == 'get_order_list':
                 return {
                     'order_list': [{'order_sn': 'SN_USER_E2E'}],
@@ -1278,6 +1278,8 @@ class TestShopeeTask10Additional(OmniCase):
                         }],
                     }],
                 }
+            if operation == 'get_escrow_detail':
+                return {'order_sn': params['order_sn']}
             if operation == 'get_item_base_info':
                 return {'item_list': [{
                     'item_id': 101,

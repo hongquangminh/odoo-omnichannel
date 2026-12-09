@@ -2,14 +2,16 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
 
+from unittest import TestCase
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.tools import mute_logger
 
 # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.exception import RetryableJobError
 
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 from .common import ShopeePaymentCase
@@ -24,6 +26,32 @@ class TestEscrowSync(ShopeePaymentCase):
         self.assertFalse(escrow.release_time)
         self.assertEqual(escrow.order_id, order)
         self.assertEqual(escrow.escrow_amount, 267123)
+
+    def test_invalid_escrow_details_leave_pending_record_unchanged(self):
+        sn = 'TEST-ORDER'
+        good = {'order_sn': sn, 'order_income': {'escrow_amount': 12}}
+        escrow = self.sync(sn, detail=good, released=False)
+        bad_details = [
+            dict(good, order_sn='OTHER-ORDER'),
+            dict(good, order_income=[]),
+            dict(good, order_income={}),
+            dict(good, order_income={'unexpected': 1}),
+            dict(good, order_income={'escrow_amount': 'broken'}),
+            dict(good, order_income={'escrow_amount': float('inf')}),
+            dict(good, order_income={'escrow_amount': 10**20}),
+            dict(good, order_income={'cost_of_goods_sold': -1}),
+        ]
+        for detail in bad_details:
+            with self.subTest(detail=detail), self.assertRaises(ShopeeResponseFormatError):
+                self.sync(sn, detail=detail)
+        self.assertEqual(escrow.raw_data, good)
+        self.assertEqual(escrow.state, 'pending')
+        self.assertFalse(escrow.release_time)
+        new_sn = 'NEW-ESCROW'
+        # Catch the job error without using the Odoo test helper's own rollback.
+        with TestCase.assertRaises(self, ShopeeResponseFormatError):
+            self.sync(new_sn, detail=dict(good, order_sn=new_sn, order_income={'escrow_amount': 'broken'}))
+        self.assertFalse(self.escrow(new_sn))
 
     def test_release_moves_pending_to_ready_once(self):
         self.make_order('26092879W52MN8', 1)
@@ -118,6 +146,8 @@ class TestEscrowSync(ShopeePaymentCase):
         err = ShopeeAPIError('get_escrow_detail', 'error_not_found', 'no escrow')
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err):
             self.assertIsNone(self.shopee_store._shopee_sync_escrow('NOPE'))
+            with self.assertRaises(ShopeeResponseFormatError):
+                self.shopee_store._shopee_sync_escrow('NOPE', release_time=fields.Datetime.now())
         self.assertFalse(self.escrow('NOPE'))
         transient = ShopeeAPIError('get_escrow_detail', 'error_server', 'boom')  # in TRANSIENT_ERROR_CODES
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=transient), \

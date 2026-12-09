@@ -9,7 +9,7 @@ from odoo.tools import LazyTranslate
 
 from .. import const
 from .. import order_sweep
-from ..exceptions import DenseWindowError, raise_transient_error
+from ..exceptions import DenseWindowError, ShopeeResponseFormatError, raise_transient_error
 from ..order_parser import ShopeeOrderParser
 
 _SECONDS_PER_DAY = 24 * 60 * 60
@@ -76,8 +76,14 @@ class OrdersMixin:
                 'order_sn_list': ','.join(batch),
                 'response_optional_fields': const.ORDER_OPTIONAL_FIELDS,
             }
-            res = self._shopee_request('get_order_detail', method='GET', params=params)
-            details.extend(res.get('order_list') or [])
+            operation = 'get_order_detail'
+            res = self._shopee_request(operation, method='GET', params=params, strict_envelope=True)
+            rows = res.get('order_list') if isinstance(res, dict) else None
+            if not isinstance(rows, list):
+                raise ShopeeResponseFormatError(operation, 'order_list')
+            if any(not isinstance(row, dict) or row.get('order_sn') not in batch for row in rows):
+                raise ShopeeResponseFormatError(operation, 'order_sn')
+            details.extend(rows)
         return details
 
     def _fetch_whole_window(self, lo, hi, time_range_field='update_time', order_status=None):
