@@ -78,6 +78,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The suppression-baseline tests create throwaway git repos; the odoo
+      # image ships without git.
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
       - name: Check lint suppression baseline
         run: |
           python3 .github/scripts/test_check_lint_suppressions.py
