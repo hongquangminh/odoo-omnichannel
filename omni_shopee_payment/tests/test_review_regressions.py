@@ -4,12 +4,13 @@
 from contextlib import ExitStack
 from datetime import datetime
 from functools import partial
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from odoo.exceptions import UserError
 from odoo.tests.common import new_test_user
 
 from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.omni_shopee.api.transport import TransportMixin
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 from .common import ShopeePaymentCase
@@ -81,6 +82,21 @@ class TestReviewRegressions(ShopeePaymentCase):
             self.assertEqual(set(jobs.mapped('identity_key')), {
                 f'task12:{store.id}:{stage}' for store in stores for stage in stages
                 if not (store == stores[1] and stage == failed)})
+
+    def test_malformed_listing_envelope_holds_the_discovery_cursor(self):
+        """A failed list response cannot mark the discovery slice as complete."""
+        state = self.shopee_store._shopee_escrow_sync_state()
+        before = datetime.combine(self.shopee_store.shopee_escrow_start_date, datetime.min.time())
+        state.last_release_time = before
+        missing_response = Mock(headers={'Content-Type': 'application/json'})
+        missing_response.json.return_value = {'error': '', 'escrow_list': [], 'more': False}
+        with patch.object(ShopeeAPIClient, '_shopee_request_once', new=TransportMixin._shopee_request_once), \
+             patch.object(ShopeeAPIClient, 'check_and_refresh_token', return_value=False), \
+             patch('odoo.addons.omni_shopee.shopee_api.requests.get', return_value=missing_response), \
+             self.assertLogs(LOGGER, level='WARNING') as logged:
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(state.last_release_time, before)
+        self.assertIn('ShopeeResponseFormatError', logged.output[0])
 
     def test_discovery_skips_invalid_release_times_and_advances_cursor(self):
         """Malformed releases do not poison a complete API slice or its valid neighbours."""

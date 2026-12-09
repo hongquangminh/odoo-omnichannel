@@ -202,13 +202,19 @@ class TestShopeeWalletApi(BaseCase):
                     self.client.get_wallet_transaction_list(1, 2)
                 self.assertEqual(caught.exception.field, 'response')
 
-    def test_other_operations_keep_their_lenient_envelope(self):
-        payload = {'error': '', 'message': '', 'order_income': {'escrow_amount': 1}}
-        with patch.object(self.client, 'check_and_refresh_token', return_value=False), patch(
-                'odoo.addons.omni_shopee.shopee_api.requests.get',
-                return_value=self._response(payload),
+    def test_order_and_escrow_calls_require_a_response_envelope(self):
+        for payload in (
+            {'error': '', 'order_list': []},
+            {'error': '', 'response': []},
+            {'error': True, 'response': {}},
         ):
-            self.assertEqual(self.client.get_escrow_detail_full('FAKE-ORDER'), payload)
+            for fetch in (self.client.get_order_detail, self.client.get_escrow_detail_full):
+                with self.subTest(payload=payload, fetch=fetch.__name__), \
+                        patch.object(self.client, 'check_and_refresh_token', return_value=False), \
+                        patch('odoo.addons.omni_shopee.shopee_api.requests.get',
+                              return_value=self._response(payload)), \
+                        self.assertRaises(ShopeeResponseFormatError):
+                    fetch('TEST-ORDER')
 
     def test_operation_registered(self):
         self.assertEqual(const.API_OPERATIONS_MAPPING['get_wallet_transaction_list']['url_path'],

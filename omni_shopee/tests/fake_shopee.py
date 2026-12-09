@@ -79,7 +79,7 @@ class FakeShopee:
         high_ok = value <= hi if self.bounds[1] == ']' else value < hi
         return low_ok and high_ok
 
-    def request(self, client, operation, method='GET', params=None, body=None, is_file=False):
+    def request(self, client, operation, method='GET', params=None, body=None, is_file=False, **kwargs):
         for func in self.hooks.pop(len(self.calls) + 1, []):
             func(self)
         params = dict(params or {})
@@ -91,7 +91,7 @@ class FakeShopee:
         if operation == 'get_order_detail':
             return self._detail(params)
         if operation == 'get_escrow_detail':
-            return {}
+            return {'order_sn': params['order_sn']}
         raise AssertionError(f'unexpected Shopee call {operation}')
 
     def _list(self, p):
