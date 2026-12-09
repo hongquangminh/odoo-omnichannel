@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.detect.outputs.docs_only }}
+      test_matrix: ${{ steps.plan.outputs.test_matrix }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -62,6 +63,28 @@ jobs:
           rm -f "$changed"
 
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+      - name: Ratchet test minimums and plan cross-module tests
+        if: steps.detect.outputs.docs_only != 'true'
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          case "$EVENT_NAME" in
+            pull_request) base="$(git rev-parse --verify HEAD^1)" ;;
+            push) base="$BEFORE_SHA" ;;
+            *) base= ;;
+          esac
+          args=()
+          if [ -n "$base" ]; then
+            baseline="$(mktemp)"
+            trap 'rm -f "$baseline"' EXIT
+            git show "$base:.github/min_tests.json" > "$baseline"
+            args+=("$baseline")
+          fi
+          matrix="$(python3 .github/scripts/check_odoo_log.py --matrix "${args[@]}")"
+          echo "test_matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   lint:
     name: lint
@@ -221,15 +244,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Keep the install set identical in both clean databases for post-install tests.
-          - group: Core, returns, payment and MRP
-            modules: omni_core,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp
-            cross_module_gate: 'false'
-          - group: Invoice and wallet
-            modules: omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
-            cross_module_gate: 'true'
+      matrix: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
     runs-on: ubuntu-latest
     env:
       TEST_MODULES: ${{ matrix.modules }}
