@@ -1,11 +1,34 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Pure conversion of a Shopee escrow detail into amounts and fee lines (no ORM)."""
 
+from math import isfinite
+
+from odoo.addons.omni_shopee.exceptions import (  # pylint: disable=import-error,no-name-in-module
+    ShopeeResponseFormatError,
+)
+
 from .const import AMOUNT_FIELDS, ESCROW_OTHER_FEE_FIELDS, RETURN_SHIPPING_FIELDS, SIMPLE_FEE_FIELDS
 
 
+_OPERATION = 'get_escrow_detail'
+# Broad sanity ceiling in major currency units, including whole-unit currencies such as VND.
+_MAX_AMOUNT = 10**12
+_NONNEGATIVE_FIELDS = {'cost_of_goods_sold', 'original_cost_of_goods_sold', 'buyer_paid_shipping_fee'}
+
+
 def _num(income, field):
-    return float(income.get(field) or 0.0)
+    value = income.get(field)
+    if value is None:
+        return 0.0
+    if isinstance(value, bool):
+        raise ShopeeResponseFormatError(_OPERATION, field)
+    try:
+        amount = float(value)
+    except (ValueError, TypeError, OverflowError):
+        raise ShopeeResponseFormatError(_OPERATION, field) from None
+    if not isfinite(amount) or abs(amount) > _MAX_AMOUNT or (field in _NONNEGATIVE_FIELDS and amount < 0):
+        raise ShopeeResponseFormatError(_OPERATION, field)
+    return amount
 
 
 def post_release_adjustment(income, returns, release_ts):
@@ -15,13 +38,27 @@ def post_release_adjustment(income, returns, release_ts):
     Shopee pays the escrow, then takes the money back with a negative ``order_adjustment`` dated later
     (260830N51BUE7W: +199,423 on 09/09, -199,423 on 18/09). Positive adjustments, such as the reverse
     shipping fee Shopee gives back on a return, are not a claw-back."""
-    if not (release_ts and returns):
+    entries = income.get('order_adjustment', [])
+    if entries is None:
         return 0.0
-    return sum(float(adjustment.get('amount') or 0.0) for adjustment in income.get('order_adjustment') or []
-               if float(adjustment.get('amount') or 0.0) < 0 and int(adjustment.get('date') or 0) > release_ts)
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment')
+    total = 0.0
+    for entry in entries:
+        amount = _num(entry, 'amount')
+        if release_ts and returns and amount < 0:
+            try:
+                date = int(entry.get('date') or 0)
+            except (ValueError, TypeError, OverflowError):
+                raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.date') from None
+            if date > release_ts:
+                total += amount
+    if abs(total) > _MAX_AMOUNT:
+        raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.amount')
+    return total
 
 
-def normalize_escrow(detail, release_ts=None):
+def normalize_escrow(detail, release_ts=None, *, allow_empty=False):
     """Return ``(amounts, fee_lines)`` for a ``get_escrow_detail`` response.
 
     ``fee_lines`` is a list of ``{'fee_type', 'label', 'amount'}``; a positive amount is a
@@ -29,11 +66,16 @@ def normalize_escrow(detail, release_ts=None):
     lines: the first is a discount line on the invoice, the second is matched by credit notes.
     ``release_ts`` (escrow release, epoch seconds): the return claw-backs after it
     (``amounts['post_release_adjustment']``) belong to a later wallet movement, not to this
-    payment, and stay out of the adjustment line.
+    payment, and stay out of the adjustment line. A cancelled order may have an explicit empty income dict.
     """
-    income = detail.get('order_income') or {}
+    income = detail.get('order_income')
+    if not isinstance(income, dict):
+        raise ShopeeResponseFormatError(_OPERATION, 'order_income')
     amounts = {field: _num(income, field) for field in AMOUNT_FIELDS}
-    returns = [str(sn) for sn in (detail.get('return_order_sn_list') or []) if sn]
+    returns = detail.get('return_order_sn_list') or []
+    if not isinstance(returns, list) or any(not isinstance(sn, str) for sn in returns):
+        raise ShopeeResponseFormatError(_OPERATION, 'return_order_sn_list')
+    returns = [sn for sn in returns if sn]
     amounts['return_order_sn_list'] = ','.join(returns)
     amounts['post_release_adjustment'] = post_release_adjustment(income, returns, release_ts)
 
@@ -57,4 +99,7 @@ def normalize_escrow(detail, release_ts=None):
         add('other', field, _num(income, field))
     add('adjustment', 'escrow_amount_after_adjustment',
         amounts['escrow_amount'] - amounts['escrow_amount_after_adjustment'] + amounts['post_release_adjustment'])
+    has_amount = any(income.get(field) is not None for field in AMOUNT_FIELDS)
+    if not (has_amount or lines or income.get('order_adjustment') or (allow_empty and not income)):
+        raise ShopeeResponseFormatError(_OPERATION, 'order_income')
     return amounts, lines

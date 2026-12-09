@@ -468,6 +468,39 @@ class TestShopeeWebhooks(TransactionCase):
                 return controller.receive_app_webhook()
             return controller.receive_store_webhook(store_id=int(path.rsplit('/', 1)[1]))
 
+    def test_signed_verify_acknowledged_without_dispatch(self):
+        payload = json.dumps({'code': 0, 'data': {'verify_info': 'Verification message'}})
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+            signature = self._generate_shopee_signature(
+                f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key,
+            )
+            with self.subTest(path=path), patch.object(
+                type(self.integration), '_shopee_dispatch_webhook_event',
+            ) as dispatch:
+                response = self._call_webhook(path, payload, signature)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(json.loads(response.get_data()), {'code': 0, 'message': 'Success'})
+                dispatch.assert_not_called()
+
+    def test_verify_requires_valid_authorization(self):
+        payload = json.dumps({'code': 0, 'data': {'verify_info': 'Verification message'}})
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+            for signature in [None, '0' * 64]:
+                with self.subTest(path=path, signature=signature):
+                    response = self._call_webhook(path, payload, signature)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(json.loads(response.get_data()), {'error': 'Unauthorized'})
+
+    def test_signed_push_without_shop_id_rejected(self):
+        path = '/omni/shopee/webhook'
+        payload = json.dumps({'code': 3, 'data': {'ordersn': 'TEST-ORDER'}})
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key,
+        )
+        response = self._call_webhook(path, payload, signature)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.get_data()), {'error': 'Unauthorized'})
+
     def test_uniform_authentication_failure_response(self):
         """All identity/header/HMAC failures have identical status, body and complete controller headers."""
         unknown_id = self.env['omni.store'].search([], order='id desc', limit=1).id + 1000

@@ -1,4 +1,4 @@
-"""Verify Odoo test counts and report per-module timings."""
+"""Plan CI test groups, verify Odoo test counts and report timings."""
 import json
 import os
 from pathlib import Path
@@ -6,8 +6,52 @@ import re
 import sys
 
 MIN_TESTS = Path(__file__).resolve().parents[1] / 'min_tests.json'
+FINANCE_GROUP = {'omni_shopee_invoice', 'omni_shopee_wallet', 'omni_shopee_report'}
 ERROR_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} [0-9:,]+ \d+ (ERROR|CRITICAL) .+', re.MULTILINE)
 STATS_LINE = re.compile(r'odoo\.tests\.stats: (\w+): (\d+) tests? ([\d.]+)s\b')
+
+
+def read_minimums(path):
+    minimums = json.loads(path.read_text())
+    if not isinstance(minimums, dict) or not minimums:
+        raise ValueError(f'{path.name} must contain a non-empty mapping of module names to test minimums')
+    for module, minimum in minimums.items():
+        if not re.fullmatch(r'[a-z][a-z0-9_]*', module):
+            raise ValueError(f'invalid module name {module!r} in {path.name}')
+        if type(minimum) is not int or minimum <= 0:
+            raise ValueError(f'minimum for {module} must be a positive integer in {path.name}')
+    return minimums
+
+
+def test_matrix(baseline=None):
+    minimums = read_minimums(MIN_TESTS)
+    if baseline is not None:
+        for module, minimum in read_minimums(Path(baseline)).items():
+            if module not in minimums:
+                raise ValueError(f'{module} removed from {MIN_TESTS.name}')
+            if minimums[module] < minimum:
+                raise ValueError(f'{module} lowered from {minimum} to {minimums[module]} in {MIN_TESTS.name}')
+
+    if not {'omni_core', 'omni_shopee'} <= minimums.keys():
+        raise ValueError(f'{MIN_TESTS.name} must include omni_core and omni_shopee for the dedicated jobs')
+
+    # The dedicated Shopee job checks omni_shopee. Everything else is assigned
+    # here, with omni_core also checked by its standalone job.
+    matrix = {'include': [
+        {
+            'group': 'Core, returns, payment and MRP',
+            'modules': ','.join(sorted(minimums.keys() - FINANCE_GROUP - {'omni_shopee'})),
+            'cross_module_gate': 'false',
+        },
+        {
+            'group': 'Invoice and wallet',
+            'modules': ','.join(sorted(minimums.keys() & FINANCE_GROUP)),
+            'cross_module_gate': 'true',
+        },
+    ]}
+    if not matrix['include'][1]['modules']:
+        raise ValueError(f'{MIN_TESTS.name} must include modules for the finance test group')
+    return matrix
 
 
 def main(logfile, modules):
@@ -56,6 +100,12 @@ def main(logfile, modules):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
-        sys.exit(f'Usage: {sys.argv[0]} <odoo log file> <module> [<module> ...]')
+    if sys.argv[1:2] == ['--matrix'] and len(sys.argv) <= 3:
+        try:
+            print(json.dumps(test_matrix(*sys.argv[2:])))
+        except (OSError, ValueError) as error:
+            sys.exit(f'Check failed: {error}')
+        sys.exit(0)
+    if len(sys.argv) < 3 or sys.argv[1] == '--matrix':
+        sys.exit(f'Usage: {sys.argv[0]} <odoo log file> <module> [<module> ...] | --matrix [<baseline JSON>]')
     sys.exit(main(sys.argv[1], sys.argv[2:]))

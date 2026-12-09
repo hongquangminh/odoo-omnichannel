@@ -91,7 +91,9 @@ class ShopeeEscrow(models.Model):
         self.ensure_one()
         released = release_time or self.release_time
         release_ts = int(released.replace(tzinfo=timezone.utc).timestamp()) if released else None
-        amounts, fee_lines = normalize_escrow(detail, release_ts=release_ts)
+        # The cancellation check only reads the escrow's linked order, like settlement preflight.
+        cancelled_empty = detail.get('order_income') == {} and self.sudo().order_id.state == 'cancel'
+        amounts, fee_lines = normalize_escrow(detail, release_ts=release_ts, allow_empty=cancelled_empty)
         integration = self.store_id
         vals = {field: amounts[field] for field in AMOUNT_FIELDS}
         vals['return_order_sn_list'] = amounts['return_order_sn_list']
