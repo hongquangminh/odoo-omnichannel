@@ -58,7 +58,7 @@ class TestEscrowSync(ShopeePaymentCase):
     def test_sync_after_post_keeps_state(self):
         self.make_order('26092879W52MN8', 1)
         escrow = self.sync('26092879W52MN8', released=False)
-        escrow.write({'state': 'posted'})
+        escrow._write_posted_settlement({})
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as api:
             self.shopee_store._shopee_sync_escrow('26092879W52MN8')
             api.assert_not_called()
