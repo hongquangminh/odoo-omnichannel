@@ -146,7 +146,15 @@ class ShopeeWebhook(WebhookBaseController):
         return self._receive_authenticated_webhook(store, post_data)
 
     def _receive_authenticated_webhook(self, store, post_data):
-        """Bind the authenticated store to the payload shop before any state check or dispatch."""
+        """Acknowledge authenticated Verify messages and bind event pushes to their shop."""
+        code = post_data.get('code')
+        payload_data = post_data.get('data')
+        is_verify_code = isinstance(code, int) and not isinstance(code, bool) and code == 0
+        if (is_verify_code and 'shop_id' not in post_data
+                and isinstance(payload_data, dict) and isinstance(payload_data.get('verify_info'), str)
+                and payload_data['verify_info'].strip()):
+            return self._json_response({'code': 0, 'message': 'Success'}, status=200)
+
         payload_shop_id = post_data.get('shop_id')
         if not store or not isinstance(payload_shop_id, (str, int)) or isinstance(payload_shop_id, bool):
             return self._authentication_failure()
@@ -157,7 +165,6 @@ class ShopeeWebhook(WebhookBaseController):
         if not store.is_active:
             return self._json_response({'code': 0, 'message': 'Store inactive'}, status=200)
 
-        code = post_data.get('code')
         try:
             code = int(code)
         except (TypeError, ValueError):
@@ -173,7 +180,6 @@ class ShopeeWebhook(WebhookBaseController):
         if topic == 'order_tracking_no' and not store.shopee_webhook_tracking:
             return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
 
-        payload_data = post_data.get('data')
         if not isinstance(payload_data, dict):
             return self._json_response({'error': 'Event data must be an object'}, status=400)
 
