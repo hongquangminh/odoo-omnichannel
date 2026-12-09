@@ -254,6 +254,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__held
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Checkpoint Held"
 msgstr ""
 
@@ -732,6 +733,7 @@ msgstr ""
 #: model:ir.ui.menu,name:omni_shopee.menu_omni_shopee_order_import_hold
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_list
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Held Order Import"
 msgstr ""
 
@@ -1027,6 +1029,11 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 msgid "New Account"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "No import holds"
 msgstr ""
 
 #. module: omni_shopee
@@ -2201,6 +2208,11 @@ msgid "Shopee product import job has been enqueued."
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "Shopee records dense order-import windows here when they need recovery."
+msgstr ""
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/exceptions.py:0
 msgid "Shopee refused token refresh (%s)"
@@ -2397,6 +2409,11 @@ msgid "State"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Status"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_stock_move
 msgid "Stock Move"
 msgstr ""
@@ -2410,6 +2427,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Store"
 msgstr ""
 

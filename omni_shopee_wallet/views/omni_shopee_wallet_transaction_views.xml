@@ -37,7 +37,7 @@
                 <filter name="new" string="New" domain="[('state', '=', 'new')]"/>
                 <filter name="suspense" string="Suspense Account" domain="[('suspense', '=', True)]"/>
                 <filter name="booked" string="Booked" domain="[('state', '=', 'booked')]"/>
-                <filter name="ledger" string="In the Ledger" domain="[('pre_start', '=', False)]"/>
+                <filter name="ledger" string="On or After Opening Date" domain="[('pre_start', '=', False)]"/>
                 <group>
                     <filter name="group_store" string="Store" context="{'group_by': 'store_name'}"/>
                     <filter name="group_type" string="Type" context="{'group_by': 'transaction_type'}"/>
