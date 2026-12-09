@@ -52,6 +52,7 @@ class SaleOrder(models.Model):
         record = self.env["omni.input.record"].search([("order_id", "=", self.id)], limit=1)
         if not record:
             raise UserError(self.env._("No imported channel data is linked to this order."))
+        # pylint: disable-next=protected-access
         action = self.env["ir.actions.act_window"]._for_xml_id("omni_core.action_omni_input_record")
         action.update(res_id=record.id, view_mode="form", views=[(False, "form")], context={})
         return action
