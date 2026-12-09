@@ -96,6 +96,13 @@ jobs:
       image: odoo:20.0-20261102
       options: --user root
     steps:
+      - name: Install Git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git
+          # The runner owns the workspace, while lint runs as root in the container.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
