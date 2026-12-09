@@ -3117,16 +3117,16 @@ msgstr ""
 "đã xếp hàng nhập."
 
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "Clear the Held filter to view resolved or abandoned holds."
-msgstr "Xoá bộ lọc Giữ mốc để xem các lần giữ mốc đã xử lý hoặc đã bỏ qua."
+msgid "Shopee records dense order-import windows here when they need recovery."
+msgstr "Shopee ghi lại ở đây các khoảng thời gian có quá nhiều đơn hàng cần nhập khi cần khôi phục việc nhập đơn."
 
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Held"
 msgstr "Giữ mốc"
 
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "No held order imports."
-msgstr "Không có lần nhập đơn bị giữ mốc."
+msgid "No import holds"
+msgstr "Không có lượt nhập đơn nào đang giữ mốc"
 
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_skipped
 msgid "No skipped Shopee orders awaiting review."

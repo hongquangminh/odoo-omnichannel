@@ -11,6 +11,17 @@ from .import_reliability_common import ImportCase
 
 class TestImportViews(ImportCase):
 
+    def test_import_hold_search_and_empty_state(self):
+        action = self.env.ref('omni_shopee.action_omni_shopee_order_import_hold')
+        view = self.env.ref('omni_shopee.view_omni_shopee_order_import_hold_search')
+        self.assertEqual(action.search_view_id, view)
+        self.assertIn('No import holds', action.help)
+        self.assertIn('Shopee records dense order-import windows here when they need recovery.', action.help)
+        search = etree.fromstring(self.env[action.res_model].get_view(view.id, 'search')['arch'])
+        self.assertIsNotNone(search.find("field[@name='store_id']"))
+        self.assertIsNotNone(search.find("field[@name='run_id']"))
+        self.assertEqual(search.xpath("filter[@name='held']/@domain"), ["[('state', '=', 'held')]"])
+
     def test_held_banner_button_is_for_managers_and_opens_this_stores_holds(self):
         """Review of 9.5b, m9: the hold menu and ACL are manager-only, so the button is too; it lists the holds
         of this store, not of every store."""

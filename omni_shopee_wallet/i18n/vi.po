@@ -699,8 +699,8 @@ msgstr "Nếu chọn, một số tin nhắn gửi bị lỗi."
 
 #. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
-msgid "In the Ledger"
-msgstr "Trong sổ cái"
+msgid "On or After Opening Date"
+msgstr "Từ ngày mở sổ trở đi"
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__message_is_follower

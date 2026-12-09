@@ -289,7 +289,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "Clear the Held filter to view resolved or abandoned holds."
+msgid "Shopee records dense order-import windows here when they need recovery."
 msgstr ""
 
 #. module: omni_shopee
@@ -1067,7 +1067,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "No held order imports."
+msgid "No import holds"
 msgstr ""
 
 #. module: omni_shopee
