@@ -107,8 +107,16 @@ def sort_key(item):
 
 
 def dedupe_sorted(items):
-    """Return one item per transaction ID in wallet order."""
-    by_id = {item['transaction_id']: item for item in items}
+    """Return one row per ID, rejecting conflicting monetary values before storing the slice."""
+    by_id = {}
+    for item in items:
+        tx_id = item['transaction_id']
+        previous = by_id.get(tx_id)
+        if previous is not None:
+            for field in ('amount', 'current_balance', 'transaction_fee'):
+                if previous[field] != item[field]:
+                    raise WalletFormatError(field, 'duplicate_conflict')
+        by_id[tx_id] = item
     return sorted(by_id.values(), key=sort_key)
 
 

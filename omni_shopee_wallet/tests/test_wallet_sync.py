@@ -407,6 +407,21 @@ class TestWalletSyncStrict(WalletSyncCase):
         self.assertIn('WalletFormatError, field amount', ' '.join(logs.output))
         self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
 
+    def test_conflicting_duplicates_across_pages_hold_the_watermark(self):
+        items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5)])
+
+        def pages(_time_from, _time_to, page_no):
+            if page_no == 1:
+                return {'transaction_list': items, 'more': True}
+            duplicate = dict(items[0], transaction_fee=1)
+            return {'transaction_list': [duplicate], 'more': False}
+
+        with self.mock_wallet(pages):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.ledger())
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+
     def test_missing_amount_does_not_become_a_skipped_zero_transaction(self):
         items = self.chain(0, [(10, T_FSF, -30)])
         del items[0]['amount']
