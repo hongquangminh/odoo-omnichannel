@@ -6,6 +6,8 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
+from lxml.etree import fromstring
+
 from odoo import fields
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -77,6 +79,19 @@ class ShopeeSaleTaxCase(TransactionCase):
 
 
 class TestShopeeSaleTaxConfig(ShopeeSaleTaxCase):
+
+    def test_vat_review_banner_for_accountants(self):
+        view = self.env.ref('account.view_move_form')
+        message = ('Choose a Price Difference Reason and set the applicable tax on each price adjustment line, '
+                   'then select Approve VAT and Post.')
+        for group, visible in [('account.group_account_user', True), ('sales_team.group_sale_salesman', False)]:
+            with self.subTest(group=group):
+                user = new_test_user(self.env, login=group, groups=group)
+                arch = self.env['account.move'].with_user(user).get_view(view.id, 'form')['arch']
+                banners = fromstring(arch).xpath('/form/div[@role="alert"][normalize-space(.)=$msg]', msg=message)
+                self.assertEqual(len(banners), int(visible))
+                if visible:
+                    self.assertEqual(banners[0].get('invisible'), "state != 'draft' or not omni_tax_review_needed")
 
     def test_tax_included_sale_tax_is_accepted(self):
         self.integration.shopee_sale_tax_id = self.tax8

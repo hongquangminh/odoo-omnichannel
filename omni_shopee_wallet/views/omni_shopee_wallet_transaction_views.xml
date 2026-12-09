@@ -57,9 +57,12 @@
                     <button name="action_retry" type="object" string="Retry" class="btn-primary"
                             invisible="state != 'to_review'"/>
                     <button name="action_book_suspense" type="object" string="Book to Suspense Account"
+                            groups="account.group_account_user,account.group_account_manager"
+                            confirm="Book this wallet transaction to the suspense account?"
                             invisible="state != 'to_review' or review_kind not in ('no_escrow', 'escrow_review', 'unknown_type')"/>
                     <button name="action_close_credit_note_with_difference" type="object"
                             string="Close Credit Note and Book Difference" groups="account.group_account_manager"
+                            confirm="Close this credit note and book the difference to the adjustment account?"
                             invisible="state != 'to_review' or review_kind != 'credit_note'"/>
                     <button name="action_open_reason_wizard" type="object" string="Mark as Handled Manually"
                             context="{'reason_action': 'manual'}" invisible="state != 'to_review'"/>

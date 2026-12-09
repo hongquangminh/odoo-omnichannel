@@ -5,6 +5,7 @@
         <field name="model">omni.shopee.fee.invoice.import.wizard</field>
         <field name="arch" type="xml">
             <form>
+                <p class="text-muted">Invoice XML is required (max 5 MB). PDF and itemised Excel (.xlsx, max 20 MB) are optional.</p>
                 <group>
                     <field name="xml_file" filename="xml_filename"/>
                     <field name="xml_filename" invisible="1"><!-- filename placeholder for the XML upload widget --></field>

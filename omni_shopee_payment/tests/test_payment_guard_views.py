@@ -48,6 +48,11 @@ class TestPaymentGuardViews(ShopeePaymentCase):
                       'omni_shopee_payment.view_shopee_escrow_reason_wizard_form'):
             view = self.env.ref(xmlid)
             self.env[view.model].get_view(view.id)
+        view = self.env.ref('omni_shopee_payment.view_shopee_escrow_list')
+        arch = self.env[view.model].with_user(self.accountant).get_view(view.id, 'list')['arch']
+        columns = etree.fromstring(arch).xpath('/list/field[@optional="show"]/@name')
+        self.assertIn('store_id', columns)
+        self.assertIn('review_reason', columns)
 
     def test_payment_only_from_escrow(self):
         """All configured invoice steps leave payment creation to the released escrow."""

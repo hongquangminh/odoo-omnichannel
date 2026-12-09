@@ -38,6 +38,9 @@ class TestStoreOverview(OmniCase):
         """The first menu opens the Stores kanban; the Configuration entry stays a plain list."""
         overview = self.env.ref("omni_core.menu_omni_overview")
         self.assertEqual(overview.action.view_mode.split(",")[0], "kanban")
+        help_text = self.env.ref("omni_core.action_omni_overview").help
+        self.assertIn("No stores are visible", help_text)
+        self.assertIn("An Omnichannel manager can create and connect a store in Configuration → Stores.", help_text)
         self.assertEqual(self.env.ref("omni_core.action_omni_store").view_mode, "list,form")
 
     def test_04_technical_menu_is_for_managers_in_debug_mode_only(self):

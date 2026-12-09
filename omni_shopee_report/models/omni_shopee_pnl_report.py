@@ -372,6 +372,7 @@ class OmniShopeePnlReport(models.Model):
         self.ensure_one()
         if not record:
             raise UserError(self.env._('There is no such record for this row.'))
+        record.check_access('read')
         return {'type': 'ir.actions.act_window', 'res_model': model, 'res_id': record.id, 'view_mode': 'form'}
 
     def action_open_order(self):

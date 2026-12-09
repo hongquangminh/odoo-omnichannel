@@ -280,6 +280,16 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         form = Form(invoice.with_user(self.accountant))
         self.assertEqual(form.state, 'billed')
 
+    def test_import_hint_and_reload_confirmation(self):
+        wizard = self.env['omni.shopee.fee.invoice.import.wizard'].with_user(self.accountant)
+        hint = 'Invoice XML is required (max 5 MB). PDF and itemised Excel (.xlsx, max 20 MB) are optional.'
+        self.assertIn(hint, wizard.get_view(view_type='form')['arch'])
+        invoice = self.env['omni.shopee.fee.invoice'].with_user(self.accountant)
+        arch = etree.fromstring(invoice.get_view(view_type='form')['arch'])
+        buttons = arch.xpath('//button[@name="action_open_itemised_wizard"][@string="Reload Itemised File"]')
+        self.assertEqual([button.get('confirm') for button in buttons],
+                         ['Reloading replaces the current itemised file and its rows. Continue?'])
+
     def test_requeue_button_is_visible_when_the_settle_job_is_gone(self):
         arch = self.env['omni.shopee.fee.invoice'].with_user(self.manager).get_view(view_type='form')['arch']
         button = etree.fromstring(arch).xpath('//button[@name="action_requeue"]')[0]
