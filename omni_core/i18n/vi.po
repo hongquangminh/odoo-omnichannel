@@ -459,6 +459,11 @@ msgid "Failed"
 msgstr "Không thành công"
 
 #. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_failed_input_count
+msgid "Failed Imports"
+msgstr "Lượt nhập thất bại"
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Failed to create invoice for order %s."
@@ -660,6 +665,11 @@ msgstr "Số lần nhập đơn"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Import Runs"
 msgstr "Các lần nhập đơn"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_form_omni_payment_type
+msgid "Imported Data"
+msgstr "Dữ liệu đã nhập"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__inactive
@@ -969,6 +979,12 @@ msgstr "Chưa cấu hình adapter cho kênh '%s'"
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_import_run
 msgid "No import runs recorded yet."
 msgstr "Chưa có lần nhập đơn nào."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order.py:0
+msgid "No imported channel data is linked to this order."
+msgstr "Không có dữ liệu nhập từ kênh nào liên kết với đơn hàng này."
 
 #. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
@@ -1844,6 +1860,16 @@ msgid "company_id"
 msgstr "company_id"
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "failed import"
+msgstr "lượt nhập thất bại"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "orders (7 days)"
+msgstr "đơn hàng (7 ngày)"
+
+#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__cod
 #: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_search_omni_payment_type
 msgid "COD"
@@ -2062,6 +2088,11 @@ msgstr "Trạng thái"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 msgid "Orders"
 msgstr "Số đơn"
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_order_7d_count
+msgid "Orders (7 days)"
+msgstr "Đơn hàng (7 ngày)"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search

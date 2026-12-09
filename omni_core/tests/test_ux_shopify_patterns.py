@@ -1,7 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Tests for UX patterns ported from the Shopify reference inspection."""
+from datetime import timedelta
+
 from lxml import etree
 
+from odoo import fields
+from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user, tagged
 from odoo.tools.safe_eval import safe_eval
@@ -83,3 +87,113 @@ class TestUxPackage1To4(OmniCase):
         ):
             action = self.env.ref(xmlid)
             self.assertIn(expected, action.help or "", xmlid)
+
+
+@tagged("post_install", "-at_install")
+class TestUxPackage5To6(OmniCase):
+    """Check the imported data button and the store card counters against the records they open."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Set up sales-only and omnichannel+sales users scoped to cls.company."""
+        super().setUpClass()
+        cls.sales_user = new_test_user(
+            cls.env,
+            login="ux_sales_only",
+            groups="sales_team.group_sale_salesman",
+            company_id=cls.company.id,
+            company_ids=[Command.set(cls.company.ids)],
+        )
+        cls.omni_sales_user = new_test_user(
+            cls.env,
+            login="ux_omni_sales",
+            groups="omni_core.group_omni_user,sales_team.group_sale_salesman",
+            company_id=cls.company.id,
+            company_ids=[Command.set(cls.company.ids)],
+        )
+        cls.other_store = cls.env["omni.store"].create({"name": "Other UX Store", "company_id": cls.company.id})
+
+    def _create_order(self, store, **values):
+        """Assign the order to the salesperson who opens the store card."""
+        vals = {
+            "partner_id": self.omni_sales_user.partner_id.id,
+            "user_id": self.omni_sales_user.id,
+            "company_id": store.company_id.id,
+            "omni_store_id": store.id,
+        }
+        vals.update(values)
+        return self.env["sale.order"].create(vals)
+
+    def test_imported_data_action(self):
+        """Open the linked snapshot with a clean context and enforce input record access."""
+        order = self._create_order(self.store).with_user(self.omni_sales_user)
+        with self.assertRaisesRegex(UserError, "No imported channel data is linked to this order"):
+            order.action_omni_view_input_record()
+        record = self.store._omni_create_input_record({"id": "UX_LINKED"})
+        record.order_id = order.id
+        action = order.action_omni_view_input_record()
+        self.assertEqual(action["res_model"], "omni.input.record")
+        self.assertEqual(action["res_id"], record.id)
+        self.assertEqual(action["view_mode"], "form")
+        self.assertEqual(action["views"], [(False, "form")])
+        self.assertEqual(action["context"], {})
+        with self.assertRaises(AccessError):
+            order.with_user(self.sales_user).action_omni_view_input_record()
+
+    def test_imported_data_button_visibility(self):
+        """Only omnichannel salespeople see the button on channel orders."""
+        button = "//div[@name='button_box']/button[@name='action_omni_view_input_record']"
+        orders = self.env["sale.order"]
+        form = orders.with_user(self.omni_sales_user).get_view(view_type="form")
+        self.assertEqual([node.get("invisible") for node in etree.fromstring(form["arch"]).xpath(button)],
+                         ["not omni_store_id"])
+        sales_form = orders.with_user(self.sales_user).get_view(view_type="form")
+        self.assertFalse(etree.fromstring(sales_form["arch"]).xpath(button))
+
+    def test_recent_orders_counter(self):
+        """The count and action share the same seven-day window, cancellation rule and store."""
+        now = fields.Datetime.now()
+        recent = self._create_order(self.store, date_order=now - timedelta(days=2))
+        self._create_order(self.store, date_order=now - timedelta(days=8))
+        self._create_order(self.store, state="cancel")
+        self._create_order(self.other_store)
+
+        store = self.store.with_user(self.omni_sales_user)
+        self.assertEqual(store.omni_order_7d_count, 1)
+        action = store.action_omni_open_recent_orders()
+        self.assertEqual(action["res_model"], "sale.order")
+        self.assertEqual(action["domain"][0], ("omni_store_id", "=", store.id))
+        self.assertEqual(action["domain"][1][0], "date_order")
+        self.assertEqual(action["domain"][2], ("state", "!=", "cancel"))
+        self.assertEqual(store.env["sale.order"].search(action["domain"]).ids, recent.ids)
+
+    def test_failed_inputs_counter(self):
+        """Only failed imports from the selected store contribute to its badge and drill-down."""
+        pending, failed, done, skipped = [
+            self.store._omni_create_input_record({"id": name})
+            for name in ("UX_PENDING", "UX_FAILED", "UX_DONE", "UX_SKIPPED")
+        ]
+        other = self.other_store._omni_create_input_record({"id": "UX_OTHER"})
+        self.env["queue.job"].search([("uuid", "in", (failed | done | skipped | other).mapped("job_uuid"))]).write({
+            "state": "failed",
+        })
+        done.order_id = self._create_order(self.store)
+        skipped.skipped = True
+        states = [rec.state for rec in (pending, failed, done, skipped)]
+        self.assertEqual(states, ["pending", "failed", "done", "skipped"])
+
+        stores = (self.store | self.other_store).with_user(self.user_a)
+        self.assertEqual(stores.mapped("omni_failed_input_count"), [1, 1])
+        action = stores[0].action_omni_open_failed_inputs()
+        self.assertEqual(action["res_model"], "omni.input.record")
+        self.assertEqual(action["domain"], [("store_id", "=", self.store.id), ("id", "in", failed.ids)])
+        self.assertEqual(action["context"], {})
+
+    def test_kanban_counter_actions(self):
+        """The store card exposes both counters and hides the failure badge at zero."""
+        view = self.store.with_user(self.omni_sales_user).get_view(view_type="kanban")
+        counters = etree.fromstring(view["arch"]).xpath("//div[@name='omni_counters']")[0]
+        recent = counters.xpath(".//a[@name='action_omni_open_recent_orders']/field/@name")
+        self.assertEqual(recent, ["omni_order_7d_count"])
+        failed = counters.xpath(".//a[@name='action_omni_open_failed_inputs'][field[@name='omni_failed_input_count']]")
+        self.assertEqual([link.get("t-if") for link in failed], ["record.omni_failed_input_count.raw_value"])
