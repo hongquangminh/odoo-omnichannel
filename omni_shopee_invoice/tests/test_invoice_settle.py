@@ -20,7 +20,7 @@ from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_core.tests.common import create_store_without_default_products
 
 from ..const import ADVISORY_CLASS
-from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase, unlink_stores_with_actions
+from .common import BUYER_VAT, SELLER_VAT, ShopeeInvoiceCase, mark_fixture_escrows_posted, unlink_stores_with_actions
 from .invoice_fixtures import build_invoice_xml
 from .itemised_fixtures import build_itemised_xlsx
 
@@ -642,7 +642,7 @@ class TestInvoiceSettleConcurrency(TransactionCase):
                 env['omni.shopee.escrow.line'].create({
                     'escrow_id': escrow.id, 'fee_type': 'commission', 'label': 'commission', 'amount': 540000,
                     'account_id': clearing.id, 'move_line_id': item.id})
-                escrow.state = 'posted'
+                mark_fixture_escrows_posted(escrow)
                 ids_orders.append(escrow.order_sn)
             rows = [(sn, 'commission', 540000) for sn in ids_orders]
             ids['invoices'], ids['uuids'] = [], []

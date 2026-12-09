@@ -8,6 +8,8 @@ from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
 # pylint: disable-next=import-error,no-name-in-module
+from odoo.addons.omni_shopee_payment.models.omni_shopee_escrow import _POST_GRANT
+# pylint: disable-next=import-error,no-name-in-module
 from odoo.addons.omni_shopee_payment.tests.common import ShopeePaymentCase
 # pylint: disable-next=import-error,no-name-in-module
 from odoo.addons.queue_job.job import Job
@@ -15,6 +17,11 @@ from odoo.addons.queue_job.job import Job
 from ..const import FEE_TYPE_KEYS
 from .invoice_fixtures import build_invoice_xml, vat
 from .itemised_fixtures import build_itemised_xlsx
+
+
+def mark_fixture_escrows_posted(escrows):
+    """Mark synthetic fee fixtures as posted after their journal items are in place."""
+    escrows.with_context(omni_escrow_post_grant=_POST_GRANT).write({'state': 'posted'})
 
 
 def unlink_stores_with_actions(stores):
@@ -170,7 +177,11 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
             'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
             'account_id': account.id, 'move_line_id': item and item.id,
         })
-        escrow.state = state
+        if state == 'posted':
+            if escrow.state != 'posted':
+                mark_fixture_escrows_posted(escrow)
+        else:
+            escrow.state = state
         return line
 
     @staticmethod
@@ -231,5 +242,5 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
             'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
             'account_id': self.clearing.id, 'move_line_id': items[name].id}
             for escrow, name, amount in zip(escrows, names, amounts)])
-        escrows.state = 'posted'
+        mark_fixture_escrows_posted(escrows)
         return lines
