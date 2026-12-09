@@ -1921,8 +1921,8 @@ msgid ""
 "Deactivate this store? Scheduled order imports and inventory exports will "
 "stop until it is reactivated."
 msgstr ""
-"Ngừng kích hoạt cửa hàng này? Việc nhập đơn hàng và đẩy tồn kho theo lịch "
-"sẽ dừng cho đến khi kích hoạt lại."
+"Ngừng kích hoạt cửa hàng này? Việc nhập đơn hàng và đẩy tồn kho theo lịch sẽ"
+" dừng cho đến khi kích hoạt lại."
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__partner_id
@@ -2004,5 +2004,61 @@ msgstr "Chỉ người dùng Omnichannel mới có thể nhập đơn thủ côn
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_receive.py:0
-msgid "Store \"%s\": configure a synchronization user on the order import scheduled action."
-msgstr "Cửa hàng \"%s\": hãy cấu hình người dùng đồng bộ cho tác vụ nhập đơn theo lịch."
+msgid ""
+"Store \"%s\": configure a synchronization user on the order import scheduled"
+" action."
+msgstr ""
+"Cửa hàng \"%s\": hãy cấu hình người dùng đồng bộ cho tác vụ nhập đơn theo "
+"lịch."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Cancel"
+msgstr "Hủy"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Confirm"
+msgstr "Xác nhận"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Import Schedule"
+msgstr "Lịch nhập đơn"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Invoice"
+msgstr "Hóa đơn"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Language"
+msgstr "Ngôn ngữ"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Pick"
+msgstr "Xuất kho"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Post Inv"
+msgstr "Vào sổ HĐ"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Sync Status & Alerts"
+msgstr "Trạng thái đồng bộ & Cảnh báo"
+
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
+msgid "Started Date"
+msgstr "Ngày bắt đầu"
+
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
+msgid "Status"
+msgstr "Trạng thái"
+
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
+msgid "Orders"
+msgstr "Số đơn"

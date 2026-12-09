@@ -1018,3 +1018,23 @@ msgstr ""
 "⚠️ <b>CẢNH BÁO TỪ SHOPEE:</b> Shopee đã hủy yêu cầu trả hàng (Mã: "
 "<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
 " khẩn cấp và xử lý kiện hàng!"
+
+#: model_terms:ir.actions.act_window,help:omni_shopee_return.action_shopee_order_skipped_return
+msgid "Clear the Unresolved filter to view processed return requests."
+msgstr "Xoá bộ lọc Chưa xử lý để xem các yêu cầu hoàn đã xử lý."
+
+#: model_terms:ir.actions.act_window,help:omni_shopee_return.action_shopee_order_skipped_return
+msgid "No return requests awaiting their original order."
+msgstr "Không có yêu cầu hoàn nào đang chờ đơn gốc."
+
+#: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
+msgid "Reprocess Return Requests"
+msgstr "Xử lý lại yêu cầu hoàn"
+
+#: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
+msgid ""
+"%(replayed)s return(s) reprocessed; %(unresolved)s still pending; %(failed)s"
+" failed; %(skipped)s skipped."
+msgstr ""
+"Đã xử lý lại %(replayed)s yêu cầu hoàn; còn chờ %(unresolved)s; lỗi "
+"%(failed)s; bỏ qua %(skipped)s."

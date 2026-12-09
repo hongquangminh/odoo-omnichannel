@@ -322,6 +322,7 @@ msgstr "Cần nhập lý do."
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__escrow_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__escrow_id
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_form_shopee_escrow
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_list
 msgid "Escrow"
 msgstr "Escrow"
 
@@ -1853,11 +1854,19 @@ msgstr ""
 #: code:addons/omni_shopee_payment/models/sale_order.py:0
 msgid ""
 "The COD status follows the escrow and the wallet and cannot be set by hand."
-msgstr ""
-"Trạng thái COD theo escrow và ví Shopee, không thể nhập tay."
+msgstr "Trạng thái COD theo escrow và ví Shopee, không thể nhập tay."
 
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "The payment type and COD status of an escrow follow its order."
 msgstr "Loại thanh toán và trạng thái COD của escrow theo đơn hàng của nó."
+
+#. module: omni_shopee_payment
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_form
+msgid "Review required:"
+msgstr "Cần rà soát:"
+
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
+msgid "Escrow Review"
+msgstr "Escrow cần xem xét"

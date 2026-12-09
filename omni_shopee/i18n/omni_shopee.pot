@@ -38,6 +38,12 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "%(retried)s order(s) retried; %(failed)s failed; %(skipped)s skipped."
+msgstr ""
+
+#. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid ""
 ".\n"
@@ -60,6 +66,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/stock_picking.py:0
 msgid "AWB Document Processing"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Abandoned"
 msgstr ""
 
 #. module: omni_shopee
@@ -198,7 +209,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid ""
 "Cannot arrange shipment for Shopee order %(order_sn)s. Current Shopee status"
 " is \"%(shopee_status)s\" (%(error_code)s)%(req_info)s"
@@ -267,6 +278,18 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__classify
 msgid "Classify Candidates"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_skipped
+msgid ""
+"Clear the Awaiting Review filter to see orders confirmed as legacy or "
+"already queued for import."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "Clear the Held filter to view resolved or abandoned holds."
 msgstr ""
 
 #. module: omni_shopee
@@ -424,7 +447,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/orders.py:0
 msgid ""
 "Dense window [%(lo)s, %(hi)s] has overflowing statuses %(dense)s, but "
 "omni.shopee.import.hold model is not available."
@@ -643,13 +666,13 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid "Failed to refresh Shopee access token: %(error_code)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid ""
 "Failed to refresh Shopee access token: %(error_code)s: Timestamp is expired."
 msgstr ""
@@ -726,12 +749,18 @@ msgid "Has Message"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Held"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_dense_window_resolve__hold_id
 msgid "Held Import"
 msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store__shopee_held_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
 msgid "Held Imports"
 msgstr ""
 
@@ -852,7 +881,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/orders.py:0
 msgid ""
 "Import state is terminal with holds, but omni.shopee.import.hold model is "
 "not available."
@@ -1037,9 +1066,19 @@ msgid "New Account"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid "No held order imports."
+msgstr ""
+
+#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
 msgid "No shipping cutoff is set for timestamp conversion."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_skipped
+msgid "No skipped Shopee orders awaiting review."
 msgstr ""
 
 #. module: omni_shopee
@@ -1209,7 +1248,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid ""
 "Order %(order_sn)s is PROCESSED on Shopee but tracking number is not "
 "available yet. Retrying..."
@@ -1516,6 +1555,7 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__resolved
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__state__resolved
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Resolved"
 msgstr ""
 
@@ -1546,6 +1586,12 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_skipped_list
 msgid "Retry"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+msgid "Retry Skipped Shopee Orders"
 msgstr ""
 
 #. module: omni_shopee
@@ -1818,19 +1864,19 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/transport.py:0
 msgid "Shopee API HTTP %(status_code)s (%(operation)s)"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/transport.py:0
 msgid "Shopee API connection error (%(operation)s): %(__name__)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/transport.py:0
 msgid "Shopee API server error %(status_code)s (%(operation)s). Retrying..."
 msgstr ""
 
@@ -2108,7 +2154,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/orders.py:0
 msgid ""
 "Shopee did not return the detail of %(value)s orders (%(sample_str)s); the "
 "import run stops and keeps its resume date."
@@ -2140,7 +2186,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/images.py:0
 msgid "Shopee image download transient network error: [%(__name__)s]"
 msgstr ""
 
@@ -2154,7 +2200,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/catalog.py:0
 msgid "Shopee item %(item_id)s cannot be imported"
 msgstr ""
 
@@ -2234,7 +2280,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/returns.py:0
 msgid "Shopee return_sn is required."
 msgstr ""
 
@@ -2246,31 +2292,31 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid "Shopee ship_order failed (%(error_code)s)%(req_info)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid "Shopee token refresh connection error: %(__name__)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid "Shopee token refresh error: %(ex)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid "Shopee token refresh error: HTTP %(value)s"
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/auth.py:0
 msgid "Shopee token refresh server error %(status_code)s. Retrying..."
 msgstr ""
 
@@ -2300,26 +2346,26 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid "Shopee: Carrier does not support Dropoff for order %(order_sn)s."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid "Shopee: Carrier does not support Pickup for order %(order_sn)s."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid ""
 "Shopee: Carrier supports neither dropoff nor pickup for order %(order_sn)s."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid "Shopee: No pickup address configured for order %(order_sn)s."
 msgstr ""
 
@@ -2416,6 +2462,11 @@ msgid "State"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+msgid "Status"
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model,name:omni_shopee.model_stock_move
 msgid "Stock Move"
 msgstr ""
@@ -2429,6 +2480,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Store"
 msgstr ""
 
@@ -2762,7 +2814,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/shopee_api.py:0
+#: code:addons/omni_shopee/api/shipping.py:0
 msgid ""
 "Tracking number for order %(order_sn)s has not yet been allocated by "
 "carrier. Retrying..."

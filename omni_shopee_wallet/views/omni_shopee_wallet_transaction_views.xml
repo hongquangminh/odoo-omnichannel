@@ -63,7 +63,7 @@
                     <button name="action_close_credit_note_with_difference" type="object"
                             string="Close Credit Note and Book Difference" groups="account.group_account_manager"
                             confirm="Close this credit note and book the difference to the adjustment account?"
-                            invisible="state != 'to_review' or review_kind != 'credit_note'"/>
+                            invisible="state != 'to_review' or review_kind != 'credit_note' or amount &gt; 0"/>
                     <button name="action_open_reason_wizard" type="object" string="Mark as Handled Manually"
                             context="{'reason_action': 'manual'}" invisible="state != 'to_review'"/>
                     <button name="action_reopen" type="object" string="Reopen" groups="account.group_account_manager"
@@ -75,6 +75,11 @@
                 </header>
                 <sheet>
                     <div class="oe_title"><h1><field name="transaction_id"/></h1></div>
+                    <div class="alert alert-warning" role="alert" invisible="state != 'to_review'">
+                        Review required:
+                        <field name="review_kind" readonly="1" nolabel="1" invisible="not review_kind" class="ms-1 fw-semibold"/>
+                        <field name="review_reason" readonly="1" nolabel="1" invisible="not review_reason" class="ms-1"/>
+                    </div>
                     <div class="alert alert-warning" role="alert" invisible="not timing_warning">
                         The escrow payment and the wallet transaction are more than 1 day apart.
                     </div>
@@ -99,9 +104,9 @@
                             <field name="currency_id" invisible="1"/>
                         </group>
                         <group string="Processing">
-                            <field name="review_kind" invisible="not review_kind"/>
-                            <field name="review_reason" invisible="not review_reason"/>
                             <field name="skip_reason" invisible="not skip_reason"/>
+                            <field name="review_kind" invisible="state == 'to_review' or not review_kind"/>
+                            <field name="review_reason" invisible="state == 'to_review' or not review_reason"/>
                             <field name="escrow_id"/>
                             <field name="order_id"/>
                             <field name="payment_id" invisible="not payment_id"/>

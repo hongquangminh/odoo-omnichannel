@@ -752,6 +752,11 @@ msgid "Draft Fee Invoices"
 msgstr ""
 
 #. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
+msgid "Draft Invoices"
+msgstr ""
+
+#. module: omni_shopee_invoice
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_kanban_invoice
 msgid "Draft fee invoice"
 msgstr ""
@@ -1194,6 +1199,11 @@ msgstr ""
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_line__amount_total
 msgid "Invoice Amount (G)"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Invoice Date"
 msgstr ""
 
 #. module: omni_shopee_invoice
@@ -1767,6 +1777,11 @@ msgstr ""
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_settlement__refund_total
 msgid "Refund Total"
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Refunds"
 msgstr ""
 
 #. module: omni_shopee_invoice
@@ -2681,6 +2696,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_invoice/models/ir_attachment.py:0
 msgid "Use the fee invoice import action to replace an itemised file."
+msgstr ""
+
+#. module: omni_shopee_invoice
+#: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_list
+msgid "Variance"
 msgstr ""
 
 #. module: omni_shopee_invoice

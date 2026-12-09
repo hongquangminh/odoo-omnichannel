@@ -194,6 +194,11 @@ msgid "Net Revenue"
 msgstr ""
 
 #. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+msgid "No COGS"
+msgstr ""
+
+#. module: omni_shopee_report
 #: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__unsettled_escrow
 msgid "No settled escrow yet: the marketplace fees are not known."
 msgstr ""
@@ -408,6 +413,11 @@ msgstr ""
 #. module: omni_shopee_report
 #: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__omni_payment_type__unknown
 msgid "Unknown"
+msgstr ""
+
+#. module: omni_shopee_report
+#: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
+msgid "Unsettled"
 msgstr ""
 
 #. module: omni_shopee_report

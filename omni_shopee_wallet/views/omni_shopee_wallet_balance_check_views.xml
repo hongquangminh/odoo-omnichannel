@@ -9,21 +9,21 @@
                 <field name="date"/>
                 <field name="store_name" optional="show"/>
                 <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
-                <field name="wallet_balance"/>
-                <field name="wallet_movement"/>
-                <field name="journal_movement"/>
-                <field name="timing_amount" optional="show"/>
-                <field name="residual"/>
-                <field name="unprocessed_count"/>
-                <field name="orphan_payment_count" optional="show"/>
-                <field name="opening_gap" optional="show" decoration-warning="opening_gap != 0"/>
+                <field name="wallet_balance" width="150px"/>
+                <field name="wallet_movement" optional="hide"/>
+                <field name="journal_movement" optional="hide"/>
+                <field name="timing_amount" optional="hide"/>
+                <field name="residual" string="Unexplained" width="150px"/>
+                <field name="unprocessed_count" string="Unprocessed" width="100px"/>
+                <field name="orphan_payment_count" string="Orphans" optional="show"/>
+                <field name="opening_gap" string="Opening Gap" width="150px" optional="show" decoration-warning="opening_gap != 0"/>
                 <field name="status"/>
-                <button name="action_open_unprocessed" type="object" string="Unprocessed" icon="fa-list"
+                <button name="action_open_unprocessed" type="object" string="Unprocessed" icon="format_list_bulleted"
                         invisible="not unprocessed_count"/>
-                <button name="action_open_timing" type="object" string="Day Differences" icon="fa-clock-o"
+                <button name="action_open_timing" type="object" string="Day Differences" icon="schedule"
                         invisible="not timing_amount"/>
                 <button name="action_open_orphans" type="object" string="Payments without Wallet Transaction"
-                        icon="fa-unlink" invisible="not orphan_payment_count"/>
+                        icon="link_off" invisible="not orphan_payment_count"/>
                 <field name="currency_id" column_invisible="1"/>
             </list>
         </field>

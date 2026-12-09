@@ -112,8 +112,16 @@ class TestShipCutoffImport(ShipCutoffCase):
     def test_retry_after_fetch_failure(self):
         row = self.skipped('RETRY_FETCH')
         self.press(row, {})
+        with patch.object(ShopeeAPIClient, 'receive_order', return_value={}):
+            failed_action = row.action_retry_import()
+        self.assertEqual(failed_action['params']['type'], 'warning')
+        self.assertTrue(failed_action['params']['sticky'])
+        self.assertIn('0 order(s) retried; 1 failed; 0 skipped.', failed_action['params']['message'])
         with patch.object(ShopeeAPIClient, 'receive_order', return_value=self.order('RETRY_FETCH')):
-            row.action_retry_import()
+            action = row.action_retry_import()
+        self.assertEqual(action['tag'], 'display_notification')
+        self.assertEqual(action['params']['type'], 'success')
+        self.assertIn('1 order(s) retried; 0 failed; 0 skipped.', action['params']['message'])
         self.assertTrue(self.input_file('RETRY_FETCH'))
         self.assertEqual(self.status(row), 'in_progress')
 
@@ -135,7 +143,10 @@ class TestShipCutoffImport(ShipCutoffCase):
     def test_retry_does_nothing_while_in_progress(self):
         row = self.skipped('BUSY')
         self.press(row, self.order('BUSY', 'SHIPPED', pickup=self.before))
-        row.action_retry_import()
+        action = row.action_retry_import()
+        self.assertEqual(action['tag'], 'display_notification')
+        self.assertEqual(action['params']['type'], 'warning')
+        self.assertIn('0 order(s) retried; 0 failed; 1 skipped.', action['params']['message'])
         self.assertEqual(len(self.create_jobs('BUSY')), 1)
 
     def test_failed_pipeline_wins_and_retry_runs_the_step_to_the_end(self):

@@ -246,8 +246,14 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertFalse(self.return_orders('RET_NOMATCH'))
         self.map_product('item9-model9')  # accounting fixes the product mapping
         with self.return_detail('ORIG_NOMATCH', item=unknown_item):
-            self.pending('RET_NOMATCH').with_user(self.accountant).action_replay()
+            action = self.pending('RET_NOMATCH').with_user(self.accountant).action_replay()
+        self.assertEqual(action['tag'], 'display_notification')
+        self.assertEqual(action['params']['type'], 'success')
+        self.assertIn('1 return(s) reprocessed; 0 still pending; 0 failed; 0 skipped.', action['params']['message'])
         self.assertDone('RET_NOMATCH')
+        again = self.pending('RET_NOMATCH').with_user(self.accountant).action_replay()
+        self.assertEqual(again['params']['type'], 'warning')
+        self.assertIn('0 return(s) reprocessed; 0 still pending; 0 failed; 1 skipped.', again['params']['message'])
 
     @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_unknown_or_missing_status_stays_pending_until_fixed(self):
@@ -256,7 +262,12 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(replay)
         self.assertPending('RET_ODD', 'JUDGING')
         with self.return_detail('ORIG_ODD', status=None):
-            self.pending('RET_ODD').with_user(self.accountant).action_replay()
+            pending_action = self.pending('RET_ODD').with_user(self.accountant).action_replay()
+        self.assertEqual(pending_action['params']['type'], 'warning')
+        self.assertIn(
+            '0 return(s) reprocessed; 1 still pending; 0 failed; 0 skipped.',
+            pending_action['params']['message'],
+        )
         self.assertPending('RET_ODD', 'empty')
         with self.return_detail('ORIG_ODD'):  # Shopee moved it on to ACCEPTED
             self.pending('RET_ODD').with_user(self.accountant).action_replay()

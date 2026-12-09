@@ -12,20 +12,20 @@
                 <field name="order_id" optional="hide"/>
                 <field name="currency_id" column_invisible="1"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>
-                <field name="gross_revenue"/>
+                <field name="gross_revenue" width="150px"/>
                 <field name="seller_discount" optional="hide"/>
-                <field name="returns"/>
-                <field name="net_revenue"/>
+                <field name="returns" optional="hide"/>
+                <field name="net_revenue" width="150px"/>
                 <field name="net_cogs"/>
-                <field name="gross_profit"/>
+                <field name="gross_profit" width="150px" optional="hide"/>
                 <field name="total_fees"/>
                 <field name="wallet_fsf" optional="hide"/>
                 <field name="wallet_compensation" optional="hide"/>
-                <field name="failed_loss"/>
-                <field name="net_profit"/>
+                <field name="failed_loss" optional="hide"/>
+                <field name="net_profit" width="150px"/>
                 <field name="net_margin" widget="percentage" optional="hide"/>
-                <field name="missing_cogs" optional="show"/>
-                <field name="unsettled_escrow" optional="show"/>
+                <field name="missing_cogs" string="No COGS" width="85px" optional="show"/>
+                <field name="unsettled_escrow" string="Unsettled" width="90px" optional="show"/>
             </list>
         </field>
     </record>

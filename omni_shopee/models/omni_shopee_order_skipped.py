@@ -264,18 +264,35 @@ class OmniShopeeOrderSkipped(models.Model):
     def action_retry_import(self):
         """Re-run the step that failed."""
         self._shopee_check_operational()
+        retried, failed, skipped = 0, 0, 0
         for rec in self:
             status = rec.import_status
             if status == 'fetch_failed':
                 rec.sudo(False)._shopee_fetch_order()
-            elif status == 'failed_create_order':
-                if rec.input_record_id:
-                    rec.input_record_id.sudo(False).action_retry()
-            elif status == 'failed_pipeline':
-                order = rec.input_record_id.order_id if rec.input_record_id else False
-                if order:
-                    order.sudo(False).action_omni_retry_status()
-        return True
+                succeeded = not rec.import_fetch_error
+            elif status == 'failed_create_order' and rec.input_record_id:
+                succeeded = bool(rec.input_record_id.sudo(False).action_retry())
+            elif status == 'failed_pipeline' and rec.input_record_id and rec.input_record_id.order_id:
+                succeeded = bool(rec.input_record_id.order_id.sudo(False).action_omni_retry_status())
+            else:
+                skipped += 1
+                continue
+            retried += int(succeeded)
+            failed += int(not succeeded)
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': self.env._('Retry Skipped Shopee Orders'),
+                'message': self.env._(
+                    '%(retried)s order(s) retried; %(failed)s failed; %(skipped)s skipped.',
+                    retried=retried, failed=failed, skipped=skipped,
+                ),
+                'type': 'warning' if (failed or not retried) else 'success',
+                'sticky': bool(failed),
+                'next': {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+            },
+        }
 
     @api.model
     def _shopee_seen_vals(self, detail):

@@ -82,10 +82,34 @@
         </field>
     </record>
 
+    <record id="view_omni_shopee_order_import_hold_search" model="ir.ui.view">
+        <field name="name">omni.shopee.order.import.hold.search</field>
+        <field name="model">omni.shopee.import.hold</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="store_id"/>
+                <field name="run_id"/>
+                <filter name="held" string="Held" domain="[('state', '=', 'held')]"/>
+                <filter name="resolved" string="Resolved" domain="[('state', '=', 'resolved')]"/>
+                <filter name="abandoned" string="Abandoned" domain="[('state', '=', 'abandoned')]"/>
+                <group>
+                    <filter name="group_store" string="Store" context="{'group_by': 'store_id'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
     <record id="action_omni_shopee_order_import_hold" model="ir.actions.act_window">
         <field name="name">Held Shopee Order Import</field>
         <field name="res_model">omni.shopee.import.hold</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_shopee_order_import_hold_search"/>
+        <field name="context">{'search_default_held': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No held order imports.</p>
+            <p>Clear the Held filter to view resolved or abandoned holds.</p>
+        </field>
     </record>
 
     <menuitem id="menu_omni_shopee_order_import_hold" name="Held Order Import"

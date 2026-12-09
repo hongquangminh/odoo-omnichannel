@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_view_shopee_escrow" type="object" class="oe_stat_button" icon="fa-money"
+                <button name="action_view_shopee_escrow" type="object" class="oe_stat_button" icon="payments"
                         invisible="not omni_shopee_escrow_count" groups="account.group_account_user">
                     <field name="omni_shopee_escrow_count" widget="statinfo" string="Escrow"/>
                 </button>

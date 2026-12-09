@@ -157,6 +157,11 @@ msgid "COD"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Cancel"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__cancel_order
 msgid "Cancel Order"
 msgstr ""
@@ -259,6 +264,11 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_form
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Configuration"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Confirm"
 msgstr ""
 
 #. module: omni_core
@@ -426,6 +436,7 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__done
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__done
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Done"
 msgstr ""
 
@@ -703,6 +714,11 @@ msgid "Import Runs"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Import Schedule"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__state__inactive
 msgid "Inactive"
 msgstr ""
@@ -762,6 +778,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Invoice"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Invoice %(name)s could not be posted."
@@ -818,6 +839,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__lang_id
 msgid "Lang"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Language"
 msgstr ""
 
 #. module: omni_core
@@ -1363,6 +1389,11 @@ msgid "Order import queued for store \"%s\"."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
+msgid "Orders"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__orders_cut_off_datetime
 msgid "Orders Cut Off Datetime"
 msgstr ""
@@ -1430,6 +1461,11 @@ msgid "Pending Since"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Pick"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Picking %(name)s could not be validated automatically."
@@ -1444,6 +1480,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__positive_price_difference_product_id
 msgid "Positive Price Difference Product"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Post Inv"
 msgstr ""
 
 #. module: omni_core
@@ -1579,6 +1620,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__running
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Running"
 msgstr ""
 
@@ -1648,7 +1690,13 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__started_at
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Started At"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
+msgid "Started Date"
 msgstr ""
 
 #. module: omni_core
@@ -1675,6 +1723,11 @@ msgid "State code must be unique per store."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
+msgid "Status"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_state
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_state
 msgid ""
@@ -1696,6 +1749,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__stopped
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Stopped"
 msgstr ""
 
@@ -1706,6 +1760,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Store"
@@ -1797,6 +1852,11 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Sync & Alerts"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+msgid "Sync Status & Alerts"
 msgstr ""
 
 #. module: omni_core

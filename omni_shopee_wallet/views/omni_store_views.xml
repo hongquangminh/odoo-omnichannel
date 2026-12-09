@@ -5,6 +5,13 @@
         <field name="model">omni.store</field>
         <field name="inherit_id" ref="omni_shopee_payment.view_omni_store_form_shopee_payment"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_omni_open_wallet_review" type="object" class="oe_stat_button" icon="payments"
+                        groups="account.group_account_user,account.group_account_manager"
+                        invisible="channel != 'shopee' or not wallet_review_count">
+                    <field name="wallet_review_count" widget="statinfo" string="Wallet Review"/>
+                </button>
+            </xpath>
             <!-- Anchored on the payment tab, no longer on one of its groups: the Payments layout may change freely.
                  This view is a child of the payment view, so it is applied before the Fee Invoices view (a child of the
                  Shopee view): the Fee Invoices tab then lands between Payments and Wallet. -->
@@ -12,21 +19,26 @@
                 <page name="shopee_wallet" string="Wallet" invisible="channel != 'shopee'"
                       groups="omni_core.group_omni_manager">
                     <group name="shopee_wallet_settings">
-                        <field name="shopee_wallet_sync_enabled"/>
-                        <field name="shopee_wallet_start_date"/>
-                        <field name="shopee_wallet_wait_days"/>
-                        <field name="shopee_wallet_bank_journal_id"/>
-                        <field name="shopee_wallet_suspense_account_id"/>
-                        <field name="shopee_wallet_withdrawal_fee_enabled"/>
-                        <field name="shopee_wallet_withdrawal_fee_account_id"
-                               invisible="not shopee_wallet_withdrawal_fee_enabled"/>
-                        <field name="shopee_wallet_account_ids" colspan="2">
-                            <list editable="bottom">
-                                <field name="transaction_type"/>
-                                <field name="account_id"/>
-                            </list>
-                        </field>
+                        <group string="Sync Settings">
+                            <field name="shopee_wallet_sync_enabled"/>
+                            <field name="shopee_wallet_start_date"/>
+                            <field name="shopee_wallet_wait_days"/>
+                        </group>
+                        <group string="Accounting">
+                            <field name="shopee_wallet_bank_journal_id"/>
+                            <field name="shopee_wallet_suspense_account_id"/>
+                            <field name="shopee_wallet_withdrawal_fee_enabled"/>
+                            <field name="shopee_wallet_withdrawal_fee_account_id"
+                                   invisible="not shopee_wallet_withdrawal_fee_enabled"/>
+                        </group>
                     </group>
+                    <separator string="Accounts per Wallet Transaction Type"/>
+                    <field name="shopee_wallet_account_ids" nolabel="1">
+                        <list editable="bottom">
+                            <field name="transaction_type"/>
+                            <field name="account_id"/>
+                        </list>
+                    </field>
                 </page>
             </xpath>
         </field>
