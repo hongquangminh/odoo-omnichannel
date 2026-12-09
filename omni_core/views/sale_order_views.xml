@@ -19,6 +19,8 @@
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
             <field name="client_order_ref" position="after">
+                <field name="omni_store_id" readonly="1" invisible="not omni_store_id"/>
+                <field name="omni_external_ref" readonly="1" widget="CopyClipboardChar" invisible="not omni_external_ref"/>
                 <field name="omni_payment_type" readonly="1" invisible="not omni_payment_type"
                        decoration-warning="omni_payment_type == 'cod'"/>
                 <field name="omni_payment_method" readonly="1" invisible="not omni_payment_method"/>
@@ -31,6 +33,9 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_sales_order_filter"/>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="omni_external_ref"/>
+            </xpath>
             <xpath expr="//filter[@name='filter_activities_my']" position="before">
                 <filter name="omni_payment_cod" string="COD" domain="[('omni_payment_type', '=', 'cod')]"/>
                 <filter name="omni_payment_online" string="Online / Prepaid"

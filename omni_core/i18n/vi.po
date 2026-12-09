@@ -2062,3 +2062,64 @@ msgstr "Trạng thái"
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 msgid "Orders"
 msgstr "Số đơn"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "To Process"
+msgstr "Cần xử lý"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_channel_account
+msgid "No channel accounts yet"
+msgstr "Chưa có tài khoản kênh"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_channel_account
+msgid ""
+"A channel account holds the Shopee Open Platform partner ID and keys. Create"
+" one, then authorize its stores."
+msgstr ""
+"Tài khoản kênh lưu Partner ID và các khóa Shopee Open Platform. Hãy tạo tài "
+"khoản rồi ủy quyền cho các cửa hàng."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_channel_account_stores
+msgid "No stores linked to this channel account"
+msgstr "Chưa có cửa hàng nào liên kết với tài khoản kênh này"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_channel_account_stores
+msgid "Authorize a store with this account to link it here."
+msgstr "Ủy quyền một cửa hàng với tài khoản này để liên kết tại đây."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
+msgid ""
+"Clear the To Process filter to see records already turned into orders or "
+"skipped."
+msgstr ""
+"Bỏ bộ lọc Cần xử lý để xem các bản ghi đã tạo đơn hàng hoặc đã bỏ qua."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_store
+msgid ""
+"Each store connects one marketplace shop. After creating it, authorize the "
+"shop to start importing orders."
+msgstr ""
+"Mỗi cửa hàng kết nối với một shop trên sàn. Sau khi tạo, hãy ủy quyền shop "
+"để bắt đầu nhập đơn."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid ""
+"<span class=\"me-3\"><span class=\"text-secondary\">●</span> Draft: not queued yet</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-info\">●</span> Pending: queued for import</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-success\">●</span> Done: sale order created</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-danger\">●</span> Failed: see Last Error, then Retry</span>\n"
+"                        <span><span class=\"text-muted\">●</span> Skipped: not imported, see the skip reason</span>"
+msgstr ""
+"<span class=\"me-3\"><span class=\"text-secondary\">●</span> Nháp: chưa đưa vào hàng đợi</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-info\">●</span> Đang chờ: đã xếp hàng đợi nhập đơn</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-success\">●</span> Hoàn tất: đã tạo đơn bán hàng</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-danger\">●</span> Thất bại: xem Lỗi gần nhất rồi bấm Thử lại</span>\n"
+"                        <span><span class=\"text-muted\">●</span> Bỏ qua: không nhập, xem lý do bỏ qua</span>"

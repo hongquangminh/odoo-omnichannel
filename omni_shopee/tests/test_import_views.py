@@ -33,3 +33,15 @@ class TestImportViews(ImportCase):
         action = self.integration.action_shopee_open_holds()
         self.assertEqual(action['res_model'], 'omni.shopee.import.hold')
         self.assertIn(('store_id', '=', self.integration.id), action['domain'])
+
+    def test_shopee_auth_badge_legend_and_copy_widget(self):
+        store_arch = etree.fromstring(self.env['omni.store'].with_user(self.manager_a).get_view(view_type='form')['arch'])
+        badge = store_arch.xpath("//page[@name='shopee_connection']//field[@name='shopee_auth_state']")
+        self.assertEqual(len(badge), 1)
+        self.assertEqual(badge[0].get('widget'), 'badge')
+        self.assertEqual(len(store_arch.xpath("//div[@name='shopee_auth_legend']")), 1)
+
+        skip_arch = etree.fromstring(self.env['omni.shopee.order.skipped'].get_view(view_type='form')['arch'])
+        order_sn = skip_arch.xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
+        self.assertEqual(len(order_sn), 1)
+        self.assertEqual(order_sn[0].get('widget'), 'CopyClipboardChar')

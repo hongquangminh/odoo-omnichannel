@@ -96,8 +96,8 @@
                             <field name="amount"/>
                             <field name="current_balance"/>
                             <field name="transaction_fee" invisible="not transaction_fee"/>
-                            <field name="order_sn"/>
-                            <field name="ref_order_sn" invisible="not ref_order_sn"/>
+                            <field name="order_sn" widget="CopyClipboardChar"/>
+                            <field name="ref_order_sn" widget="CopyClipboardChar" invisible="not ref_order_sn"/>
                             <field name="withdrawal_id" invisible="not withdrawal_id"/>
                             <field name="reason"/>
                             <field name="description"/>

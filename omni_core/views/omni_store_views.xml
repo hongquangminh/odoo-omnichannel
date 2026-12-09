@@ -157,6 +157,9 @@
             <p class="o_view_nocontent_smiling_face">
                 Create a new Omnichannel store
             </p>
+            <p>
+                Each store connects one marketplace shop. After creating it, authorize the shop to start importing orders.
+            </p>
         </field>
     </record>
 </odoo>

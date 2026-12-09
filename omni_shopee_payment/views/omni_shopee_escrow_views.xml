@@ -73,7 +73,7 @@
                         Review required:
                         <field name="review_reason" readonly="1" nolabel="1" class="ms-1"/>
                     </div>
-                    <div class="oe_title"><h1><field name="order_sn" readonly="1"/></h1></div>
+                    <div class="oe_title"><h1><field name="order_sn" readonly="1" widget="CopyClipboardChar"/></h1></div>
                     <group>
                         <group>
                             <field name="store_id" readonly="1"/>

@@ -30,6 +30,13 @@
                     <field name="state" widget="statusbar" statusbar_visible="draft,pending,done"/>
                 </header>
                 <sheet>
+                    <div class="text-muted small mb-2" name="state_legend">
+                        <span class="me-3"><span class="text-secondary">●</span> Draft: not queued yet</span>
+                        <span class="me-3"><span class="text-info">●</span> Pending: queued for import</span>
+                        <span class="me-3"><span class="text-success">●</span> Done: sale order created</span>
+                        <span class="me-3"><span class="text-danger">●</span> Failed: see Last Error, then Retry</span>
+                        <span><span class="text-muted">●</span> Skipped: not imported, see the skip reason</span>
+                    </div>
                     <div class="oe_title">
                         <label for="name" string="Order Reference"/>
                         <h1>
@@ -69,6 +76,7 @@
                 <field name="name"/>
                 <field name="store_id"/>
                 <separator/>
+                <filter name="to_process" string="To Process" domain="[('order_id', '=', False), ('skipped', '=', False)]"/>
                 <filter name="has_order" string="Processed" domain="[('order_id', '!=', False)]"/>
                 <filter name="skipped" string="Skipped" domain="[('skipped', '=', True)]"/>
                 <filter name="update_required" string="Update Required" domain="[('update_required', '=', True)]"/>
@@ -84,12 +92,16 @@
         <field name="res_model">omni.input.record</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_omni_input_record_search"/>
+        <field name="context">{'search_default_to_process': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No input records found.
             </p>
             <p>
                 Raw order records will appear here as orders are imported from channels.
+            </p>
+            <p>
+                Clear the To Process filter to see records already turned into orders or skipped.
             </p>
         </field>
     </record>
