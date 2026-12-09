@@ -172,6 +172,40 @@ class TestOmniOrderState(OmniCase):
         self.assertEqual(len(jobs), 1)
         self._assert_import_invoice_posted("PUSH-INVOICE", sync_user)
 
+    def test_older_and_equal_conflicting_events_do_not_cancel(self):
+        """Keep the confirmation when a competing cancellation has an older or equal time."""
+        self._create_state("READY", confirm_order=True)
+        self._create_state("CANCELLED", cancel_order=True)
+        newer = fields.Datetime.add(self.order.date_order, days=1)
+        self.assertTrue(self.order._omni_set_status("READY", newer))
+        self.assertTrue(self.order._omni_set_status("CANCELLED", self.order.date_order))
+        self.assertTrue(self.order._omni_set_status("CANCELLED", newer))
+        self.assertEqual(self.order.state, "sale")
+        self.assertTrue(self.order.picking_ids)
+        self.assertNotIn("cancel", self.order.picking_ids.mapped("state"))
+        self.assertEqual(self.order.omni_status_code, "READY")
+        self.assertEqual(self.order.omni_status_time, newer)
+
+    def test_duplicate_status_does_not_reapply_workflow(self):
+        """A replay of a successful event must acknowledge without rerunning its steps."""
+        self._create_state("READY", confirm_order=True)
+        timestamp = self.order.date_order
+        self.assertTrue(self.order._omni_set_status("READY", timestamp))
+        with patch.object(type(self.order), "_omni_apply_status", return_value=True) as apply:
+            self.assertTrue(self.order._omni_set_status("READY", timestamp))
+        apply.assert_not_called()
+
+    def test_untimed_status_only_applies_before_a_dated_event(self):
+        """Allow an undated first event and keep the watermark once it is established."""
+        self._create_state("READY", confirm_order=True)
+        self.assertTrue(self.order._omni_set_status("READY"))
+        self.assertEqual(self.order.omni_status_applied_code, "READY")
+        timestamp = fields.Datetime.add(self.order.date_order, days=1)
+        self.assertTrue(self.order._omni_set_status("READY", timestamp))
+        self.assertTrue(self.order._omni_set_status("CANCELLED"))
+        self.assertEqual(self.order.omni_status_code, "READY")
+        self.assertEqual(self.order.omni_status_time, timestamp)
+
     def test_unconfigured_status_returns_true_and_noop(self):
         """A status code with no configured omni.order.state record returns True with no changes."""
         res = self.order._omni_set_status("UNCONFIGURED_STATUS", None)

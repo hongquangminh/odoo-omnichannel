@@ -730,6 +730,12 @@ msgid "Only accounting managers may perform this action."
 msgstr "Chỉ quản lý kế toán được thực hiện thao tác này."
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Only settlement can mark an escrow as settled."
+msgstr "Chỉ quy trình quyết toán mới có thể đánh dấu escrow là đã quyết toán."
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__order_id
 msgid "Order"
 msgstr "Đơn"

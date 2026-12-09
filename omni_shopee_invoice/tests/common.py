@@ -17,6 +17,12 @@ from .invoice_fixtures import build_invoice_xml, vat
 from .itemised_fixtures import build_itemised_xlsx
 
 
+def mark_fixture_escrows_posted(escrows):
+    """Mark synthetic fee fixtures as posted after their journal items are in place."""
+    for escrow in escrows:
+        escrow._write_posted_settlement({})
+
+
 def unlink_stores_with_actions(stores):
     """Remove committed test stores *and* the server actions of their crons: ``omni.store.unlink`` of omni_core
     deletes the crons but leaves their ``ir.actions.server`` rows behind (62 of them after a full run, 8 from these
@@ -170,7 +176,11 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
             'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
             'account_id': account.id, 'move_line_id': item and item.id,
         })
-        escrow.state = state
+        if state == 'posted':
+            if escrow.state != 'posted':
+                mark_fixture_escrows_posted(escrow)
+        else:
+            escrow.state = state
         return line
 
     @staticmethod
@@ -231,5 +241,5 @@ class ShopeeInvoiceCase(ShopeePaymentCase):
             'escrow_id': escrow.id, 'fee_type': fee_type, 'label': fee_type, 'amount': amount,
             'account_id': self.clearing.id, 'move_line_id': items[name].id}
             for escrow, name, amount in zip(escrows, names, amounts)])
-        escrows.state = 'posted'
+        mark_fixture_escrows_posted(escrows)
         return lines

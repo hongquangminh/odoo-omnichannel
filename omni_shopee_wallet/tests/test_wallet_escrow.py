@@ -96,7 +96,8 @@ class TestWalletEscrow(ShopeeWalletCase):
             self.assertEqual((tx.state, tx.review_kind, tx.booking_id.id), ('to_review', 'escrow_review', False))
 
     def test_zero_escrow_settlement_is_a_mismatch(self):
-        self.escrow_record('ZERO1', state='posted', settlement_type='reconcile')
+        escrow = self.escrow_record('ZERO1')
+        escrow._write_posted_settlement({'settlement_type': 'reconcile'})
         tx = self.make_tx(T_ESCROW_ADD, 100, order_sn='ZERO1')
         tx._process_one()
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'amount_mismatch'))

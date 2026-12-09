@@ -19,7 +19,7 @@ class TestRefundEvidenceGrant(ShopeePaymentCase):
             'currency_id': self.env.company.currency_id.id,
         })
         self.posted._apply_escrow_detail(self.fixture('26092879W52MN8'))
-        self.posted.write({'state': 'posted'})  # superuser in setUp
+        self.posted._write_posted_settlement({})
         self.before = self.posted.refund_evidence
         self.forged_evidence = {'order_sn': 'EVI1', 'return_order_sn_list': ['FORGED']}
 

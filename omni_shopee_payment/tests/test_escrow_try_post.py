@@ -16,7 +16,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
 
     def _post_stub(self):
         return patch.object(type(self.env['omni.shopee.escrow']), '_post_settlement', autospec=True,
-                            side_effect=lambda rec, lines: rec.write({'state': 'posted'}))
+                            side_effect=lambda rec, lines: rec._write_posted_settlement({}))
 
     def test_no_order_skipped(self):
         escrow = self.sync(SN)

@@ -3,7 +3,7 @@
 # pylint: disable=protected-access,invalid-name,line-too-long
 import json
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from ..const import UNFREEZE_KEY, _UNFREEZE_GRANT
 from .common import ShopeePaymentCase
@@ -18,11 +18,26 @@ class TestEscrowFreeze(ShopeePaymentCase):
             'currency_id': self.env.company.currency_id.id,
         })
         self.posted._apply_escrow_detail(self.fixture('26092879W52MN8'))
-        self.posted.write({'state': 'posted'})  # superuser in setUp, before freezing matters
+        self.posted._write_posted_settlement({})
         self.other = self.env['omni.shopee.escrow'].create({
             'store_id': self.shopee_store.id, 'order_sn': 'FRZ2',
             'currency_id': self.env.company.currency_id.id, 'state': 'ready',
         })
+
+    def test_only_settlement_can_move_an_escrow_to_posted(self):
+        escrow = self.other.with_user(self.accountant)
+        for record in (escrow, escrow.sudo(), escrow.with_context(omni_escrow_post_grant=True)):
+            with self.subTest(su=record.env.su), self.assertRaises(AccessError):
+                record.write({'state': 'posted'})
+        self.assertEqual(escrow.state, 'ready')
+
+    def test_create_cannot_start_in_posted_state(self):
+        model = self.other.browse().with_user(self.accountant)
+        vals = {'store_id': self.shopee_store.id, 'order_sn': 'NEW-ESCROW'}
+        with self.assertRaises(AccessError):
+            model.create(dict(vals, state='posted'))
+        with self.assertRaises(AccessError):
+            model.with_context(default_state='posted').create(vals)
 
     def test_frozen_fields_refused_for_accountant_and_manager(self):
         for user in (self.accountant, self.manager):

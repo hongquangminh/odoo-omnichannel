@@ -20,6 +20,7 @@ from ..escrow_normalizer import normalize_escrow, post_release_adjustment
 
 
 _logger = logging.getLogger(__name__)
+_POST_GRANT = object()
 
 
 class ShopeeEscrow(models.Model):
@@ -134,6 +135,9 @@ class ShopeeEscrow(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._check_cod_fields_not_written(vals_list)
+        default_state = self.default_get(['state']).get('state') if any('state' not in v for v in vals_list) else False
+        if any(vals.get('state', default_state) == 'posted' for vals in vals_list):
+            raise AccessError(self.env._('Only settlement can mark an escrow as settled.'))
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         escrows = super().create(vals_list)
@@ -142,6 +146,8 @@ class ShopeeEscrow(models.Model):
 
     def write(self, vals):
         self._check_cod_fields_not_written([vals])
+        if vals.get('state') == 'posted' and self.env.context.get('omni_escrow_post_grant') is not _POST_GRANT:
+            raise AccessError(self.env._('Only settlement can mark an escrow as settled.'))
         if 'refund_evidence' in vals and not self._refund_evidence_allowed():
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         touched = FROZEN_FIELDS.intersection(vals)
@@ -509,6 +515,11 @@ class ShopeeEscrow(models.Model):
         raise UserError(self.env._('Receivable remains open after reconciliation: %s', ', '.join(
             f'{line.move_id.name} {line.amount_residual_currency}' for line in open_lines)))
 
+    def _write_posted_settlement(self, vals):
+        """Publish the completed settlement with the caller's existing permissions."""
+        self.ensure_one()
+        self.with_context(omni_escrow_post_grant=_POST_GRANT).write(dict(vals, state='posted'))
+
     def _post_settlement(self, receivable_lines):
         self.ensure_one()
         amount = self._settlement_amount()
@@ -562,8 +573,7 @@ class ShopeeEscrow(models.Model):
                         'move_ids': covered, 'line_ids': [(6, 0, lines.ids)], 'partial_ids': [(6, 0, created.ids)],
                         'partial_snapshot': self._partial_snapshot(created)})
                     vals = {'settlement_type': 'payment', 'payment_id': payment.id}
-                vals.update({'state': 'posted', 'settlement_id': settlement.id, 'review_reason': False})
-                self.write(vals)  # still 'ready' before this write: not frozen yet
+                self._write_posted_settlement(dict(vals, settlement_id=settlement.id, review_reason=False))
         except (UserError, ValidationError) as ex:
             # Accounting failures need the shared retry classifier, without reading store credentials.
             self.env['omni.store']._omni_reraise_if_transient(ex)

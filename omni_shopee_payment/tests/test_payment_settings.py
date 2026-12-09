@@ -150,6 +150,6 @@ class TestPaymentSettings(ShopeePaymentCase):
             self.env["omni.shopee.escrow"].with_user(self.accountant).create({
                 "store_id": self.shopee_store.id, "order_sn": "FORGED", "refund_evidence": {},
             })
-        escrow.write({"state": "posted"})
+        escrow._write_posted_settlement({})
         with self.assertRaises(UserError):
             escrow.with_user(self.manager).unlink()
