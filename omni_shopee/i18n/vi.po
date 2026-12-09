@@ -3172,3 +3172,27 @@ msgstr ""
 "                            <span class=\"me-3\"><span class=\"text-warning\">●</span> Sắp hết hạn: gia hạn bằng Kết nối Shopee</span>\n"
 "                            <span class=\"me-3\"><span class=\"text-danger\">●</span> Đã hết hạn: nhập đơn sẽ lỗi cho tới khi gia hạn</span>\n"
 "                            <span><span class=\"text-warning\">●</span> Chưa rõ: chưa từng kiểm tra</span>"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "%(count)s held import(s)"
+msgstr "%(count)s lượt giữ mốc nhập đơn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expired"
+msgstr "Ủy quyền shop đã hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expiring soon"
+msgstr "Ủy quyền shop sắp hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization not checked"
+msgstr "Chưa kiểm tra ủy quyền shop"

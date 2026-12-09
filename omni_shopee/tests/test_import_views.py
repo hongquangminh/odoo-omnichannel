@@ -4,7 +4,11 @@
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals
 # pylint: disable=broad-exception-caught,c-extension-no-member
+from datetime import timedelta
+
 from lxml import etree
+
+from odoo import fields
 
 from .import_reliability_common import ImportCase
 
@@ -35,7 +39,8 @@ class TestImportViews(ImportCase):
         self.assertIn(('store_id', '=', self.integration.id), action['domain'])
 
     def test_shopee_auth_badge_legend_and_copy_widget(self):
-        store_arch = etree.fromstring(self.env['omni.store'].with_user(self.manager_a).get_view(view_type='form')['arch'])
+        store_view = self.env['omni.store'].with_user(self.manager_a).get_view(view_type='form')
+        store_arch = etree.fromstring(store_view['arch'])
         badge = store_arch.xpath("//page[@name='shopee_connection']//field[@name='shopee_auth_state']")
         self.assertEqual(len(badge), 1)
         self.assertEqual(badge[0].get('widget'), 'badge')
@@ -45,3 +50,29 @@ class TestImportViews(ImportCase):
         order_sn = skip_arch.xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
         self.assertEqual(len(order_sn), 1)
         self.assertEqual(order_sn[0].get('widget'), 'CopyClipboardChar')
+
+    def test_systray_shopee_status_levels(self):
+        """Authorization and manager-visible holds determine the Shopee menu status."""
+        def status_for(user):
+            """Read this shop's level and message through the public systray method."""
+            statuses = self.env['omni.store'].with_user(user).omni_systray_status()
+            status = next(item for item in statuses if item['id'] == self.integration.id)
+            return status['level'], status['message']
+
+        now = fields.Datetime.now()
+        for expiry, expected in (
+            (now - timedelta(days=1), ('danger', 'Shop authorization expired')),
+            (now + timedelta(days=1), ('warning', 'Shop authorization expiring soon')),
+            (False, ('warning', 'Shop authorization not checked')),
+        ):
+            with self.subTest(expiry=expiry):
+                self.integration.shopee_auth_expire_datetime = expiry
+                self.assertEqual(status_for(self.user_a), expected)
+
+        self.env['omni.shopee.import.hold'].sudo().create({
+            'store_id': self.integration.id, 'run_id': 'systray', 't0': 1, 'time_from': 1, 'state': 'held',
+        })
+        self.assertEqual(status_for(self.manager_a), ('danger', '1 held import(s)'))
+        self.assertEqual(status_for(self.user_a), ('warning', 'Shop authorization not checked'))
+        self.integration.shopee_auth_expire_datetime = now - timedelta(days=1)
+        self.assertEqual(status_for(self.manager_a), ('danger', 'Shop authorization expired'))

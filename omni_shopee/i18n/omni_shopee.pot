@@ -30,6 +30,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "%(count)s held import(s)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid ""
 "%(members)s orders in the window, %(not_member)s outside the window, "
@@ -1838,6 +1844,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expired"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
 "Shop authorization expires at %(when)s (UTC). Renew using \"Connect Shopee\""
@@ -1846,10 +1858,22 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expiring soon"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
 "Shop authorization has expired or been revoked (%s). Run \"Connect Shopee\" "
 "again on the store as the shop owner."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization not checked"
 msgstr ""
 
 #. module: omni_shopee

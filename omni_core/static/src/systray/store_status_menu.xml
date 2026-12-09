@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="omni_core.StoreStatusMenu">
+        <Dropdown t-if="state.visible" position="'bottom-end'" state="dropdown" beforeOpen.bind="onBeforeOpen">
+            <button type="button" class="d-flex align-items-center" title="Omnichannel Store Status">
+                <i class="oi" data-icon="storefront" role="img" aria-label="Omnichannel Store Status"/>
+                <span t-if="state.stores.length"
+                      t-attf-class="rounded-circle d-inline-block ms-1 {{ levelDotClass(worstLevel) }}"
+                      style="width: 8px; height: 8px;"/>
+            </button>
+            <t t-set-slot="content">
+                <div t-if="state.loading and !state.loaded" class="dropdown-item-text">Loading…</div>
+                <div t-elif="state.loaded and !state.stores.length" class="dropdown-item-text">No active stores</div>
+                <t t-else="">
+                    <DropdownItem t-foreach="state.stores" t-as="store" t-key="store.id"
+                                  onSelected="() => this.openStore(store.id)">
+                        <span class="d-flex align-items-center gap-2">
+                            <span t-attf-class="rounded-circle flex-shrink-0 {{ levelDotClass(store.level) }}"
+                                  style="width: 8px; height: 8px;"/>
+                            <strong t-esc="store.name"/>
+                        </span>
+                        <span class="d-block" t-esc="store.message"/>
+                        <small class="d-block text-muted" t-esc="store.last_order_sync_datetime || neverSynced"/>
+                    </DropdownItem>
+                </t>
+                <div class="dropdown-divider"/>
+                <DropdownItem onSelected="() => this.openOverview()">Omnichannel Overview</DropdownItem>
+            </t>
+        </Dropdown>
+    </t>
+</templates>

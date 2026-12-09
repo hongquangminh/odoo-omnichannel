@@ -20,6 +20,34 @@ class OmniStore(models.Model):
     )
 
     @api.model
+    def omni_systray_status(self):
+        """Return the active stores visible to an omnichannel user, ordered by name."""
+        if not self.env.user.has_group("omni_core.group_omni_user"):
+            return []
+        stores = self.search([("state", "=", "active")], order="name")
+        return [store._omni_systray_store_status() for store in stores]
+
+    def _omni_systray_store_status(self):
+        """Build a display-only status that channel addons can refine."""
+        # pylint: disable=no-member
+        self.ensure_one()
+        if self.omni_failed_input_count:
+            level = "danger"
+            message = self.env._("%(count)s failed import(s)", count=self.omni_failed_input_count)
+        else:
+            level = "ok"
+            message = self.env._("Healthy")
+        last_sync = self.last_order_sync_datetime
+        return {
+            "id": self.id,
+            "name": self.name,
+            "channel": self.channel,
+            "last_order_sync_datetime": fields.Datetime.to_string(last_sync) if last_sync else False,
+            "level": level,
+            "message": message,
+        }
+
+    @api.model
     def _omni_count_by_store(self, model_name, domain, store_field="store_id"):
         """Return ``{store_id: count}`` for ``domain`` on ``model_name`` with the caller's own access rights."""
         counts = dict.fromkeys(self.ids, 0)

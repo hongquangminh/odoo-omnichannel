@@ -129,7 +129,7 @@ class TestUxPackage5To6(OmniCase):
         order = self._create_order(self.store).with_user(self.omni_sales_user)
         with self.assertRaisesRegex(UserError, "No imported channel data is linked to this order"):
             order.action_omni_view_input_record()
-        record = self.store._omni_create_input_record({"id": "UX_LINKED"})
+        record = self.store._omni_create_input_record({"id": "UX_LINKED"})  # pylint: disable=protected-access
         record.order_id = order.id
         action = order.action_omni_view_input_record()
         self.assertEqual(action["res_model"], "omni.input.record")
@@ -170,10 +170,10 @@ class TestUxPackage5To6(OmniCase):
     def test_failed_inputs_counter(self):
         """Only failed imports from the selected store contribute to its badge and drill-down."""
         pending, failed, done, skipped = [
-            self.store._omni_create_input_record({"id": name})
+            self.store._omni_create_input_record({"id": name})  # pylint: disable=protected-access
             for name in ("UX_PENDING", "UX_FAILED", "UX_DONE", "UX_SKIPPED")
         ]
-        other = self.other_store._omni_create_input_record({"id": "UX_OTHER"})
+        other = self.other_store._omni_create_input_record({"id": "UX_OTHER"})  # pylint: disable=protected-access
         self.env["queue.job"].search([("uuid", "in", (failed | done | skipped | other).mapped("job_uuid"))]).write({
             "state": "failed",
         })
@@ -197,3 +197,43 @@ class TestUxPackage5To6(OmniCase):
         self.assertEqual(recent, ["omni_order_7d_count"])
         failed = counters.xpath(".//a[@name='action_omni_open_failed_inputs'][field[@name='omni_failed_input_count']]")
         self.assertEqual([link.get("t-if") for link in failed], ["record.omni_failed_input_count.raw_value"])
+
+
+@tagged("post_install", "-at_install")
+class TestUxItem7Systray(OmniCase):
+    """Check store visibility and the public status payload used by the systray."""
+
+    def test_systray_requires_omnichannel_group(self):
+        """An internal user without omnichannel access receives an empty menu."""
+        user = new_test_user(self.env, login="ux_systray_internal", groups="base.group_user")
+        self.assertEqual(self.env["omni.store"].with_user(user).omni_systray_status(), [])
+
+    def test_systray_active_store_payload(self):
+        """Only active stores in the user's company appear, with display fields only."""
+        inactive, other_company = self.env["omni.store"].create([
+            {"name": "Inactive store", "state": "inactive", "company_id": self.company.id},
+            {"name": "Other company store", "state": "active", "company_id": self.company_b.id},
+        ])
+        synced = fields.Datetime.now()
+        self.store.last_order_sync_datetime = synced
+        statuses = self.env["omni.store"].with_user(self.user_a).omni_systray_status()
+        by_id = {status["id"]: status for status in statuses}
+        self.assertNotIn(inactive.id, by_id)
+        self.assertNotIn(other_company.id, by_id)
+        self.assertEqual(by_id[self.store.id], {
+            "id": self.store.id,
+            "name": self.store.name,
+            "channel": self.store.channel,
+            "last_order_sync_datetime": fields.Datetime.to_string(synced),
+            "level": "ok",
+            "message": "Healthy",
+        })
+
+    def test_systray_failed_import(self):
+        """A failed input raises the store status to danger and reports its count."""
+        record = self.store._omni_create_input_record({"id": "UX_SYSTRAY_FAILED"})  # pylint: disable=protected-access
+        self.env["queue.job"].search([("uuid", "=", record.job_uuid)]).write({"state": "failed"})
+        statuses = self.env["omni.store"].with_user(self.user_a).omni_systray_status()
+        status = next(item for item in statuses if item["id"] == self.store.id)
+        self.assertEqual((status["level"], status["message"]), ("danger", "1 failed import(s)"))
+        self.assertIs(status["last_order_sync_datetime"], False)

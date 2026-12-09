@@ -2154,3 +2154,45 @@ msgstr ""
 "                        <span class=\"me-3\"><span class=\"text-success\">●</span> Hoàn tất: đã tạo đơn bán hàng</span>\n"
 "                        <span class=\"me-3\"><span class=\"text-danger\">●</span> Thất bại: xem Lỗi gần nhất rồi bấm Thử lại</span>\n"
 "                        <span><span class=\"text-muted\">●</span> Bỏ qua: không nhập, xem lý do bỏ qua</span>"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "%(count)s failed import(s)"
+msgstr "%(count)s lượt nhập thất bại"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Healthy"
+msgstr "Ổn định"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Loading…"
+msgstr "Đang tải…"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.js:0
+msgid "Never synced"
+msgstr "Chưa từng đồng bộ"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "No active stores"
+msgstr "Không có cửa hàng đang hoạt động"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Omnichannel Overview"
+msgstr "Tổng quan Omnichannel"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Omnichannel Store Status"
+msgstr "Trạng thái cửa hàng Omnichannel"
