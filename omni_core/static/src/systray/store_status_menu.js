@@ -1,4 +1,4 @@
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onWillStart, proxy } from "@odoo/owl";
 import { Dropdown } from "@web/core/dropdown/dropdown";
 import { useDropdownState } from "@web/core/dropdown/dropdown_hooks";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
@@ -11,13 +11,12 @@ import { useService } from "@web/core/utils/hooks";
 export class StoreStatusMenu extends Component {
     static template = "omni_core.StoreStatusMenu";
     static components = { Dropdown, DropdownItem };
-    static props = {};
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
         this.dropdown = useDropdownState();
-        this.state = useState({ visible: false, loaded: false, loading: false, stores: [] });
+        this.state = proxy({ visible: false, loaded: false, loading: false, stores: [] });
         onWillStart(async () => {
             this.state.visible = await user.hasGroup("omni_core.group_omni_user");
             if (this.state.visible) {
