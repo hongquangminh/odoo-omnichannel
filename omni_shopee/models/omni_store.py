@@ -17,7 +17,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
-from ..exceptions import ShopeeTokenBusy, is_transient_error
+from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError, ShopeeTokenBusy, is_transient_error
 from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
@@ -350,7 +350,7 @@ class OmniStore(models.Model):
 
     def _shopee_format_status_time(self, update_time):
         """Format Shopee timestamp (int, float, str, datetime) to naive UTC datetime."""
-        if not update_time:
+        if not update_time or isinstance(update_time, bool):
             return False
         if isinstance(update_time, (int, float)):
             try:
@@ -366,7 +366,7 @@ class OmniStore(models.Model):
                 if ts > 1e11:
                     ts /= 1000.0
                 return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
-            except ValueError:
+            except (ValueError, OverflowError, OSError):
                 pass
             try:
                 return fields.Datetime.to_datetime(update_time)
@@ -411,7 +411,7 @@ class OmniStore(models.Model):
         try:
             with self.env.cr.savepoint():
                 status_applied = self._shopee_process_order_status_webhook(
-                    existing.name, new_status, update_time=update_time
+                    existing.name, new_status, update_time=update_time, allow_detail_fallback=False,
                 )
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
@@ -671,7 +671,7 @@ class OmniStore(models.Model):
                     message_type='notification',
                 )
 
-    def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None):
+    def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None, *, allow_detail_fallback=True):
         """Process incoming order status webhook notification from Shopee."""
         self.ensure_one()
         if not ordersn or not status:
@@ -708,7 +708,36 @@ class OmniStore(models.Model):
         if not order.omni_external_ref:
             order.omni_external_ref = ordersn
         dt = self._shopee_format_status_time(update_time)
+        if allow_detail_fallback and not dt and order.omni_status_time:
+            status, dt = self._shopee_resolve_untimed_status(order, ordersn)
+            if not dt:
+                return False
         return order.with_context(omni_external_ref=ordersn)._omni_set_status(status, dt)
+
+    def _shopee_resolve_untimed_status(self, order, ordersn):
+        """Fetch a status and timestamp together before replacing a dated status."""
+        try:
+            detail = self.adapter.get_order_detail(ordersn)
+        except (RetryableJobError, ShopeeAPIError, ShopeeResponseFormatError, UserError,
+                requests.exceptions.RequestException) as ex:
+            self._omni_reraise_if_transient(ex)
+            reason = type(ex).__name__
+        else:
+            status = detail.get('order_status')
+            dt = self._shopee_format_status_time(detail.get('update_time'))
+            if isinstance(status, str) and status.strip() and dt:
+                return status, dt
+            reason = 'missing or invalid order_status/update_time'
+
+        _logger.warning('Shopee status fallback failed for sale order %s (%s)', order.id, reason)
+        self._omni_alert(
+            summary=self.env._('Shopee status could not be verified for order %s', order.name),
+            note=self.env._(
+                'The order status was kept. Check the current status in Shopee Seller Center.'
+            ),
+            key=f'shopee-status-detail-{order.id}',
+        )
+        return False, False
 
     def _shopee_export_tracking(self, pickings) -> bool:
         """Export tracking to Shopee for the pickings of a single sales order."""

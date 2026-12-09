@@ -2298,6 +2298,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid "Shopee status could not be verified for order %s"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/api/auth.py:0
 msgid "Shopee token refresh connection error: %(__name__)s"
 msgstr ""
@@ -2704,6 +2710,13 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/account_move.py:0
 msgid "The invoice must be posted to complete the VAT review."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"The order status was kept. Check the current status in Shopee Seller Center."
 msgstr ""
 
 #. module: omni_shopee

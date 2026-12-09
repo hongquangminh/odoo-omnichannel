@@ -686,6 +686,18 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         self.assertEqual(self.order.state, 'cancel')
         self.assertEqual(self.input_record._to_dict()['order_status'], 'CANCELLED')
 
+    def test_untimed_poll_does_not_fetch_order_detail_again(self):
+        previous = datetime(2000, 1, 2)
+        self.order.write({'omni_status_code': 'READY_TO_SHIP', 'omni_status_time': previous})
+        with patch.object(ShopeeAPIClient, 'get_order_detail', return_value={
+            'order_status': 'CANCELLED', 'update_time': datetime(2000, 1, 3),
+        }) as detail:
+            self._poll('CANCELLED')
+            detail.assert_not_called()
+        self.assertEqual(self.order.state, 'draft')
+        self.assertEqual(self.order.omni_status_code, 'READY_TO_SHIP')
+        self.assertEqual(self.order.omni_status_time, previous)
+
     def test_cancel_after_done_delivery_is_blocked_and_polling_continues(self):
         self.order.action_confirm()
         picking = self.order.picking_ids[:1]

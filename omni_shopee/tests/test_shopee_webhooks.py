@@ -10,11 +10,14 @@ import hashlib
 import hmac
 import json
 from unittest.mock import Mock, patch
+
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, TransactionCase
+
+from ..shopee_api import ShopeeAPIClient
 
 
 class TestShopeeWebhooks(TransactionCase):
@@ -366,15 +369,25 @@ class TestShopeeWebhooks(TransactionCase):
 
         order._omni_create_mapping(self.integration, 'CANCEL_SN_DONE')
 
-        self.integration._shopee_process_order_status_webhook('CANCEL_SN_DONE', 'CANCELLED')
-        self.assertNotEqual(order.state, 'cancel')
+        previous = datetime(2000, 1, 1)
+        current = datetime(2000, 1, 2)
+        order.write({'omni_status_code': 'COMPLETED', 'omni_status_time': previous})
+        with patch.object(ShopeeAPIClient, 'get_order_detail', return_value={
+            'order_status': 'CANCELLED', 'update_time': current,
+        }) as detail:
+            self.assertTrue(self.integration._shopee_process_order_status_webhook('CANCEL_SN_DONE', 'CANCELLED'))
+            detail.assert_called_once_with('CANCEL_SN_DONE')
+        self.assertEqual(order.omni_status_code, 'CANCELLED')
+        self.assertEqual(order.omni_status_time, current)
+        self.assertEqual(order.state, 'sale')
         self.assertEqual(picking.state, 'done')
 
         activities = self.env['mail.activity'].search([
             ('res_model', '=', 'sale.order'),
             ('res_id', '=', order.id),
+            ('omni_alert_key', '=', 'shopee_order_cancellation'),
         ])
-        self.assertTrue(len(activities) >= 1)
+        self.assertEqual(len(activities), 1)
 
     def test_13_code4_tracking_sync_updates_picking_and_order(self):
         """Verify Code 4 tracking push updates carrier_tracking_ref and omni_shopee_tracking_ref."""
