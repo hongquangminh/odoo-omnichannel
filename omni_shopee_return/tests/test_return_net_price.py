@@ -4,7 +4,8 @@
 from datetime import date
 from unittest.mock import patch
 
-from odoo import Command, fields
+from odoo import fields
+from odoo.fields import Command
 from odoo.tests import tagged
 
 from odoo.tools import mute_logger

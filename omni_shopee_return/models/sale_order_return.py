@@ -1,8 +1,9 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 """Minimum return order identity for the Odoo valuation gate."""
-from odoo import Command, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.fields import Command
 
 
 class SaleOrder(models.Model):
@@ -117,7 +118,7 @@ class SaleOrder(models.Model):
         for line in refund.invoice_line_ids.filtered(lambda line: line.display_type == "product"):
             sale_lines = line.sale_line_ids.omni_origin_line_id
             if sale_lines:
-                matching = source_lines.filtered(lambda item: item.sale_line_ids & sale_lines)[:1]
+                matching = source_lines.filtered(lambda item, target=sale_lines: item.sale_line_ids & target)[:1]
                 if matching and line.tax_ids != matching.tax_ids:
                     line.tax_ids = [Command.set(matching.tax_ids.ids)]
 
