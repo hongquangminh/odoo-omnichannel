@@ -1,7 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 """Minimum return order identity for the Odoo valuation gate."""
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import ValidationError
 
 
@@ -107,7 +107,19 @@ class SaleOrder(models.Model):
             origins = orders.mapped(lambda order: order._omni_return_origin_invoice())
             if len(origins) == 1:
                 invoice.omni_return_origin_invoice_id = origins
+                if origins.state == "posted":
+                    orders._omni_return_copy_origin_taxes(invoice, origins)
         return invoices
+
+    def _omni_return_copy_origin_taxes(self, refund, source):
+        """Use the posted invoice's taxes even if the return's date or taxes have changed."""
+        source_lines = source.invoice_line_ids.filtered(lambda line: line.display_type == "product")
+        for line in refund.invoice_line_ids.filtered(lambda line: line.display_type == "product"):
+            sale_lines = line.sale_line_ids.omni_origin_line_id
+            if sale_lines:
+                matching = source_lines.filtered(lambda item: item.sale_line_ids & sale_lines)[:1]
+                if matching and line.tax_ids != matching.tax_ids:
+                    line.tax_ids = [Command.set(matching.tax_ids.ids)]
 
     def action_view_omni_return_orders(self):
         """Open the return orders linked to this sale."""

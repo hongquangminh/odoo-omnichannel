@@ -1,8 +1,10 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,invalid-name,missing-function-docstring,duplicate-code
-"""Net-price assertions from XEDAP R/tests/test_return_net_price.py at 7c945c2, unchanged."""
+"""Net-price assertions for Shopee returns."""
+from datetime import date
 from unittest.mock import patch
 
+from odoo import Command, fields
 from odoo.tests import tagged
 
 from odoo.tools import mute_logger
@@ -71,6 +73,41 @@ class TestReturnNetPrice(ShopeeReturnCase):
                   'item': [{'item_id': item, 'model_id': model, 'amount': qty} for item, model, qty in items]}
         detail.update(extra)
         return detail
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_imported_item_discounts_and_free_gift_keep_their_own_value(self, mock_detail):
+        paid = self._product('PAID', '701-0')
+        retained = self._product('RETAINED', '702-0')
+        gift = self._product('GIFT', '703-0')
+        origin = self._origin('B8-ORDER', [(paid, 2, 100, 40), (retained, 1, 90, 10), (gift, 1, 50, 50)],
+                              voucher=30, tax=self.tax8)
+        for line, item in zip(origin.order_line, ['701-0', '701-0-discount', '702-0', '702-0-discount',
+                                                  '703-0', '703-0-discount']):
+            # The import names discounts with Shopee's listing title, which can differ from Odoo's product name.
+            line.write({'omni_external_id': item, 'name': 'Discount: Listing' if item.endswith('-discount')
+                        else 'Listing'})
+        mock_detail.return_value = self._detail('B8-ORDER', [('701', '0', 1), ('703', '0', 1)])
+        return_so = self.shopee_store._shopee_process_return('B8-RETURN')
+        self.assertEqual({line.product_id: line.price_unit for line in return_so.order_line}, {paid: 70, gift: 0})
+        self.assertEqual(return_so.amount_total, -70)
+
+    def test_credit_note_keeps_the_posted_invoice_tax_after_year_end(self):
+        product = self._product('YEAR-END', '704-0')
+        product.invoice_policy = 'order'
+        origin = self._origin('B8-VAT-ORDER', [(product, 2, 108, 0)], voucher=0, tax=self.tax8)
+        year = fields.Date.today().year
+        invoice = origin._create_invoices()
+        invoice.write({'journal_id': self.sale_journal.id, 'invoice_date': date(year, 12, 30)})
+        invoice.action_post()
+        return_so = self.make_return(origin, {origin.order_line: 1}, confirm=True)
+        return_so.order_line.tax_ids = [Command.clear()]
+        refund = return_so._create_invoices(final=True)
+        refund.invoice_date = date(year + 1, 1, 2)
+        refund.action_post()
+        self.assertEqual(refund.omni_return_origin_invoice_id, invoice)
+        self.assertEqual(refund.invoice_line_ids.tax_ids, self.tax8)
+        self.assertEqual(refund.amount_tax, 8)
+        self.assertEqual(refund.amount_total, 108)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
