@@ -72,7 +72,8 @@ class TestCheckOrmLoopSearch(unittest.TestCase):
 
             # Adding one more loop search must fail
             target.write_text(
-                FAIL_FIXTURE + "\n    def extra(self, xs):\n        while self.env['x'].search([]):\n            break\n",
+                FAIL_FIXTURE + "\n    def extra(self, xs):"
+                               "\n        while self.env['x'].search([]):\n            break\n",
                 encoding="utf-8",
             )
             self.assertEqual(
