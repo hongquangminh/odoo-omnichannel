@@ -126,6 +126,50 @@ class TestOmniOrderBuilder(OmniCase):
                 self.assertTrue(carrier.active)
                 self.assertFalse(carrier.env.su)
 
+    def test_sync_bot_import_contacts_are_company_scoped(self):
+        """The other company's user cannot find or read either imported contact."""
+        partner_model = self.env["res.partner"].with_user(self.shopee_bot)
+        store = self.store.with_user(self.shopee_bot)
+        parent = partner_model._omni_find_or_create_partner(store, {"id": "fixture-buyer", "name": "Imported buyer"})
+        delivery = partner_model._omni_find_or_create_partner(
+            store, {"street": "Fixture delivery address"}, parent_partner=parent, contact_type="delivery",
+        )
+
+        for partner in (parent, delivery):
+            with self.subTest(partner=partner.type):
+                self.assert_company_isolated(partner)
+                self.assertEqual(partner.company_id, store.company_id)
+        self.assertEqual(delivery.parent_id, parent)
+
+    def test_import_delivery_contact_checks_parent_company(self):
+        """Reject another company's parent and keep a shared parent usable by the store."""
+        partner_model = self.env["res.partner"]
+        delivery = {"street": "Fixture delivery address"}
+        other_parent = partner_model.create({"name": "Other company buyer", "company_id": self.company_b.id})
+        with self.assertRaises(AccessError):
+            partner_model._omni_find_or_create_partner(
+                self.store, delivery, parent_partner=other_parent, contact_type="delivery",
+            )
+
+        shared_parent = partner_model.create({"name": "Legacy shared buyer", "company_id": False})
+        child = partner_model._omni_find_or_create_partner(
+            self.store, delivery, parent_partner=shared_parent, contact_type="delivery",
+        )
+        self.assertEqual(child.parent_id, shared_parent)
+        self.assertEqual(child.company_id, self.company)
+        self.assertFalse(shared_parent.company_id)
+        self.assert_company_isolated(child)
+
+    def test_import_default_contact_is_company_scoped_and_reused(self):
+        """Use the same company-specific placeholder for successive anonymous orders."""
+        partner_model = self.env["res.partner"].with_user(self.shopee_bot)
+        store = self.store.with_user(self.shopee_bot)
+        self.env["res.partner"].create({"name": self.env._("Channel Customer"), "company_id": False})
+
+        default = partner_model._omni_find_or_create_partner(store, {})
+        self.assertEqual(default.company_id, self.company)
+        self.assertEqual(partner_model._omni_find_or_create_partner(store, {}), default)
+
     def test_sync_bot_reuses_existing_carrier(self):
         """A readable carrier is reused by either bot."""
         name = "Legacy ＳＰＸ carrier"

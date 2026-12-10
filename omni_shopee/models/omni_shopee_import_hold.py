@@ -290,32 +290,40 @@ class OmniShopeeImportHoldLine(models.Model):
     orders_since = fields.Date(string='L Date Used', readonly=True)
     order_count = fields.Integer(string='Orders in Window', readonly=True)
     outcome_summary = fields.Char(string='Result', readonly=True)
-    blocking_reason = fields.Text(string='Unresolved Reason', readonly=True)
+    blocking_reason = fields.Text(string='Unresolved Reason', readonly=True, groups='omni_core.group_omni_manager')
     resolved_at = fields.Datetime(string='Resolved at', readonly=True)
 
-    recovery_pass_id = fields.Char(readonly=True, copy=False)
-    recovery_chain_id = fields.Char(readonly=True, copy=False)
-    recovery_seq = fields.Integer(readonly=True, copy=False)
-    recovery_waiting = fields.Boolean(readonly=True, copy=False)
-    pin_orders_since = fields.Date(string='Recovery L', readonly=True)
-    pin_history_floor = fields.Date(string='Recovery API Limit', readonly=True)
+    recovery_pass_id = fields.Char(readonly=True, copy=False, groups='omni_core.group_omni_manager')
+    recovery_chain_id = fields.Char(readonly=True, copy=False, groups='omni_core.group_omni_manager')
+    recovery_seq = fields.Integer(readonly=True, copy=False, groups='omni_core.group_omni_manager')
+    recovery_waiting = fields.Boolean(readonly=True, copy=False, groups='omni_core.group_omni_manager')
+    pin_orders_since = fields.Date(
+        string='Recovery L', readonly=True, groups='omni_core.group_omni_manager',
+    )
+    pin_history_floor = fields.Date(
+        string='Recovery API Limit', readonly=True, groups='omni_core.group_omni_manager',
+    )
     recovery_phase = fields.Selection([
         ('cursor', 'Secondary Source: Cursor'),
         ('classify', 'Classify Candidates'),
         ('history', 'History Scan'),
         ('done', 'Done'),
     ], string='Recovery Step', readonly=True)
-    recovery_cursor_walk = fields.Integer(readonly=True)
-    recovery_cursor = fields.Char(readonly=True)
-    recovery_cursor_pages = fields.Integer(readonly=True)
-    recovery_scan_state = fields.Char(readonly=True, copy=False)
+    recovery_cursor_walk = fields.Integer(readonly=True, groups='omni_core.group_omni_manager')
+    recovery_cursor = fields.Char(readonly=True, groups='omni_core.group_omni_manager')
+    recovery_cursor_pages = fields.Integer(readonly=True, groups='omni_core.group_omni_manager')
+    recovery_scan_state = fields.Char(readonly=True, copy=False, groups='omni_core.group_omni_manager')
     recovery_list_calls = fields.Integer(string='List Calls Made', readonly=True)
     count_not_member = fields.Integer(string='Candidates Outside Window', readonly=True)
     count_newer = fields.Integer(string='Candidates Changed After Run', readonly=True)
-    recovery_pasted_sns = fields.Text(readonly=True)
-    history_error = fields.Char(string='History Scan Error', readonly=True)
-    cursor_error = fields.Char(string='Secondary Source Error (cursor)', readonly=True)
-    candidate_ids = fields.One2many('omni.shopee.import.hold.candidate', 'line_id', readonly=True)
+    recovery_pasted_sns = fields.Text(readonly=True, groups='omni_core.group_omni_manager')
+    history_error = fields.Char(string='History Scan Error', readonly=True, groups='omni_core.group_omni_manager')
+    cursor_error = fields.Char(
+        string='Secondary Source Error (cursor)', readonly=True, groups='omni_core.group_omni_manager',
+    )
+    candidate_ids = fields.One2many(
+        'omni.shopee.import.hold.candidate', 'line_id', readonly=True, groups='omni_core.group_omni_manager',
+    )
 
     _window_uniq = models.Constraint('UNIQUE(hold_id, lo, hi, order_status)', 'Duplicate dense window.')
 
@@ -697,11 +705,11 @@ class OmniShopeeImportHoldLine(models.Model):
             line.store_id._shopee_notify(
                 const.HOLD_TECH_ACTIVITY_TYPE, const.HOLD_TECH_ACTIVITY_SUMMARY,
                 _(
-                    'Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: %(reasons)s',
+                    'Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open "Recover Dense '
+                    'Windows" for details.',
                     lo=line.lo,
                     hi=line.hi,
                     status=line.order_status,
-                    reasons=' '.join(reasons),
                 ),
             )
             return

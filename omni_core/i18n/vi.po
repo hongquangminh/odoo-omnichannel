@@ -2355,6 +2355,12 @@ msgstr "Doanh thu bán hàng"
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/res_partner.py:0
+msgid "The parent contact and the store must belong to the same company."
+msgstr "Liên hệ cha và cửa hàng phải thuộc cùng một công ty."
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "The sales dashboard requires Omnichannel and Sales access."
 msgstr "Bạn cần có quyền truy cập Omnichannel và Bán hàng để xem bảng tổng quan bán hàng."

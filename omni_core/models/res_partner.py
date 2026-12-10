@@ -2,6 +2,7 @@
 # pylint: disable=abstract-method,protected-access,too-many-locals,too-many-branches,too-many-statements
 """Omnichannel extensions for res.partner customer resolution and unmasking."""
 from odoo import api, models
+from odoo.exceptions import AccessError
 
 
 class ResPartner(models.Model):
@@ -23,9 +24,20 @@ class ResPartner(models.Model):
     def _omni_create_import_partner(self, store, vals):
         # Sync bots can create sanitized import contacts without general Contact Creation access.
         store = store.with_env(self.env).sudo(False)
-        if store._omni_is_sync_bot():
+        sync_bot = store._omni_is_sync_bot()
+        if sync_bot:
             store.check_access("read")
-            contacts = self.sudo().with_context({}, allowed_company_ids=store.company_id.ids)
+        company = store.company_id
+        parent_id = vals.get("parent_id") or False
+        if parent_id:
+            parent = self.env["res.partner"].sudo(False).browse(parent_id)
+            parent.check_access("read")
+            parent_company = parent.company_id
+            if parent_company and parent_company != company:
+                raise AccessError(self.env._("The parent contact and the store must belong to the same company."))
+        vals = dict(vals, company_id=company.id, parent_id=parent_id)
+        if sync_bot:
+            contacts = self.sudo().with_context({}, allowed_company_ids=company.ids)
             return contacts.create(vals).with_env(self.env)
         return self.create(vals)
 
@@ -41,9 +53,11 @@ class ResPartner(models.Model):
         if not customer_data:
             if parent_partner:
                 return parent_partner
+            # Keep placeholders company-scoped too, since they can have customer delivery contacts.
             default_partner = self.search([
                 ("name", "=", self.env._("Channel Customer")),
-                ("company_id", "in", [store.company_id.id, False]),
+                ("company_id", "=", store.company_id.id),
+                ("parent_id", "=", False),
             ], limit=1)
             if not default_partner:
                 default_partner = self._omni_create_import_partner(store, {

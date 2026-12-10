@@ -1096,9 +1096,51 @@ class TestShopeeTask10Additional(OmniCase):
         with self.assertRaises(AccessError):
             line_model.with_user(self.user_a).create(dict(vals, order_status='READY_TO_SHIP'))
         with self.assertRaises(AccessError):
-            line.write({'blocking_reason': 'Disallowed update'})
+            line.write({'state': 'resolved'})
         with self.assertRaises(AccessError):
             line.unlink()
+
+    def test_hold_line_recovery_details_are_manager_only(self):
+        """Basic window data and counts are readable without exposing recovery diagnostics."""
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_hold_details',
+        })
+        diagnostics = {
+            'history_error': 'History error for fixture-order',
+            'cursor_error': 'Cursor error for fixture-order',
+            'recovery_cursor': 'fixture-cursor',
+            'recovery_scan_state': 'fixture-checkpoint',
+            'recovery_pasted_sns': 'fixture-order',
+            'candidate_ids': [fields.Command.create({
+                'pass_id': 'fixture-pass', 'order_sn': 'fixture-order', 'outcome': 'missing_detail',
+            })],
+        }
+        line = self.env['omni.shopee.import.hold.line'].create(dict(
+            diagnostics, hold_id=hold.id, lo=100, hi=100, order_status='PROCESSED',
+            recovery_phase='done', recovery_pass_id='fixture-pass',
+        ))
+        line._shopee_recovery_evaluate()
+        protected_fields = ['blocking_reason', *diagnostics]
+        ordinary_line = line.with_user(self.user_a)
+        result = ordinary_line.read()[0]
+        self.assertEqual((result['order_status'], result['state'], result['order_count']), ('PROCESSED', 'open', 0))
+        self.assertTrue(result['outcome_summary'])
+        manager_result = line.with_user(self.manager_a).read(protected_fields)[0]
+        self.assertIn('fixture-order (missing_detail)', manager_result['blocking_reason'])
+        self.assertEqual(manager_result['candidate_ids'], line.candidate_ids.ids)
+        for field in protected_fields:
+            with self.subTest(field=field):
+                self.assertNotIn(field, result)
+                with self.assertRaises(AccessError):
+                    ordinary_line.read([field])
+        activity = self.env['mail.activity'].search([
+            ('res_model', '=', 'omni.store'),
+            ('res_id', '=', self.integration.id),
+            ('activity_type_id', '=', self.env.ref(const.HOLD_TECH_ACTIVITY_TYPE).id),
+        ])
+        self.assertIn('Recover Dense Windows', activity.note)
+        self.assertNotIn('fixture-order', activity.note)
 
     def test_company_isolation_hold_and_lines(self):
         """assert_company_isolated for omni.shopee.import.hold and omni.shopee.import.hold.line."""
@@ -1267,6 +1309,8 @@ class TestShopeeTask10Additional(OmniCase):
         self.assertEqual(record.order_id.create_uid, self.user_a)
         self.assertEqual(record.order_id.partner_id.name, 'buyer')
         self.assertEqual(record.order_id.partner_id.create_uid, self.user_a)
+        self.assertEqual(record.order_id.partner_id.company_id, self.integration.company_id)
+        self.assert_company_isolated(record.order_id.partner_id)
         self.assertEqual(record.order_id.carrier_id.name, carrier_name)
         self.assertEqual(record.order_id.carrier_id.company_id, self.integration.company_id)
 
