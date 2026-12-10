@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "rules": [
+    "orm-n-plus-one"
+  ],
+  "scopes": [],
+  "files_scanned": 358,
+  "total": 13,
+  "counts": {
+    "omni_core/models/omni_store.py::orm-n-plus-one": 2,
+    "omni_core/models/omni_store_inventory.py::orm-n-plus-one": 2,
+    "omni_mrp/models/product_product.py::orm-n-plus-one": 1,
+    "omni_shopee/models/omni_store.py::orm-n-plus-one": 1,
+    "omni_shopee/models/omni_store_product.py::orm-n-plus-one": 4,
+    "omni_shopee/models/omni_store_tax_map.py::orm-n-plus-one": 1,
+    "omni_shopee_return/models/res_company.py::orm-n-plus-one": 1,
+    "omni_shopee_wallet/models/omni_store_wallet.py::orm-n-plus-one": 1
+  }
+}
