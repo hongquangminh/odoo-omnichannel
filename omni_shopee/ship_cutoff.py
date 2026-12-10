@@ -23,6 +23,25 @@ def as_epoch(value):
     return int(value) if value > 0 else 0
 
 
+def creation_epoch(detail):
+    """Shopee sends whole epoch seconds, with a date representable by Odoo."""
+    value = detail.get('create_time')
+    # Upper bound is 9999-12-31 23:59:59 UTC, the last second Python can represent.
+    if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 253402300799:
+        return value
+    return 0
+
+
+def decide_creation(detail, cutoff_ts):
+    """Classify creation time, independently of order updates and release dates."""
+    created = creation_epoch(detail)
+    if not created:
+        return Decision(False, 'unknown_create_time', 'pending_review')
+    if created < cutoff_ts:
+        return Decision(False, 'before_cutover', 'cutover_legacy')
+    return KEEP
+
+
 def decide(detail, cutoff_ts):
     """Keep or skip an order that is not in Odoo and has no row locked by accounting.
 

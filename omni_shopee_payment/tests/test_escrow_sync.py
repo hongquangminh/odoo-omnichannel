@@ -6,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from odoo import fields
+from odoo.exceptions import ValidationError
 from odoo.tools import mute_logger
 
 # pylint: disable=import-error,no-name-in-module
@@ -13,6 +14,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
+from odoo.addons.omni_shopee.tests.ship_cutoff_common import B5_CUTOFF_UTC, B5_LOCAL_DAY, B5_PREVIOUS_DAY
 
 from .common import ShopeePaymentCase
 
@@ -153,3 +155,97 @@ class TestEscrowSync(ShopeePaymentCase):
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=transient), \
              self.assertRaises(Exception):
             self.shopee_store._shopee_sync_escrow('NOPE2')
+
+
+class TestEscrowCutover(ShopeePaymentCase):
+    """Reuse the payment fixtures so a rejected release cannot create accounting records."""
+
+    def setUp(self):
+        super().setUp()
+        self.shopee_store.write({
+            'orders_cut_off_datetime': B5_CUTOFF_UTC,
+            'shopee_escrow_start_date': B5_LOCAL_DAY,
+        })
+
+    def test_discovery_batches_details_and_queues_only_in_scope(self):
+        """Classify a three-order batch before requesting any escrow details."""
+        before, boundary, after = 'B5-OLD-RELEASE', 'B5-AT-RELEASE', 'B5-NEW-RELEASE'
+        details = [{'order_sn': sn, 'create_time': ts}
+                   for sn, ts in zip((before, boundary, after), (1798736399, 1798736400, 1798736401))]
+        items = [{'order_sn': detail['order_sn'], 'escrow_release_time': 1798736410} for detail in details]
+        with patch.object(ShopeeAPIClient, '_fetch_order_details', return_value=details) as detail_api, \
+             patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as escrow_api:
+            self.assertTrue(self.shopee_store._shopee_enqueue_escrows(items))
+            self.assertFalse(self.shopee_store._shopee_sync_escrow(before))
+            detail_api.assert_called_once_with(sorted((before, boundary, after)))
+            escrow_api.assert_not_called()
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
+        self.assertCountEqual(jobs.mapped('identity_key'),
+                              [f'shopee_escrow:{self.shopee_store.id}:{sn}' for sn in (boundary, after)])
+        self.assertFalse(self.escrow(before))
+        self.assertEqual(self._skipped(before).reason, 'before_cutover')
+
+    def _skipped(self, sn):
+        return self.env['omni.shopee.order.skipped'].search([
+            ('store_id', '=', self.shopee_store.id), ('order_sn', '=', sn)])
+
+    def test_queued_legacy_release_without_prior_skip_creates_no_documents(self):
+        """Protect the sync job even when the legacy audit row is absent."""
+        sn = 'B5-OLD-QUEUED'
+        store = self.shopee_store
+        domain = [('company_id', '=', store.company_id.id)]
+        moves = self.env['account.move'].search_count(domain)
+        payments = self.env['account.payment'].search_count(domain)
+        with patch.object(ShopeeAPIClient, '_fetch_order_details',
+                          return_value=[{'order_sn': sn, 'create_time': 1798736399}]), \
+             patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as escrow_api:
+            self.assertFalse(store._shopee_sync_escrow(sn))
+            escrow_api.assert_not_called()
+        self.assertEqual(self._skipped(sn).reason, 'before_cutover')
+        self.assertFalse(self.escrow(sn))
+        self.assertEqual(self.env['account.move'].search_count(domain), moves)
+        self.assertEqual(self.env['account.payment'].search_count(domain), payments)
+
+    def test_unknown_release_does_not_queue_and_existing_job_retries(self):
+        """Retain the release for retry when its order details are missing."""
+        store = self.shopee_store
+        sn = 'B5-UNKNOWN-RELEASE'
+        with patch.object(ShopeeAPIClient, '_fetch_order_details', return_value=[]), \
+             patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as escrow_api:
+            self.assertFalse(store._shopee_enqueue_escrows([{'order_sn': sn, 'escrow_release_time': 1798736410}]))
+            self.assertEqual(self._skipped(sn).reason, 'unknown_create_time')
+            with self.assertRaises(RetryableJobError):
+                store.with_context(job_uuid='b5-retry')._shopee_sync_escrow(sn)
+            escrow_api.assert_not_called()
+        self.assertFalse(self.escrow(sn))
+        self.assertFalse(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{store.id}:{sn}'),
+        ]))
+
+    def test_transient_detail_failure_is_a_retryable_job(self):
+        """A temporary Shopee error never turns into a no-order settlement."""
+        sn = 'B5-DETAIL-RETRY'
+        with patch.object(ShopeeAPIClient, '_fetch_order_details',
+                          side_effect=ShopeeAPIError('get_order_detail', 'error_server', 'Synthetic error')), \
+             self.assertRaises(RetryableJobError):
+            self.shopee_store.with_context(job_uuid='b5-retry')._shopee_sync_escrow(sn)
+        self.assertFalse(self.escrow(sn))
+
+    def test_boundary_release_is_reopened_when_order_arrives(self):
+        """Retain the existing accounting pipeline for in-scope releases that arrive first."""
+        sn = 'B5-ESCROW-AT'
+        detail = {'order_sn': sn, 'order_income': {'escrow_amount': 11}}
+        with patch.object(ShopeeAPIClient, '_fetch_order_details',
+                          return_value=[{'order_sn': sn, 'create_time': 1798736400}]):
+            escrow = self.sync(sn, detail=detail)
+        self.assertEqual((escrow.state, escrow.skip_reason), ('skipped', 'no_order'))
+        order = self.make_order(sn, 11)
+        with patch.object(ShopeeAPIClient, '_fetch_order_details') as order_api:
+            self.sync(sn, detail=detail)
+            order_api.assert_not_called()
+        self.assertEqual((escrow.state, escrow.order_id), ('ready', order))
+
+    def test_escrow_start_date_uses_local_day(self):
+        """Validate the escrow start in the shop timezone."""
+        with self.assertRaises(ValidationError):
+            self.shopee_store.shopee_escrow_start_date = B5_PREVIOUS_DAY

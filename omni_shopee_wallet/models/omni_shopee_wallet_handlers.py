@@ -4,6 +4,7 @@
 """What each wallet transaction type does. Every document is created, posted and reconciled with the rights of the
 user who runs the job: only the booking record and the transaction itself (read-only for users) are written by the
 wallet's own narrow ``sudo()``."""
+from datetime import timedelta
 import logging
 
 from odoo import models
@@ -68,6 +69,13 @@ class OmniShopeeWalletTransaction(models.Model):
                             'review_reason': False, **(extra or {})})
         return booking
 
+    def _shopee_wait_for_cutover_order(self, order, cutoff):
+        if cutoff and not order:
+            self._wait_or_review('scope_unknown', self.env._(
+                'The wallet transaction has no matching Shopee order in Odoo.'))
+            return True
+        return False
+
     # -- escrow transactions -----------------------------------------------------------------------------
     def _handle_escrow(self):
         """ESCROW_VERIFIED_ADD/MINUS: matched to the escrow payment; booked only to the suspense account."""
@@ -75,19 +83,25 @@ class OmniShopeeWalletTransaction(models.Model):
         lock = self._lock_chain(escrow)
         if self.state != 'new':
             return
+        cutoff = self.store_id._shopee_wallet_settings()['order_cutoff']
+        if cutoff and self._shopee_wait_for_cutover_order(self._rr_order(escrow), cutoff):
+            return
         if not escrow:
             self._wait_or_review('no_escrow', self.env._('The escrow of order %s is not available yet.',
                                                          self.order_sn))
         elif escrow.state == 'posted':
             self._match_escrow(escrow)
         elif escrow.state == 'skipped' and (escrow.skip_reason == 'cancelled_empty' or (
-                escrow.skip_reason == 'no_order' and self._wait_expired())):
+                not cutoff and escrow.skip_reason == 'no_order' and self._wait_expired())):
             problem = self._wallet_config_problem()
             if problem:
                 self._to_review('config', problem)
             else:
                 self._book_suspense(lock, escrow)
         elif escrow.state == 'skipped' and escrow.skip_reason == 'no_order':
+            if cutoff:
+                self._wait_or_review('no_escrow', self.env._('The escrow of order %s is not available yet.',
+                                                             self.order_sn))
             return  # the escrow is reopened when the order is imported
         elif escrow.state == 'skipped':
             self._to_review('escrow_review', self.env._(
@@ -144,9 +158,10 @@ class OmniShopeeWalletTransaction(models.Model):
         # sudo: same reason, read-only lookup of the mapped order.
         return self.env['sale.order'].sudo()._omni_from_external(self.store_id, self.order_sn, raise_error=False)
 
-    def _open_refunds(self, escrow):
+    def _open_refunds(self, escrow, order=None):
         """Open posted credit notes of the order, including those of its return orders."""
-        order = self._rr_order(escrow)
+        if order is None:
+            order = self._rr_order(escrow)
         # Back to the caller's env before any read, post or reconcile: nothing downstream may run as superuser.
         moves = (order.invoice_ids | order.omni_return_order_ids.invoice_ids).with_env(self.env)
         refunds = moves.filtered(lambda move: move.move_type == 'out_refund' and move.state == 'posted')
@@ -160,7 +175,10 @@ class OmniShopeeWalletTransaction(models.Model):
         self._lock_chain(escrow)
         if self.state != 'new':
             return
-        refunds = self._open_refunds(escrow)
+        order = self._rr_order(escrow)
+        if self._shopee_wait_for_cutover_order(order, self.store_id._shopee_wallet_settings()['order_cutoff']):
+            return
+        refunds = self._open_refunds(escrow, order=order)
         if not refunds:
             self._wait_or_review('credit_note', self.env._('Order %s has no open credit note yet.', self.order_sn))
             return
@@ -184,8 +202,8 @@ class OmniShopeeWalletTransaction(models.Model):
         problem = self._wallet_config_problem()
         if problem:
             self._to_review('config', problem)
-            return
-        self._close_credit_note(refunds, escrow, 0.0, 'credit_note')
+        else:
+            self._close_credit_note(refunds, escrow, 0.0, 'credit_note')
 
     def _close_credit_note(self, refund, escrow, write_off, kind):
         """Outbound payment of the wallet amount to the credit note's customer, reconciled with it; ``write_off``
@@ -236,21 +254,23 @@ class OmniShopeeWalletTransaction(models.Model):
     # -- wallet-level fees and credits -------------------------------------------------------------------
     def _handle_entry(self):
         """FSF, positive adjustment and return compensation: an entry on the type's account (clearing by default).
-        The order SN from Shopee's free text is a reference only: a missing or ambiguous code never stops the
-        booking. The code is resolved before the order lock is taken, so the lock is on the code the order lookup
+        When cutover applies, the order must be in this store's Odoo database. The code is resolved before the
+        order lock is taken, so the lock is on the code the order lookup
         (and the order import, ``_omni_create_mapping``) uses, also when it comes from the free text only."""
         ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
         self._lock_chain(order_sn=ref_sn)
         if self.state != 'new':
             return
-        problem = self._wallet_config_problem()
-        if problem:
-            self._to_review('config', problem)
-            return
         order = self.env['sale.order']
         if ref_sn:
             # sudo: accountants may not read sale orders; only the id of the mapped order is kept.
             order = order.sudo()._omni_from_external(self.store_id, ref_sn, raise_error=False)
+        if self._shopee_wait_for_cutover_order(order, self.store_id._shopee_wallet_settings()['order_cutoff']):
+            return
+        problem = self._wallet_config_problem()
+        if problem:
+            self._to_review('config', problem)
+            return
         label = ' - '.join(part for part in (ref_sn, self.description or self.reason or self.transaction_type)
                            if part)
         move = self._post_wallet_entry(
@@ -289,17 +309,33 @@ class OmniShopeeWalletTransaction(models.Model):
                             self.id)
 
     # -- withdrawals -------------------------------------------------------------------------------------
+    def _shopee_withdrawal_may_include_old_funds(self):
+        """Keep the opening balance and any unclassified incoming amounts in scope for review."""
+        opening = self.store_id._shopee_wallet_state().opening_balance
+        if self.currency_id.compare_amounts(opening, 0.0) > 0:
+            return True
+        return bool(self.search_count([
+            ('store_id', '=', self.store_id.id), ('pre_start', '=', False), ('amount', '>', 0),
+            '|', ('create_time', '<', self.create_time),
+            '&', ('create_time', '=', self.create_time), ('sequence_key', '<', self.sequence_key),
+            '|', ('state', 'not in', ('booked', 'matched')), ('order_id', '=', False),
+        ], limit=1))
+
     def _handle_withdrawal_created(self):
         """Dr Liquidity Transfer / Cr wallet for ``|amount|``; the bank side is reconciled by the accountant with
         Odoo's internal transfer reconciliation. An optional fee line only when enabled."""
         self._lock_tx()
         if self.state != 'new':
             return
+        settings = self.store_id._shopee_wallet_settings()
+        if settings['order_cutoff'] and self._shopee_withdrawal_may_include_old_funds():
+            self._to_review('withdrawal_mixed', self.env._(
+                'Review this withdrawal manually because it may include funds from before the order cutoff.'))
+            return
         problem = self._wallet_config_problem()
         if problem:
             self._to_review('config', problem)
             return
-        settings = self.store_id._shopee_wallet_settings()
         transfer = settings['transfer_account']
         ref = self.withdrawal_id or self.transaction_id
         label = self.env._('Shopee wallet withdrawal %s', ref)
@@ -321,6 +357,12 @@ class OmniShopeeWalletTransaction(models.Model):
         if self.state != 'new':
             return
         if not created:
+            cutoff = self.store_id._shopee_wallet_settings()['order_cutoff']
+            if cutoff and self.withdrawal_id:
+                cutoff_day = self.store_id._shopee_local_date(cutoff)
+                if cutoff_day <= self.local_date < cutoff_day + timedelta(days=14):
+                    self._wallet_write({'state': 'skipped', 'skip_reason': 'no_action'})
+                    return
             self._to_review('other', self.env._('The transaction that created withdrawal %s was not found.',
                                                 self.withdrawal_id or '-'))
             return

@@ -387,6 +387,8 @@ class OmniStore(models.Model):
         name = str(order.get('id') or order.get('order_sn') or order.get('name') or order.get('code') or '')
         if not name:
             return super()._omni_create_input_record(order)
+        if self._shopee_cutover_gate(order, name):
+            return self.env['omni.input.record']
 
         existing = self.env['omni.input.record'].search([
             ('store_id', '=', self.id),
@@ -671,6 +673,17 @@ class OmniStore(models.Model):
                     message_type='notification',
                 )
 
+    def _omni_import_order_if_eligible(self, code, status, date_order=None, *, order_detail=None):
+        if (self.channel == 'shopee' and self.orders_cut_off_datetime
+                and (order_detail is not None
+                     or (self.is_order_import_enabled and self._omni_is_importable_status(status)))):
+            detail = self.adapter.get_order_detail(code) if order_detail is None else order_detail
+            reason = self._shopee_cutover_gate(detail, str(code))
+            if reason:
+                return 'rejected', self.env['omni.input.record'], reason
+            date_order = None  # only the raw Shopee timestamp determines eligibility
+        return super()._omni_import_order_if_eligible(code, status, date_order)
+
     def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None, *, allow_detail_fallback=True):
         """Process incoming order status webhook notification from Shopee."""
         self.ensure_one()
@@ -694,13 +707,8 @@ class OmniStore(models.Model):
         if not order:
             if not self.is_order_import_enabled or not self._omni_is_importable_status(status):
                 return False
-            date_order = None
-            if self.orders_cut_off_datetime:
-                create_time = self.adapter.get_order_detail(ordersn).get('create_time')
-                if create_time:
-                    date_order = self._shopee_format_status_time(create_time)
             # Preserve webhook acknowledgement regardless of the import eligibility outcome.
-            self._omni_import_order_if_eligible(ordersn, status, date_order)
+            self._omni_import_order_if_eligible(ordersn, status)
             return False
 
         if not order.omni_store_id:

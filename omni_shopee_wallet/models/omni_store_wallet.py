@@ -45,6 +45,7 @@ class OmniStoreWallet(models.Model):
             'company': company.with_env(self.env),
             'sync_enabled': store.shopee_wallet_sync_enabled,
             'start_date': store.shopee_wallet_start_date,
+            'order_cutoff': store.orders_cut_off_datetime,
             'wait_days': store.shopee_wallet_wait_days,
             'bank_journal': store.shopee_wallet_bank_journal_id.with_env(self.env),
             'suspense_account': store.shopee_wallet_suspense_account_id.with_env(self.env),
@@ -67,7 +68,13 @@ class OmniStoreWallet(models.Model):
     def _shopee_wallet_start_utc(self):
         """Naive UTC of 00:00 of the start date in the shop timezone: the opening cut."""
         self.ensure_one()
-        return self._shopee_day_start_utc(self._shopee_wallet_settings()['start_date'])
+        settings = self._shopee_wallet_settings()
+        start = self._shopee_day_start_utc(settings['start_date'])
+        return max(start, settings['order_cutoff'] or start)
+
+    @api.constrains('orders_cut_off_datetime', 'shop_tz', 'shopee_wallet_start_date', 'channel')
+    def _check_shopee_wallet_cutover_start(self):
+        self._shopee_check_cutover_start('shopee_wallet_start_date')
 
     def _shopee_wallet_type_account(self, transaction_type):
         self.ensure_one()

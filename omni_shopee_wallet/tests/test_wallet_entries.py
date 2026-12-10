@@ -2,8 +2,16 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
 """Wallet entries booked against clearing accounts, and the two withdrawal rows."""
 import copy
+from unittest.mock import patch
 
-from ..const import T_ADJ_CENTER, T_FSF, T_WD_COMPLETED
+from odoo.exceptions import ValidationError
+
+# pylint: disable-next=import-error,no-name-in-module
+from odoo.addons.omni_shopee.tests.ship_cutoff_common import (
+    B5_CUTOFF_TS, B5_CUTOFF_UTC, B5_LOCAL_DAY, B5_PREVIOUS_DAY,
+)
+
+from ..const import ENTRY_TYPES, ESCROW_TYPES, T_ADJ_CENTER, T_ESCROW_ADD, T_FSF, T_RR, T_WD_COMPLETED, T_WD_CREATED
 from ..wallet_normalizer import normalize_wallet_tx
 from .common import RELEASE_TS, ShopeeWalletCase
 from .wallet_fixtures import WALLET_SAMPLES, WITHDRAWAL_PAIR
@@ -104,3 +112,105 @@ class TestWalletEntries(ShopeeWalletCase):
         self.assertEqual((tx.transaction_type, tx.amount), (T_WD_COMPLETED, 0))
         tx._process_one()
         self.assertEqual((tx.state, tx.skip_reason), ('to_review', False))
+
+
+class TestWalletCutover(ShopeeWalletCase):
+    """The initial ledger keeps old balances visible without booking them."""
+
+    def setUp(self):
+        """Start both ledgers at the Vietnam midnight boundary."""
+        super().setUp()
+        self.shopee_store.write({
+            'orders_cut_off_datetime': B5_CUTOFF_UTC,
+            'shopee_escrow_start_date': B5_LOCAL_DAY,
+            'shopee_wallet_start_date': B5_LOCAL_DAY,
+        })
+
+    def test_start_date_before_local_cutoff_is_rejected(self):
+        """Prevent a wallet start date before the shop-local cutoff."""
+        with self.assertRaises(ValidationError):
+            self.shopee_store.shopee_wallet_start_date = B5_PREVIOUS_DAY
+
+    def test_wallet_boundary_and_continuous_chain(self):
+        """Preserve the opening anchor and later balances across a reviewed row."""
+        raw = [
+            self.raw_tx(T_ESCROW_ADD, 30, ts=B5_CUTOFF_TS - 1, balance=100),
+            self.raw_tx(T_ESCROW_ADD, 10, ts=B5_CUTOFF_TS, balance=110, order_sn='B5-WALLET-LEGACY'),
+            self.raw_tx(T_FSF, -5, ts=B5_CUTOFF_TS + 1, balance=105),
+        ]
+        items = [normalize_wallet_tx(row) for row in raw]
+        store = self.shopee_store
+        self.assertTrue(store._shopee_wallet_store_slice(self.wallet_state, items, B5_CUTOFF_TS, B5_CUTOFF_TS + 60))
+        pre, boundary, later = self.Tx.search(
+            [('store_id', '=', store.id)], order='create_time, sequence_key')
+        self.assertEqual((pre.state, pre.skip_reason, pre.local_date), ('skipped', 'pre_start', B5_PREVIOUS_DAY))
+        self.assertEqual((boundary.state, boundary.local_date, later.state), ('new', B5_LOCAL_DAY, 'new'))
+        with patch.object(type(boundary), '_wait_expired', return_value=True):
+            boundary.with_user(self.accountant)._shopee_wallet_process()
+        self.assertEqual((boundary.state, boundary.review_kind, boundary.current_balance),
+                         ('to_review', 'scope_unknown', 110))
+        self.assertEqual((later.current_balance, self.wallet_state.opening_balance), (105, 100))
+        self.assertTrue(store._shopee_wallet_store_slice(self.wallet_state, items, B5_CUTOFF_TS, B5_CUTOFF_TS + 120))
+        self.assertEqual(self.Tx.search_count([('store_id', '=', store.id)]), 3)
+
+    def test_missing_order_cannot_create_postings_after_wait(self):
+        """Check all order-linked types with legacy, missing and blank references."""
+        store = self.shopee_store
+        model_names = ('account.move', 'account.payment', 'omni.shopee.wallet.booking')
+        counts = {name: self.env[name].search_count([]) for name in model_names}
+        old_sn = 'B5-WALLET-OLD'
+        store._shopee_cutover_gate({'create_time': B5_CUTOFF_TS - 1}, old_sn)
+        self.env['omni.shopee.escrow'].create({
+            'store_id': store.id, 'order_sn': old_sn, 'state': 'skipped', 'skip_reason': 'no_order',
+        })
+        for ttype in sorted(set(ESCROW_TYPES) | set(ENTRY_TYPES) | {T_RR}):
+            for sn in (old_sn, 'B5-NO-MAPPING', ''):
+                with self.subTest(ttype=ttype, order_sn=sn):
+                    tx = self.make_tx(ttype, 11, ts=B5_CUTOFF_TS, order_sn=sn)
+                    with patch.object(type(tx), '_wait_expired', return_value=False):
+                        tx.with_user(self.accountant)._shopee_wallet_process()
+                    self.assertEqual(tx.state, 'new')
+                    with patch.object(type(tx), '_wait_expired', return_value=True):
+                        tx.with_user(self.accountant)._shopee_wallet_process()
+                    self.assertEqual((tx.state, tx.review_kind), ('to_review', 'scope_unknown'))
+                    self.assertFalse(tx.suspense or tx.booking_ids)
+        self.assertEqual({name: self.env[name].search_count([]) for name in model_names}, counts)
+
+    def test_entry_for_a_mapped_order_posts(self):
+        """A mapped sale still permits automatic booking."""
+        sn = 'B5-WALLET-MAPPED'
+        order = self.make_order(sn, 100)
+        tx = self.make_tx(T_FSF, -11, ts=B5_CUTOFF_TS, order_sn=sn)
+        tx.with_user(self.accountant)._shopee_wallet_process()
+        self.assertEqual((tx.state, tx.order_id, tx.booking_id.move_id.state), ('booked', order, 'posted'))
+
+    def test_opening_legacy_funds_require_withdrawal_review(self):
+        """A positive opening balance can contribute to any withdrawal."""
+        for balance in (-1, 0, 49, 50, 51):
+            with self.subTest(balance=balance):
+                self.init_opening(balance)
+                tx = self.make_tx(T_WD_CREATED, -50, ts=B5_CUTOFF_TS)
+                tx.with_user(self.accountant)._shopee_wallet_process()
+                if balance <= 0:
+                    self.assertEqual(tx.booking_id.move_id.state, 'posted')
+                else:
+                    self.assertEqual((tx.state, tx.review_kind), ('to_review', 'withdrawal_mixed'))
+                    self.assertFalse(tx.booking_ids)
+
+    def test_unknown_positive_funds_require_review_even_with_zero_opening(self):
+        """An unclassified credit can contribute legacy funds."""
+        self.init_opening()
+        self.make_tx(T_ESCROW_ADD, 11, ts=B5_CUTOFF_TS, order_sn='B5-UNKNOWN-CREDIT')
+        tx = self.make_tx(T_WD_CREATED, -10, ts=B5_CUTOFF_TS)
+        tx.with_user(self.accountant)._shopee_wallet_process()
+        self.assertEqual((tx.state, tx.review_kind), ('to_review', 'withdrawal_mixed'))
+        self.assertFalse(tx.booking_ids)
+
+    def test_unmatched_withdrawal_completion_before_and_after_grace_period(self):
+        """Retain the no-entry completion within the opening grace period."""
+        day = 24 * 60 * 60
+        for offset, state in ((0, 'skipped'), (14 * day, 'to_review')):
+            tx = self.make_tx(T_WD_COMPLETED, 0, ts=B5_CUTOFF_TS + offset, withdrawal_id=7)
+            tx.with_user(self.accountant)._shopee_wallet_process()
+            self.assertEqual(tx.state, state)
+            self.assertFalse(tx.booking_ids)

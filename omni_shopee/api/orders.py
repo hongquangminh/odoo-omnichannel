@@ -11,6 +11,7 @@ from .. import const
 from .. import order_sweep
 from ..exceptions import DenseWindowError, ShopeeResponseFormatError, raise_transient_error
 from ..order_parser import ShopeeOrderParser
+from ..ship_cutoff import creation_epoch
 
 _SECONDS_PER_DAY = 24 * 60 * 60
 
@@ -124,6 +125,8 @@ class OrdersMixin:
 
     def _orders_data_for(self, sns, t0):
         by_sn = self._details_or_retry(sns) if sns else {}
+        rows = (self.store._shopee_lookup_skipped_rows(sns)  # pylint: disable=protected-access
+                if getattr(self.store, 'orders_cut_off_datetime', False) else None)
         orders_data = []
         for sn in sns:
             detail = by_sn[sn]
@@ -131,7 +134,7 @@ class OrdersMixin:
                 continue
             if detail.get('order_status') not in const.ORDER_STATUSES_TO_SYNC:
                 continue
-            orders_data.append(self.order_data_from_detail(detail, t0))
+            orders_data.append(self.order_data_from_detail(detail, t0, skipped_rows=rows))
         return orders_data
 
     # pylint: disable-next=too-many-branches
@@ -225,18 +228,7 @@ class OrdersMixin:
         details = self._fetch_order_details([str(order_id)])
         if not details:
             return {}
-        detail = details[0]
-        self._attach_order_escrow(detail, str(order_id))
-        update_ts = detail.get('update_time') or int(time.time())
-        create_ts = detail.get('create_time') or update_ts
-        updated_at_str = datetime.fromtimestamp(update_ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
-        created_at_str = datetime.fromtimestamp(create_ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
-        return {
-            'id': str(order_id),
-            'data': detail,
-            'updated_at': updated_at_str,
-            'created_at': created_at_str,
-        }
+        return self.order_data_from_detail(details[0], None)
 
     def parse_order(self, raw: dict) -> dict:
         """Convert Shopee order details into the Omnichannel order contract."""
@@ -245,6 +237,9 @@ class OrdersMixin:
             data = raw.raw_data
         elif isinstance(raw, dict) and 'data' in raw and isinstance(raw['data'], dict):
             data = raw['data']
+        if getattr(self.store, 'orders_cut_off_datetime', False) and not creation_epoch(data):
+            # The import gate may let an operator approve an unknown timestamp after review.
+            data = dict(data, create_time=False)
         parser = ShopeeOrderParser(data, settings=self._settings, env=self._bound_env())
         return parser.parse()
 
@@ -275,12 +270,16 @@ class OrdersMixin:
         """Return whether the active window is held for review."""
         return self._run_held
 
-    def order_data_from_detail(self, detail, t0):
+    def order_data_from_detail(self, detail, t0, *, skipped_rows=None):
         """Prepare an order for import from its detail and escrow data."""
         sn = detail.get('order_sn')
-        self._attach_order_escrow(detail, sn)
+        cutoff = getattr(self.store, 'orders_cut_off_datetime', False)
+        if not cutoff or not self.store._shopee_cutover_gate(  # pylint: disable=protected-access
+                detail, sn, rows=skipped_rows, log_skip=False):
+            self._attach_order_escrow(detail, sn)
         update_ts = detail.get('update_time') or t0 or int(time.time())
-        create_ts = detail.get('create_time') or update_ts
+        create_ts = creation_epoch(detail) if cutoff else detail.get('create_time')
+        create_ts = create_ts or update_ts
         return {
             'id': sn,
             'data': detail,

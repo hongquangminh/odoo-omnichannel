@@ -185,10 +185,47 @@ class OmniStorePayment(models.Model):
         }
         return [label for key, label in required.items() if not settings[key]]
 
+    @api.constrains('orders_cut_off_datetime', 'shop_tz', 'shopee_escrow_start_date', 'channel')
+    def _check_shopee_escrow_cutover_start(self):
+        self._shopee_check_cutover_start('shopee_escrow_start_date')
+
+    def _shopee_escrow_cutover_reasons(self, order_sns):
+        """Batch-classify releases whose sales orders have not yet been mapped locally."""
+        if self.channel != 'shopee' or not self.orders_cut_off_datetime or not order_sns:
+            return {}
+        rows = self._shopee_lookup_skipped_rows(order_sns)
+        legacy = {sn for sn, row in rows.items() if row.state == 'cutover_legacy'}
+        mapping = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.id), ('res_model', '=', 'sale.order'), ('code', 'in', order_sns),
+        ])
+        existing_ids = set(self.env['sale.order'].browse(mapping.mapped('res_id')).exists().ids)
+        mapped = {entry.code for entry in mapping if entry.res_id in existing_ids}
+        unresolved = sorted(set(order_sns) - legacy - mapped)
+        details = self.adapter._fetch_order_details(unresolved) if unresolved else []
+        by_sn = {detail['order_sn']: detail for detail in details}
+        return {sn: self._shopee_cutover_gate(by_sn.get(sn, {}), sn, rows=rows, allow_manual=False)
+                for sn in sorted(legacy.union(unresolved))}
+
+    def _shopee_allow_escrow_sync(self, order_sn):
+        try:
+            reason = self._shopee_escrow_cutover_reasons([order_sn]).get(order_sn)
+        except ShopeeAPIError as ex:
+            self._omni_reraise_if_transient(ex)
+            raise
+        except ShopeeResponseFormatError:
+            reason = 'unknown_create_time'
+        if reason == 'unknown_create_time':
+            raise_transient_error(
+                self.env, self.env._('The creation time of Shopee order %s could not be verified.', order_sn),
+                seconds=300)
+        return not reason
+
     def _shopee_sync_escrow(self, order_sn, release_time=None):
         """Job: refresh one escrow from Shopee and try to settle it (spec §4.4)."""
         self.ensure_one()
         self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        if not self._shopee_allow_escrow_sync(order_sn):
+            return None
         escrow_model = self.env['omni.shopee.escrow']
         escrow = escrow_model.search([('store_id', '=', self.id), ('order_sn', '=', order_sn)], limit=1)
         if escrow and escrow.state == 'skipped' and escrow.skip_reason == 'manual':
@@ -296,9 +333,17 @@ class OmniStorePayment(models.Model):
     def _shopee_enqueue_escrows(self, items):
         """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
         self.ensure_one()
+        order_sns = sorted({item['order_sn'] for item in items if item.get('order_sn')})
+        reasons = self._shopee_escrow_cutover_reasons(order_sns)
+        unknown_count = sum(reason == 'unknown_create_time' for reason in reasons.values())
+        legacy_count = sum(reason == 'before_cutover' for reason in reasons.values())
+        if legacy_count:
+            _logger.info('Shopee store %s: bypassed %s pre-cutoff escrow releases', self.id, legacy_count)
+        if unknown_count:
+            _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
         for item in items:
             order_sn = item.get('order_sn')
-            if not order_sn:
+            if not order_sn or reasons.get(order_sn):
                 continue
             raw_time = item.get('escrow_release_time')
             try:
@@ -314,6 +359,7 @@ class OmniStorePayment(models.Model):
                 description=f'{self.name}: Shopee escrow {order_sn}',
                 channel='root.shopee',
             )._shopee_sync_escrow(order_sn, release_time=released)
+        return not unknown_count
 
     def _shopee_escrow_discovery(self):
         """Stage A: advance only through fully listed slices, overlapping the last pass by 24 hours."""
@@ -332,7 +378,8 @@ class OmniStorePayment(models.Model):
         try:
             while slice_from < window_to:
                 slice_to = min(slice_from + step, window_to)
-                self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to))
+                if not self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to)):
+                    break  # re-scan this window when Shopee can provide the missing creation timestamps
                 completed_until = slice_from = slice_to
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)

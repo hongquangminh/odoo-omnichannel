@@ -10,7 +10,7 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 
 from .. import ship_cutoff
-LEGACY_STATES = ('auto_legacy', 'confirmed_legacy')
+from .omni_shopee_order_skipped import LEGACY_STATES
 
 
 class OmniStore(models.Model):
@@ -32,6 +32,19 @@ class OmniStore(models.Model):
                 raise ValidationError(_(
                     'Store "%s": do not set both "Skip Orders Handed to Carrier Before" and the order creation '
                     'date cutoff; the shipping cutoff replaces the creation date cutoff.') % rec.name)
+
+    @api.constrains('orders_cut_off_datetime', 'shop_tz', 'shopee_orders_since', 'channel')
+    def _check_shopee_order_cutover_dates(self):
+        self._shopee_check_cutover_start('shopee_orders_since')
+
+    def _shopee_check_cutover_start(self, start_field):
+        for store in self.sudo().filtered(lambda rec: rec.channel == 'shopee' and rec.orders_cut_off_datetime):
+            local_day = fields.Date.context_today(
+                store.with_context(tz=store.shop_tz or 'UTC'), store.orders_cut_off_datetime)
+            if store[start_field] and store[start_field] < local_day:
+                raise ValidationError(self.env._(
+                    'The synchronization start date must be on or after the shop-local order cutoff date (%s).',
+                    local_day))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -94,11 +107,45 @@ class OmniStore(models.Model):
         ])}
 
     @api.private
+    def _shopee_cutover_gate(self, order, order_sn, *, rows=None, log_skip=True, allow_manual=True):
+        """Guard on the raw Shopee timestamp. Return a skip reason or False."""
+        self.ensure_one()
+        if self.channel != 'shopee' or not self.orders_cut_off_datetime:
+            return False
+        detail = self._omni_unwrap_order_data(order)
+        if rows is None:
+            rows = self._shopee_lookup_skipped_rows([order_sn])
+        row = rows.get(order_sn)
+        decision = ship_cutoff.decide_creation(detail, self._shopee_cutoff_ts(self.orders_cut_off_datetime))
+        if row and row.state == 'cutover_legacy':
+            decision = ship_cutoff.Decision(False, 'before_cutover', 'cutover_legacy')
+        if decision.keep:
+            return False
+        manually_approved = (row and row.state == 'import_requested' and row.import_requested_by
+                             and row.reason == 'unknown_create_time')
+        if (allow_manual and manually_approved and decision.reason == 'unknown_create_time'
+                and fields.Datetime.now() >= self.orders_cut_off_datetime):
+            return False
+        if log_skip and order_sn:
+            self.env['omni.shopee.order.skipped'].with_context(tracking_disable=True)._shopee_record_skip(
+                self, order_sn, detail, decision, row=row)
+        return decision.reason
+
+    @api.private
     def _omni_filter_received_orders(self, orders: list[dict]) -> list[dict]:
         """Override core filter: skip orders shipped before cutoff."""
         self.sudo(False).check_access('read')
         orders = super()._omni_filter_received_orders(orders)
-        if self.channel != 'shopee' or not self.shopee_ship_cutoff_datetime or not orders:
+        if self.channel != 'shopee' or not orders:
+            return orders
+        if self.orders_cut_off_datetime:
+            orders_with_sn = [(str(order.get('id') or order.get('order_sn') or ''), order) for order in orders]
+            rows = self._shopee_lookup_skipped_rows([sn for sn, _order in orders_with_sn])
+            # The release scan visits the same rows in SN order. Keep a consistent write order across batches.
+            blocked = {sn for sn, order in sorted(orders_with_sn, key=lambda entry: entry[0])
+                       if self._shopee_cutover_gate(order, sn, rows=rows)}
+            return [order for sn, order in orders_with_sn if sn not in blocked]
+        if not self.shopee_ship_cutoff_datetime:
             return orders
         self._shopee_ship_cutoff_gate()
         cutoff_ts = self._shopee_cutoff_ts()

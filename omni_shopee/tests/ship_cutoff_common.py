@@ -5,10 +5,17 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught,invalid-name
 """Shared fixtures for the ship cut-off tests."""
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from odoo import fields
 from odoo.addons.omni_core.tests.common import OmniCase
 from odoo.addons.queue_job.job import Job
+
+
+B5_CUTOFF_TS = 1798736400
+B5_CUTOFF_UTC = datetime.fromtimestamp(B5_CUTOFF_TS, tz=timezone.utc).replace(tzinfo=None)
+B5_LOCAL_DAY = datetime.fromtimestamp(B5_CUTOFF_TS, tz=ZoneInfo('Asia/Ho_Chi_Minh')).date()
+B5_PREVIOUS_DAY = B5_LOCAL_DAY - timedelta(days=1)
 
 
 def shopee_ts(ts):

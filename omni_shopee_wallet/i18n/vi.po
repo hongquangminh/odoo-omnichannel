@@ -2267,3 +2267,28 @@ msgstr ""
 "Đồng bộ ví người bán Shopee của từng cửa hàng, lưu sổ cái giao dịch liên tục không đứt quãng và hạch toán từng giao dịch với các chứng từ của giai đoạn trước: thanh toán ký quỹ, giấy báo có, bút toán ví, rút tiền và tài khoản treo chờ xử lý khi chưa khớp. Phụ thuộc ``omni_shopee_payment``.\n"
 "\n"
 "Cấu hình tại mục **Cài đặt Ví Shopee** trên cửa hàng, thiết lập cron và kiểm tra đối soát số dư hằng ngày."
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__scope_unknown
+msgid "Order Not Available for Wallet Cutoff"
+msgstr "Chưa có đơn hàng để xác định phạm vi ví"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__withdrawal_mixed
+msgid "Withdrawal May Include Pre-Cutoff Funds"
+msgstr "Lệnh rút có thể gồm tiền trước mốc cắt"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The wallet transaction has no matching Shopee order in Odoo."
+msgstr "Giao dịch ví chưa có đơn Shopee tương ứng trong Odoo."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Review this withdrawal manually because it may include funds from before the"
+" order cutoff."
+msgstr ""
+"Kiểm tra thủ công lệnh rút này vì có thể gồm tiền từ trước mốc cắt đơn hàng."

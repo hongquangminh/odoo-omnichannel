@@ -22,6 +22,8 @@ REVIEW_KINDS = [
     ('credit_note', 'Credit Note'),
     ('config', 'Missing Configuration'),
     ('unknown_type', 'Unsupported Transaction Type'),
+    ('scope_unknown', 'Order Not Available for Wallet Cutoff'),
+    ('withdrawal_mixed', 'Withdrawal May Include Pre-Cutoff Funds'),
     ('other', 'Other'),
 ]
 SUSPENSE_REVIEW_KINDS = ('no_escrow', 'escrow_review', 'unknown_type')

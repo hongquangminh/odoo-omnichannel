@@ -3044,3 +3044,26 @@ msgid ""
 "⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but the delivery "
 "is already DONE. Urgently check and hold the shipment!"
 msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__before_cutover
+msgid "Created Before Order Cutoff"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__unknown_create_time
+msgid "Order Creation Time Unknown"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__cutover_legacy
+msgid "Legacy System (Order Cutoff)"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"The synchronization start date must be on or after the shop-local order "
+"cutoff date (%s)."
+msgstr ""

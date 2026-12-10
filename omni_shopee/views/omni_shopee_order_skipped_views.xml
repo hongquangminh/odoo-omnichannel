@@ -92,7 +92,7 @@
                 <field name="store_id"/>
                 <filter name="pending_review" string="Awaiting Review" domain="[('state', '=', 'pending_review')]"/>
                 <filter name="legacy" string="Belongs to Legacy System"
-                        domain="[('state', 'in', ('auto_legacy', 'confirmed_legacy'))]"/>
+                        domain="[('state', 'in', ('auto_legacy', 'confirmed_legacy', 'cutover_legacy'))]"/>
                 <filter name="import_requested" string="Import Requested" domain="[('state', '=', 'import_requested')]"/>
                 <separator/>
                 <filter name="first_seen" string="First Seen Date" date="first_seen"/>
