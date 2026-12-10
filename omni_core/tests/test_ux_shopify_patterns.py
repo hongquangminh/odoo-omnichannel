@@ -218,6 +218,38 @@ class TestUxPackage5To6(OmniCase):
         failed = counters.xpath(".//a[@name='action_omni_open_failed_inputs'][field[@name='omni_failed_input_count']]")
         self.assertEqual([link.get("t-if") for link in failed], ["record.omni_failed_input_count.raw_value"])
 
+    def test_kanban_dashboard_actions(self):
+        """The dashboard opens the store and runs, and keeps the form's quick-action safeguards."""
+        arch = etree.fromstring(self.env.ref("omni_core.view_omni_store_kanban").arch)
+        self.assertEqual(arch.xpath("normalize-space(//a[@type='open'])"), "Configure")
+        runs = arch.xpath("//div[@name='omni_counters']/a[@name='action_view_import_runs'][@type='object']")
+        self.assertEqual([link.get("groups") for link in runs], ["omni_core.group_omni_user"])
+        self.assertEqual(runs[0].xpath("field/@name"), ["import_run_count"])
+
+        for action, group, condition in (
+            ("action_omni_import_orders_now", "omni_core.group_omni_user", "not is_order_import_enabled"),
+            ("action_omni_activate", "omni_core.group_omni_manager", "state == 'active'"),
+            ("action_omni_deactivate", "omni_core.group_omni_manager", "state != 'active'"),
+        ):
+            with self.subTest(action=action):
+                buttons = arch.xpath("//footer//button[@type='object'][@name=$action]", action=action)
+                self.assertEqual([(b.get("groups"), b.get("invisible")) for b in buttons], [(group, condition)])
+        self.assertEqual(arch.xpath("//footer//button[@name='action_omni_deactivate']/@confirm"), [
+            "Deactivate this store? Scheduled order imports and inventory exports will stop until it is reactivated."
+        ])
+
+    def test_kanban_dashboard_permissions(self):
+        """Only managers see state changes, and only salespeople receive the order summary."""
+        for user, has_sales, is_manager in (
+            (self.user_a, False, False), (self.omni_sales_user, True, False), (self.manager_a, False, True),
+        ):
+            with self.subTest(user=user.login):
+                arch = etree.fromstring(self.store.with_user(user).get_view(view_type="kanban")["arch"])
+                self.assertEqual(bool(arch.xpath("//*[@t-if='record.omni_order_7d_count.raw_value == 0']")), has_sales)
+                self.assertTrue(arch.xpath("//footer//button[@name='action_omni_import_orders_now']"))
+                for action in ("action_omni_activate", "action_omni_deactivate"):
+                    self.assertEqual(bool(arch.xpath("//footer//button[@name=$action]", action=action)), is_manager)
+
 
 @tagged("post_install", "-at_install")
 class TestUxItem7Systray(OmniCase):

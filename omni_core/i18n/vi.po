@@ -51,6 +51,7 @@ msgstr "Tác vụ cần thiết"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Activate"
 msgstr "Kích hoạt"
 
@@ -231,6 +232,11 @@ msgid "Configuration"
 msgstr "Cấu hình"
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Configure"
+msgstr "Cấu hình"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__confirm_order
 msgid "Confirm Order"
 msgstr "Xác nhận đơn hàng"
@@ -321,6 +327,7 @@ msgstr "Con trỏ"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Deactivate"
 msgstr "Vô hiệu"
 
@@ -464,6 +471,11 @@ msgstr "Không thành công"
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_failed_input_count
 msgid "Failed Imports"
 msgstr "Lượt nhập thất bại"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Failed imports"
+msgstr "Lỗi nhập dữ liệu"
 
 #. module: omni_core
 #. odoo-python
@@ -666,6 +678,7 @@ msgstr "Số lần nhập đơn"
 #: model:ir.ui.menu,name:omni_core.menu_omni_import_run
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Import Runs"
 msgstr "Các lần nhập đơn"
 
@@ -993,6 +1006,11 @@ msgstr "Không có dữ liệu nhập từ kênh nào liên kết với đơn h�
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
 msgid "No input records found."
 msgstr "Chưa có bản ghi đầu vào."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "No orders in the last 7 days"
+msgstr "Không có đơn hàng trong 7 ngày qua"
 
 #. module: omni_core
 #. odoo-python
@@ -1397,6 +1415,11 @@ msgstr ""
 "trạng thái %(state)s)."
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Order import has not been run yet"
+msgstr "Chưa chạy nhập đơn hàng"
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_receive.py:0
 msgid "Order import is not enabled for store \"%s\"."
@@ -1560,6 +1583,11 @@ msgstr "Bản ghi đơn thô sẽ xuất hiện ở đây khi nhập đơn từ 
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__receive_orders_cron_id
 msgid "Receive Orders Cron"
 msgstr "Lịch nhận đơn"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Recent orders"
+msgstr "Đơn gần đây"
 
 #. module: omni_core
 #. odoo-python
@@ -1805,6 +1833,11 @@ msgid "Sync & Alerts"
 msgstr "Đồng bộ & Cảnh báo"
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Sync Orders"
+msgstr "Đồng bộ đơn hàng"
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__team_id
 msgid "Team"
 msgstr "Đội ngũ"
@@ -1864,13 +1897,8 @@ msgstr "company_id"
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
-msgid "failed import"
-msgstr "lượt nhập thất bại"
-
-#. module: omni_core
-#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
-msgid "orders (7 days)"
-msgstr "đơn hàng (7 ngày)"
+msgid "total"
+msgstr "tổng"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__cod
@@ -1946,6 +1974,7 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid ""
 "Deactivate this store? Scheduled order imports and inventory exports will "
 "stop until it is reactivated."
@@ -2099,6 +2128,7 @@ msgstr "Số đơn"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_order_7d_count
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Orders (7 days)"
 msgstr "Đơn hàng (7 ngày)"
 

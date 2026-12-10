@@ -127,10 +127,14 @@
         <field name="inherit_id" ref="omni_core.view_omni_store_kanban"/>
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="inside">
+                <field name="shopee_import_is_held" invisible="1"/>
                 <header>
                     <button name="%(action_omni_shopee_auth_wizard)d" type="action" string="Authorize Store"
                             display="always" groups="omni_core.group_omni_manager"/>
                 </header>
+            </xpath>
+            <xpath expr="//button[@name='action_omni_import_orders_now']" position="attributes">
+                <attribute name="invisible" add="shopee_import_is_held" separator=" or "/>
             </xpath>
             <xpath expr="//div[@name='omni_badges']" position="inside">
                 <t t-if="record.channel.raw_value == 'shopee'">

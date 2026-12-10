@@ -31,7 +31,10 @@
         "views/menus.xml",
     ],
     "assets": {
-        "web.assets_backend": ["omni_core/static/src/systray/*"],
+        "web.assets_backend": [
+            "omni_core/static/src/systray/*",
+            "omni_core/static/src/scss/omni_store_kanban.scss",
+        ],
     },
     "application": True,
 }
