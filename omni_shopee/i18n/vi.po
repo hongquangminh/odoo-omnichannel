@@ -3130,8 +3130,11 @@ msgstr ""
 "đã xếp hàng nhập."
 
 #: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "Shopee records dense order-import windows here when they need recovery."
-msgstr "Shopee ghi lại ở đây các khoảng thời gian có quá nhiều đơn hàng cần nhập khi cần khôi phục việc nhập đơn."
+msgid ""
+"Shopee records dense order-import windows here when they need recovery."
+msgstr ""
+"Shopee ghi lại ở đây các khoảng thời gian có quá nhiều đơn hàng cần nhập khi"
+" cần khôi phục việc nhập đơn."
 
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
 msgid "Held"
@@ -3156,3 +3159,40 @@ msgstr "Trạng thái"
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 msgid "%(retried)s order(s) retried; %(failed)s failed; %(skipped)s skipped."
 msgstr "Đã thử lại %(retried)s đơn; lỗi %(failed)s; bỏ qua %(skipped)s."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid ""
+"<span class=\"me-3\"><span class=\"text-success\">●</span> Valid</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-warning\">●</span> Expiring Soon: renew with Connect Shopee</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-danger\">●</span> Expired: imports will fail until renewed</span>\n"
+"                            <span><span class=\"text-warning\">●</span> Unknown: never checked</span>"
+msgstr ""
+"<span class=\"me-3\"><span class=\"text-success\">●</span> Hợp lệ</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-warning\">●</span> Sắp hết hạn: gia hạn bằng Kết nối Shopee</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-danger\">●</span> Đã hết hạn: nhập đơn sẽ lỗi cho tới khi gia hạn</span>\n"
+"                            <span><span class=\"text-warning\">●</span> Chưa rõ: chưa từng kiểm tra</span>"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "%(count)s held import(s)"
+msgstr "%(count)s lượt giữ mốc nhập đơn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expired"
+msgstr "Ủy quyền shop đã hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expiring soon"
+msgstr "Ủy quyền shop sắp hết hạn"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization not checked"
+msgstr "Chưa kiểm tra ủy quyền shop"

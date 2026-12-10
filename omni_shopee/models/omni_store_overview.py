@@ -15,6 +15,23 @@ class OmniStore(models.Model):
         string='Held Imports', compute='_compute_shopee_held_count',
         groups='omni_core.group_omni_manager')
 
+    def _omni_systray_store_status(self):
+        """Include shop authorization and any import holds visible to the caller."""
+        status = super()._omni_systray_store_status()
+        if self.channel != 'shopee':
+            return status
+        is_manager = self.env.user.has_group('omni_core.group_omni_manager')
+        held_count = self.shopee_held_count if is_manager else 0
+        if self.shopee_auth_state == 'expired':
+            status.update(level='danger', message=self.env._('Shop authorization expired'))
+        elif held_count:
+            status.update(level='danger', message=self.env._('%(count)s held import(s)', count=held_count))
+        elif status['level'] == 'ok' and self.shopee_auth_state == 'expiring':
+            status.update(level='warning', message=self.env._('Shop authorization expiring soon'))
+        elif status['level'] == 'ok' and self.shopee_auth_state == 'unknown':
+            status.update(level='warning', message=self.env._('Shop authorization not checked'))
+        return status
+
     def _compute_shopee_held_count(self):
         counts = self._omni_count_by_store('omni.shopee.import.hold', DOMAIN)
         for store in self:

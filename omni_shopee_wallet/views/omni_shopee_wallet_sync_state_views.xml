@@ -72,6 +72,14 @@
         <field name="name">Shopee Wallet Sync</field>
         <field name="res_model">omni.shopee.wallet.sync.state</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No wallet sync yet
+            </p>
+            <p>
+                Each store appears here with its sync cursor and opening balance after its first wallet transaction sync.
+            </p>
+        </field>
     </record>
 
     <record id="action_omni_shopee_wallet_sync_exceptions" model="ir.actions.act_window">

@@ -30,7 +30,7 @@
                     <group>
                         <group>
                             <field name="invoice_id"/>
-                            <field name="order_sn"/>
+                            <field name="order_sn" widget="CopyClipboardChar"/>
                             <field name="fee_type"/>
                             <field name="status"/>
                             <field name="escrow_id"/>

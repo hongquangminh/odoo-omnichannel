@@ -70,6 +70,8 @@ class TestWalletUi(ShopeeWalletCase):
         self.assertEqual(ledger.get('domain'), "[('pre_start', '=', False)]")
         for xmlid in MENUS:
             self.assertTrue(self.env.ref(f'{MODULE}.{xmlid}'), xmlid)
+        sync_action = self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_state')
+        self.assertIn('No wallet sync yet', sync_action.help or '')
         self.assertTrue(self.env.ref(f'{MODULE}.ir_cron_shopee_wallet').active)
 
     def test_booking_confirmations_by_role(self):

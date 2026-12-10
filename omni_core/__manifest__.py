@@ -29,5 +29,8 @@
         "views/sale_order_views.xml",
         "views/menus.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["omni_core/static/src/systray/*"],
+    },
     "application": True,
 }

@@ -40,7 +40,16 @@
                     <group name="shopee_shop_auth" string="Shop Authorization">
                         <field name="shopee_auth_expire_datetime"/>
                         <field name="shopee_auth_checked_datetime"/>
-                        <field name="shopee_auth_state"/>
+                        <field name="shopee_auth_state" widget="badge"
+                               decoration-success="shopee_auth_state == 'ok'"
+                               decoration-warning="shopee_auth_state in ('expiring', 'unknown')"
+                               decoration-danger="shopee_auth_state == 'expired'"/>
+                        <div class="text-muted small" colspan="2" name="shopee_auth_legend">
+                            <span class="me-3"><span class="text-success">●</span> Valid</span>
+                            <span class="me-3"><span class="text-warning">●</span> Expiring Soon: renew with Connect Shopee</span>
+                            <span class="me-3"><span class="text-danger">●</span> Expired: imports will fail until renewed</span>
+                            <span><span class="text-warning">●</span> Unknown: never checked</span>
+                        </div>
                     </group>
                     <group name="shopee_account" string="Channel Account">
                         <field name="channel_account_id" readonly="shopee_shop_id"

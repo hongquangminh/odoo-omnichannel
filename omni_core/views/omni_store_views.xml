@@ -31,7 +31,17 @@
                         <div class="text-muted small mt-2">
                             Last order sync: <field name="last_order_sync_datetime" widget="datetime"/>
                         </div>
-                        <div name="omni_counters" class="d-flex flex-wrap gap-2 mt-2"><!-- modules add counters that open their records --></div>
+                        <div name="omni_counters" class="d-flex flex-wrap gap-2 mt-2">
+                            <a type="object" name="action_omni_open_recent_orders"
+                               class="badge rounded-pill text-bg-secondary" groups="sales_team.group_sale_salesman">
+                                <field name="omni_order_7d_count"/> orders (7 days)
+                            </a>
+                            <a type="object" name="action_omni_open_failed_inputs"
+                               class="badge rounded-pill text-bg-danger" groups="omni_core.group_omni_user"
+                               t-if="record.omni_failed_input_count.raw_value">
+                                <field name="omni_failed_input_count"/> failed import
+                            </a>
+                        </div>
                     </t>
                 </templates>
             </kanban>
@@ -156,6 +166,9 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Create a new Omnichannel store
+            </p>
+            <p>
+                Each store connects one marketplace shop. After creating it, authorize the shop to start importing orders.
             </p>
         </field>
     </record>

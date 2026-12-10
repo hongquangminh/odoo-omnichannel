@@ -13,7 +13,6 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Plural-Forms: \n"
 
 #. module: omni_shopee
 #. odoo-python
@@ -27,6 +26,12 @@ msgstr ""
 msgid ""
 "\"Shop First Order Date\" or the API limit changed after this line was "
 "resolved; run recovery again."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "%(count)s held import(s)"
 msgstr ""
 
 #. module: omni_shopee
@@ -55,6 +60,15 @@ msgstr ""
 msgid ""
 "2412XXXXXXX\n"
 "2412YYYYYYY"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid ""
+"<span class=\"me-3\"><span class=\"text-success\">●</span> Valid</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-warning\">●</span> Expiring Soon: renew with Connect Shopee</span>\n"
+"                            <span class=\"me-3\"><span class=\"text-danger\">●</span> Expired: imports will fail until renewed</span>\n"
+"                            <span><span class=\"text-warning\">●</span> Unknown: never checked</span>"
 msgstr ""
 
 #. module: omni_shopee
@@ -121,15 +135,15 @@ msgid "Approve VAT and Post"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
-msgid ""
-"Choose a Price Difference Reason and set the applicable tax on each price "
-"adjustment line, then select Approve VAT and Post."
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Are you sure you want to disconnect this Shopee shop?"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
-msgid "Are you sure you want to disconnect this Shopee shop?"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid ""
+"Arrange shipment with Shopee and request a tracking number for this "
+"delivery?"
 msgstr ""
 
 #. module: omni_shopee
@@ -276,6 +290,13 @@ msgid "Checkpoint Held"
 msgstr ""
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_move_form_shopee_tax
+msgid ""
+"Choose a Price Difference Reason and set the applicable tax on each price "
+"adjustment line, then select Approve VAT and Post."
+msgstr ""
+
+#. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__classify
 msgid "Classify Candidates"
 msgstr ""
@@ -285,11 +306,6 @@ msgstr ""
 msgid ""
 "Clear the Awaiting Review filter to see orders confirmed as legacy or "
 "already queued for import."
-msgstr ""
-
-#. module: omni_shopee
-#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
-msgid "Shopee records dense order-import windows here when they need recovery."
 msgstr ""
 
 #. module: omni_shopee
@@ -429,6 +445,11 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,help:omni_shopee.field_omni_store__shopee_default_categ_id
 msgid "Default category assigned to newly created Shopee products."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
+msgid "Delete the cached AWB label and request a new one from Shopee?"
 msgstr ""
 
 #. module: omni_shopee
@@ -1529,11 +1550,6 @@ msgid "Regenerate AWB"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
-msgid "Delete the cached AWB label and request a new one from Shopee?"
-msgstr ""
-
-#. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__release_checks
 msgid "Release Checks"
 msgstr ""
@@ -1784,13 +1800,6 @@ msgid "Ship to Shopee"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
-msgid ""
-"Arrange shipment with Shopee and request a tracking number for this "
-"delivery?"
-msgstr ""
-
-#. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/stock_picking.py:0
 msgid "Shipment can only be arranged when picking is Ready or Done."
@@ -1835,6 +1844,12 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expired"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
 "Shop authorization expires at %(when)s (UTC). Renew using \"Connect Shopee\""
@@ -1843,10 +1858,22 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization expiring soon"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
 #: code:addons/omni_shopee/models/omni_store_shop_auth.py:0
 msgid ""
 "Shop authorization has expired or been revoked (%s). Run \"Connect Shopee\" "
 "again on the store as the shop owner."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_overview.py:0
+msgid "Shop authorization not checked"
 msgstr ""
 
 #. module: omni_shopee
@@ -2263,6 +2290,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_product.py:0
 msgid "Shopee product import job has been enqueued."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.actions.act_window,help:omni_shopee.action_omni_shopee_order_import_hold
+msgid ""
+"Shopee records dense order-import windows here when they need recovery."
 msgstr ""
 
 #. module: omni_shopee

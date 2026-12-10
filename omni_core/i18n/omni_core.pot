@@ -13,7 +13,12 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
-"Plural-Forms: \n"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "%(count)s failed import(s)"
+msgstr ""
 
 #. module: omni_core
 #. odoo-python
@@ -33,6 +38,23 @@ msgstr ""
 msgid ""
 "%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
 " %(delay)s minute(s)."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
+msgid ""
+"<span class=\"me-3\"><span class=\"text-secondary\">●</span> Draft: not queued yet</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-info\">●</span> Pending: queued for import</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-success\">●</span> Done: sale order created</span>\n"
+"                        <span class=\"me-3\"><span class=\"text-danger\">●</span> Failed: see Last Error, then Retry</span>\n"
+"                        <span><span class=\"text-muted\">●</span> Skipped: not imported, see the skip reason</span>"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_channel_account
+msgid ""
+"A channel account holds the Shopee Open Platform partner ID and keys. Create"
+" one, then authorize its stores."
 msgstr ""
 
 #. module: omni_core
@@ -113,6 +135,13 @@ msgid "An Odoo record can only be mapped once per store."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
+msgid ""
+"An Omnichannel manager can create and connect a store in Configuration → "
+"Stores."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_code_uniq
 msgid "An external code can only be mapped once per store and model."
 msgstr ""
@@ -137,6 +166,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_product_attribute_value
 msgid "Attribute Value"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_channel_account_stores
+msgid "Authorize a store with this account to link it here."
 msgstr ""
 
 #. module: omni_core
@@ -236,6 +270,13 @@ msgid "Channel status %s handling failed."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
+msgid ""
+"Clear the To Process filter to see records already turned into orders or "
+"skipped."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__code
 msgid "Code"
 msgstr ""
@@ -274,11 +315,6 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__confirm_order
 msgid "Confirm Order"
-msgstr ""
-
-#. module: omni_core
-#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
-msgid "No stores are visible"
 msgstr ""
 
 #. module: omni_core
@@ -447,6 +483,13 @@ msgid "Draft"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_store
+msgid ""
+"Each store connects one marketplace shop. After creating it, authorize the "
+"shop to start importing orders."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__ended_at
 msgid "Ended At"
 msgstr ""
@@ -513,6 +556,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__failed
 msgid "Failed"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_failed_input_count
+msgid "Failed Imports"
 msgstr ""
 
 #. module: omni_core
@@ -611,16 +659,15 @@ msgid "Full Sync"
 msgstr ""
 
 #. module: omni_core
-#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
-msgid ""
-"An Omnichannel manager can create and connect a store in Configuration → "
-"Stores."
-msgstr ""
-
-#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__has_message
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__has_message
 msgid "Has Message"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Healthy"
 msgstr ""
 
 #. module: omni_core
@@ -716,6 +763,11 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Import Schedule"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_sale_order_form_omni_payment_type
+msgid "Imported Data"
 msgstr ""
 
 #. module: omni_core
@@ -906,6 +958,12 @@ msgid "Last order sync:"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Loading…"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__name
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_location_form
 msgid "Location Name"
@@ -975,6 +1033,12 @@ msgid "Negative Price Difference Product"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.js:0
+msgid "Never synced"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__newest_change
 msgid "Newest Change"
 msgstr ""
@@ -1025,6 +1089,12 @@ msgid "No Progress"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "No active stores"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
 #: code:addons/omni_core/tests/test_inventory_dispatch.py:0
@@ -1032,8 +1102,19 @@ msgid "No adapter configured for channel '%s'"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_channel_account
+msgid "No channel accounts yet"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_import_run
 msgid "No import runs recorded yet."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/sale_order.py:0
+msgid "No imported channel data is linked to this order."
 msgstr ""
 
 #. module: omni_core
@@ -1055,6 +1136,16 @@ msgstr ""
 msgid ""
 "No shipping product configured on store %(store)s to create carrier "
 "%(carrier)s."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_overview
+msgid "No stores are visible"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_channel_account_stores
+msgid "No stores linked to this channel account"
 msgstr ""
 
 #. module: omni_core
@@ -1235,6 +1326,12 @@ msgid "Omnichannel Order State"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Omnichannel Overview"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_status_applied_code
 msgid "Omnichannel Status Applied Code"
 msgstr ""
@@ -1258,6 +1355,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_store_location
 msgid "Omnichannel Store Location"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
+msgid "Omnichannel Store Status"
 msgstr ""
 
 #. module: omni_core
@@ -1391,6 +1494,11 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 msgid "Orders"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_order_7d_count
+msgid "Orders (7 days)"
 msgstr ""
 
 #. module: omni_core
@@ -1882,6 +1990,11 @@ msgid "The company of an existing store cannot be changed."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
+msgid "To Process"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
 msgstr ""
@@ -1937,4 +2050,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_core/models/res_partner.py:0
 msgid "company_id"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "failed import"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "orders (7 days)"
 msgstr ""

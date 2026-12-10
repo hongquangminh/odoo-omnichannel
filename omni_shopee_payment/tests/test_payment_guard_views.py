@@ -53,6 +53,10 @@ class TestPaymentGuardViews(ShopeePaymentCase):
         columns = etree.fromstring(arch).xpath('/list/field[@optional="show"]/@name')
         self.assertIn('store_id', columns)
         self.assertIn('review_reason', columns)
+        form_arch = self.env['omni.shopee.escrow'].with_user(self.accountant).get_view(view_type='form')['arch']
+        order_sn = etree.fromstring(form_arch).xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
+        self.assertEqual(len(order_sn), 1)
+        self.assertEqual(order_sn[0].get('widget'), 'CopyClipboardChar')
 
     def test_payment_only_from_escrow(self):
         """All configured invoice steps leave payment creation to the released escrow."""
