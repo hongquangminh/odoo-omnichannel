@@ -64,7 +64,7 @@ jobs:
 
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
 
-      - name: Ratchet test minimums and plan cross-module tests
+      - name: Verify test floors and plan cross-module tests
         if: steps.detect.outputs.docs_only != 'true'
         id: plan
         env:
@@ -135,6 +135,7 @@ jobs:
       - name: Check Odoo log gates
         run: |
           python3 .github/scripts/test_check_odoo_log.py
+          python3 .github/scripts/test_ratchet_test_floors.py
           python3 .github/scripts/test_check_cross_module_tests.py
 
   standalone:
@@ -187,9 +188,20 @@ jobs:
 
       - name: Inspect and verify Odoo test log
         if: always()
+        env:
+          ODOO_TEST_COUNTS_OUTPUT: /tmp/standalone.json
         run: |
           if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
           python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_core
+
+      - name: Upload verified test counts
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-counts-standalone
+          path: /tmp/standalone.json
+          if-no-files-found: error
+          retention-days: 1
 
   omni_shopee:
     name: Tests (omni_shopee, all)
@@ -241,9 +253,20 @@ jobs:
 
       - name: Inspect and verify Odoo test log
         if: always()
+        env:
+          ODOO_TEST_COUNTS_OUTPUT: /tmp/shopee.json
         run: |
           if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
           python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_shopee
+
+      - name: Upload verified test counts
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-counts-shopee
+          path: /tmp/shopee.json
+          if-no-files-found: error
+          retention-days: 1
 
   cross-module-tests:
     name: Cross-module tests (${{ matrix.group }})
@@ -303,6 +326,7 @@ jobs:
         if: always()
         shell: bash
         env:
+          ODOO_TEST_COUNTS_OUTPUT: /tmp/cross-${{ strategy.job-index }}.json
           CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
         run: |
           if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
@@ -313,6 +337,15 @@ jobs:
             python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
           fi
           exit "$status"
+
+      - name: Upload verified test counts
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-counts-cross-${{ strategy.job-index }}
+          path: /tmp/cross-${{ strategy.job-index }}.json
+          if-no-files-found: error
+          retention-days: 1
 
   other-modules:
     name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)

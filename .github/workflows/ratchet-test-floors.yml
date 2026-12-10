@@ -1,0 +1,122 @@
+name: Ratchet Odoo test floors
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  raise-test-floors:
+    name: Raise test floors after green main CI
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request'
+    environment: test-floor-ratchet
+    env:
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: raise-main-test-floors
+      cancel-in-progress: false
+    steps:
+      - name: Check source run and current main tip
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$tip" != "$TESTED_SHA" ]; then
+            echo 'main advanced; skipping stale counts.'
+            exit 0
+          fi
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and (.name | startswith("test-counts-")))] | length')
+          if [ "$count" -eq 4 ]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          elif [ "$count" -ne 0 ]; then
+            echo 'Expected all four count artifacts.' >&2
+            exit 1
+          fi
+
+      - name: Checkout tested main commit
+        if: steps.source.outputs.ready == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download counts from the green CI run only
+        if: steps.source.outputs.ready == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: test-counts-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/odoo-test-counts
+
+      - name: Compute increased floors
+        if: steps.source.outputs.ready == 'true'
+        id: floors
+        run: |
+          if git log -1 --format=%s | grep -Fxq 'chore(ci): raise Odoo test floors'; then
+            echo 'Maintenance commit; no further ratchet.'
+            exit 0
+          fi
+          python3 .github/scripts/ratchet_test_floors.py .github/min_tests.json "$RUNNER_TEMP/odoo-test-counts"
+          if ! git diff --quiet -- .github/min_tests.json; then
+            echo "raised=true" >> "$GITHUB_OUTPUT"
+            git diff -- .github/min_tests.json
+          fi
+
+      - name: Publish maintenance PR
+        if: steps.floors.outputs.raised == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TEST_FLOOR_RATCHET_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo '::notice::TEST_FLOOR_RATCHET_TOKEN is not configured; only reporting proposed increases.'
+            exit 0
+          fi
+          # Only propose counts for the current main tip. A later green run
+          # (including nightly CI) can publish if main advances during testing.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$TESTED_SHA" ]; then
+            echo 'main advanced; skipping stale counts.'
+            exit 0
+          fi
+          branch=automation/raise-test-floors
+          title='chore(ci): raise Odoo test floors'
+          gh auth setup-git
+          remote=$(git ls-remote origin "refs/heads/$branch")
+          remote_sha=${remote%%$'\t'*}
+          git -c user.name='Test floor ratchet' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "$title" -- .github/min_tests.json
+          # Use a single reserved branch and do not overwrite a concurrent update.
+          git push --force-with-lease="refs/heads/$branch:$remote_sha" origin "HEAD:refs/heads/$branch"
+          number=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --title "$title" \
+              --body 'Raises only `.github/min_tests.json` from verified main CI counts.'
+            number=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --json number --jq '.[0].number // empty')
+          fi
+          # Do not request auto-merge on a branch with no enforced CI checks:
+          # GitHub could merge immediately before this maintenance PR runs CI.
+          strict_checks=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '
+            any(.[]; .type == "required_status_checks"
+              and .parameters.strict_required_status_checks_policy == true
+              and any(.parameters.required_status_checks[]; .context == "Tests (omni_core, standalone)")
+              and any(.parameters.required_status_checks[]; .context == "Tests (omni_shopee, all)")
+              and any(.parameters.required_status_checks[];
+                .context == "Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)"))')
+          if [ -n "$number" ] && [ "$strict_checks" = true ]; then
+            gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$(git rev-parse HEAD)"
+          else
+            echo '::notice::Strict required Odoo CI checks not found in the main ruleset; leaving the maintenance PR open.'
+          fi
