@@ -1242,6 +1242,11 @@ msgid "Production Singapore"
 msgstr "Môi trường thật Singapore"
 
 #. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_form_shopee
+msgid "Re-authorize"
+msgstr "Uỷ quyền lại"
+
+#. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__ready
 msgid "Ready"
 msgstr "Sẵn sàng"

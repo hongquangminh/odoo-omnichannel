@@ -13,6 +13,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
 
 #. module: omni_core
 #. odoo-python
@@ -465,6 +466,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__display_name
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__display_name
+#: model:ir.model.fields,field_description:omni_core.field_stock_picking__display_name
 #: model:ir.model.fields,field_description:omni_core.field_stock_quant__display_name
 msgid "Display Name"
 msgstr ""
@@ -527,6 +529,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__omni_external_ref
+#: model:ir.model.fields,field_description:omni_core.field_stock_picking__omni_external_ref
 msgid "External Order Ref"
 msgstr ""
 
@@ -694,6 +697,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_res_partner__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order__id
 #: model:ir.model.fields,field_description:omni_core.field_sale_order_line__id
+#: model:ir.model.fields,field_description:omni_core.field_stock_picking__id
 #: model:ir.model.fields,field_description:omni_core.field_stock_quant__id
 msgid "ID"
 msgstr ""
@@ -1997,6 +2001,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model,name:omni_core.model_stock_picking
+msgid "Transfer"
 msgstr ""
 
 #. module: omni_core

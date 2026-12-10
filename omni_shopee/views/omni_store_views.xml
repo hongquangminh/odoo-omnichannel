@@ -30,6 +30,9 @@
                     Shop Authorization <field name="shopee_auth_state" readonly="1" class="d-inline"/>:
                     <field name="shopee_auth_expire_datetime" readonly="1" class="d-inline"/>.
                     Renew using "Connect Shopee" as the shop owner.
+                    <button name="action_shopee_authorize" type="object"
+                            groups="omni_core.group_omni_manager"
+                            string="Re-authorize" class="btn-link"/>
                 </div>
             </xpath>
             <xpath expr="//group[@name='product_defaults']" position="inside">
