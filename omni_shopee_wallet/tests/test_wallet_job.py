@@ -475,8 +475,8 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
         reconciled, opened = [], []
         original = type(tx)._open_refunds
 
-        def open_refunds(records, escrow):
-            refunds = original(records, escrow)
+        def open_refunds(records, escrow, order=None):
+            refunds = original(records, escrow, order=order)
             opened.append(self.who(refunds))  # the lookup goes through a sudo'd order: it must come back as the user
             return refunds
         with self.spy_on('account.move.line', 'reconcile', reconciled, self.who), \
