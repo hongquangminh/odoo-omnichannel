@@ -4,10 +4,11 @@
 from datetime import datetime
 from unittest.mock import patch
 
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
+from ..exceptions import OmniError
 from .common import OmniCase
 
 
@@ -18,6 +19,15 @@ class TestOmniOrderBuilder(OmniCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.sync_user = cls.env.ref("omni_core.user_omni_sync")
+        cls.shopee_bot = cls.env["res.users"].create({
+            "name": "Shopee import test bot",
+            "login": "shopee-import-test-bot",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set(cls.company.ids)],
+            "group_ids": [Command.set(cls.sync_user.group_ids.ids)],
+        })
+        cls.env["ir.config_parameter"].set_int("omni_core.shopee_sync_user_id", cls.shopee_bot.id)
         cls.fallback_product = cls.env["product.product"].create({
             "name": "Default Fallback Product",
             "type": "service",
@@ -92,6 +102,88 @@ class TestOmniOrderBuilder(OmniCase):
                 "currency_id": cls.currency_usd.id,
                 "company_id": cls.company.id,
             })
+
+    def test_sync_bots_create_carrier_with_only_expected_values(self):
+        """Both configured identities can create a fixed carrier within the store company."""
+        carrier_model = self.env["delivery.carrier"]
+        for bot in (self.sync_user, self.shopee_bot):
+            with self.subTest(bot=bot.login):
+                self.assertFalse(carrier_model.with_user(bot).has_access("create"))
+                name = f"Import carrier {bot.id}"
+                store = self.store.with_user(bot).with_context(default_active=False)
+                model_class = type(carrier_model)
+                with patch.object(model_class, "create", autospec=True, side_effect=model_class.create) as create:
+                    carrier = store._omni_get_or_create_carrier(name)
+                create.assert_called_once()
+                elevated_model, values = create.call_args.args
+                self.assertTrue(elevated_model.env.su)
+                self.assertEqual(values, {
+                    "name": name,
+                    "delivery_type": "fixed",
+                    "product_id": self.shipping_product.id,
+                    "company_id": self.company.id,
+                })
+                self.assertTrue(carrier.active)
+                self.assertFalse(carrier.env.su)
+
+    def test_sync_bot_reuses_existing_carrier(self):
+        """A readable carrier is reused by either bot."""
+        name = "Legacy ＳＰＸ carrier"
+        carrier = self.env["delivery.carrier"].create({
+            "name": name,
+            "delivery_type": "fixed",
+            "product_id": self.shipping_product.id,
+            "company_id": self.company.id,
+        })
+        for bot in (self.sync_user, self.shopee_bot):
+            with self.subTest(bot=bot.login):
+                self.assertEqual(self.store.with_user(bot)._omni_get_or_create_carrier(name), carrier)
+        names = [name, "Legacy SPX carrier"]
+        self.assertEqual(self.env["delivery.carrier"].search_count([("name", "in", names)]), 1)
+
+    def test_omni_user_cannot_create_carrier(self):
+        """Group membership alone is insufficient for privileged creation."""
+        self.user_a.group_ids = [Command.link(self.env.ref("sales_team.group_sale_salesman").id)]
+        self.assertTrue(self.env["delivery.carrier"].with_user(self.user_a).has_access("read"))
+        with self.assertRaisesRegex(AccessError, "not allowed to create"):
+            self.store.with_user(self.user_a)._omni_get_or_create_carrier("Forbidden import carrier")
+
+    def test_sync_bot_cannot_read_other_company_store_for_carrier(self):
+        """Even a sudoed caller must pass the store read check with its own user."""
+        other_store = self.env["omni.store"].with_company(self.company_b).create({
+            "name": "Other carrier company store",
+            "company_id": self.company_b.id,
+        })
+        carrier = other_store._omni_get_or_create_carrier("Other company carrier")
+        self.assertTrue(carrier)
+        with self.assertRaises(AccessError):
+            other_store.with_user(self.shopee_bot).sudo()._omni_get_or_create_carrier(carrier.name)
+
+    def test_carrier_name_is_normalized_before_lookup_and_creation(self):
+        """Unicode normalization, control removal and length limits apply before lookup."""
+        store = self.store.with_user(self.sync_user)
+        name = "  ＳＰＸ\t\x00\u202e " + "x" * 150
+        carrier = store._omni_get_or_create_carrier(name)
+        self.assertEqual(carrier.name, "SPX " + "x" * 124)
+        self.assertEqual(store._omni_get_or_create_carrier(name), carrier)
+
+    def test_sync_bot_without_delivery_product_gets_omni_error(self):
+        """Import reports missing shipping and fallback products."""
+        self.store.write({"shipping_product_id": False, "fallback_product_id": False})
+        with self.assertRaisesRegex(OmniError, "No shipping product configured"):
+            self.store.with_user(self.shopee_bot)._omni_get_or_create_carrier("Missing shipping product")
+
+    def test_sync_bots_cannot_modify_existing_carrier(self):
+        """Records returned by the helper remain subject to normal write and unlink ACLs."""
+        carrier = self.store._omni_get_or_create_carrier("Protected import carrier")
+        for bot in (self.sync_user, self.shopee_bot):
+            with self.subTest(bot=bot.login):
+                reused = self.store.with_user(bot)._omni_get_or_create_carrier(carrier.name)
+                self.assertEqual(reused, carrier)
+                with self.assertRaises(AccessError):
+                    reused.write({"name": "Forbidden rename"})
+                with self.assertRaises(AccessError):
+                    reused.unlink()
 
     def test_01_full_order_lines_discounts_delivery_price_difference(self):
         """Order with multiple lines, line discount, order discount, carrier fee, and positive difference."""

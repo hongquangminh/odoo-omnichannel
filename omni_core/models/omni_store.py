@@ -365,6 +365,15 @@ class OmniStore(models.Model):
         return self.sudo().write(vals)
 
     @api.model
+    @api.private
+    def _omni_is_sync_bot(self):
+        """Allow the built-in sync user and the configured Shopee service account."""
+        if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
+            return True
+        shopee_uid = self.env["ir.config_parameter"].sudo().get_int("omni_core.shopee_sync_user_id")
+        return shopee_uid == self.env.uid
+
+    @api.model
     def _omni_cron_user_is_safe(self, scheduled_actions):
         """Reject superuser cron execution before any store lookup or queued work."""
         if self.env.su:

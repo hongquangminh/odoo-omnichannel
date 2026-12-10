@@ -21,10 +21,12 @@ class ResPartner(models.Model):
 
     @api.private
     def _omni_create_import_partner(self, store, vals):
-        # The cron user can create sanitized import contacts without general Contact Creation access.
-        if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
-            store.sudo(False).check_access("read")
-            return self.sudo().create(vals).with_env(self.env)
+        # Sync bots can create sanitized import contacts without general Contact Creation access.
+        store = store.with_env(self.env).sudo(False)
+        if store._omni_is_sync_bot():
+            store.check_access("read")
+            contacts = self.sudo().with_context({}, allowed_company_ids=store.company_id.ids)
+            return contacts.create(vals).with_env(self.env)
         return self.create(vals)
 
     @api.model

@@ -1232,6 +1232,44 @@ class TestShopeeTask10Additional(OmniCase):
         ])
         self.assertEqual(len(jobs), 1)
 
+    def test_shopee_sync_bot_import_creates_partner_and_carrier(self):
+        """The configured Shopee bot can import a new buyer and carrier without global create access."""
+        self.user_a.write({
+            'group_ids': [fields.Command.link(self.env.ref('sales_team.group_sale_salesman').id)],
+        })
+        self.assertTrue(self.user_a.has_group('omni_core.group_omni_user'))
+        self.assertFalse(self.user_a.has_group('base.group_partner_manager'))
+        self.assertFalse(self.env['res.partner'].with_user(self.user_a).has_access('create'))
+        self.env['ir.config_parameter'].set_int('omni_core.shopee_sync_user_id', self.user_a.id)
+        carrier_model = self.env['delivery.carrier'].with_user(self.user_a)
+        self.assertFalse(carrier_model.has_access('create'))
+        carrier_name = 'Pilot test carrier'
+        self.assertFalse(carrier_model.search([('name', '=', carrier_name)]))
+        record = self.env['omni.input.record'].with_user(self.user_a).create({
+            'store_id': self.integration.id,
+            'name': 'SN_CARRIER_TEST',
+            'update_required': False,
+            'raw_data': {
+                'order_sn': 'SN_CARRIER_TEST',
+                'order_status': 'READY_TO_SHIP',
+                'buyer_user_id': 'buyer',
+                'buyer_username': 'buyer',
+                'currency': self.company.currency_id.name,
+                'shipping_carrier': carrier_name,
+                'estimated_shipping_fee': 50.0,
+            },
+        })
+
+        record.process()
+        self.perform_jobs(method_name='_omni_create_order_from_input')
+
+        self.assertTrue(record.order_id)
+        self.assertEqual(record.order_id.create_uid, self.user_a)
+        self.assertEqual(record.order_id.partner_id.name, 'buyer')
+        self.assertEqual(record.order_id.partner_id.create_uid, self.user_a)
+        self.assertEqual(record.order_id.carrier_id.name, carrier_name)
+        self.assertEqual(record.order_id.carrier_id.company_id, self.integration.company_id)
+
     def test_omni_user_import_end_to_end(self):
         """Item 7: Ordinary omni user (group_omni_user) end-to-end import test with mocked Shopee."""
         group_manager = self.env.ref('omni_core.group_omni_manager')
