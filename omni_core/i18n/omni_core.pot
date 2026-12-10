@@ -132,6 +132,12 @@ msgid "Alert Users"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "All Stores"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_res_uniq
 msgid "An Odoo record can only be mapped once per store."
 msgstr ""
@@ -146,6 +152,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_code_uniq
 msgid "An external code can only be mapped once per store and model."
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_analytics
+msgid "Analytics"
 msgstr ""
 
 #. module: omni_core
@@ -178,6 +189,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__auto_create_products
 msgid "Auto Create Products"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Average / Median Order Value"
 msgstr ""
 
 #. module: omni_core
@@ -505,6 +522,12 @@ msgid "Ended At"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Enter dashboard dates in YYYY-MM-DD format."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.ui.menu,name:omni_core.menu_omni_exceptions
 msgid "Exceptions"
 msgstr ""
@@ -665,6 +688,12 @@ msgid "Free Quantity"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "From"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__inventory_full_sync_requested_at
 msgid "Full Inventory Sync Requested At"
 msgstr ""
@@ -689,6 +718,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__held
 msgid "Held"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "High"
 msgstr ""
 
 #. module: omni_core
@@ -977,6 +1012,12 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Loading sales data…"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
 #: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
 msgid "Loading…"
 msgstr ""
@@ -995,6 +1036,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_change__logged_at
 msgid "Logged At"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Low"
 msgstr ""
 
 #. module: omni_core
@@ -1019,6 +1066,12 @@ msgstr ""
 #: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_type_icon
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_type_icon
 msgid "Material Symbols icon e.g. checklist"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Medium"
 msgstr ""
 
 #. module: omni_core
@@ -1125,6 +1178,12 @@ msgid "No channel accounts yet"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No confirmed sales in this period."
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_import_run
 msgid "No import runs recorded yet."
 msgstr ""
@@ -1138,6 +1197,12 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_input_record
 msgid "No input records found."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No order values to display."
 msgstr ""
 
 #. module: omni_core
@@ -1178,6 +1243,12 @@ msgid "None"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Not Enough Data"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Nothing can be invoiced yet for order %s."
@@ -1187,6 +1258,13 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_needaction_counter
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_needaction_counter
 msgid "Number of Actions"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Number of Orders"
 msgstr ""
 
 #. module: omni_core
@@ -1478,6 +1556,12 @@ msgid "Order States"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Order Value Distribution"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
 msgid ""
@@ -1729,6 +1813,18 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Refresh"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Repeat Purchase Rate"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__res_id
 msgid "Resource ID"
 msgstr ""
@@ -1790,6 +1886,25 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_sale_order_line
 msgid "Sales Order Line"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Sales Over Time"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+#: model:ir.actions.client,name:omni_core.action_omni_sales_dashboard
+msgid "Sales Overview Dashboard"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Sales Revenue"
 msgstr ""
 
 #. module: omni_core
@@ -1896,6 +2011,8 @@ msgid "Stopped"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__store_id
@@ -2029,6 +2146,30 @@ msgid "The company of an existing store cannot be changed."
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The sales dashboard requires Omnichannel and Sales access."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The selected store is unavailable in this company."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The start date must be on or before the end date."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "To"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 msgid "To Process"
 msgstr ""
@@ -2036,6 +2177,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Total Sales Revenue"
 msgstr ""
 
 #. module: omni_core
@@ -2052,6 +2199,12 @@ msgstr ""
 #: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_exception_decoration
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_exception_decoration
 msgid "Type of the exception activity on record."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Unable to load sales data. Check your filters and try again."
 msgstr ""
 
 #. module: omni_core

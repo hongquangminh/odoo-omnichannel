@@ -16,5 +16,6 @@ from . import test_webhook_contract  # noqa: F401
 from . import test_inventory_change_log  # noqa: F401
 from . import test_payment_type  # noqa: F401
 from . import test_store_overview  # noqa: F401
+from . import test_sales_dashboard  # noqa: F401
 from . import test_store_default_products  # noqa: F401
 from . import test_ux_shopify_patterns  # noqa: F401

@@ -1,10 +1,14 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,protected-access
-"""Helpers for the Overview kanban: per-store counters and the action that opens the matching records."""
+"""Store overview counters and sales dashboard reporting."""
+from bisect import bisect_right
 from collections import Counter
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
+from statistics import median
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+from odoo.tools.date_utils import to_timezone
 
 
 class OmniStore(models.Model):
@@ -26,6 +30,97 @@ class OmniStore(models.Model):
             return []
         stores = self.search([("state", "=", "active")], order="name")
         return [store._omni_systray_store_status() for store in stores]
+
+    @api.model
+    def omni_sales_dashboard_data(self, store_id=False, date_from=False, date_to=False):
+        """Summarize confirmed sales visible to the caller in the current company."""
+        user = self.env.user
+        if not (user.has_group("omni_core.group_omni_user") and user.has_group("sales_team.group_sale_salesman")):
+            raise AccessError(self.env._("The sales dashboard requires Omnichannel and Sales access."))
+        company = self.env.company
+        stores = self.search_fetch([("company_id", "=", company.id)], ["name"], order="name, id")
+        start, end = self._omni_dashboard_dates(date_from, date_to)
+        to_utc = to_timezone(None)
+        domain = [
+            ("company_id", "=", company.id), ("state", "in", ("sale", "done")), ("omni_store_id", "!=", False),
+            ("date_order", ">=", to_utc(datetime.combine(start, time.min, self.env.tz))),
+            ("date_order", "<=", to_utc(datetime.combine(end, time(23, 59, 59), self.env.tz))),
+        ]
+        if store_id is not False:
+            if isinstance(store_id, bool) or not isinstance(store_id, int) or store_id not in stores.ids:
+                raise AccessError(self.env._("The selected store is unavailable in this company."))
+            domain.append(("omni_store_id", "=", store_id))
+        else:
+            domain.append(("omni_store_id", "in", stores.ids))
+        orders = self.env["sale.order"].search_fetch(
+            domain, ["amount_total", "currency_id", "date_order", "partner_id"], order="id",
+        )
+        currency = company.currency_id
+        return {
+            "stores": [{"id": store.id, "name": store.name} for store in stores],
+            "currency": {"symbol": currency.symbol, "position": currency.position,
+                         "decimal_places": currency.decimal_places},
+            "date_from": start.isoformat(), "date_to": end.isoformat(),
+            **self._omni_dashboard_metrics(orders, "%Y-%m-%d" if (end - start).days <= 62 else "%Y-%m"),
+        }
+
+    def _omni_dashboard_dates(self, date_from, date_to):
+        """Resolve optional ISO calendar dates to an inclusive interval."""
+        def parse(value):
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() != value:
+                raise ValueError
+            return parsed
+
+        try:
+            end = parse(date_to) if date_to else fields.Date.context_today(self)
+            start = parse(date_from) if date_from else end - timedelta(days=29)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValidationError(self.env._("Enter dashboard dates in YYYY-MM-DD format.")) from exc
+        if start > end:
+            raise ValidationError(self.env._("The start date must be on or before the end date."))
+        return start, end
+
+    def _omni_dashboard_metrics(self, orders, period_format):
+        """Use the same company-currency order values for every KPI and chart."""
+        currency = self.env.company.currency_id
+        amounts = []
+        customers = Counter()
+        periods = Counter()
+        for order in orders:
+            amount = order.amount_total
+            if order.currency_id != currency:
+                amount = order.currency_id._convert(amount, currency, self.env.company, order.date_order.date())
+            amounts.append(amount)
+            customers[order.partner_id.id] += 1
+            period = fields.Datetime.context_timestamp(self, order.date_order).strftime(period_format)
+            periods[period] += amount
+        amounts.sort()
+        count = len(amounts)
+        total = currency.round(sum(amounts))
+        repeats = sum(n >= 2 for n in customers.values())
+        return {
+            "kpis": {
+                "total_revenue": total, "order_count": count, "avg_order_value": total / count if count else 0.0,
+                "median_order_value": median(amounts) if count else 0.0,
+                "repeat_purchase_rate": round(100 * repeats / len(customers), 1) if customers else 0.0,
+            },
+            "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
+            "value_distribution": self._omni_dashboard_distribution(amounts),
+        }
+
+    def _omni_dashboard_distribution(self, amounts):
+        """Split sorted order values at the nearest-rank terciles, keeping tied values together."""
+        if not amounts:
+            return []
+        count = len(amounts)
+        low = bisect_right(amounts, amounts[(count - 1) // 3])
+        medium = bisect_right(amounts, amounts[(2 * count - 1) // 3])
+        return [
+            {"label": self.env._("Low"), "count": low},
+            {"label": self.env._("Medium"), "count": medium - low},
+            {"label": self.env._("High"), "count": count - medium},
+        ]
 
     def _omni_systray_store_status(self):
         """Build a display-only status that channel addons can refine."""

@@ -28,12 +28,14 @@
         "views/omni_order_state_views.xml",
         "views/sale_order_views.xml",
         "views/stock_picking_views.xml",
+        "views/omni_analytics_views.xml",
         "views/menus.xml",
     ],
     "assets": {
         "web.assets_backend": [
             "omni_core/static/src/systray/*",
             "omni_core/static/src/scss/omni_store_kanban.scss",
+            "omni_core/static/src/dashboard/*",
         ],
     },
     "application": True,

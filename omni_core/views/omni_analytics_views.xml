@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_omni_sales_dashboard" model="ir.actions.client">
+        <field name="name">Sales Overview Dashboard</field>
+        <field name="tag">omni_core.sales_dashboard</field>
+    </record>
+</odoo>

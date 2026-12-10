@@ -1,0 +1,30 @@
+.o_omni_sales_dashboard {
+    .o_omni_kpis,
+    .o_omni_charts {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+    }
+
+    @include media-breakpoint-up(sm) {
+        .o_omni_kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @include media-breakpoint-up(lg) {
+        .o_omni_kpis {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .o_omni_charts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    .o_omni_chart {
+        position: relative;
+        height: 18rem;
+        min-width: 0;
+    }
+}
