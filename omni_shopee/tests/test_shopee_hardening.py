@@ -1078,6 +1078,28 @@ class TestShopeeTask10Additional(OmniCase):
         })
         self.assertEqual(order.omni_status_time, dt2)
 
+    def test_omni_user_has_read_only_access_to_hold_line(self):
+        """Omni users can read recovery windows but cannot modify them."""
+        self.assertTrue(self.user_a.has_group('omni_core.group_omni_user'))
+        self.assertFalse(self.user_a.has_group('omni_core.group_omni_manager'))
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_hold_line_access',
+            't0': 100,
+            'time_from': 100,
+        })
+        line_model = self.env['omni.shopee.import.hold.line']
+        vals = {'hold_id': hold.id, 'lo': 100, 'hi': 100, 'order_status': 'PROCESSED'}
+        line = line_model.create(vals).with_user(self.user_a)
+
+        self.assertEqual(line.read(['order_status']), [{'id': line.id, 'order_status': 'PROCESSED'}])
+        with self.assertRaises(AccessError):
+            line_model.with_user(self.user_a).create(dict(vals, order_status='READY_TO_SHIP'))
+        with self.assertRaises(AccessError):
+            line.write({'blocking_reason': 'Disallowed update'})
+        with self.assertRaises(AccessError):
+            line.unlink()
+
     def test_company_isolation_hold_and_lines(self):
         """assert_company_isolated for omni.shopee.import.hold and omni.shopee.import.hold.line."""
         hold = self.env['omni.shopee.import.hold'].create({
