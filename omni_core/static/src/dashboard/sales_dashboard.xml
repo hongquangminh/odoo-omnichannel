@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="omni_core.SalesDashboard">
+        <div class="o_omni_sales_dashboard o_action overflow-auto p-3 p-lg-4">
+            <header class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+                <h1 class="h3 mb-0">Sales Overview Dashboard</h1>
+                <form t-on-submit.prevent="this.refresh">
+                    <fieldset class="d-flex flex-wrap align-items-end gap-2" t-att-disabled="this.state.loading">
+                        <label>
+                            <span class="form-label">Store</span>
+                            <select name="store_id" class="form-select" t-model.proxy="this.state.store">
+                                <option value="">All Stores</option>
+                                <option t-foreach="this.state.report?.stores || []" t-as="store" t-key="store.id"
+                                        t-att-value="store.id.toString()" t-out="store.name"/>
+                            </select>
+                        </label>
+                        <label>
+                            <span class="form-label">From</span>
+                            <input name="date_from" type="date" class="form-control" t-model.proxy="this.state.date_from"
+                                   t-att-max="this.state.date_to"/>
+                        </label>
+                        <label>
+                            <span class="form-label">To</span>
+                            <input name="date_to" type="date" class="form-control" t-model.proxy="this.state.date_to"
+                                   t-att-min="this.state.date_from"/>
+                        </label>
+                        <button class="btn btn-primary" type="submit">Refresh</button>
+                    </fieldset>
+                </form>
+            </header>
+            <div t-if="this.state.loading" class="text-muted" role="status">Loading sales data…</div>
+            <div t-elif="this.state.error" class="alert alert-danger" role="alert">
+                Unable to load sales data. Check your filters and try again.
+            </div>
+            <t t-elif="this.state.report">
+                <t t-set="kpis" t-value="this.state.report.kpis"/>
+                <div class="o_omni_kpis mb-3">
+                    <section class="card card-body">
+                        <h2 class="h6 text-muted">Total Sales Revenue</h2>
+                        <strong class="fs-4" t-out="this.money(kpis.total_revenue)"/>
+                        <small t-if="!kpis.order_count" class="text-muted">Not Enough Data</small>
+                    </section>
+                    <section class="card card-body">
+                        <h2 class="h6 text-muted">Number of Orders</h2>
+                        <strong class="fs-4" t-out="kpis.order_count"/>
+                        <small t-if="!kpis.order_count" class="text-muted">Not Enough Data</small>
+                    </section>
+                    <section class="card card-body">
+                        <h2 class="h6 text-muted">Average / Median Order Value</h2>
+                        <strong class="fs-4"><t t-out="this.money(kpis.avg_order_value)"/> / <t t-out="this.money(kpis.median_order_value)"/></strong>
+                        <small t-if="!kpis.order_count" class="text-muted">Not Enough Data</small>
+                    </section>
+                    <section class="card card-body">
+                        <h2 class="h6 text-muted">Repeat Purchase Rate</h2>
+                        <strong class="fs-4"><t t-out="kpis.repeat_purchase_rate"/>%</strong>
+                        <small t-if="!kpis.order_count" class="text-muted">Not Enough Data</small>
+                    </section>
+                </div>
+                <div class="o_omni_charts">
+                    <section class="card card-body">
+                        <h2 class="h5">Sales Over Time</h2>
+                        <div t-if="kpis.order_count" class="o_omni_chart">
+                            <canvas t-ref="this.salesCanvas" role="img" aria-label="Sales Over Time"/>
+                        </div>
+                        <p t-else="" class="text-muted py-4">No confirmed sales in this period.</p>
+                    </section>
+                    <section class="card card-body">
+                        <h2 class="h5">Order Value Distribution</h2>
+                        <div t-if="kpis.order_count" class="o_omni_chart">
+                            <canvas t-ref="this.distributionCanvas" role="img" aria-label="Order Value Distribution"/>
+                        </div>
+                        <p t-else="" class="text-muted py-4">No order values to display.</p>
+                    </section>
+                </div>
+            </t>
+        </div>
+    </t>
+</templates>

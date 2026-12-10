@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- Menu tree (sequence ranges are owned per module so that no two entries share a sequence):
-         Overview 1 | Operations 10 | Exceptions 20 | Finance 30 | Configuration 100 | Technical 200.
+         Overview 1 | Analytics 5 | Operations 10 | Exceptions 20 | Finance 30 | Configuration 100 | Technical 200.
          A parent with no visible child is hidden by Odoo, so the empty areas of a partial install stay out of sight. -->
     <menuitem id="menu_omni_root"
               name="Omnichannel"
@@ -15,6 +15,13 @@
               action="action_omni_overview"
               sequence="1"
               groups="group_omni_user,group_omni_manager"/>
+
+    <menuitem id="menu_omni_analytics"
+              name="Analytics"
+              parent="menu_omni_root"
+              action="action_omni_sales_dashboard"
+              sequence="5"
+              groups="sales_team.group_sale_salesman"/>
 
     <menuitem id="menu_omni_operations"
               name="Operations"

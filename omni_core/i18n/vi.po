@@ -1752,12 +1752,15 @@ msgid "Stopped"
 msgstr "Đã dừng"
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_input_record__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Store"
@@ -2234,3 +2237,154 @@ msgstr "Tổng quan Omnichannel"
 #: code:addons/omni_core/static/src/systray/store_status_menu.xml:0
 msgid "Omnichannel Store Status"
 msgstr "Trạng thái cửa hàng Omnichannel"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "All Stores"
+msgstr "Tất cả cửa hàng"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_analytics
+msgid "Analytics"
+msgstr "Phân tích"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Average / Median Order Value"
+msgstr "Giá trị đơn hàng trung bình / trung vị"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Enter dashboard dates in YYYY-MM-DD format."
+msgstr "Nhập ngày trên bảng tổng quan theo định dạng YYYY-MM-DD."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "From"
+msgstr "Từ ngày"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "High"
+msgstr "Cao"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Loading sales data…"
+msgstr "Đang tải dữ liệu bán hàng…"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Low"
+msgstr "Thấp"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "Medium"
+msgstr "Trung bình"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No confirmed sales in this period."
+msgstr "Không có đơn bán hàng nào được xác nhận trong kỳ này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No order values to display."
+msgstr "Không có giá trị đơn hàng để hiển thị."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Not Enough Data"
+msgstr "Chưa đủ dữ liệu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Number of Orders"
+msgstr "Số đơn hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Order Value Distribution"
+msgstr "Phân bố giá trị đơn hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Refresh"
+msgstr "Làm mới"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Repeat Purchase Rate"
+msgstr "Tỷ lệ khách hàng mua lại"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Sales Over Time"
+msgstr "Tình hình bán hàng theo thời gian"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+#: model:ir.actions.client,name:omni_core.action_omni_sales_dashboard
+msgid "Sales Overview Dashboard"
+msgstr "Bảng tổng quan bán hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Sales Revenue"
+msgstr "Doanh thu bán hàng"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The sales dashboard requires Omnichannel and Sales access."
+msgstr "Bạn cần có quyền truy cập Omnichannel và Bán hàng để xem bảng tổng quan bán hàng."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The selected store is unavailable in this company."
+msgstr "Cửa hàng đã chọn không khả dụng trong công ty này."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_overview.py:0
+msgid "The start date must be on or before the end date."
+msgstr "Ngày bắt đầu phải trùng hoặc trước ngày kết thúc."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "To"
+msgstr "Đến ngày"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Total Sales Revenue"
+msgstr "Tổng doanh thu bán hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Unable to load sales data. Check your filters and try again."
+msgstr "Không thể tải dữ liệu bán hàng. Hãy kiểm tra bộ lọc và thử lại."
