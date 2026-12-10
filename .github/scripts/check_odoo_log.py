@@ -54,7 +54,7 @@ def test_matrix(baseline=None):
     return matrix
 
 
-def main(logfile, modules):
+def main(logfile, modules, counts_output=None):
     try:
         log = Path(logfile).read_text(errors='replace')
         minimums = json.loads(MIN_TESTS.read_text())
@@ -96,6 +96,8 @@ def main(logfile, modules):
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         with Path(summary).open('a') as stream:
             stream.write(f'### Odoo test counts and timings\n\n{report}\n\n')
+    if passed and counts_output:
+        Path(counts_output).write_text(json.dumps({module: stats[module][0] for module in modules}) + '\n')
     return int(not passed)
 
 
@@ -108,4 +110,4 @@ if __name__ == '__main__':
         sys.exit(0)
     if len(sys.argv) < 3 or sys.argv[1] == '--matrix':
         sys.exit(f'Usage: {sys.argv[0]} <odoo log file> <module> [<module> ...] | --matrix [<baseline JSON>]')
-    sys.exit(main(sys.argv[1], sys.argv[2:]))
+    sys.exit(main(sys.argv[1], sys.argv[2:], os.environ.get('ODOO_TEST_COUNTS_OUTPUT')))

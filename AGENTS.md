@@ -24,7 +24,9 @@ Lazy về giải pháp, không lazy về việc đọc hiểu: đọc code vùng
 
 Logic có rẽ nhánh, vòng lặp, liên quan tiền hoặc bảo mật: để lại ít nhất 1 test nhỏ, viết test fail trước khi sửa và pass sau khi sửa (không tự chỉnh số kỳ vọng cho khớp kết quả — gặp sai lệch thì dừng và báo cáo).
 
-Khi thêm test Odoo, phải chạy trên DB sạch, đọc số thực tế ở `odoo.tests.stats` và nâng `min_tests` tương ứng trong `.github/min_tests.json` (ngưỡng `omni_core` dùng chung cho job cài riêng và job liên module). Không hạ cổng log để che test bị mất hoặc không chạy. Thống kê Odoo 20 tính cả `setUpClass` và `tearDownClass`.
+Khi thêm test Odoo, chạy trên DB sạch và kiểm tra `odoo.tests.stats`. PR tính năng không sửa tay `.github/min_tests.json`: CI vẫn chặn khi số test thực chạy thấp hơn sàn. Sau CI xanh trên `main`, job ratchet nâng sàn qua một PR bảo trì, dùng số nhỏ hơn giữa hai job có `omni_core`. Thống kê Odoo 20 tính cả `setUpClass` và `tearDownClass`. Không hạ sàn để che test bị mất hoặc không chạy.
+
+Để bật job ratchet, tạo environment `test-floor-ratchet` giới hạn riêng nhánh `main`, rồi cấu hình environment secret `TEST_FLOOR_RATCHET_TOKEN` (không dùng repository secret) cho bot giới hạn ở repo này với quyền Contents: write và Pull requests: write (ví dụ fine-grained PAT của tài khoản bot). Token riêng giúp PR bảo trì tự chạy CI. Bật Allow auto-merge và đặt các check Odoo CI bắt buộc và yêu cầu nhánh PR cập nhật với `main` để PR bảo trì tự merge sau khi xanh; không cấp quyền bỏ qua bảo vệ nhánh. Khi chưa có secret, CI chỉ kiểm tra và hiển thị phần tăng sàn, không ghi lên GitHub.
 
 Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, rủi ro nào người đọc cần biết.
 
