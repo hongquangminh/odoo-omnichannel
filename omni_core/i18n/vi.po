@@ -2388,3 +2388,215 @@ msgstr "Tổng doanh thu bán hàng"
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Unable to load sales data. Check your filters and try again."
 msgstr "Không thể tải dữ liệu bán hàng. Hãy kiểm tra bộ lọc và thử lại."
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_all
+msgid "All Mappings"
+msgstr "Tất cả ánh xạ"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_attributes
+msgid "Attribute Mappings"
+msgstr "Ánh xạ thuộc tính"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_attributes
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Attributes"
+msgstr "Thuộc tính"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_categories
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Categories"
+msgstr "Danh mục"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_categories
+msgid "Category Mappings"
+msgstr "Ánh xạ danh mục"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_form
+msgid "External Mapping"
+msgstr "Ánh xạ ngoài"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_list
+msgid "External Mappings"
+msgstr "Ánh xạ ngoài"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_order_states
+msgid "External Order States"
+msgstr "Trạng thái đơn ngoài"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_orders
+msgid "External Orders"
+msgstr "Đơn hàng ngoài"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_records_products
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_products
+msgid "External Products & Variants"
+msgstr "Sản phẩm & Biến thể ngoài"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records
+msgid "External Records"
+msgstr "Bản ghi ngoài"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_store_locations
+msgid "External Store Locations"
+msgstr "Kho cửa hàng ngoài"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mappings
+msgid "Mappings"
+msgstr "Ánh xạ"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping
+msgid ""
+"Mappings appear here when a store links an external identifier to an Odoo "
+"record."
+msgstr ""
+"Ánh xạ xuất hiện tại đây khi cửa hàng liên kết một mã định danh ngoài với bản ghi Odoo."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Model"
+msgstr "Mô hình"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_attributes
+msgid "No attribute mappings found."
+msgstr "Chưa có ánh xạ thuộc tính nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_categories
+msgid "No category mappings found."
+msgstr "Chưa có ánh xạ danh mục nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping
+msgid "No external mappings found."
+msgstr "Chưa có ánh xạ ngoài nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_records_products
+msgid "No external products or variants found."
+msgstr "Chưa có sản phẩm hoặc biến thể ngoài nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
+msgid "No order mappings found."
+msgstr "Chưa có ánh xạ đơn hàng nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_products
+msgid "No product mappings found."
+msgstr "Chưa có ánh xạ sản phẩm nào."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_variants
+msgid "No product variant mappings found."
+msgstr "Chưa có ánh xạ biến thể sản phẩm nào."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_form
+msgid "Open Odoo Record"
+msgstr "Mở bản ghi Odoo"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_list
+msgid "Open Record"
+msgstr "Mở bản ghi"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_orders
+msgid "Order Mappings"
+msgstr "Ánh xạ đơn hàng"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_products
+msgid "Product Mappings"
+msgstr "Ánh xạ sản phẩm"
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_variants
+msgid "Product Variant Mappings"
+msgstr "Ánh xạ biến thể sản phẩm"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_variants
+msgid "Product Variants"
+msgstr "Biến thể sản phẩm"
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_products
+msgid "Products"
+msgstr "Sản phẩm"
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Products & Variants"
+msgstr "Sản phẩm & Biến thể"
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_records_products
+msgid ""
+"Products and variants appear here when a store links them to the Odoo "
+"catalog."
+msgstr ""
+"Sản phẩm và biến thể xuất hiện tại đây khi cửa hàng liên kết chúng với danh mục Odoo."
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Search External Mappings"
+msgstr "Tìm kiếm ánh xạ ngoài"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record could not be found."
+msgstr "Không tìm thấy bản ghi Odoo được liên kết."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record no longer exists."
+msgstr "Bản ghi Odoo được liên kết không còn tồn tại."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_categories
+msgid "This list shows external categories linked to Odoo product categories."
+msgstr "Danh sách này hiển thị danh mục ngoài được liên kết với danh mục sản phẩm Odoo."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_attributes
+msgid ""
+"This list shows external codes linked to Odoo product attributes and their "
+"values."
+msgstr ""
+"Danh sách này hiển thị mã ngoài được liên kết với thuộc tính sản phẩm Odoo và giá trị của chúng."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_products
+msgid "This list shows external codes linked to Odoo product templates."
+msgstr "Danh sách này hiển thị mã ngoài được liên kết với mẫu sản phẩm Odoo."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_variants
+msgid ""
+"This list shows external codes linked to individual Odoo product variants."
+msgstr ""
+"Danh sách này hiển thị mã ngoài được liên kết với từng biến thể sản phẩm Odoo."
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
+msgid "This list shows external order codes linked to Odoo sales orders."
+msgstr "Danh sách này hiển thị mã đơn hàng ngoài được liên kết với đơn bán hàng Odoo."

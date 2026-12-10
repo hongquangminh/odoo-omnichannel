@@ -4,6 +4,7 @@ from . import test_install  # noqa: F401
 from . import test_store  # noqa: F401
 from . import test_input_record  # noqa: F401
 from . import test_mapping  # noqa: F401
+from . import test_external_mapping_views  # noqa: F401
 from . import test_receive_orders  # noqa: F401
 from . import test_order_builder  # noqa: F401
 from . import test_partner  # noqa: F401

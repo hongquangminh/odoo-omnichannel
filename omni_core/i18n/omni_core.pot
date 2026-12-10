@@ -138,6 +138,12 @@ msgid "All Stores"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_all
+msgid "All Mappings"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_external_mapping_res_uniq
 msgid "An Odoo record can only be mapped once per store."
 msgstr ""
@@ -177,8 +183,19 @@ msgid "Attempts"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_attributes
+msgid "Attribute Mappings"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_product_attribute_value
 msgid "Attribute Value"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_attributes
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Attributes"
 msgstr ""
 
 #. module: omni_core
@@ -232,6 +249,17 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_core/models/omni_store.py:0
 msgid "Cannot modify non-checkpoint field(s): %s"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_categories
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Categories"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_categories
+msgid "Category Mappings"
 msgstr ""
 
 #. module: omni_core
@@ -554,6 +582,16 @@ msgid "External Location ID"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_form
+msgid "External Mapping"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_list
+msgid "External Mappings"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__name
 msgid "External Name"
 msgstr ""
@@ -565,8 +603,34 @@ msgid "External Order Ref"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_order_states
+msgid "External Order States"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_orders
+msgid "External Orders"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_records_products
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_products
+msgid "External Products & Variants"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records
+msgid "External Records"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_external_mapping__reference
 msgid "External Reference"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_external_records_store_locations
+msgid "External Store Locations"
 msgstr ""
 
 #. module: omni_core
@@ -1063,6 +1127,18 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mappings
+msgid "Mappings"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping
+msgid ""
+"Mappings appear here when a store links an external identifier to an Odoo "
+"record."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,help:omni_core.field_omni_channel_account__activity_type_icon
 #: model:ir.model.fields,help:omni_core.field_omni_store__activity_type_icon
 msgid "Material Symbols icon e.g. checklist"
@@ -1084,6 +1160,11 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_channel_account__message_ids
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__message_ids
 msgid "Messages"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Model"
 msgstr ""
 
 #. module: omni_core
@@ -1173,6 +1254,16 @@ msgid "No adapter configured for channel '%s'"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_attributes
+msgid "No attribute mappings found."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_categories
+msgid "No category mappings found."
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_channel_account
 msgid "No channel accounts yet"
 msgstr ""
@@ -1181,6 +1272,16 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "No confirmed sales in this period."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping
+msgid "No external mappings found."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_records_products
+msgid "No external products or variants found."
 msgstr ""
 
 #. module: omni_core
@@ -1211,11 +1312,26 @@ msgid "No orders in the last 7 days"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
+msgid "No order mappings found."
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_order.py:0
 msgid ""
 "No pricelist found for currency '%(currency)s' and company '%(company)s' on "
 "store %(store)s."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_products
+msgid "No product mappings found."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_variants
+msgid "No product variant mappings found."
 msgstr ""
 
 #. module: omni_core
@@ -1511,6 +1627,16 @@ msgid "Only Omnichannel users can start a manual order import."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_form
+msgid "Open Odoo Record"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_list
+msgid "Open Record"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.ui.menu,name:omni_core.menu_omni_operations
 msgid "Operations"
 msgstr ""
@@ -1535,6 +1661,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__is_order_import_enabled
 msgid "Order Import Enabled"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_orders
+msgid "Order Mappings"
 msgstr ""
 
 #. module: omni_core
@@ -1604,6 +1735,8 @@ msgid "Order import queued for store \"%s\"."
 msgstr ""
 
 #. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_orders
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 msgid "Orders"
 msgstr ""
@@ -1742,8 +1875,23 @@ msgid "Product Attribute"
 msgstr ""
 
 #. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_products
+msgid "Product Mappings"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_product_product
 msgid "Product Variant"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping_variants
+msgid "Product Variant Mappings"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_variants
+msgid "Product Variants"
 msgstr ""
 
 #. module: omni_core
@@ -1763,8 +1911,25 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_products
+msgid "Products"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Products & Defaults"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Products & Variants"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_records_products
+msgid ""
+"Products and variants appear here when a store links them to the Odoo "
+"catalog."
 msgstr ""
 
 #. module: omni_core
@@ -1913,6 +2078,11 @@ msgid "Salesperson"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
+msgid "Search External Mappings"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 msgid "Search Input Records"
 msgstr ""
@@ -2019,6 +2189,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
@@ -2153,6 +2324,12 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record could not be found."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "The selected store is unavailable in this company."
 msgstr ""
@@ -2167,6 +2344,40 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "To"
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record no longer exists."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_categories
+msgid "This list shows external categories linked to Odoo product categories."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_attributes
+msgid ""
+"This list shows external codes linked to Odoo product attributes and their "
+"values."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_products
+msgid "This list shows external codes linked to Odoo product templates."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_variants
+msgid ""
+"This list shows external codes linked to individual Odoo product variants."
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
+msgid "This list shows external order codes linked to Odoo sales orders."
 msgstr ""
 
 #. module: omni_core
