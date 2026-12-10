@@ -2,7 +2,7 @@
 # pylint: disable=abstract-method,duplicate-code
 """Omnichannel external mapping model."""
 from odoo import api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 
 def normalize_mapping_reference(reference):
@@ -142,6 +142,23 @@ class OmniExternalMapping(models.Model):
         if "reference" in vals:
             vals["reference"] = normalize_mapping_reference(vals["reference"])
         return super().write(vals)
+
+    def action_open_odoo_record(self):
+        """Open the linked form with the caller's access rights."""
+        self.ensure_one()
+        if self.res_model not in self.env or not self.res_id:
+            raise UserError(self.env._("The linked Odoo record could not be found."))
+        record = self.env[self.res_model].browse(self.res_id).exists()
+        if not record:
+            raise UserError(self.env._("The linked Odoo record no longer exists."))
+        record.check_access("read")
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self.res_model,
+            "res_id": record.id,
+            "view_mode": "form",
+            "target": "current",
+        }
 
     @property
     def template_id(self):

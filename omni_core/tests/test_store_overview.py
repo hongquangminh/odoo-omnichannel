@@ -15,11 +15,12 @@ class TestStoreOverview(OmniCase):
     """Menu order, the Overview entry point and the helpers behind the kanban counters."""
 
     def test_01_root_children_are_in_section_order(self):
-        """Analytics follows Overview and precedes the operational sections."""
+        """Analytics follows Overview; External Records and Mappings sit between Operations and Exceptions."""
         root = self.env.ref("omni_core.menu_omni_root")
         expected = [
             "omni_core.menu_omni_overview", "omni_core.menu_omni_analytics",
-            "omni_core.menu_omni_operations", "omni_core.menu_omni_exceptions",
+            "omni_core.menu_omni_operations", "omni_core.menu_omni_external_records",
+            "omni_core.menu_omni_mappings", "omni_core.menu_omni_exceptions",
             "omni_core.menu_omni_finance", "omni_core.menu_omni_config", "omni_core.menu_omni_technical",
         ]
         children = root.child_id.sorted(lambda menu: (menu.sequence, menu.id))

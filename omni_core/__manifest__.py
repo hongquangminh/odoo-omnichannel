@@ -26,6 +26,7 @@
         "views/omni_store_location_views.xml",
         "views/omni_input_record_views.xml",
         "views/omni_order_state_views.xml",
+        "views/omni_external_mapping_views.xml",
         "views/sale_order_views.xml",
         "views/stock_picking_views.xml",
         "views/omni_analytics_views.xml",

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- Menu tree (sequence ranges are owned per module so that no two entries share a sequence):
-         Overview 1 | Analytics 5 | Operations 10 | Exceptions 20 | Finance 30 | Configuration 100 | Technical 200.
+         Overview 1 | Analytics 5 | Operations 10 | External Records 14 | Mappings 16 |
+         Exceptions 20 | Finance 30 | Configuration 100 | Technical 200.
          A parent with no visible child is hidden by Odoo, so the empty areas of a partial install stay out of sight. -->
     <menuitem id="menu_omni_root"
               name="Omnichannel"
@@ -40,6 +41,78 @@
               parent="menu_omni_operations"
               action="action_omni_import_run"
               sequence="20"/>
+
+    <menuitem id="menu_omni_external_records"
+              name="External Records"
+              parent="menu_omni_root"
+              sequence="14"
+              groups="group_omni_user,group_omni_manager"/>
+
+    <menuitem id="menu_omni_external_records_orders"
+              name="External Orders"
+              parent="menu_omni_external_records"
+              action="action_omni_input_record"
+              sequence="10"/>
+
+    <menuitem id="menu_omni_external_records_products"
+              name="External Products &amp; Variants"
+              parent="menu_omni_external_records"
+              action="action_omni_external_records_products"
+              sequence="20"/>
+
+    <menuitem id="menu_omni_external_records_order_states"
+              name="External Order States"
+              parent="menu_omni_external_records"
+              action="action_omni_order_state"
+              sequence="30"/>
+
+    <menuitem id="menu_omni_external_records_store_locations"
+              name="External Store Locations"
+              parent="menu_omni_external_records"
+              action="action_omni_store_location"
+              sequence="40"/>
+
+    <menuitem id="menu_omni_mappings"
+              name="Mappings"
+              parent="menu_omni_root"
+              sequence="16"
+              groups="group_omni_user,group_omni_manager"/>
+
+    <menuitem id="menu_omni_mapping_all"
+              name="All Mappings"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping"
+              sequence="10"/>
+
+    <menuitem id="menu_omni_mapping_products"
+              name="Products"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping_products"
+              sequence="20"/>
+
+    <menuitem id="menu_omni_mapping_variants"
+              name="Product Variants"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping_variants"
+              sequence="30"/>
+
+    <menuitem id="menu_omni_mapping_categories"
+              name="Categories"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping_categories"
+              sequence="40"/>
+
+    <menuitem id="menu_omni_mapping_orders"
+              name="Orders"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping_orders"
+              sequence="50"/>
+
+    <menuitem id="menu_omni_mapping_attributes"
+              name="Attributes"
+              parent="menu_omni_mappings"
+              action="action_omni_external_mapping_attributes"
+              sequence="60"/>
 
     <menuitem id="menu_omni_exceptions"
               name="Exceptions"

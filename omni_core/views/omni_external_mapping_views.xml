@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_omni_external_mapping_list" model="ir.ui.view">
+        <field name="name">omni.external.mapping.list</field>
+        <field name="model">omni.external.mapping</field>
+        <field name="arch" type="xml">
+            <list string="External Mappings" create="0">
+                <field name="store_id"/>
+                <field name="res_model"/>
+                <field name="res_id"/>
+                <field name="code" widget="CopyClipboardChar"/>
+                <field name="reference" widget="CopyClipboardChar"/>
+                <field name="name"/>
+                <field name="parent_id" optional="hide"/>
+                <button name="action_open_odoo_record" type="object" string="Open Record" icon="fa-external-link"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_omni_external_mapping_form" model="ir.ui.view">
+        <field name="name">omni.external.mapping.form</field>
+        <field name="model">omni.external.mapping</field>
+        <field name="arch" type="xml">
+            <form string="External Mapping" create="0">
+                <header>
+                    <button name="action_open_odoo_record" type="object" string="Open Odoo Record" class="oe_highlight"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="store_id"/>
+                            <field name="name"/>
+                            <field name="code" widget="CopyClipboardChar"/>
+                            <field name="reference" widget="CopyClipboardChar"/>
+                        </group>
+                        <group>
+                            <field name="res_model"/>
+                            <field name="res_id"/>
+                            <field name="parent_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_omni_external_mapping_search" model="ir.ui.view">
+        <field name="name">omni.external.mapping.search</field>
+        <field name="model">omni.external.mapping</field>
+        <field name="arch" type="xml">
+            <search string="Search External Mappings">
+                <field name="code"/>
+                <field name="reference"/>
+                <field name="name"/>
+                <field name="res_model"/>
+                <field name="store_id"/>
+                <separator/>
+                <filter name="products" string="Products &amp; Variants"
+                        domain="[('res_model', 'in', ('product.template', 'product.product'))]"/>
+                <filter name="orders" string="Orders" domain="[('res_model', '=', 'sale.order')]"/>
+                <filter name="categories" string="Categories" domain="[('res_model', '=', 'product.category')]"/>
+                <filter name="attributes" string="Attributes"
+                        domain="[('res_model', 'in', ('product.attribute', 'product.attribute.value'))]"/>
+                <group>
+                    <filter name="group_by_store" string="Store" domain="[]" context="{'group_by': 'store_id'}"/>
+                    <filter name="group_by_model" string="Model" domain="[]" context="{'group_by': 'res_model'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping" model="ir.actions.act_window">
+        <field name="name">All Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No external mappings found.</p>
+            <p>Mappings appear here when a store links an external identifier to an Odoo record.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping_products" model="ir.actions.act_window">
+        <field name="name">Product Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', '=', 'product.template')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No product mappings found.</p>
+            <p>This list shows external codes linked to Odoo product templates.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping_variants" model="ir.actions.act_window">
+        <field name="name">Product Variant Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', '=', 'product.product')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No product variant mappings found.</p>
+            <p>This list shows external codes linked to individual Odoo product variants.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping_categories" model="ir.actions.act_window">
+        <field name="name">Category Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', '=', 'product.category')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No category mappings found.</p>
+            <p>This list shows external categories linked to Odoo product categories.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping_orders" model="ir.actions.act_window">
+        <field name="name">Order Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', '=', 'sale.order')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No order mappings found.</p>
+            <p>This list shows external order codes linked to Odoo sales orders.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_mapping_attributes" model="ir.actions.act_window">
+        <field name="name">Attribute Mappings</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', 'in', ('product.attribute', 'product.attribute.value'))]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No attribute mappings found.</p>
+            <p>This list shows external codes linked to Odoo product attributes and their values.</p>
+        </field>
+    </record>
+
+    <record id="action_omni_external_records_products" model="ir.actions.act_window">
+        <field name="name">External Products &amp; Variants</field>
+        <field name="res_model">omni.external.mapping</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_omni_external_mapping_search"/>
+        <field name="domain">[('res_model', 'in', ('product.template', 'product.product'))]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No external products or variants found.</p>
+            <p>Products and variants appear here when a store links them to the Odoo catalog.</p>
+        </field>
+    </record>
+</odoo>
