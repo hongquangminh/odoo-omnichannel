@@ -3,7 +3,7 @@
 from odoo import fields, models
 
 
-class StockPicking(models.Model):
+class StockPicking(models.Model):  # pylint: disable=abstract-method
     """Expose the external reference of the transfer's sale order."""
 
     _inherit = "stock.picking"
