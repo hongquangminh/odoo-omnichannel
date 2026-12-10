@@ -38,6 +38,18 @@ class TestImportViews(ImportCase):
         self.assertEqual(action['res_model'], 'omni.shopee.import.hold')
         self.assertIn(('store_id', '=', self.integration.id), action['domain'])
 
+    def test_auth_warning_reauthorize_button(self):
+        view = self.env.ref('omni_shopee.view_omni_store_form_shopee')
+        button = (
+            "//div[@role='alert' and contains(@class, 'alert-warning') and contains(@invisible, 'shopee_auth_state')]"
+            "/button[@name='action_shopee_authorize' and @type='object' and @string='Re-authorize']"
+        )
+        self.assertEqual(etree.fromstring(view.arch).xpath(button + '/@groups'), ['omni_core.group_omni_manager'])
+        for user, expected in ((self.manager_a, 1), (self.user_a, 0)):
+            with self.subTest(user=user.login):
+                form = self.env['omni.store'].with_user(user).get_view(view_type='form')
+                self.assertEqual(len(etree.fromstring(form['arch']).xpath(button)), expected)
+
     def test_shopee_auth_badge_legend_and_copy_widget(self):
         store_view = self.env['omni.store'].with_user(self.manager_a).get_view(view_type='form')
         store_arch = etree.fromstring(store_view['arch'])

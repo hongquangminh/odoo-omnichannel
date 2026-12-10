@@ -36,6 +36,26 @@ class TestUxPackage1To4(OmniCase):
         search = etree.fromstring(self.env["sale.order"].with_user(sales_user).get_view(view_type="search")["arch"])
         self.assertEqual(len(search.xpath("//field[@name='omni_external_ref']")), 1)
 
+    def test_picking_external_ref_copy(self):
+        """A transfer displays its sale order's reference only when one is available."""
+        order = self.env["sale.order"].create({"partner_id": self.env.user.partner_id.id})
+        pickings = self.env["stock.picking"]
+        picking = pickings.create({
+            "picking_type_id": self.env.ref("stock.picking_type_out").id,
+            "location_id": self.env.ref("stock.stock_location_stock").id,
+            "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            "sale_id": order.id,
+        })
+        self.assertFalse(picking.omni_external_ref)
+        order.omni_external_ref = "UX-PICKING-REF"
+        self.assertEqual(picking.omni_external_ref, order.omni_external_ref)
+
+        form = pickings.get_view(self.env.ref("stock.view_picking_form").id, "form")
+        ref_fields = etree.fromstring(form["arch"]).xpath("//field[@name='omni_external_ref']")
+        self.assertEqual(len(ref_fields), 1)
+        self.assertEqual(ref_fields[0].get("widget"), "CopyClipboardChar")
+        self.assertEqual(ref_fields[0].get("invisible"), "not omni_external_ref")
+
     def test_02_input_record_default_filter_and_legend(self):
         """Verify Input Record default To Process filter and form state legend."""
         action = self.env.ref("omni_core.action_omni_input_record")

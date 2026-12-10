@@ -20,3 +20,4 @@ from . import product_template  # noqa: F401
 from . import omni_inventory_change  # noqa: F401
 from . import omni_inventory_queue  # noqa: F401
 from . import stock_quant  # noqa: F401
+from . import stock_picking  # noqa: F401
