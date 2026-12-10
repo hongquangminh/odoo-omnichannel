@@ -76,6 +76,7 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Activate"
 msgstr ""
 
@@ -309,6 +310,11 @@ msgid "Configuration"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Configure"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
 msgid "Confirm"
 msgstr ""
@@ -407,6 +413,7 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Deactivate"
 msgstr ""
 
@@ -418,6 +425,7 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid ""
 "Deactivate this store? Scheduled order imports and inventory exports will "
 "stop until it is reactivated."
@@ -564,6 +572,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_failed_input_count
 msgid "Failed Imports"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Failed imports"
 msgstr ""
 
 #. module: omni_core
@@ -761,6 +774,7 @@ msgstr ""
 #: model:ir.ui.menu,name:omni_core.menu_omni_import_run
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Import Runs"
 msgstr ""
 
@@ -1127,6 +1141,11 @@ msgid "No input records found."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "No orders in the last 7 days"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_order.py:0
 msgid ""
@@ -1484,6 +1503,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Order import has not been run yet"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_receive.py:0
 msgid "Order import is not enabled for store \"%s\"."
@@ -1502,6 +1526,7 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__omni_order_7d_count
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "Orders (7 days)"
 msgstr ""
 
@@ -1688,6 +1713,11 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__receive_orders_cron_id
 msgid "Receive Orders Cron"
+msgstr ""
+
+#. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Recent orders"
 msgstr ""
 
 #. module: omni_core
@@ -1967,6 +1997,11 @@ msgid "Sync & Alerts"
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
+msgid "Sync Orders"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Sync Status & Alerts"
 msgstr ""
@@ -2063,10 +2098,5 @@ msgstr ""
 
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
-msgid "failed import"
-msgstr ""
-
-#. module: omni_core
-#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
-msgid "orders (7 days)"
+msgid "total"
 msgstr ""

@@ -9,11 +9,24 @@ from datetime import timedelta
 from lxml import etree
 
 from odoo import fields
+from odoo.tools.safe_eval import safe_eval
 
 from .import_reliability_common import ImportCase
 
 
 class TestImportViews(ImportCase):
+
+    def test_kanban_sync_orders_respects_import_hold(self):
+        view = self.env['omni.store'].with_user(self.user_a).get_view(view_type='kanban')
+        arch = etree.fromstring(view['arch'])
+        self.assertTrue(arch.xpath("/kanban/field[@name='shopee_import_is_held']"))
+        conditions = arch.xpath("//footer//button[@name='action_omni_import_orders_now']/@invisible")
+        self.assertEqual(len(conditions), 1)
+        for enabled in (True, False):
+            for held in (True, False):
+                with self.subTest(enabled=enabled, held=held):
+                    values = {'is_order_import_enabled': enabled, 'shopee_import_is_held': held}
+                    self.assertEqual(safe_eval(conditions[0], values), not enabled or held)
 
     def test_import_hold_search_and_empty_state(self):
         action = self.env.ref('omni_shopee.action_omni_shopee_order_import_hold')

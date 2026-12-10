@@ -20,28 +20,65 @@
         <field name="arch" type="xml">
             <kanban string="Stores" class="o_omni_store_kanban">
                 <field name="channel"/>
+                <field name="state"/>
+                <field name="is_order_import_enabled"/>
+                <field name="omni_order_7d_count" groups="sales_team.group_sale_salesman"/>
+                <field name="omni_failed_input_count" groups="omni_core.group_omni_user"/>
+                <field name="import_run_count" groups="omni_core.group_omni_user"/>
+                <field name="last_order_sync_datetime"/>
                 <templates>
                     <t t-name="card">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="fw-bold fs-4"><field name="name"/></div>
-                            <field name="state" widget="badge" decoration-success="state == 'active'" decoration-muted="state == 'inactive'"/>
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <img t-att-src="record.channel.raw_value == 'shopee' ? '/omni_shopee/static/description/icon.png' : '/omni_core/static/description/icon.png'"
+                                     t-att-alt="record.channel.value" width="32" height="32" class="rounded flex-shrink-0"/>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-bold fs-4"><field name="name"/></span>
+                                    <field name="state" widget="badge" decoration-success="state == 'active'"
+                                           decoration-muted="state == 'inactive'"/>
+                                </div>
+                            </div>
+                            <a type="open" role="button" class="btn btn-sm btn-secondary">Configure</a>
                         </div>
-                        <div class="text-muted"><field name="channel"/></div>
                         <div name="omni_badges" class="d-flex flex-wrap gap-1 mt-2"><!-- channel modules add status badges --></div>
-                        <div class="text-muted small mt-2">
-                            Last order sync: <field name="last_order_sync_datetime" widget="datetime"/>
+                        <div class="d-flex flex-wrap gap-2 pb-3">
+                            <div class="o_omni_store_summary mt-2" groups="sales_team.group_sale_salesman">
+                                <div class="fw-bold">Orders (7 days)</div>
+                                <div><strong class="fs-3"><field name="omni_order_7d_count"/></strong> total</div>
+                                <div t-if="record.omni_order_7d_count.raw_value == 0" class="small text-muted">
+                                    No orders in the last 7 days
+                                </div>
+                            </div>
+                            <div name="omni_counters" class="o_omni_store_tiles mt-2">
+                                <a type="object" name="action_omni_open_recent_orders" groups="sales_team.group_sale_salesman">
+                                    <field name="omni_order_7d_count"/> Recent orders
+                                </a>
+                                <a type="object" name="action_omni_open_failed_inputs" class="text-danger"
+                                   groups="omni_core.group_omni_user" t-if="record.omni_failed_input_count.raw_value">
+                                    <field name="omni_failed_input_count"/> Failed imports
+                                </a>
+                                <a type="object" name="action_view_import_runs" groups="omni_core.group_omni_user">
+                                    <field name="import_run_count"/> Import Runs
+                                </a>
+                            </div>
                         </div>
-                        <div name="omni_counters" class="d-flex flex-wrap gap-2 mt-2">
-                            <a type="object" name="action_omni_open_recent_orders"
-                               class="badge rounded-pill text-bg-secondary" groups="sales_team.group_sale_salesman">
-                                <field name="omni_order_7d_count"/> orders (7 days)
-                            </a>
-                            <a type="object" name="action_omni_open_failed_inputs"
-                               class="badge rounded-pill text-bg-danger" groups="omni_core.group_omni_user"
-                               t-if="record.omni_failed_input_count.raw_value">
-                                <field name="omni_failed_input_count"/> failed import
-                            </a>
-                        </div>
+                        <footer class="border-top d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2">
+                            <div class="small text-muted">
+                                <t t-if="record.last_order_sync_datetime.raw_value">
+                                    Last order sync: <field name="last_order_sync_datetime" widget="datetime"/>
+                                </t>
+                                <t t-else="">Order import has not been run yet</t>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button name="action_omni_import_orders_now" type="object" class="btn btn-sm btn-outline-success"
+                                        invisible="not is_order_import_enabled" groups="omni_core.group_omni_user">Sync Orders</button>
+                                <button name="action_omni_activate" type="object" class="btn btn-sm btn-outline-primary"
+                                        invisible="state == 'active'" groups="omni_core.group_omni_manager">Activate</button>
+                                <button name="action_omni_deactivate" type="object" class="btn btn-sm btn-outline-danger"
+                                        invisible="state != 'active'" groups="omni_core.group_omni_manager"
+                                        confirm="Deactivate this store? Scheduled order imports and inventory exports will stop until it is reactivated.">Deactivate</button>
+                            </div>
+                        </footer>
                     </t>
                 </templates>
             </kanban>

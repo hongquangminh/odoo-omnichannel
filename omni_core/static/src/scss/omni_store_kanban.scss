@@ -1,0 +1,39 @@
+.o_omni_store_kanban {
+    @include media-breakpoint-up(md) {
+        .o_kanban_ungrouped .o_kanban_record {
+            flex: 1 1 500px;
+            max-width: 720px;
+        }
+    }
+
+    .o_omni_store_summary {
+        flex: 1 1 9rem;
+    }
+
+    .o_omni_store_tiles {
+        flex: 2 1 17rem;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: map-get($spacers, 2);
+
+        > a {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: map-get($spacers, 2);
+            padding: map-get($spacers, 2);
+            border: $border-width solid $border-color;
+            // Connector counters also carry Bootstrap's rounded-pill utility.
+            border-radius: $border-radius !important;
+            text-align: start;
+            text-decoration: none;
+            white-space: normal;
+            line-height: $line-height-base;
+
+            &:hover, &:focus-visible {
+                border-color: currentColor;
+                box-shadow: $box-shadow-sm;
+            }
+        }
+    }
+}
