@@ -708,7 +708,7 @@ class OmniStore(models.Model):
             if not self.is_order_import_enabled or not self._omni_is_importable_status(status):
                 return False
             # Preserve webhook acknowledgement regardless of the import eligibility outcome.
-            self._omni_import_order_if_eligible(ordersn, status)
+            self._omni_import_order_if_eligible(ordersn, status, None)
             return False
 
         if not order.omni_store_id:
