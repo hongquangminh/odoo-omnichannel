@@ -1710,3 +1710,9 @@ msgstr ""
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "waiting for a credit note for return order %s"
 msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "The creation time of Shopee order %s could not be verified."
+msgstr ""

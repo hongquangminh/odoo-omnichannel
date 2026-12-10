@@ -1870,3 +1870,9 @@ msgstr "Cần rà soát:"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
 msgid "Escrow Review"
 msgstr "Escrow cần xem xét"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+msgid "The creation time of Shopee order %s could not be verified."
+msgstr "Không xác minh được thời điểm tạo đơn Shopee %s."

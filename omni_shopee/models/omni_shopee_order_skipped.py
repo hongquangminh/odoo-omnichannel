@@ -23,11 +23,14 @@ REASONS = [
     ('shipped_before_cutoff', 'Handed to Carrier Before Cutoff'),
     ('unknown_ship_time', 'Shipped, Pickup Time Unknown'),
     ('multi_package', 'Multiple Packages'),
+    ('before_cutover', 'Created Before Order Cutoff'),
+    ('unknown_create_time', 'Order Creation Time Unknown'),
 ]
 STATES = [
     ('pending_review', 'Awaiting Review'),
     ('auto_legacy', 'Legacy System (Automatic)'),
     ('confirmed_legacy', 'Legacy System (Accountant Confirmed)'),
+    ('cutover_legacy', 'Legacy System (Order Cutoff)'),
     ('import_requested', 'Import into Odoo Requested'),
 ]
 IMPORT_STATUSES = [
@@ -39,7 +42,7 @@ IMPORT_STATUSES = [
     ('imported', 'Imported'),
 ]
 REOPEN_STATES = ('pending_review', 'auto_legacy')
-LEGACY_STATES = ('auto_legacy', 'confirmed_legacy')
+LEGACY_STATES = ('auto_legacy', 'confirmed_legacy', 'cutover_legacy')
 ACCOUNTANT_GROUP = 'account.group_account_user'
 REVIEW_OVERDUE_DAYS = 7
 
@@ -326,8 +329,8 @@ class OmniShopeeOrderSkipped(models.Model):
         store.sudo(False).check_access('read')
         if row:
             row.sudo(False).check_access('read')
-            vals = self._shopee_seen_vals(detail)
-            if row.state in REOPEN_STATES:
+            vals = self._shopee_seen_vals(detail) if detail else {'last_seen': fields.Datetime.now()}
+            if row.state in REOPEN_STATES or decision.reason == 'before_cutover':
                 vals.update(reason=decision.reason, state=decision.state)
             row.sudo().write(vals)
             return row

@@ -2182,3 +2182,27 @@ msgstr ""
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
 msgid "id"
 msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__scope_unknown
+msgid "Order Not Available for Wallet Cutoff"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__withdrawal_mixed
+msgid "Withdrawal May Include Pre-Cutoff Funds"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The wallet transaction has no matching Shopee order in Odoo."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Review this withdrawal manually because it may include funds from before the"
+" order cutoff."
+msgstr ""

@@ -18,7 +18,7 @@ from odoo.tools.sql import escape_like_value
 from odoo.addons.omni_core.exceptions import OmniProductNotFound
 from odoo.addons.queue_job.exception import RetryableJobError
 
-from .. import const
+from .. import const, ship_cutoff
 from ..exceptions import raise_transient_error, reraise_if_transient
 from ..product_code import (
     build_attribute_code,
@@ -313,9 +313,19 @@ class OmniStore(models.Model):
                 return self.fallback_product_id
             raise
 
+    def _omni_allow_order_from_input(self, record):
+        if self.channel == 'shopee' and self.orders_cut_off_datetime:
+            if self._shopee_cutover_gate(record._to_dict(), record.name):
+                return False
+        return super()._omni_allow_order_from_input(record)
+
     def _omni_create_order_from_input(self, record):
         """Scope fallback product warnings strictly to a single order build."""
         if self.channel == 'shopee':
+            if self.orders_cut_off_datetime and record.update_required and not record.order_id:
+                raw = record._to_dict()
+                if ship_cutoff.creation_epoch(raw) and self._shopee_cutover_gate(raw, record.name):
+                    return self.env['sale.order']
             cr = self.env.cr
             if hasattr(cr, '_shopee_product_warnings'):
                 cr._shopee_product_warnings.pop(self.id, None)

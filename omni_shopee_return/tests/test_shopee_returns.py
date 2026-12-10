@@ -20,6 +20,7 @@ from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable
 
 from odoo.addons.omni_shopee.controllers.webhook import ShopeeWebhook
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.tests.ship_cutoff_common import B5_CUTOFF_UTC
 
 from ..models.omni_store_return import SHOPEE_RETURN_ORIGIN_MAX_WAITS
 from .common import ShopeeReturnCase
@@ -1081,6 +1082,33 @@ class TestShopeeReturns(ShopeeReturnCase):
     def _origin_import_jobs(self, code):
         return self.env['queue.job'].search([
             ('identity_key', '=', f'omni-import-order-{self.shopee_store.id}-{code}')])
+
+    def test_cutover_remembers_return_without_importing_legacy_origin(self):
+        """The code 29 job and the return sweep use the same origin cutoff."""
+        store = self.shopee_store
+        store.write({'import_enabled': True, 'orders_cut_off_datetime': B5_CUTOFF_UTC})
+        pending = self.env['omni.shopee.order.skipped.return'].sudo()
+        adapter = type(store.adapter)
+        webhook_sn, old_sn, boundary_sn = 'B5-RET-WEBHOOK', 'B5-RET-OLD', 'B5-RET-AT'
+        store._shopee_dispatch_webhook_event(29, {'return_sn': webhook_sn})
+        with patch.object(adapter, 'get_return_list',
+                          return_value=([{'return_sn': sn} for sn in (old_sn, boundary_sn)], False)):
+            store._shopee_sync_returns()
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')], order='id').filtered(
+            lambda job: any(sn in str(job.kwargs) for sn in (webhook_sn, old_sn, boundary_sn)))
+        self.assertEqual(len(jobs), 3)
+        with patch.object(adapter, 'get_return_detail', side_effect=[
+                {'order_sn': f'B5-ORIGIN-{label}', 'status': 'ACCEPTED'} for label in ('OLD', 'OLD', 'AT')]), \
+             patch.object(adapter, 'get_order_detail', side_effect=[
+                 {'order_status': 'READY_TO_SHIP', 'create_time': created} for created in (1798736399, 1798736400)]):
+            for job in jobs:
+                self.assertFalse(Job.load(self.env, job.uuid).perform())
+        self.assertFalse(self._origin_import_jobs('B5-ORIGIN-OLD'))
+        self.assertTrue(self._origin_import_jobs('B5-ORIGIN-AT'))
+        self.assertEqual(len(pending.search([
+            ('store_id', '=', store.id), ('order_sn', '=', 'B5-ORIGIN-OLD'),
+        ])), 2)
+        self.assertFalse(self.env['sale.order']._omni_from_external(store, 'B5-ORIGIN-OLD'))
 
     def test_origin_queued_schedules_return_wait(self):
         self.shopee_store.import_enabled = True

@@ -6,7 +6,6 @@
 """Shopee return processing ported from XEDAP R/models/sale_integration.py at 7c945c2."""
 import logging
 import time
-from datetime import datetime, timezone
 
 from markupsafe import Markup
 from psycopg2 import IntegrityError
@@ -311,11 +310,10 @@ class OmniStore(models.Model):
                 if self._shopee_hold_return_for_skipped_origin(return_sn, ordersn):
                     return None
                 order_data = self.adapter.get_order_detail(ordersn)
-                create_time = order_data.get('create_time')
-                date_order = datetime.fromtimestamp(
-                    create_time, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S') if create_time else False
                 outcome, _record, reason = self._omni_import_order_if_eligible(
-                    ordersn, order_data.get('order_status'), date_order)
+                    ordersn, order_data.get('order_status'), order_detail=order_data)
+                if reason in ('before_cutover', 'unknown_create_time'):
+                    self._shopee_hold_return_for_skipped_origin(return_sn, ordersn)
                 if outcome in ('existing', 'queued'):
                     self._shopee_wait_for_return_origin(return_sn, ordersn, origin_wait)
                 else:

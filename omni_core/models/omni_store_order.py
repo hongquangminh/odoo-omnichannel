@@ -300,6 +300,11 @@ class OmniStore(models.Model):
         self.ensure_one()
         del order, data
 
+    def _omni_allow_order_from_input(self, record):
+        """Channel hook to validate the raw input after any refresh and before creating a sale order."""
+        del record
+        return True
+
     def _omni_create_order_from_input(self, record):
         """Create or update sale.order from raw input record."""
         self.ensure_one()
@@ -318,6 +323,9 @@ class OmniStore(models.Model):
                 "raw_data": store._omni_unwrap_order_data(fresh_data),
                 "update_required": False,
             })
+
+        if not store._omni_allow_order_from_input(record):
+            return store.env['sale.order']
 
         data = adapter.parse_order(record._to_dict())
 

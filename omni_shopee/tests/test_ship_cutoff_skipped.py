@@ -15,7 +15,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
 from .. import ship_cutoff
-from .ship_cutoff_common import ShipCutoffCase
+from .ship_cutoff_common import B5_CUTOFF_UTC, ShipCutoffCase
 from .test_import_two_transactions import TestImportTwoTransactions
 
 AUTO = ship_cutoff.Decision(False, 'shipped_before_cutoff', 'auto_legacy')
@@ -220,3 +220,27 @@ class TestTwoSkippedRows(TestImportTwoTransactions):
             with self.cursor_env() as env:
                 self.assertEqual(env['omni.shopee.order.skipped'].search_count(
                     [('store_id', '=', store_id), ('order_sn', '=', 'SAME')]), 1)
+
+    @mute_logger('odoo.sql_db')
+    def test_creation_cutover_race_retries_and_converges(self):
+        detail = {'order_sn': 'B5-RACE', 'create_time': 1798736399, 'order_status': 'READY_TO_SHIP'}
+        with self.committed_store() as store_id:
+            with self.cursor_env() as setup:
+                setup['omni.store'].browse(store_id).write({
+                    'orders_cut_off_datetime': B5_CUTOFF_UTC, 'import_enabled': True,
+                })
+                setup.cr.commit()
+            with self.cursor_env({'job_uuid': 'b5-race'}) as first, self.cursor_env() as second:
+                first.cr.execute('SELECT 1')
+                second_store = second['omni.store'].browse(store_id)
+                self.assertFalse(second_store._omni_filter_received_orders([detail]))
+                second.cr.commit()
+                first_store = first['omni.store'].browse(store_id)
+                with self.assertRaises(RetryableJobError):
+                    first_store._omni_import_order_if_eligible('B5-RACE', 'READY_TO_SHIP', order_detail=detail)
+            with self.cursor_env() as retry:
+                store = retry['omni.store'].browse(store_id)
+                outcome, _input, reason = store._omni_import_order_if_eligible(
+                    'B5-RACE', 'READY_TO_SHIP', order_detail=detail)
+                self.assertEqual((outcome, reason), ('rejected', 'before_cutover'))
+                self.assertEqual(len(store._shopee_lookup_skipped_rows(['B5-RACE'])), 1)

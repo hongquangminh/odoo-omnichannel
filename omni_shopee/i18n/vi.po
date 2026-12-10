@@ -3201,3 +3201,28 @@ msgstr "Ủy quyền shop sắp hết hạn"
 #: code:addons/omni_shopee/models/omni_store_overview.py:0
 msgid "Shop authorization not checked"
 msgstr "Chưa kiểm tra ủy quyền shop"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__before_cutover
+msgid "Created Before Order Cutoff"
+msgstr "Tạo trước mốc cắt đơn hàng"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__reason__unknown_create_time
+msgid "Order Creation Time Unknown"
+msgstr "Chưa rõ thời điểm tạo đơn"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_order_skipped__state__cutover_legacy
+msgid "Legacy System (Order Cutoff)"
+msgstr "Hệ thống cũ (theo mốc cắt đơn hàng)"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store_ship_cutoff.py:0
+msgid ""
+"The synchronization start date must be on or after the shop-local order "
+"cutoff date (%s)."
+msgstr ""
+"Ngày bắt đầu đồng bộ phải từ ngày cắt đơn hàng theo giờ của cửa hàng (%s) "
+"trở đi."
