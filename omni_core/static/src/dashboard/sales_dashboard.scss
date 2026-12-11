@@ -1,4 +1,16 @@
 .o_omni_sales_dashboard {
+    select.form-select {
+        width: auto;
+        min-width: 11rem;
+        white-space: nowrap;
+        -webkit-appearance: none;
+        appearance: none;
+
+        &::picker-icon {
+            display: none;
+        }
+    }
+
     .o_omni_kpis,
     .o_omni_charts {
         display: grid;
