@@ -4,6 +4,7 @@
 """Order builder implementation from normalized order dictionary contract."""
 from datetime import datetime
 import logging
+import unicodedata
 
 from dateutil import parser
 import pytz
@@ -97,33 +98,47 @@ class OmniStore(models.Model):
         }
 
     def _omni_get_or_create_carrier(self, carrier_name: str):
-        """Find or create delivery.carrier with fixed price and store shipping product."""
+        """Look up carriers as the caller and elevate only fixed carrier creation for sync bots."""
         self.ensure_one()
-        carrier = self.env["delivery.carrier"].search([
-            ("name", "=", carrier_name),
-            ("company_id", "in", [self.company_id.id, False]),
+        store = self.sudo(False)
+        store.check_access("read")
+        original_name = carrier_name.encode("utf-8", errors="ignore").decode().replace("\x00", "")
+        normalized = unicodedata.normalize("NFKC", original_name)
+        printable = "".join(
+            char for char in normalized if char.isspace() or not unicodedata.category(char).startswith("C")
+        )
+        carrier_name = " ".join(printable.split())[:128].rstrip() or f"Shipping {store.id}"
+        company_id = store.company_id.id
+        carrier_model = store.env["delivery.carrier"]
+        # Match legacy names created before normalization as well.
+        carrier = carrier_model.search([
+            ("name", "in", [carrier_name, original_name]),
+            ("company_id", "in", [company_id, False]),
         ], limit=1)
-        if not carrier:
-            shipping_product = self.shipping_product_id or self.fallback_product_id
-            if not shipping_product:
-                raise OmniError(
-                    self.env._(
-                        "No shipping product configured on store %(store)s to create carrier %(carrier)s.",
-                        store=self.name,
-                        carrier=carrier_name,
-                    )
+        if carrier:
+            return carrier
+
+        shipping_product = store.shipping_product_id or store.fallback_product_id
+        if not shipping_product:
+            raise OmniError(
+                store.env._(
+                    "No shipping product configured on store %(store)s to create carrier %(carrier)s.",
+                    store=store.name,
+                    carrier=carrier_name,
                 )
-            carrier_model = self.env["delivery.carrier"]
-            if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
-                self.sudo(False).check_access("read")
-                carrier_model = carrier_model.sudo()
-            carrier = carrier_model.create({
-                "name": carrier_name,
-                "delivery_type": "fixed",
-                "product_id": shipping_product.id,
-                "company_id": self.company_id.id,
-            }).with_env(self.env)
-        return carrier
+            )
+        vals = {
+            "name": carrier_name,
+            "delivery_type": "fixed",
+            "product_id": shipping_product.id,
+            "company_id": company_id,
+        }
+        if store._omni_is_sync_bot():
+            # Discard caller defaults before creating a carrier with elevated privileges.
+            carrier = carrier_model.sudo().with_context({}, allowed_company_ids=[company_id]).create(vals)
+            _logger.info("Sync user %s created delivery carrier %s for store %s", store.env.uid, carrier.id, store.id)
+            return carrier.with_env(store.env)
+        return carrier_model.create(vals)
 
     def _omni_payment_type_from(self, data: dict):
         """The payment type a channel parser classified, or False when absent or not a known value."""

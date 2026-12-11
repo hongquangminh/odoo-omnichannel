@@ -79,6 +79,27 @@ class TestImportAutoRecovery(ImportCase):
         self.run_import()
         self.assert_all_received()
 
+    def test_automatic_recovery_finishes_under_configured_sync_bot(self):
+        bot = self.user_a
+        self.env['ir.config_parameter'].set_int('omni_core.shopee_sync_user_id', bot.id)
+        self.assertFalse(bot.has_group('omni_core.group_omni_manager'))
+        resume = self.resume_ts()
+
+        self.assertTrue(self.integration._omni_receive_orders_start(sync_user=bot))
+        with self.assertLogs(
+            'odoo.addons.omni_shopee.models.omni_store_import_run', level='ERROR',
+        ) as logs:
+            self.drain()
+        self.assertTrue(any('run.held' in line for line in logs.output), logs.output)
+        hold = self.env[HOLD_MODEL].search([('store_id', '=', self.integration.id)])
+        self.assertEqual(hold.state, 'held')
+        self.assertEqual(self.pending_jobs().user_id, bot)
+
+        self.drain_recovery()
+        self.assertEqual(hold.state, 'resolved', hold.line_ids.mapped('blocking_reason'))
+        self.assertGreater(self.resume_ts(), resume)
+        self.assertEqual(hold.line_ids.write_uid, bot)
+
     @mute_logger('odoo.addons.omni_shopee.models.omni_store_import_run')
     def test_marking_the_same_hold_twice_starts_one_chain(self):
         hold = self.held_run()

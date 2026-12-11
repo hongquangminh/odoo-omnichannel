@@ -5,6 +5,7 @@ access_omni_shopee_auth_wizard_manager,omni.shopee.auth.wizard manager,omni.shop
 omni_shopee_auth_wizard_comp_rule,Omni Shopee Auth Wizard multi-company,omni.shopee.auth.wizard,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_import_hold_manager,omni.shopee.import.hold manager,omni.shopee.import.hold,omni_core.group_omni_manager,r,
 omni_shopee_import_hold_comp_rule,Omni Shopee Import Hold multi-company,omni.shopee.import.hold,,crud,"[('company_id', 'in', company_ids)]"
+access_omni_shopee_import_hold_line_user,omni.shopee.import.hold.line user,omni.shopee.import.hold.line,omni_core.group_omni_user,r,
 access_omni_shopee_import_hold_line_manager,omni.shopee.import.hold.line manager,omni.shopee.import.hold.line,omni_core.group_omni_manager,r,
 omni_shopee_import_hold_line_comp_rule,Omni Shopee Import Hold Line multi-company,omni.shopee.import.hold.line,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_import_hold_candidate_manager,omni.shopee.import.hold.candidate manager,omni.shopee.import.hold.candidate,omni_core.group_omni_manager,r,

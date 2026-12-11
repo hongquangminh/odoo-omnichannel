@@ -463,8 +463,7 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid ""
-"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: "
-"%(reasons)s"
+"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open \"Recover Dense Windows\" for details."
 msgstr ""
 
 #. module: omni_shopee

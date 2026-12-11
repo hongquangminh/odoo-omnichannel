@@ -1078,6 +1078,70 @@ class TestShopeeTask10Additional(OmniCase):
         })
         self.assertEqual(order.omni_status_time, dt2)
 
+    def test_omni_user_has_read_only_access_to_hold_line(self):
+        """Omni users can read recovery windows but cannot modify them."""
+        self.assertTrue(self.user_a.has_group('omni_core.group_omni_user'))
+        self.assertFalse(self.user_a.has_group('omni_core.group_omni_manager'))
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_hold_line_access',
+            't0': 100,
+            'time_from': 100,
+        })
+        line_model = self.env['omni.shopee.import.hold.line']
+        vals = {'hold_id': hold.id, 'lo': 100, 'hi': 100, 'order_status': 'PROCESSED'}
+        line = line_model.create(vals).with_user(self.user_a)
+
+        self.assertEqual(line.read(['order_status']), [{'id': line.id, 'order_status': 'PROCESSED'}])
+        with self.assertRaises(AccessError):
+            line_model.with_user(self.user_a).create(dict(vals, order_status='READY_TO_SHIP'))
+        with self.assertRaises(AccessError):
+            line.write({'state': 'resolved'})
+        with self.assertRaises(AccessError):
+            line.unlink()
+
+    def test_hold_line_recovery_details_are_manager_only(self):
+        """Basic window data and counts are readable without exposing recovery diagnostics."""
+        hold = self.env['omni.shopee.import.hold'].create({
+            'store_id': self.integration.id,
+            'run_id': 'run_hold_details',
+        })
+        diagnostics = {
+            'history_error': 'History error for fixture-order',
+            'cursor_error': 'Cursor error for fixture-order',
+            'recovery_cursor': 'fixture-cursor',
+            'recovery_scan_state': 'fixture-checkpoint',
+            'recovery_pasted_sns': 'fixture-order',
+            'candidate_ids': [fields.Command.create({
+                'pass_id': 'fixture-pass', 'order_sn': 'fixture-order', 'outcome': 'missing_detail',
+            })],
+        }
+        line = self.env['omni.shopee.import.hold.line'].create(dict(
+            diagnostics, hold_id=hold.id, lo=100, hi=100, order_status='PROCESSED',
+            recovery_phase='done', recovery_pass_id='fixture-pass',
+        ))
+        line._shopee_recovery_evaluate()
+        protected_fields = ['blocking_reason', *diagnostics]
+        ordinary_line = line.with_user(self.user_a)
+        result = ordinary_line.read()[0]
+        self.assertEqual((result['order_status'], result['state'], result['order_count']), ('PROCESSED', 'open', 0))
+        self.assertTrue(result['outcome_summary'])
+        manager_result = line.with_user(self.manager_a).read(protected_fields)[0]
+        self.assertIn('fixture-order (missing_detail)', manager_result['blocking_reason'])
+        self.assertEqual(manager_result['candidate_ids'], line.candidate_ids.ids)
+        for field in protected_fields:
+            with self.subTest(field=field):
+                self.assertNotIn(field, result)
+                with self.assertRaises(AccessError):
+                    ordinary_line.read([field])
+        activity = self.env['mail.activity'].search([
+            ('res_model', '=', 'omni.store'),
+            ('res_id', '=', self.integration.id),
+            ('activity_type_id', '=', self.env.ref(const.HOLD_TECH_ACTIVITY_TYPE).id),
+        ])
+        self.assertIn('Recover Dense Windows', activity.note)
+        self.assertNotIn('fixture-order', activity.note)
+
     def test_company_isolation_hold_and_lines(self):
         """assert_company_isolated for omni.shopee.import.hold and omni.shopee.import.hold.line."""
         hold = self.env['omni.shopee.import.hold'].create({
@@ -1209,6 +1273,46 @@ class TestShopeeTask10Additional(OmniCase):
             ('state', '=', 'pending'),
         ])
         self.assertEqual(len(jobs), 1)
+
+    def test_shopee_sync_bot_import_creates_partner_and_carrier(self):
+        """The configured Shopee bot can import a new buyer and carrier without global create access."""
+        self.user_a.write({
+            'group_ids': [fields.Command.link(self.env.ref('sales_team.group_sale_salesman').id)],
+        })
+        self.assertTrue(self.user_a.has_group('omni_core.group_omni_user'))
+        self.assertFalse(self.user_a.has_group('base.group_partner_manager'))
+        self.assertFalse(self.env['res.partner'].with_user(self.user_a).has_access('create'))
+        self.env['ir.config_parameter'].set_int('omni_core.shopee_sync_user_id', self.user_a.id)
+        carrier_model = self.env['delivery.carrier'].with_user(self.user_a)
+        self.assertFalse(carrier_model.has_access('create'))
+        carrier_name = 'Pilot test carrier'
+        self.assertFalse(carrier_model.search([('name', '=', carrier_name)]))
+        record = self.env['omni.input.record'].with_user(self.user_a).create({
+            'store_id': self.integration.id,
+            'name': 'SN_CARRIER_TEST',
+            'update_required': False,
+            'raw_data': {
+                'order_sn': 'SN_CARRIER_TEST',
+                'order_status': 'READY_TO_SHIP',
+                'buyer_user_id': 'buyer',
+                'buyer_username': 'buyer',
+                'currency': self.company.currency_id.name,
+                'shipping_carrier': carrier_name,
+                'estimated_shipping_fee': 50.0,
+            },
+        })
+
+        record.process()
+        self.perform_jobs(method_name='_omni_create_order_from_input')
+
+        self.assertTrue(record.order_id)
+        self.assertEqual(record.order_id.create_uid, self.user_a)
+        self.assertEqual(record.order_id.partner_id.name, 'buyer')
+        self.assertEqual(record.order_id.partner_id.create_uid, self.user_a)
+        self.assertEqual(record.order_id.partner_id.company_id, self.integration.company_id)
+        self.assert_company_isolated(record.order_id.partner_id)
+        self.assertEqual(record.order_id.carrier_id.name, carrier_name)
+        self.assertEqual(record.order_id.carrier_id.company_id, self.integration.company_id)
 
     def test_omni_user_import_end_to_end(self):
         """Item 7: Ordinary omni user (group_omni_user) end-to-end import test with mocked Shopee."""

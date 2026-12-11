@@ -372,11 +372,9 @@ msgstr "Cửa sổ dày"
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid ""
-"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete: "
-"%(reasons)s"
+"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open \"Recover Dense Windows\" for details."
 msgstr ""
-"Cửa sổ dày %(lo)s..%(hi)s (%(status)s) chưa chứng minh được đủ đơn: "
-"%(reasons)s"
+"Cửa sổ dày %(lo)s..%(hi)s (%(status)s) chưa chứng minh được đủ đơn. Mở \"Khôi phục cửa sổ dày\" để xem chi tiết."
 
 #. module: omni_shopee
 #. odoo-python

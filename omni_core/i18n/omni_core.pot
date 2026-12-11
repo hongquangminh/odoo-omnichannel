@@ -2318,6 +2318,12 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/res_partner.py:0
+msgid "The parent contact and the store must belong to the same company."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "The sales dashboard requires Omnichannel and Sales access."
 msgstr ""
