@@ -42,6 +42,12 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "%(revenue)s (%(orders)s orders, %(share)s%%)"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid ""
 "<span class=\"me-3\"><span class=\"text-secondary\">●</span> Draft: not queued yet</span>\n"
@@ -1308,6 +1314,12 @@ msgstr ""
 #. module: omni_core
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No customer data for this period."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "No customer data in this period."
 msgstr ""
 
@@ -2087,6 +2099,7 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Revenue"
 msgstr ""
@@ -2501,6 +2514,12 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Top States / Regions"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top Valued Customers"
 msgstr ""
 
 #. module: omni_core

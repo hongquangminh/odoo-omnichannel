@@ -16,6 +16,7 @@ export class SalesDashboard extends Component {
         this.salesCanvas = signal.ref();
         this.distributionCanvas = signal.ref();
         this.customersCanvas = signal.ref();
+        this.topCustomersCanvas = signal.ref();
         this.charts = [];
         onWillStart(() => Promise.all([loadJS("/web/static/lib/Chart/Chart.js"), this.refresh()]));
         onWillUnmount(() => this.destroyCharts());
@@ -23,6 +24,7 @@ export class SalesDashboard extends Component {
             const salesCanvas = this.salesCanvas();
             const distributionCanvas = this.distributionCanvas();
             const customersCanvas = this.customersCanvas();
+            const topCustomersCanvas = this.topCustomersCanvas();
             const report = this.state.report;
             if (!report || this.state.loading || this.state.error) {
                 return;
@@ -38,6 +40,9 @@ export class SalesDashboard extends Component {
             const cb = report.customer_breakdown;
             if (customersCanvas && cb && cb.new_count + cb.returning_count > 0) {
                 this.charts.push(this.drawCustomersChart(customersCanvas, cb));
+            }
+            if (topCustomersCanvas && report.top_customers?.length) {
+                this.charts.push(this.drawTopCustomersChart(topCustomersCanvas, report.top_customers));
             }
             return () => this.destroyCharts();
         });
@@ -101,6 +106,49 @@ export class SalesDashboard extends Component {
                 },
                 scales: {
                     x: { beginAtZero: true, max: 100, ticks: { callback: (value) => `${value}%` } },
+                },
+            },
+        });
+    }
+
+    drawTopCustomersChart(canvas, rows) {
+        return new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: rows.map((row) => row.name),
+                datasets: [{
+                    label: _t("Revenue"),
+                    data: rows.map((row) => row.revenue),
+                    backgroundColor: "#38887f",
+                    borderRadius: 4,
+                    maxBarThickness: 28,
+                }],
+            },
+            options: {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const row = rows[ctx.dataIndex];
+                                return _t(
+                                    "%(revenue)s (%(orders)s orders, %(share)s%%)",
+                                    {
+                                        revenue: this.money(row.revenue),
+                                        orders: row.order_count,
+                                        share: row.share_pct,
+                                    },
+                                );
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: { beginAtZero: true, ticks: { callback: (value) => this.money(value) } },
+                    y: { grid: { display: false } },
                 },
             },
         });

@@ -2705,9 +2705,27 @@ msgstr "Sản phẩm bán chạy"
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "%(revenue)s (%(orders)s orders, %(share)s%%)"
+msgstr "%(revenue)s (%(orders)s đơn, %(share)s%%)"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No customer data for this period."
+msgstr "Không có dữ liệu khách hàng trong kỳ này."
+
+#. module: omni_core
+#. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Top States / Regions"
 msgstr "Tỉnh / Thành hàng đầu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top Valued Customers"
+msgstr "Khách hàng giá trị cao nhất"
 
 #. module: omni_core
 #. odoo-javascript

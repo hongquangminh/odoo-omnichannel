@@ -165,6 +165,7 @@ class TestSalesDashboard(OmniCase):
         self.assertEqual(data["top_products"], [])
         self.assertEqual(data["store_breakdown"], [])
         self.assertEqual(data["top_regions"], [])
+        self.assertEqual(data["top_customers"], [])
         self.assertEqual(
             data["customer_breakdown"],
             {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0},
@@ -286,6 +287,50 @@ class TestSalesDashboard(OmniCase):
             self._march(store_id=self.store.id)["customer_breakdown"],
             {"new_count": 2, "returning_count": 1, "new_pct": 66.7, "returning_pct": 33.3},
         )
+
+    def test_top_customers_ranking_currency_and_store_filter(self):
+        """Top 10 customers rank by converted revenue, aggregate orders, and honor store/state filters."""
+        foreign = self.env.ref("base.EUR")
+        foreign.active = True
+        self.env["res.currency.rate"].create({
+            "currency_id": foreign.id, "company_id": self.company.id, "name": "2025-03-01", "rate": 2,
+        })
+        pricelist = self.env["product.pricelist"].create({
+            "name": "Customers EUR", "currency_id": foreign.id, "company_id": self.company.id,
+        })
+        whale, repeat, euro = self.env["res.partner"].create([
+            {"name": "Other Whale"}, {"name": "Repeat Buyer"}, {"name": "Euro Buyer"},
+        ])
+        ranked = self.env["res.partner"].create([{"name": f"Cust {idx:02d}"} for idx in range(8)])
+        self._order(200, partner_id=whale.id, omni_store_id=self.other_store.id)
+        self._order(70, partner_id=repeat.id)
+        self._order(50, partner_id=repeat.id)
+        self._order(999, partner_id=repeat.id, state="draft")
+        self._order(80, partner_id=euro.id, pricelist_id=pricelist.id)
+        for idx, partner in enumerate(ranked):
+            self._order(10 * (idx + 1), partner_id=partner.id)
+        self._order(999, partner_id=ranked[0].id, state="cancel")
+        rows = self._march()["top_customers"]
+        self.assertEqual(len(rows), 10)
+        self.assertEqual([row["partner_id"] for row in rows], [
+            whale.id, repeat.id, ranked[7].id, ranked[6].id, ranked[5].id, ranked[4].id, ranked[3].id,
+            euro.id, ranked[2].id, ranked[1].id,
+        ])
+        self.assertNotIn(ranked[0].id, [row["partner_id"] for row in rows])
+        self.assertEqual(rows[1], {
+            "partner_id": repeat.id, "name": "Repeat Buyer", "order_count": 2,
+            "revenue": 120.0, "avg_order_value": 60.0, "share_pct": 16.67,
+        })
+        self.assertEqual(rows[7], {
+            "partner_id": euro.id, "name": "Euro Buyer", "order_count": 1,
+            "revenue": 40.0, "avg_order_value": 40.0, "share_pct": 5.56,
+        })
+        filtered = self._march(store_id=self.store.id)["top_customers"]
+        self.assertEqual([row["partner_id"] for row in filtered], [
+            repeat.id, ranked[7].id, ranked[6].id, ranked[5].id, ranked[4].id, ranked[3].id, euro.id,
+            ranked[2].id, ranked[1].id, ranked[0].id,
+        ])
+        self.assertEqual(filtered[0]["share_pct"], 23.08)
 
     def test_top_regions_shipping_priority_and_fallback(self):
         """Top regions prefer shipping state, then partner state, then country, then False."""

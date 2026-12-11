@@ -152,6 +152,15 @@
                         <p t-else="" class="text-muted py-4 mb-0">No regional data in this period.</p>
                     </section>
                 </div>
+                <section class="card mt-3">
+                    <div class="card-header">Top Valued Customers</div>
+                    <div class="card-body">
+                        <div t-if="this.state.report.top_customers.length" class="o_omni_chart o_omni_chart_lg">
+                            <canvas t-ref="this.topCustomersCanvas" role="img" aria-label="Top Valued Customers"/>
+                        </div>
+                        <p t-else="" class="text-muted mb-0">No customer data for this period.</p>
+                    </div>
+                </section>
             </t>
         </div>
     </t>
