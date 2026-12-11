@@ -56,7 +56,7 @@
                         <small t-if="!kpis.order_count" class="text-muted">Not Enough Data</small>
                     </section>
                 </div>
-                <div class="o_omni_charts">
+                <div class="o_omni_charts mb-3">
                     <section class="card card-body">
                         <h2 class="h5">Sales Over Time</h2>
                         <div t-if="kpis.order_count" class="o_omni_chart">
@@ -72,6 +72,95 @@
                         <p t-else="" class="text-muted py-4">No order values to display.</p>
                     </section>
                 </div>
+                <section class="card card-body mb-3">
+                    <h2 class="h5">Top Performing Products</h2>
+                    <div t-if="this.state.report.top_products?.length" class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Product Name</th>
+                                    <th>Reference</th>
+                                    <th class="text-end">Units Sold</th>
+                                    <th class="text-end">Total Revenue</th>
+                                    <th class="text-end">Share (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.report.top_products" t-as="product" t-key="product.product_id">
+                                    <td t-out="product.name"/>
+                                    <td class="text-muted" t-out="product.reference"/>
+                                    <td class="text-end" t-out="this.qty(product.units_sold)"/>
+                                    <td class="text-end" t-out="this.money(product.revenue)"/>
+                                    <td class="text-end"><t t-out="product.share_pct"/>%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p t-else="" class="text-muted py-3 mb-0">No product sales in this period.</p>
+                </section>
+                <section class="card card-body mb-3">
+                    <h2 class="h5">Store Performance Breakdown</h2>
+                    <div t-if="this.state.report.store_breakdown?.length" class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Store Name</th>
+                                    <th class="text-end">Orders</th>
+                                    <th class="text-end">Revenue</th>
+                                    <th class="text-end">Average Order Value</th>
+                                    <th class="text-end">Median Order Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.state.report.store_breakdown" t-as="store_row" t-key="store_row.store_id">
+                                    <td t-out="store_row.store_name"/>
+                                    <td class="text-end" t-out="store_row.orders"/>
+                                    <td class="text-end" t-out="this.money(store_row.revenue)"/>
+                                    <td class="text-end" t-out="this.money(store_row.avg_order_value)"/>
+                                    <td class="text-end" t-out="this.money(store_row.median_order_value)"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p t-else="" class="text-muted py-3 mb-0">No store performance data in this period.</p>
+                </section>
+                <div class="o_omni_charts">
+                    <section class="card card-body">
+                        <h2 class="h5">New vs Returning Customers</h2>
+                        <div t-if="this.state.report.customer_breakdown and (this.state.report.customer_breakdown.new_count + this.state.report.customer_breakdown.returning_count)"
+                             class="o_omni_chart o_omni_chart_sm">
+                            <canvas t-ref="this.customersCanvas" role="img" aria-label="New vs Returning Customers"/>
+                        </div>
+                        <p t-else="" class="text-muted py-4 mb-0">No customer data in this period.</p>
+                    </section>
+                    <section class="card card-body">
+                        <h2 class="h5">Top States / Regions</h2>
+                        <div t-if="this.state.report.top_regions?.length" class="table-responsive">
+                            <table class="table table-sm table-hover mb-0">
+                                <tbody>
+                                    <tr t-foreach="this.state.report.top_regions" t-as="region" t-key="region_index">
+                                        <td>
+                                            <t t-if="region.name" t-out="region.name"/>
+                                            <t t-else="">Unspecified</t>
+                                        </td>
+                                        <td class="text-end text-muted" t-out="region.order_count"/>
+                                        <td class="text-end fw-semibold"><t t-out="region.share_pct"/>%</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p t-else="" class="text-muted py-4 mb-0">No regional data in this period.</p>
+                    </section>
+                </div>
+                <section class="card mt-3">
+                    <div class="card-header">Top Valued Customers</div>
+                    <div class="card-body">
+                        <div t-if="this.state.report.top_customers.length" class="o_omni_chart o_omni_chart_lg">
+                            <canvas t-ref="this.topCustomersCanvas" role="img" aria-label="Top Valued Customers"/>
+                        </div>
+                        <p t-else="" class="text-muted mb-0">No customer data for this period.</p>
+                    </div>
+                </section>
             </t>
         </div>
     </t>

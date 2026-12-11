@@ -2606,3 +2606,141 @@ msgstr ""
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
 msgid "This list shows external order codes linked to Odoo sales orders."
 msgstr "Danh sách này hiển thị mã đơn hàng ngoài được liên kết với đơn bán hàng Odoo."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Share (%)"
+msgstr "Tỷ trọng (%)"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Average Order Value"
+msgstr "Giá trị đơn trung bình"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Customers"
+msgstr "Khách hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Median Order Value"
+msgstr "Giá trị đơn trung vị"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "New Customers"
+msgstr "Khách hàng mới"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "New vs Returning Customers"
+msgstr "Khách mới và khách quay lại"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No customer data in this period."
+msgstr "Không có dữ liệu khách hàng trong khoảng thời gian này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No product sales in this period."
+msgstr "Không có doanh số sản phẩm trong khoảng thời gian này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No regional data in this period."
+msgstr "Không có dữ liệu khu vực trong khoảng thời gian này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No store performance data in this period."
+msgstr "Không có dữ liệu hiệu suất cửa hàng trong khoảng thời gian này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Product Name"
+msgstr "Tên sản phẩm"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Reference"
+msgstr "Mã tham chiếu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Returning Customers"
+msgstr "Khách hàng quay lại"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Revenue"
+msgstr "Doanh thu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Store Performance Breakdown"
+msgstr "Chi tiết hiệu suất cửa hàng"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top Performing Products"
+msgstr "Sản phẩm bán chạy"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "%(revenue)s (%(orders)s orders, %(share)s%%)"
+msgstr "%(revenue)s (%(orders)s đơn, %(share)s%%)"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No customer data for this period."
+msgstr "Không có dữ liệu khách hàng trong kỳ này."
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top States / Regions"
+msgstr "Tỉnh / Thành hàng đầu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top Valued Customers"
+msgstr "Khách hàng giá trị cao nhất"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Total Revenue"
+msgstr "Tổng doanh thu"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Units Sold"
+msgstr "Số lượng bán"
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Unspecified"
+msgstr "Chưa xác định"

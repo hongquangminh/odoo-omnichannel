@@ -2,7 +2,7 @@
 # pylint: disable=abstract-method,protected-access
 """Store overview counters and sales dashboard reporting."""
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 from statistics import median
 
@@ -41,19 +41,23 @@ class OmniStore(models.Model):
         stores = self.search_fetch([("company_id", "=", company.id)], ["name"], order="name, id")
         start, end = self._omni_dashboard_dates(date_from, date_to)
         to_utc = to_timezone(None)
+        start_dt = to_utc(datetime.combine(start, time.min, self.env.tz))
         domain = [
             ("company_id", "=", company.id), ("state", "in", ("sale", "done")), ("omni_store_id", "!=", False),
-            ("date_order", ">=", to_utc(datetime.combine(start, time.min, self.env.tz))),
+            ("date_order", ">=", start_dt),
             ("date_order", "<=", to_utc(datetime.combine(end, time(23, 59, 59), self.env.tz))),
         ]
         if store_id is not False:
             if isinstance(store_id, bool) or not isinstance(store_id, int) or store_id not in stores.ids:
                 raise AccessError(self.env._("The selected store is unavailable in this company."))
+            store_ids = [store_id]
             domain.append(("omni_store_id", "=", store_id))
         else:
+            store_ids = stores.ids
             domain.append(("omni_store_id", "in", stores.ids))
         orders = self.env["sale.order"].search_fetch(
-            domain, ["amount_total", "currency_id", "date_order", "partner_id"], order="id",
+            domain, ["amount_total", "currency_id", "date_order", "partner_id", "partner_shipping_id", "omni_store_id"],
+            order="id",
         )
         currency = company.currency_id
         return {
@@ -61,7 +65,9 @@ class OmniStore(models.Model):
             "currency": {"symbol": currency.symbol, "position": currency.position,
                          "decimal_places": currency.decimal_places},
             "date_from": start.isoformat(), "date_to": end.isoformat(),
-            **self._omni_dashboard_metrics(orders, "%Y-%m-%d" if (end - start).days <= 62 else "%Y-%m"),
+            **self._omni_dashboard_metrics(
+                orders, "%Y-%m-%d" if (end - start).days <= 62 else "%Y-%m", start_dt, store_ids,
+            ),
         }
 
     def _omni_dashboard_dates(self, date_from, date_to):
@@ -81,33 +87,161 @@ class OmniStore(models.Model):
             raise ValidationError(self.env._("The start date must be on or before the end date."))
         return start, end
 
-    def _omni_dashboard_metrics(self, orders, period_format):
+    def _omni_dashboard_metrics(self, orders, period_format, start_dt, store_ids):
         """Use the same company-currency order values for every KPI and chart."""
         currency = self.env.company.currency_id
         amounts = []
-        customers = Counter()
+        by_customer = {}
         periods = Counter()
+        by_store = defaultdict(list)
         for order in orders:
-            amount = order.amount_total
+            amt = order.amount_total
             if order.currency_id != currency:
-                amount = order.currency_id._convert(amount, currency, self.env.company, order.date_order.date())
-            amounts.append(amount)
-            customers[order.partner_id.id] += 1
-            period = fields.Datetime.context_timestamp(self, order.date_order).strftime(period_format)
-            periods[period] += amount
+                amt = order.currency_id._convert(amt, currency, self.env.company, order.date_order.date())
+            amounts.append(amt)
+            by_customer.setdefault(order.partner_id.id, {
+                "partner_id": order.partner_id.id, "name": order.partner_id.name or "",
+                "order_count": 0, "revenue": 0.0,
+            })
+            by_customer[order.partner_id.id]["order_count"] += 1
+            by_customer[order.partner_id.id]["revenue"] += amt
+            periods[fields.Datetime.context_timestamp(self, order.date_order).strftime(period_format)] += amt
+            by_store[order.omni_store_id].append(amt)
         amounts.sort()
-        count = len(amounts)
-        total = currency.round(sum(amounts))
-        repeats = sum(n >= 2 for n in customers.values())
         return {
-            "kpis": {
-                "total_revenue": total, "order_count": count, "avg_order_value": total / count if count else 0.0,
-                "median_order_value": median(amounts) if count else 0.0,
-                "repeat_purchase_rate": round(100 * repeats / len(customers), 1) if customers else 0.0,
-            },
+            "kpis": self._omni_dashboard_kpis(amounts, by_customer, currency),
             "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
             "value_distribution": self._omni_dashboard_distribution(amounts),
+            "top_products": self._omni_dashboard_top_products(orders),
+            "store_breakdown": self._omni_dashboard_store_breakdown(by_store, currency),
+            "customer_breakdown": self._omni_dashboard_customer_breakdown(by_customer.keys(), start_dt, store_ids),
+            "top_regions": self._omni_dashboard_top_regions(orders),
+            "top_customers": self._omni_dashboard_top_customers(by_customer, currency.round(sum(amounts)), currency),
         }
+
+    def _omni_dashboard_kpis(self, amounts, by_customer, currency):
+        """Compute headline KPIs from sorted company-currency order values and per-customer totals."""
+        total = currency.round(sum(amounts))
+        return {
+            "total_revenue": total, "order_count": len(amounts),
+            "avg_order_value": total / len(amounts) if amounts else 0.0,
+            "median_order_value": median(amounts) if amounts else 0.0,
+            "repeat_purchase_rate": round(
+                100 * sum(row["order_count"] >= 2 for row in by_customer.values()) / len(by_customer), 1,
+            ) if by_customer else 0.0,
+        }
+
+    def _omni_dashboard_top_customers(self, by_customer, total_revenue, currency):
+        """Return up to 10 customers ranked by company-currency revenue on confirmed orders."""
+        if not by_customer:
+            return []
+        ranked = sorted(
+            by_customer.items(),
+            key=lambda item: (-item[1]["revenue"], -item[1]["order_count"], item[1]["name"], item[0]),
+        )[:10]
+        return [
+            {
+                "partner_id": pid, "name": entry["name"], "order_count": entry["order_count"],
+                "revenue": currency.round(entry["revenue"]),
+                "avg_order_value": currency.round(entry["revenue"] / entry["order_count"]),
+                "share_pct": round(entry["revenue"] / total_revenue * 100, 2) if total_revenue else 0.0,
+            }
+            for pid, entry in ranked
+        ]
+
+    def _omni_dashboard_top_products(self, orders):
+        """Return up to 10 products ranked by company-currency revenue on confirmed orders."""
+        if not orders:
+            return []
+        company = self.env.company
+        currency = company.currency_id
+        lines = self.env["sale.order.line"].search_fetch(
+            [
+                ("order_id", "in", orders.ids), ("display_type", "=", False),
+                ("product_id", "!=", False), ("is_delivery", "=", False),
+            ],
+            ["order_id", "product_id", "product_uom_qty", "price_total"],
+            order="id",
+        )
+        by_product = {}
+        for line in lines:
+            order = line.order_id
+            rev = line.price_total
+            if order.currency_id != currency:
+                rev = order.currency_id._convert(rev, currency, company, order.date_order.date())
+            product = line.product_id
+            entry = by_product.setdefault(
+                product.id,
+                {"name": product.name, "reference": product.default_code or "", "units": 0.0, "revenue": 0.0},
+            )
+            entry["units"] += line.product_uom_qty
+            entry["revenue"] += rev
+        product_total = sum(entry["revenue"] for entry in by_product.values())
+        ranked = sorted(
+            by_product.items(),
+            key=lambda item: (-item[1]["revenue"], -item[1]["units"], item[1]["name"], item[0]),
+        )[:10]
+        return [
+            {
+                "product_id": pid, "name": entry["name"], "reference": entry["reference"],
+                "units_sold": round(entry["units"], 2), "revenue": currency.round(entry["revenue"]),
+                "share_pct": round(100 * entry["revenue"] / product_total, 2) if product_total > 0 else 0.0,
+            }
+            for pid, entry in ranked
+        ]
+
+    def _omni_dashboard_store_breakdown(self, by_store, currency):
+        """Summarize confirmed revenue, order count, average, and median per store."""
+        rows = []
+        for store, store_amounts in by_store.items():
+            ordered = sorted(store_amounts)
+            count = len(ordered)
+            rev = currency.round(sum(ordered))
+            rows.append({
+                "store_id": store.id, "store_name": store.name, "orders": count,
+                "revenue": rev, "avg_order_value": rev / count, "median_order_value": median(ordered),
+            })
+        return sorted(rows, key=lambda row: (-row["revenue"], -row["orders"], row["store_name"], row["store_id"]))
+
+    def _omni_dashboard_customer_breakdown(self, partner_ids, start_dt, store_ids):
+        """Split period customers into new vs returning based on prior confirmed orders."""
+        ids = [pid for pid in partner_ids if pid]
+        if not ids:
+            return {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0}
+        prior_rows = self.env["sale.order"]._read_group(
+            [
+                ("company_id", "=", self.env.company.id), ("state", "in", ("sale", "done")),
+                ("omni_store_id", "in", store_ids), ("partner_id", "in", ids), ("date_order", "<", start_dt),
+            ],
+            ["partner_id"], ["__count"],
+        )
+        returning_count = len({partner.id for partner, _ in prior_rows if partner})
+        total = len(ids)
+        new_count = total - returning_count
+        return {
+            "new_count": new_count, "returning_count": returning_count,
+            "new_pct": round(100 * new_count / total, 1),
+            "returning_pct": round(100 * returning_count / total, 1),
+        }
+
+    def _omni_dashboard_top_regions(self, orders):
+        """Return up to 10 shipping states/regions ranked by order count."""
+        if not orders:
+            return []
+        counts = Counter()
+        for order in orders:
+            shipping = order.partner_shipping_id or order.partner_id
+            region = (
+                shipping.state_id.name or order.partner_id.state_id.name
+                or shipping.country_id.name or order.partner_id.country_id.name or ""
+            )
+            counts[region] += 1
+        total = len(orders)
+        ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0] or "\uffff"))[:10]
+        return [
+            {"name": region or False, "order_count": count, "share_pct": round(100 * count / total, 1)}
+            for region, count in ranked
+        ]
 
     def _omni_dashboard_distribution(self, amounts):
         """Split sorted order values at the nearest-rank terciles, keeping tied values together."""
