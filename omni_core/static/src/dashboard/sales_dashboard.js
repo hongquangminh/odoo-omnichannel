@@ -15,20 +15,30 @@ export class SalesDashboard extends Component {
         this.state = proxy({ store: "", date_from: "", date_to: "", report: null, loading: false, error: false });
         this.salesCanvas = signal.ref();
         this.distributionCanvas = signal.ref();
+        this.customersCanvas = signal.ref();
         this.charts = [];
         onWillStart(() => Promise.all([loadJS("/web/static/lib/Chart/Chart.js"), this.refresh()]));
         onWillUnmount(() => this.destroyCharts());
         useEffect(() => {
             const salesCanvas = this.salesCanvas();
             const distributionCanvas = this.distributionCanvas();
+            const customersCanvas = this.customersCanvas();
             const report = this.state.report;
-            if (!salesCanvas || !distributionCanvas || !report?.kpis.order_count || this.state.loading || this.state.error) {
+            if (!report || this.state.loading || this.state.error) {
                 return;
             }
-            this.charts.push(this.drawChart(salesCanvas, "line", report.sales_over_time, "amount", _t("Sales Revenue")));
-            this.charts.push(this.drawChart(
-                distributionCanvas, "pie", report.value_distribution, "count", _t("Number of Orders")
-            ));
+            if (salesCanvas && report.kpis.order_count) {
+                this.charts.push(this.drawChart(salesCanvas, "line", report.sales_over_time, "amount", _t("Sales Revenue")));
+            }
+            if (distributionCanvas && report.kpis.order_count) {
+                this.charts.push(this.drawChart(
+                    distributionCanvas, "pie", report.value_distribution, "count", _t("Number of Orders")
+                ));
+            }
+            const cb = report.customer_breakdown;
+            if (customersCanvas && cb && cb.new_count + cb.returning_count > 0) {
+                this.charts.push(this.drawCustomersChart(customersCanvas, cb));
+            }
             return () => this.destroyCharts();
         });
     }
@@ -60,6 +70,40 @@ export class SalesDashboard extends Component {
         const currency = this.state.report.currency;
         const amount = formatFloat(value, { digits: [0, currency.decimal_places] });
         return currency.position === "before" ? `${currency.symbol}\u00a0${amount}` : `${amount}\u00a0${currency.symbol}`;
+    }
+
+    qty(value) {
+        return Number.isInteger(value) ? String(value) : formatFloat(value, { digits: [0, 2] });
+    }
+
+    drawCustomersChart(canvas, cb) {
+        return new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: [_t("New Customers"), _t("Returning Customers")],
+                datasets: [{
+                    label: _t("Customers"),
+                    data: [cb.new_pct, cb.returning_pct],
+                    backgroundColor: ["#7cc4b5", "#55769a"],
+                }],
+            },
+            options: {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => `${ctx.parsed.x}% (${ctx.dataIndex === 0 ? cb.new_count : cb.returning_count})`,
+                        },
+                    },
+                },
+                scales: {
+                    x: { beginAtZero: true, max: 100, ticks: { callback: (value) => `${value}%` } },
+                },
+            },
+        });
     }
 
     drawChart(canvas, type, rows, key, label) {

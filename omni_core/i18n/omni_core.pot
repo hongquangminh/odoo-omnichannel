@@ -132,15 +132,15 @@ msgid "Alert Users"
 msgstr ""
 
 #. module: omni_core
-#. odoo-javascript
-#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
-msgid "All Stores"
-msgstr ""
-
-#. module: omni_core
 #: model:ir.actions.act_window,name:omni_core.action_omni_external_mapping
 #: model:ir.ui.menu,name:omni_core.menu_omni_mapping_all
 msgid "All Mappings"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "All Stores"
 msgstr ""
 
 #. module: omni_core
@@ -212,6 +212,12 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Average / Median Order Value"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Average Order Value"
 msgstr ""
 
 #. module: omni_core
@@ -297,6 +303,7 @@ msgstr ""
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/res_partner.py:0
+#: code:addons/omni_core/tests/test_order_builder.py:0
 msgid "Channel Customer"
 msgstr ""
 
@@ -454,6 +461,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__cursor
 msgid "Cursor"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Customers"
 msgstr ""
 
 #. module: omni_core
@@ -1145,6 +1158,12 @@ msgid "Material Symbols icon e.g. checklist"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Median Order Value"
+msgstr ""
+
+#. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "Medium"
@@ -1188,6 +1207,18 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/omni_core/static/src/systray/store_status_menu.js:0
 msgid "Never synced"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "New Customers"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "New vs Returning Customers"
 msgstr ""
 
 #. module: omni_core
@@ -1275,6 +1306,12 @@ msgid "No confirmed sales in this period."
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No customer data in this period."
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping
 msgid "No external mappings found."
 msgstr ""
@@ -1301,6 +1338,11 @@ msgid "No input records found."
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
+msgid "No order mappings found."
+msgstr ""
+
+#. module: omni_core
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "No order values to display."
@@ -1309,11 +1351,6 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "No orders in the last 7 days"
-msgstr ""
-
-#. module: omni_core
-#: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_orders
-msgid "No order mappings found."
 msgstr ""
 
 #. module: omni_core
@@ -1330,8 +1367,20 @@ msgid "No product mappings found."
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No product sales in this period."
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.actions.act_window,help:omni_core.action_omni_external_mapping_variants
 msgid "No product variant mappings found."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No regional data in this period."
 msgstr ""
 
 #. module: omni_core
@@ -1340,6 +1389,12 @@ msgstr ""
 msgid ""
 "No shipping product configured on store %(store)s to create carrier "
 "%(carrier)s."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "No store performance data in this period."
 msgstr ""
 
 #. module: omni_core
@@ -1735,6 +1790,8 @@ msgid "Order import queued for store \"%s\"."
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 #: model:ir.ui.menu,name:omni_core.menu_omni_mapping_orders
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
@@ -1880,6 +1937,12 @@ msgid "Product Mappings"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Product Name"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model,name:omni_core.model_product_product
 msgid "Product Variant"
 msgstr ""
@@ -1980,6 +2043,12 @@ msgstr ""
 #. module: omni_core
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Reference"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Refresh"
 msgstr ""
 
@@ -2008,6 +2077,18 @@ msgstr ""
 #. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_form
 msgid "Retry"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
+msgid "Returning Customers"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Revenue"
 msgstr ""
 
 #. module: omni_core
@@ -2096,6 +2177,12 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__sequence
 msgid "Sequence"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Share (%)"
 msgstr ""
 
 #. module: omni_core
@@ -2254,8 +2341,16 @@ msgid "Store Locations"
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Store Name"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Store Performance Breakdown"
 msgstr ""
 
 #. module: omni_core
@@ -2318,6 +2413,18 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record could not be found."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "The linked Odoo record no longer exists."
+msgstr ""
+
+#. module: omni_core
+#. odoo-python
 #: code:addons/omni_core/models/res_partner.py:0
 msgid "The parent contact and the store must belong to the same company."
 msgstr ""
@@ -2330,12 +2437,6 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_external_mapping.py:0
-msgid "The linked Odoo record could not be found."
-msgstr ""
-
-#. module: omni_core
-#. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "The selected store is unavailable in this company."
 msgstr ""
@@ -2344,18 +2445,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_core/models/omni_store_overview.py:0
 msgid "The start date must be on or before the end date."
-msgstr ""
-
-#. module: omni_core
-#. odoo-javascript
-#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
-msgid "To"
-msgstr ""
-
-#. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_external_mapping.py:0
-msgid "The linked Odoo record no longer exists."
 msgstr ""
 
 #. module: omni_core
@@ -2387,6 +2476,12 @@ msgid "This list shows external order codes linked to Odoo sales orders."
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "To"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 msgid "To Process"
 msgstr ""
@@ -2394,6 +2489,24 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__stop_reason__too_long
 msgid "Too Long"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top Performing Products"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Top States / Regions"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Total Revenue"
 msgstr ""
 
 #. module: omni_core
@@ -2425,8 +2538,20 @@ msgid "Unable to load sales data. Check your filters and try again."
 msgstr ""
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Units Sold"
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__sale_order__omni_payment_type__unknown
 msgid "Unknown"
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid "Unspecified"
 msgstr ""
 
 #. module: omni_core

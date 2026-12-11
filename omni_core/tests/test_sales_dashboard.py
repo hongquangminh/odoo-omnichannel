@@ -162,6 +162,13 @@ class TestSalesDashboard(OmniCase):
         ], 0))
         self.assertEqual(data["sales_over_time"], [])
         self.assertEqual(data["value_distribution"], [])
+        self.assertEqual(data["top_products"], [])
+        self.assertEqual(data["store_breakdown"], [])
+        self.assertEqual(data["top_regions"], [])
+        self.assertEqual(
+            data["customer_breakdown"],
+            {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0},
+        )
         with self.assertRaises(ValidationError):
             self.dashboard.omni_sales_dashboard_data(date_from="2025-02-30")
         with self.assertRaises(ValidationError):
@@ -185,3 +192,122 @@ class TestSalesDashboard(OmniCase):
         self.assertEqual(menu.parent_id, self.env.ref("omni_core.menu_omni_root"))
         self.assertEqual(menu.sequence, 5)
         self.assertEqual(menu.group_ids, self.sales_group)
+
+    def test_top_products_excludes_delivery_and_notes_and_converts_currency(self):
+        """Top products aggregate line revenue in company currency and skip delivery/note lines."""
+        foreign = self.env.ref("base.EUR")
+        foreign.active = True
+        self.env["res.currency.rate"].create({
+            "currency_id": foreign.id, "company_id": self.company.id, "name": "2025-03-01", "rate": 2,
+        })
+        pricelist = self.env["product.pricelist"].create({
+            "name": "Products EUR", "currency_id": foreign.id, "company_id": self.company.id,
+        })
+        alpha = self.env["product.product"].create({"name": "Alpha Tee", "default_code": "ALP-01", "type": "service"})
+        beta = self.env["product.product"].create({"name": "Beta Mug", "default_code": "BET-02", "type": "service"})
+        shipping = self.env["product.product"].create({
+            "name": "Express Fee", "default_code": "SHIP", "type": "service",
+        })
+        self.env["sale.order"].with_company(self.company).create({
+            "partner_id": self.customer.id, "user_id": self.user_a.id, "state": "sale",
+            "omni_store_id": self.store.id, "date_order": "2025-03-05 10:00:00",
+            "order_line": [
+                Command.create({"product_id": alpha.id, "product_uom_qty": 2, "price_unit": 30,
+                                "tax_ids": [Command.clear()]}),
+                Command.create({"product_id": shipping.id, "product_uom_qty": 1, "price_unit": 15, "is_delivery": True,
+                                "tax_ids": [Command.clear()]}),
+                Command.create({"display_type": "line_note", "name": "Gift wrap"}),
+            ],
+        })
+        self.env["sale.order"].with_company(self.company).create({
+            "partner_id": self.customer.id, "user_id": self.user_a.id, "state": "sale",
+            "omni_store_id": self.store.id, "date_order": "2025-03-06 10:00:00", "pricelist_id": pricelist.id,
+            "order_line": [
+                Command.create({"product_id": beta.id, "product_uom_qty": 3, "price_unit": 20,
+                                "tax_ids": [Command.clear()]}),
+                Command.create({"product_id": alpha.id, "product_uom_qty": 1, "price_unit": 20,
+                                "tax_ids": [Command.clear()]}),
+            ],
+        })
+        self.assertEqual(self._march()["top_products"], [
+            {
+                "product_id": alpha.id, "name": "Alpha Tee", "reference": "ALP-01",
+                "units_sold": 3.0, "revenue": 70.0, "share_pct": 70.0,
+            },
+            {
+                "product_id": beta.id, "name": "Beta Mug", "reference": "BET-02",
+                "units_sold": 3.0, "revenue": 30.0, "share_pct": 30.0,
+            },
+        ])
+
+    def test_store_breakdown_and_company_isolation(self):
+        """Store breakdown ranks company A stores by revenue and respects store/company filters."""
+        foreign = create_store_without_default_products(self.store.with_company(self.company_b).env, {
+            "name": "Foreign store", "company_id": self.company_b.id, "channel": "none",
+        })
+        self._order(500, company_id=self.company_b.id, omni_store_id=foreign.id)
+        for amt in (10, 30, 50):
+            self._order(amt, omni_store_id=self.store.id)
+        self._order(120, omni_store_id=self.other_store.id)
+        data = self._march()
+        self.assertEqual(data["store_breakdown"], [
+            {
+                "store_id": self.other_store.id, "store_name": self.other_store.name,
+                "orders": 1, "revenue": 120.0, "avg_order_value": 120.0, "median_order_value": 120.0,
+            },
+            {
+                "store_id": self.store.id, "store_name": self.store.name,
+                "orders": 3, "revenue": 90.0, "avg_order_value": 30.0, "median_order_value": 30.0,
+            },
+        ])
+        filtered = self._march(store_id=self.store.id)
+        self.assertEqual([row["store_id"] for row in filtered["store_breakdown"]], [self.store.id])
+
+    def test_customer_breakdown_history_and_store_filter(self):
+        """Returning requires a confirmed omnichannel order strictly before date_from."""
+        returning_p, new_repeat_p, other_store_p = self.env["res.partner"].create([
+            {"name": "Returning Partner"},
+            {"name": "New Repeat Partner"},
+            {"name": "Prior Other Store Partner"},
+        ])
+        self._order(25, "2025-02-20 12:00:00", partner_id=returning_p.id, omni_store_id=self.store.id)
+        self._order(25, "2025-02-20 12:00:00", partner_id=new_repeat_p.id, state="cancel", omni_store_id=self.store.id)
+        self._order(25, "2025-02-21 12:00:00", partner_id=new_repeat_p.id, state="draft", omni_store_id=self.store.id)
+        self._order(25, "2025-02-22 12:00:00", partner_id=other_store_p.id, omni_store_id=self.other_store.id)
+        self._order(40, "2025-03-02 12:00:00", partner_id=returning_p.id, omni_store_id=self.store.id)
+        self._order(15, "2025-03-03 12:00:00", partner_id=new_repeat_p.id, omni_store_id=self.store.id)
+        self._order(20, "2025-03-04 12:00:00", partner_id=new_repeat_p.id, omni_store_id=self.store.id)
+        self._order(30, "2025-03-05 12:00:00", partner_id=other_store_p.id, omni_store_id=self.store.id)
+        self.assertEqual(
+            self._march()["customer_breakdown"],
+            {"new_count": 1, "returning_count": 2, "new_pct": 33.3, "returning_pct": 66.7},
+        )
+        self.assertEqual(
+            self._march(store_id=self.store.id)["customer_breakdown"],
+            {"new_count": 2, "returning_count": 1, "new_pct": 66.7, "returning_pct": 33.3},
+        )
+
+    def test_top_regions_shipping_priority_and_fallback(self):
+        """Top regions prefer shipping state, then partner state, then country, then False."""
+        us = self.env.ref("base.us")
+        ca = self.env["res.country.state"].create({"name": "Region Alpha", "code": "RAL", "country_id": us.id})
+        vn = self.env.ref("base.vn")
+        vn_state = self.env["res.country.state"].create({"name": "Region Zeta", "code": "RZT", "country_id": vn.id})
+        jp = self.env.ref("base.jp")
+        bill_with_state = self.env["res.partner"].create({
+            "name": "Bill State", "state_id": vn_state.id, "country_id": vn.id,
+        })
+        ship_with_state = self.env["res.partner"].create({"name": "Ship State", "state_id": ca.id, "country_id": us.id})
+        ship_country_only = self.env["res.partner"].create({"name": "Ship Country", "country_id": jp.id})
+        bare_partner = self.env["res.partner"].create({"name": "No Location", "state_id": False, "country_id": False})
+        self._order(10, partner_id=bill_with_state.id, partner_shipping_id=ship_with_state.id)
+        self._order(10, partner_id=bill_with_state.id, partner_shipping_id=ship_with_state.id)
+        self._order(10, partner_id=bill_with_state.id, partner_shipping_id=ship_country_only.id)
+        self._order(10, partner_id=bare_partner.id, partner_shipping_id=ship_country_only.id)
+        self._order(10, partner_id=bare_partner.id, partner_shipping_id=bare_partner.id)
+        self.assertEqual(self._march()["top_regions"], [
+            {"name": ca.name, "order_count": 2, "share_pct": 40.0},
+            {"name": jp.name, "order_count": 1, "share_pct": 20.0},
+            {"name": vn_state.name, "order_count": 1, "share_pct": 20.0},
+            {"name": False, "order_count": 1, "share_pct": 20.0},
+        ])
