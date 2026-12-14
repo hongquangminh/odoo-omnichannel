@@ -156,6 +156,22 @@ class TestIntegrationAuthShopee(TransactionCase):
             with self.assertRaises(AccessError):
                 self.store.with_user(user).action_shopee_paste_token()
 
+    def test_paste_token_manager_cannot_read_other_company_wizard(self):
+        company_b = self.env['res.company'].create({'name': 'Paste Token Company B'})
+        manager_a = new_test_user(self.env, login='paste-token-a', groups='omni_core.group_omni_manager')
+        manager_b = new_test_user(
+            self.env, login='paste-token-b', groups='omni_core.group_omni_manager',
+            company_id=company_b.id, company_ids=[fields.Command.set(company_b.ids)],
+        )
+        wizard = self.env['omni.shopee.paste.token'].with_user(manager_a).create({
+            'store_id': self.store.id, 'shopee_shop_id': '11', 'access_token': 'plaintext-secret-token',
+        })
+        Paste = self.env['omni.shopee.paste.token']
+        self.assertEqual(Paste.with_user(manager_a).search([('id', '=', wizard.id)]), wizard)
+        self.assertFalse(Paste.with_user(manager_b).search_read([('id', '=', wizard.id)], ['access_token']))
+        with self.assertRaises(AccessError):
+            wizard.with_user(manager_b).read(['access_token'])
+
     def test_paste_token_verifies_supplied_shop_and_saves_token(self):
         manager = new_test_user(
             self.env, login='uat-manager', groups='omni_core.group_omni_manager,base.group_no_one',

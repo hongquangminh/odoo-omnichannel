@@ -40,6 +40,18 @@ class TestWalletEscrow(ShopeeWalletCase):
         tx._process_one()  # rerun: no-op
         self.assertEqual(tx.state, 'matched')
 
+    def test_second_escrow_add_same_payment_goes_to_review(self):
+        sn = self.escrow_alias(267123)
+        _order, escrow = self.settle_escrow(sn)
+        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        first._process_one()
+        self.assertEqual((first.state, first.payment_id), ('matched', escrow.payment_id))
+        second = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        second._process_one()
+        self.assertEqual((second.state, second.review_kind), ('to_review', 'amount_mismatch'))
+        self.assertIn('already matched', second.review_reason)
+        self.assertNotEqual(second.state, 'matched')
+
     def test_amount_must_match_exactly(self):  # K2
         sn = self.escrow_alias(267123)
         self.settle_escrow(sn)

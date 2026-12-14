@@ -217,7 +217,7 @@ class TestShopeeOAuthController(TransactionCase):
         with patch('requests.post', return_value=self._token(shop_id_list=[71, 72, 72])) as post, \
                 patch('requests.get', side_effect=[self._shop_info(), self._shop_info(False)]) as get:
             result = self._callback(wizard, main_account_id='99')
-        self.assertEqual(post.call_args.kwargs['json']['main_account_id'], '99')
+        self.assertEqual(post.call_args.kwargs['json']['main_account_id'], 99)
         self.assertNotIn('shop_id', post.call_args.kwargs['json'])
         self.assertEqual(get.call_count, 2)
         self.assertIn(f'/{self.account.id}/action-omni_shopee.action_channel_account_stores', result)
@@ -230,6 +230,15 @@ class TestShopeeOAuthController(TransactionCase):
         self.assertEqual(created.state, 'draft')
         for store in created | existing:
             self._assert_token(store)
+
+    def test_multi_shop_rejects_non_numeric_main_account_id(self):
+        wizard = self._wizard()
+        with patch('requests.post') as post, patch('requests.get') as get:
+            self._callback(wizard, main_account_id='not-an-id')
+        post.assert_not_called()
+        get.assert_not_called()
+        self.assertIn('main account', wizard.error_message)
+        self.assertFalse(wizard.access_granted)
 
     def test_multi_shop_target_renews_only_the_linked_store(self):
         store = self._store(shopee_shop_id='72')

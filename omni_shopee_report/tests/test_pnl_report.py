@@ -176,6 +176,35 @@ class TestPnlCurrency(PnlCase):
         self.assertEqual(wallet_row.currency_id, self.company.currency_id)
         self.assertEqual(wallet_row.wallet_fsf, 24)
 
+    def test_shop_local_day_uses_the_rate_effective_that_day(self):
+        currency = self.env.ref('base.EUR') if self.company.currency_id.name != 'EUR' else self.env.ref('base.USD')
+        currency.active = True
+        day1 = self.shopee_store.shopee_escrow_start_date
+        day2 = day1 + timedelta(days=1)
+        self.env['res.currency.rate'].create([
+            {'currency_id': currency.id, 'company_id': self.company.id, 'name': day1, 'rate': 0.5},
+            {'currency_id': currency.id, 'company_id': self.company.id, 'name': day2, 'rate': 0.25},
+        ])
+        pricelist = self.env['product.pricelist'].create({
+            'name': 'Report shop-TZ pricelist', 'currency_id': currency.id, 'company_id': self.company.id,
+        })
+        # 18:00 UTC on day 1 is 01:00 ICT on day 2 for Asia/Ho_Chi_Minh.
+        cutoff = datetime.combine(day1, time(18))
+        fx_order = self.make_order('FIN-FX-TZ', 100, pricelist=pricelist)
+        fx_order.date_order = cutoff
+        ret = self.make_return(fx_order, 'FIN-FX-TZ-RET')
+        ret.date_order = cutoff
+        fx_row = self.row(fx_order)
+        self.assertEqual(fx_row.gross_revenue, 400)
+        self.assertEqual(fx_row.returns, 400)
+        order, escrow = self.settle_escrow(SETTLED_SN, release_time=cutoff)
+        escrow._sudo_unfrozen().write({'currency_id': currency.id})
+        tx = self.make_tx(T_FSF, -3, order_sn=SETTLED_SN)
+        tx.write({'currency_id': currency.id, 'order_id': order.id, 'local_date': day2})
+        row = self.row(order)
+        self.assertEqual(row.total_fees, escrow.fee_total * 4)
+        self.assertEqual(row.wallet_fsf, 12)
+
     def test_two_company_currencies_are_not_summed_together(self):
         pricelist = self._foreign_pricelist()
         self.company_b.currency_id = pricelist.currency_id

@@ -212,7 +212,7 @@ class OmniStore(models.Model):
         if self._omni_receive_orders_run_in_progress():
             _logger.info('Store "%s": skipping automatic import because the previous run is still running in the '
                          'background.', self.name)
-            return False
+            return True
         return super()._omni_receive_orders_start(sync_user=sync_user)
 
     def action_omni_import_orders_now(self):
@@ -296,10 +296,9 @@ class OmniStore(models.Model):
             return False
         if hold.line_ids.filtered(lambda line: line.state != 'resolved'):
             return False
-        target_ts = min(
-            hold.t0 - 1,
-            max(hold.t0 - const.ORDER_LIST_RUN_END_MARGIN, max(hold.line_ids.mapped('hi')) + 1),
-        )
+        resume_base = hold.t0 - const.ORDER_LIST_RUN_END_MARGIN
+        after_windows = max(hold.line_ids.mapped('hi')) + 1 if hold.line_ids else resume_base
+        target_ts = max(min(hold.t0 - 1, resume_base), after_windows)
         target = datetime.fromtimestamp(target_ts, tz=timezone.utc).replace(tzinfo=None)
         checkpoint_vals = {
             'shopee_import_run_id': False,

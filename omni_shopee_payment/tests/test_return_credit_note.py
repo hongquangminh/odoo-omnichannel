@@ -11,7 +11,7 @@ import psycopg2
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from odoo import fields
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 from odoo.tools import html2plaintext, mute_logger
 
@@ -447,6 +447,35 @@ class TestReturnCreditNote(ShopeePaymentCase):
     @staticmethod
     def _flag_activities(escrow):
         return escrow.activity_ids.filtered(lambda a: 'Return after escrow' in (a.summary or ''))
+
+    def test_post_release_return_activity_closed_by_other_user(self):
+        user_a, user_b = [
+            new_test_user(
+                self.env, login=login, groups='account.group_account_user',
+                company_id=self.company.id, company_ids=[(6, 0, self.company.ids)],
+            )
+            for login in ('sp_prr_user_a', 'sp_prr_user_b')
+        ]
+        self.shopee_store.alert_user_ids = user_a
+        _order, escrow, refund = self._late_refund_flagged()
+        escrow.with_user(user_a)._check_post_release_return()
+        activities = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'omni.shopee.escrow'), ('res_id', '=', escrow.id),
+            ('omni_alert_key', '=', 'shopee_post_release_return'),
+        ])
+        self.assertEqual(activities.user_id, user_a)
+        self.env['account.payment.register'].with_user(user_b).with_context(
+            active_model='account.move', active_ids=refund.ids).create(
+            {'journal_id': self.wallet.id})._create_payments()
+        try:
+            escrow.with_user(user_b)._check_post_release_return()
+        except AccessError:
+            self.fail('User B could not close the post-release return activity')
+        self.assertFalse(escrow.post_release_return)
+        self.assertFalse(self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'omni.shopee.escrow'), ('res_id', '=', escrow.id),
+            ('omni_alert_key', '=', 'shopee_post_release_return'),
+        ]))
 
     def test_late_refund_notice_dedupes_and_closes_after_language_is_disabled(self):
         self.env['res.lang']._activate_lang('vi_VN')

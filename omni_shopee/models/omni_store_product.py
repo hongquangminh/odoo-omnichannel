@@ -68,7 +68,7 @@ class OmniStore(models.Model):
                     ('create_variant', '!=', 'no_variant'),
                 ], limit=1)
                 if not attribute:
-                    attribute = attr_model.create({
+                    attribute = self._shopee_catalog_env()['product.attribute'].create({
                         'name': tier_name,
                         'create_variant': 'always',
                     })
@@ -90,7 +90,7 @@ class OmniStore(models.Model):
                     ('name', '=ilike', escape_like_value(opt_name)),
                 ], limit=1)
                 if not val:
-                    val = val_model.create({
+                    val = self._shopee_catalog_env()['product.attribute.value'].create({
                         'attribute_id': attribute.id,
                         'name': opt_name,
                     })
@@ -450,31 +450,43 @@ class OmniStore(models.Model):
                     }))
         return commands
 
-    @api.private
-    def _shopee_create_import_template(self, vals, sku):
-        """Allow the sync user to create a template for an accessible, opted-in store."""
+    def _shopee_catalog_env(self, sku='', *, creating=False):
+        """Env for catalog provisioning. Sync bots are elevated only on readable, opted-in stores."""
         self.ensure_one()
-        templates = self.env['product.template']
-        if self.env.uid != self.env.ref('omni_core.user_omni_sync').id:
-            return templates.create(vals)
-
+        if not self._omni_is_sync_bot():
+            return self.env
         store = self.sudo(False)
         store.check_access('read')
-        if not store.auto_create_products:
+        if creating and not store.auto_create_products:
             raise AccessError(store.env._(
                 'Shopee product %(code)s%(sku)s has no matching Odoo product '
                 'and automatic product creation is off.',
                 code=sku,
                 sku='',
             ))
+        if store.auto_create_products:
+            return store.env(su=True)
+        return store.env
 
-        vals = dict(vals, company_id=store.company_id.id)
-        template = store.env['product.template'].sudo().create(vals).with_env(store.env)
-        _logger.info(
-            'Shopee sync user %s created product template %s with elevated permissions for store %s, company %s',
-            store.env.uid, template.id, store.id, vals['company_id'],
-        )
-        return template
+    def _shopee_catalog_records(self, records):
+        """Rebind catalog records onto the guarded import env."""
+        return records.with_env(self._shopee_catalog_env()) if records else records
+
+    @api.private
+    def _shopee_create_import_template(self, vals, sku):
+        """Allow the sync user to create a template for an accessible, opted-in store."""
+        self.ensure_one()
+        catalog = self._shopee_catalog_env(sku, creating=True)
+        if self._omni_is_sync_bot():
+            company_id = self.sudo(False).company_id.id
+            vals = dict(vals, company_id=company_id)
+            template = catalog['product.template'].create(vals)
+            _logger.info(
+                'Shopee sync user %s created product template %s with elevated permissions for store %s, company %s',
+                self.env.uid, template.id, self.id, company_id,
+            )
+            return template.with_env(self.sudo(False).env)
+        return catalog['product.template'].create(vals)
 
     def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
@@ -621,7 +633,7 @@ class OmniStore(models.Model):
                                 write_vals['name'] = template_data['name']
                             if template_data.get('price'):
                                 write_vals['list_price'] = float(template_data['price'])
-                            template.write(write_vals)
+                            self._shopee_catalog_records(template).write(write_vals)
 
                         for code, (var_id, sku, expected_values, var) in variant_details.items():
                             matched = shared_variants.get(code)
@@ -636,7 +648,7 @@ class OmniStore(models.Model):
                                         )[:1]
                                 if matched:
                                     model_price = float(var.get('price') or 0.0)
-                                    matched.write({
+                                    self._shopee_catalog_records(matched).write({
                                         'default_code': sku,
                                         'omni_variant_extra_price': model_price - template.list_price,
                                         'weight': float(var.get('weight') or template_data.get('weight') or 0.0),
@@ -650,7 +662,7 @@ class OmniStore(models.Model):
                             lambda p: p not in variant_map.values() and p.id not in pre_existing_variant_ids
                         )
                         if unused_variants:
-                            unused_variants.unlink()
+                            self._shopee_catalog_records(unused_variants).unlink()
 
                     else:
                         if not template and tmpl_sku:
@@ -684,7 +696,7 @@ class OmniStore(models.Model):
                                     simple_product = sku_matches
                             simple_product = simple_product or template.product_variant_id
                             if tmpl_sku and simple_product and not simple_product.default_code:
-                                simple_product.default_code = tmpl_sku
+                                self._shopee_catalog_records(simple_product).default_code = tmpl_sku
                             write_vals = {
                                 'weight': float(template_data.get('weight') or template.weight or 0.0),
                             }
@@ -692,9 +704,9 @@ class OmniStore(models.Model):
                                 write_vals['name'] = template_data['name']
                             if template_data.get('price'):
                                 write_vals['list_price'] = float(template_data['price'])
-                            template.write(write_vals)
+                            self._shopee_catalog_records(template).write(write_vals)
                             if simple_product:
-                                simple_product.write({
+                                self._shopee_catalog_records(simple_product).write({
                                     'weight': float(template_data.get('weight') or template.weight or 0.0),
                                 })
 
@@ -724,7 +736,7 @@ class OmniStore(models.Model):
                                 b64_str = (
                                     img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
                                 )
-                                template.image_1920 = b64_str
+                                self._shopee_catalog_records(template).image_1920 = b64_str
 
                         elif img.ttype == ProductType.PRODUCT_PRODUCT:
                             v_id = str(getattr(img, 'variant_code', ''))
@@ -751,7 +763,7 @@ class OmniStore(models.Model):
                                     b64_str = (
                                         img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
                                     )
-                                    p.image_variant_1920 = b64_str
+                                    self._shopee_catalog_records(p).image_variant_1920 = b64_str
 
                     # Keep the listing parent when new models need a supplemental template.
                     template = mapped_template or template

@@ -921,6 +921,33 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         invoice.with_user(accountant).action_post()
         self.assertEqual(invoice.state, 'posted')
 
+    def test_accountant_without_sale_write_can_invoice_when_rates_change_or_not(self):
+        accountant = new_test_user(
+            self.env, login='shopee-vat-invoice-accountant',
+            groups='account.group_account_invoice,account.group_account_user',
+        )
+        self.assertFalse(accountant.has_group('sales_team.group_sale_salesman'))
+        self.assertFalse(self.env['sale.order.line'].with_user(accountant).has_access('unlink'))
+
+        unchanged = self.build(
+            lines=[self.line('A', 108), self.line('C', 120)],
+            vouchers=[self.voucher(11)], shipping=23, total=240)
+        unchanged.action_confirm()
+        changed = self.build(
+            lines=[self.line('A', 108), self.line('C', 120)],
+            vouchers=[self.voucher(11)], shipping=23, total=240)
+        changed.action_confirm()
+
+        invoice_unchanged = unchanged.with_user(accountant)._create_invoices()
+        self.assertEqual(self.goods(unchanged, 'A').tax_ids, self.tax8)
+        self.assertEqual(invoice_unchanged.amount_total, 240)
+
+        self.set_map_tax(self.cat8, self.tax10i)
+        invoice_changed = changed.with_user(accountant)._create_invoices()
+        self.assertEqual(self.goods(changed, 'A').tax_ids, self.tax10i)
+        self.assertEqual(invoice_changed.invoice_line_ids.tax_ids, self.tax10i | self.kct)
+        self.assertEqual(invoice_changed.amount_total, 240)
+
     def test_credit_note_keeps_the_original_taxes(self):
         order = self.build(
             lines=[self.line('A', 100000), self.line('B', 100000), self.line('C', 100000)],

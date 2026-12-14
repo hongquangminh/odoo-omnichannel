@@ -70,7 +70,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_create_bill(self):
         """Create the draft vendor bill from the XML lines and mark the invoice billed."""
         self._check_accountant()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             problems = invoice._bill_prerequisites()
             if problems:
                 raise UserError('\n'.join(problems))
@@ -255,7 +256,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_cancel_bill(self):
         """Delete a draft bill and return the invoice to draft."""
         self._check_manager()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             if invoice.state != 'billed' or not invoice.bill_id:
                 raise UserError(self.env._('Invoice %(invoice)s has no draft bill to cancel.', invoice=invoice.name))
             if invoice.bill_id.state != 'draft':
@@ -269,7 +271,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_detach_bill(self):
         """Detach a bill that was posted outside the flow, back to draft."""
         self._check_manager()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             if invoice.state != 'billed' or not invoice.bill_id or invoice.bill_id.state == 'draft':
                 raise UserError(self.env._(
                     'Only detach a bill that was posted outside the flow; cancel a draft bill instead.'))

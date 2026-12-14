@@ -2,6 +2,8 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,too-many-public-methods
 """Per-rate tax bill creation and per-line "Kiểm bill" check."""
 
+from unittest.mock import patch
+
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
@@ -259,6 +261,32 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         invoice.with_user(self.accountant).action_check_bill()
         self.assertIn('Commission Fee', invoice.bill_problems)
         self.assertIn('Service Fee', invoice.bill_problems)
+
+    def test_bill_actions_lock_invoice_rows_in_id_order(self):
+        Invoice = self.env['omni.shopee.fee.invoice']
+        locked = []
+        real = type(Invoice)._lock_invoice_row
+
+        def spy(record):
+            locked.append(record.id)
+            return real(record)
+
+        first = self.make_invoice(number='1000101')
+        second = self.make_invoice(number='1000102', month='10/2026')
+        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+            (second | first).with_user(self.accountant).action_create_bill()
+        self.assertEqual(locked, [first.id, second.id])
+        locked.clear()
+        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+            (second | first).with_user(self.manager).action_cancel_bill()
+        self.assertEqual(locked, [first.id, second.id])
+        (second | first).with_user(self.accountant).action_create_bill()
+        self._post(first)
+        self._post(second)
+        locked.clear()
+        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+            (second | first).with_user(self.manager).action_detach_bill()
+        self.assertEqual(locked, [first.id, second.id])
 
     def test_offsetting_per_line_tax_deviations_are_caught(self):
         self._add_10_percent_tax()

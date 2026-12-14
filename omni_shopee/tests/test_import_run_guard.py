@@ -153,6 +153,21 @@ class TestImportRunGuard(ImportCase):
         jobs_after = len(self.pending_pages())
         self.assertEqual(jobs_after - jobs_before, 0)
 
+    def test_start_while_in_progress_returns_true_and_keeps_the_run(self):
+        job = self.first_job()
+        run_id = self.integration.shopee_import_run_id
+        running = self.env['omni.import.run'].search([
+            ('store_id', '=', self.integration.id),
+            ('state', '=', 'running'),
+        ])
+        self.assertTrue(running)
+        self.assertTrue(self.integration._omni_receive_orders_start())
+        self.assertFalse(self.integration._omni_import_open_run())
+        running.invalidate_recordset(['state', 'stop_reason'])
+        self.assertEqual(running.state, 'running')
+        self.assertEqual(self.integration.shopee_import_run_id, run_id)
+        self.assertEqual(len(self.pending_pages()), len(job))
+
     def test_manual_import_refused_while_held(self):
         self.env['omni.shopee.import.hold'].sudo().create({
             'store_id': self.integration.id,

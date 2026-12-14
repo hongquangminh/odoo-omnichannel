@@ -113,6 +113,56 @@ class TestWebhookSignatureWork(TransactionCase):
             self.assertEqual(self._call_webhook(path, changed, signature).status_code, 401)
             dispatch.assert_not_called()
 
+    def test_missing_authorization_does_not_consume_app_quota(self):
+        from ..controllers import webhook
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_minute', 1)
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_ip_per_minute', 1)
+        controller = webhook.ShopeeWebhook()
+        path = '/omni/shopee/webhook'
+        body = '{"shop_id":123456,"code":99,"data":{}}'
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', body, 'test_primary_partner_key',
+        )
+        with patch.object(webhook, 'monotonic', return_value=100):
+            missing = Request(EnvironBuilder(
+                path=path, base_url='https://odoo.example.com', method='POST', data=body,
+            ).get_environ())
+            with self._mock_request(missing):
+                self.assertEqual(controller.receive_app_webhook().status_code, 401)
+            admitted = Request(EnvironBuilder(
+                path=path, base_url='https://odoo.example.com', method='POST', data=body,
+                headers={'Authorization': signature},
+            ).get_environ())
+            with self._mock_request(admitted):
+                self.assertEqual(controller.receive_app_webhook().status_code, 200)
+
+    def test_noisy_ip_cannot_exhaust_quota_for_another_ip(self):
+        from ..controllers import webhook
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_minute', 5)
+        params.set_int('omni_shopee.webhook_app_rate_limit_per_ip_per_minute', 2)
+        controller = webhook.ShopeeWebhook()
+        path = '/omni/shopee/webhook'
+        body = '{"shop_id":123456,"code":99,"data":{}}'
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', body, 'test_primary_partner_key',
+        )
+        with patch.object(webhook, 'monotonic', return_value=100):
+            for index, status in enumerate((200, 200, 401, 401)):
+                noisy = Request(EnvironBuilder(
+                    path=path, base_url='https://odoo.example.com', method='POST', data=body,
+                    headers={'Authorization': signature}, environ_base={'REMOTE_ADDR': '192.0.2.10'},
+                ).get_environ())
+                with self.subTest(noisy_index=index), self._mock_request(noisy):
+                    self.assertEqual(controller.receive_app_webhook().status_code, status)
+            other = Request(EnvironBuilder(
+                path=path, base_url='https://odoo.example.com', method='POST', data=body,
+                headers={'Authorization': signature}, environ_base={'REMOTE_ADDR': '192.0.2.20'},
+            ).get_environ())
+            with self._mock_request(other):
+                self.assertEqual(controller.receive_app_webhook().status_code, 200)
+
     def test_app_rate_limit_has_per_ip_and_total_budgets(self):
         from ..controllers import webhook
         params = self.env['ir.config_parameter'].sudo()
