@@ -662,6 +662,43 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
             'after the backoff every fragment succeeds and the row is dropped',
         )
 
+    def test_dispatch_retains_stock_with_unattributed_or_string_failure_id(self):
+        """A failure with an uncertain model ID keeps the requested stock eligible for retry."""
+        cases = (
+            ('601-17', {'model_id': 17}),
+            ('602-17', {'model_id': '17'}),
+            ('603-0', {'model_id': '0'}),
+            ('604-0', {'model_id': 0}),
+            ('605-17', {}),
+            ('606-17', {'model_id': 'invalid'}),
+            ('607-17', {'model_id': 18}),
+            ('608-17', {'model_id': 17.5}),
+        )
+        responses = {}
+        products = {}
+        for code, failure in cases:
+            product = self.create_product(f'Failure ID fixture {code}')
+            self.create_mapping(product, self.shopee_store, code)
+            self.log_change(product, self.clock_start)
+            item_id = int(code.split('-', maxsplit=1)[0])
+            responses[item_id] = {
+                'failure_stock': [dict(failure, failed_reason='Stock update failed')],
+            }
+            products[code] = product
+
+        def update_stock(item_id, _stock_list, **_kwargs):
+            return responses[item_id]
+
+        with patch.object(ShopeeAPIClient, 'update_stock', side_effect=update_stock):
+            self.run_dispatch()
+
+        for code, product in products.items():
+            with self.subTest(code=code):
+                row = self.queue_row(self.shopee_store, product)
+                self.assertTrue(row)
+                self.assertEqual(row.attempts, 1)
+                self.assertEqual(row.last_error, 'stock_update_failed')
+
     def test_failure_stock_reason_not_leaked_to_queue_or_activity(self):
         """failure_stock text must become a controlled code on the queue and in late activities."""
         token = 'SYNTHETIC_SECRET_MARKER_775544'

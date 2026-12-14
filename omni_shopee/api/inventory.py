@@ -186,18 +186,25 @@ class InventoryMixin:
                     return True
                 else:
                     failed_models = {}
+                    unattributed_failure = False
                     for fail_entry in (response.get('failure_stock') or []):
-                        f_mid = fail_entry.get('model_id')
+                        f_mid = fail_entry.get('model_id') if isinstance(fail_entry, dict) else None
+                        if isinstance(f_mid, str) and f_mid.isascii() and f_mid.isdecimal() and len(f_mid) <= 19:
+                            f_mid = int(f_mid)
+                        if not isinstance(f_mid, int) or isinstance(f_mid, bool) or f_mid not in model_codes:
+                            unattributed_failure = True
+                            continue
                         f_reason = (
                             fail_entry.get('failed_reason')
                             or fail_entry.get('failure_reason')
                             or ''
                         )
-                        if f_mid is not None:
-                            failed_models[f_mid] = f_reason
+                        failed_models[f_mid] = f_reason
                     for m_id, codes in model_codes.items():
                         reason = failed_models.get(m_id)
-                        if reason is None:
+                        if unattributed_failure:
+                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
+                        elif reason is None:
                             resolve(codes, part_counts, 'delivered', '')
                         elif _is_promotion_rejection(reason):
                             resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
