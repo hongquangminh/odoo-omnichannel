@@ -102,20 +102,37 @@ class ShopeeWebhookInbox(models.Model):
         return self.env['ir.config_parameter'].sudo().get_bool(f'{_PREFIX}enabled', False)
 
     @api.model
+    def _try_lock_admission(self):
+        """Fence other writers without letting Odoo retry a stale snapshot in HTTP."""
+        gate = self.env.ref('omni_shopee.webhook_inbox_admission')
+        cr = self.env.cr
+        try:
+            with cr.savepoint(flush=False):
+                cr.execute(SQL(
+                    "SELECT id FROM omni_shopee_webhook_inbox_admission WHERE id = %s FOR UPDATE NOWAIT", gate.id,
+                ), log_exceptions=False)
+                # A write forces an old repeatable-read snapshot to retry on the
+                # next delivery. Dispatch can only decrease backlog concurrently.
+                cr.execute(SQL(
+                    "UPDATE omni_shopee_webhook_inbox_admission "
+                    "SET touched_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = %s", gate.id,
+                ), log_exceptions=False)
+        except DatabaseError as exc:
+            if exc.pgcode not in (errorcodes.LOCK_NOT_AVAILABLE, errorcodes.SERIALIZATION_FAILURE):
+                raise
+            return False
+        return True
+
+    @api.model
     def _accept(self, store, code, payload, canonical):
-        """Admit a new event or acknowledge a duplicate. Return a retry delay only when full."""
+        """Admit a new event or acknowledge a duplicate. Return a retry delay if full or busy."""
         key = _event_key(code, payload, canonical)
         if self.search_count([('store_id', '=', store.id), ('event_key', '=', key)], limit=1):
             return None
 
         table = SQL.identifier(self._table)
-        gate = self.env.ref('omni_shopee.webhook_inbox_admission')
-        # This write fences other admissions. Dispatch only decreases backlog, so a
-        # concurrent dispatch can cause conservative throttling but never over-admission.
-        self.env.cr.execute(SQL(
-            "UPDATE omni_shopee_webhook_inbox_admission "
-            "SET touched_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = %s", gate.id,
-        ))
+        if not self._try_lock_admission():
+            return self._limit('backpressure_retry_seconds', 300)
         limit = self._limit('pending_hard_limit', 50000)
         self.env.cr.execute(SQL(
             "SELECT count(*) FROM (SELECT 1 FROM %s WHERE state = 'pending' LIMIT %s) pending",

@@ -197,7 +197,7 @@ class ShopeeWebhook(WebhookBaseController):
                 return self._json_response({'error': 'Malformed JSON body'}, status=400)
             retry_after = inbox._accept(store, code, data, canonical)
             if retry_after is not None:
-                response = self._json_response({'error': 'Webhook backlog full'}, status=503)
+                response = self._json_response({'error': 'Webhook inbox unavailable'}, status=503)
                 response.headers['Retry-After'] = str(retry_after)
                 return response
         else:

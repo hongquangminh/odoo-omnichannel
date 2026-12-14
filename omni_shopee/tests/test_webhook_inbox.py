@@ -176,3 +176,16 @@ class TestShopeeWebhookInbox(HttpCase):
         self.assertEqual((recent | pending | failed).exists(), recent | pending | failed)
         self.assertTrue(pending.payload)
         self.assertTrue(failed.payload)
+
+    def test_admission_contention_returns_retry_after_without_ack(self):
+        """The next delivery can safely retry a request denied by the admission lock."""
+        payload = {'ordersn': 'SYN-INBOX-LOCK', 'status': 'READY_TO_SHIP'}
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        domain = [('store_id', '=', self.store.id)]
+        with patch.object(type(inbox), '_try_lock_admission', return_value=False):
+            response = self._push(payload)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.headers['Retry-After'], '300')
+            self.assertFalse(inbox.search(domain))
+        self.assertEqual(self._push(payload).status_code, 200)
+        self.assertEqual(inbox.search_count(domain), 1)
