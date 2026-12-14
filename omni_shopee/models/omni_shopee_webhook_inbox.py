@@ -133,7 +133,10 @@ class ShopeeWebhookInbox(models.Model):
             table, store.id, code, key, canonical, now, now,
         ))
         inserted = self.env.cr.fetchone()
-        if inserted and pending == 0:
+        # An insert can race the end of a cron run, after the worker's snapshot
+        # but before it commits. Nudge again as backlog grows instead of relying
+        # on the first event of an empty inbox and the minute fallback.
+        if inserted and pending % min(25, self._limit('batch_size', 50)) == 0:
             # pylint: disable-next=protected-access
             self.env.ref('omni_shopee.ir_cron_shopee_webhook_inbox')._trigger()
         return None

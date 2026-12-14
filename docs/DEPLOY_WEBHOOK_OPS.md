@@ -156,7 +156,9 @@ hoặc thứ tự phần tử mảng trong `data` có thể sinh khóa khác.
 | `retention_days` | 7 kể từ `done_at` |
 | `cleanup_batch_size` | 1.000 |
 
-Cron inbox hoạt động độc lập với cờ nhận mới. Mỗi event dùng một savepoint và
+Cron inbox hoạt động độc lập với cờ nhận mới. Khi backlog tăng, đường tiếp nhận
+đánh thức lại cron sau mỗi nhóm tối đa 25 record đang chờ để xử lý trường hợp
+request đến đúng lúc cron kết thúc lô trước. Mỗi event dùng một savepoint và
 commit chung job đã tạo với trạng thái done. `TO_RETURN` chuyển cả xử lý trạng
 thái và đối soát sang dispatcher worker. Chỉ nhóm hệ thống được đọc inbox. Sau
 dispatch thành công, xóa payload, giữ khóa trong thời gian retention. Bản pending

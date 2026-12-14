@@ -125,3 +125,13 @@ class TestShopeeWebhookInbox(HttpCase):
                 self.assertEqual(order.omni_shopee_tracking_ref, 'INBOX-SYN-CURRENT')
         self.assertEqual(fetch.call_count, 3)
         fetch.assert_called_with('INBOX-SYN-ORDER', package_number='INBOX-SYN-PACKAGE')
+
+    def test_growing_backlog_wakes_cron_again(self):
+        """An insert racing the end of a cron run cannot strand the backlog."""
+        self.params.set_int('omni_shopee.inbox_batch_size', 2)
+        cron = self.env.ref('omni_shopee.ir_cron_shopee_webhook_inbox')
+        with patch.object(type(cron), '_trigger') as wake:
+            for index, expected in enumerate((1, 1, 2)):
+                payload = {'ordersn': f'SYN-INBOX-WAKE-{index}', 'status': 'READY_TO_SHIP'}
+                self.assertEqual(self._push(payload).status_code, 200)
+                self.assertEqual(wake.call_count, expected)
