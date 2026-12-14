@@ -1191,6 +1191,16 @@ class TestShopeeReturns(ShopeeReturnCase):
         jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')])
         self.assertEqual(len(jobs), 0)
 
+    def test_muted_return_topic_is_not_stored_in_the_inbox(self):
+        """A muted code 29 push is acknowledged at the door and never joins the shared backlog."""
+        self.env['ir.config_parameter'].sudo().set_bool('omni_shopee.inbox_enabled', True)
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        self.shopee_store.shopee_webhook_return = False
+        response = self._return_webhook_response()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Muted topic ignored', response.get_data(as_text=True))
+        self.assertFalse(inbox.search([('store_id', '=', self.shopee_store.id)]))
+
     def test_inbox_to_return_enqueues_two_jobs_across_replay(self):
         """One acknowledged TO_RETURN event creates exactly its two jobs."""
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()

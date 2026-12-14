@@ -176,10 +176,7 @@ class ShopeeWebhook(WebhookBaseController):
         if code not in handlers:
             return self._json_response({'code': 0, 'message': 'Push code ignored'}, status=200)
 
-        topic = handlers[code][0]
-        if topic == 'order_status_update' and not store.shopee_webhook_order_status:
-            return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
-        if topic == 'order_tracking_no' and not store.shopee_webhook_tracking:
+        if store._shopee_webhook_topic_muted(code):
             return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
 
         if not isinstance(payload_data, dict):

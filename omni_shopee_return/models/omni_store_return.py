@@ -535,10 +535,12 @@ class OmniStore(models.Model):
             return {'return_sn': payload.get('return_sn')}
         return super()._shopee_webhook_job_kwargs(code, payload)
 
+    def _shopee_webhook_topic_muted(self, code):
+        self.ensure_one()
+        return (code == 29 and not self.shopee_webhook_return) or super()._shopee_webhook_topic_muted(code)
+
     def _shopee_dispatch_webhook_event(self, code, payload_data):
         self.ensure_one()
-        if str(code) == '29' and not self.shopee_webhook_return:
-            return False
         if super()._shopee_dispatch_webhook_event(code, payload_data) is False:
             # No status job was queued, so the reconcile job must wait for the same retry.
             return False

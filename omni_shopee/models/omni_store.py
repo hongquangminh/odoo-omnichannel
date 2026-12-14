@@ -572,6 +572,14 @@ class OmniStore(models.Model):
             return {'webhook': [(label, topic) for topic, label, _method in self._shopee_webhook_handlers().values()]}
         return {'webhook': []}
 
+    def _shopee_webhook_topic_muted(self, code):
+        """Return True when this store ignores pushes of the given supported code."""
+        self.ensure_one()
+        handler = self._shopee_webhook_handlers().get(code)
+        topic = handler[0] if handler else None
+        return (topic == 'order_status_update' and not self.shopee_webhook_order_status) or (
+            topic == 'order_tracking_no' and not self.shopee_webhook_tracking)
+
     def _shopee_webhook_job_kwargs(self, code, payload):
         if code == 3:
             return {
@@ -607,9 +615,7 @@ class OmniStore(models.Model):
             _logger.info('Shopee "%s": ignoring unsupported push code %s', self.name, code)
             return True
         topic, _label, method_name = handler
-        if topic == 'order_status_update' and not self.shopee_webhook_order_status:
-            return False
-        if topic == 'order_tracking_no' and not self.shopee_webhook_tracking:
+        if self._shopee_webhook_topic_muted(code):
             return False
 
         if not isinstance(payload_data, dict):
