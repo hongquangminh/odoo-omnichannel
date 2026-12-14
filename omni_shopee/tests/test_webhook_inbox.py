@@ -117,6 +117,7 @@ class TestShopeeWebhookInbox(HttpCase):
             'omni_store_id': self.store.id,
             'omni_external_ref': 'INBOX-SYN-ORDER',
         })
+
         def fetch_current(*_args, **kwargs):
             if fetch.call_count == 1:
                 self.env.cr.execute("""

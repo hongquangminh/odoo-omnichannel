@@ -29,12 +29,13 @@ class ShippingMixin:
             body['non_integrated'] = non_integrated
         return self._shopee_request('ship_order', method='POST', body=body)
 
-    def get_tracking_number(self, order_sn, *, package_number=None, timeout=20):
+    def get_tracking_number(self, order_sn, *, package_number=None, timeout=None):
         """Fetch current tracking for the order or the specified Shopee package."""
         params = {'order_sn': str(order_sn)}
         if package_number:
             params['package_number'] = package_number
-        return self._shopee_request('get_tracking_number', method='GET', params=params, timeout=timeout)
+        request_kwargs = {'timeout': timeout} if timeout is not None else {}
+        return self._shopee_request('get_tracking_number', method='GET', params=params, **request_kwargs)
 
     def create_shipping_document(self, order_sn, tracking_number):
         """Request generation of the shipping document."""
