@@ -181,11 +181,11 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         self.assertTrue(any('accounting date' in problem.lower() for problem in invoice._bill_problems(bill)))
         bill.date = invoice.accounting_date
         self._post(invoice)
-        self.assertEqual(invoice._bill_problems(bill, posted=True), [])
+        self.assertEqual(invoice._bill_problems(bill), [])
         invoice._internal(bill).button_draft()
         bill.date = '2026-10-20'
         self.assertTrue(any('accounting date' in problem.lower()
-                            for problem in invoice._bill_problems(bill, posted=True)))
+                            for problem in invoice._bill_problems(bill)))
 
     def test_accounting_date_follows_a_draft_bill_and_is_frozen_after_posting(self):
         invoice = self._billed()
@@ -339,4 +339,4 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         service.tax_ids = [Command.set(self.vat_tax.ids)]
         self.assertTrue(invoice._bill_problems(bill))                         # before confirmation
         self._post(invoice)
-        self.assertTrue(invoice._bill_problems(bill, posted=True))            # and after posting
+        self.assertTrue(invoice._bill_problems(bill))                         # and after posting

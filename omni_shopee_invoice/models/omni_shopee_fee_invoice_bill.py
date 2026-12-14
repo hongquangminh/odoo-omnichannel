@@ -162,10 +162,9 @@ class ShopeeFeeInvoiceBill(models.Model):
                     tax_amount=money(extra.price_total - extra.price_subtotal), total=money(extra.price_total)))
         return problems
 
-    def _bill_problems(self, bill, posted=False):  # pylint: disable=too-many-locals,too-many-branches,unused-argument
+    def _bill_problems(self, bill):  # pylint: disable=too-many-locals,too-many-branches
         """Everything that must hold between the XML and the bill. Run at creation, on demand, at confirmation
-        and twice in the settlement job (before and after posting). The ``posted`` flag is kept for the job
-        (Task 8); D1 checks the accounting date in both phases."""
+        and twice in the settlement job (before and after posting). D1 checks the accounting date in both phases."""
         self.ensure_one()
         store = self.store_id
         company = self.company_id
@@ -226,8 +225,8 @@ class ShopeeFeeInvoiceBill(models.Model):
             problems.append(self.env._('Only the payable line may use the provisional payable account.'))
         return problems
 
-    def _shopee_invoice_assert_bill(self, bill, posted=False):
-        problems = self._bill_problems(bill, posted=posted)
+    def _shopee_invoice_assert_bill(self, bill):
+        problems = self._bill_problems(bill)
         if problems:
             raise UserError('\n'.join(problems))
 

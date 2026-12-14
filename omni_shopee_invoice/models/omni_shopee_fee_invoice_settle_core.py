@@ -24,7 +24,9 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
             lines.invalidate_recordset(['matched_debit_ids', 'matched_credit_ids'])
             return lines.matched_debit_ids | lines.matched_credit_ids
         before = partials()
-        lines.reconcile()
+        unreconciled = lines.filtered(lambda line: not line.reconciled)
+        if unreconciled:
+            unreconciled.reconcile()
         return partials() - before
 
     # -- checks (steps 6 and 8) ------------------------------------------------------------------------
@@ -174,7 +176,7 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
         else:
             raise UserError(self.env._('Bill %(bill)s is in state %(state)s.', bill=bill.display_name,
                                        state=bill.state))
-        inv._shopee_invoice_assert_bill(bill, posted=True)
+        inv._shopee_invoice_assert_bill(bill)
         # 4b. the fees Shopee gave back
         refund = inv.env['account.move']
         if not currency.is_zero(figures['R']):

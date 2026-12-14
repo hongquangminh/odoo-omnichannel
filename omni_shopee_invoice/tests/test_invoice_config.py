@@ -4,7 +4,7 @@
 
 from unittest.mock import patch
 
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Command
 
 from ..const import CONFIRMED_PBAN
@@ -18,7 +18,6 @@ class TestInvoiceConfig(ShopeeInvoiceCase):
     def test_complete_configuration_is_valid(self):
         self.assertEqual(self.shopee_store._shopee_invoice_config_missing(ALL), [])
         self.assertEqual(self.shopee_store._shopee_invoice_preflight_problems(ALL), [])
-        self.assertIsNone(self.shopee_store._shopee_invoice_preflight(ALL))
         self.assertEqual(CONFIRMED_PBAN, ('2.1.0',))
         self.assertEqual(self.shopee_store._shopee_invoice_settings()['tolerance'], 10.0)
         for fee_type in ALL:
@@ -29,8 +28,7 @@ class TestInvoiceConfig(ShopeeInvoiceCase):
         self.shopee_store.write({'shopee_invoice_tax_ids': [Command.clear()], 'shopee_invoice_journal_id': False})
         missing = self.shopee_store._shopee_invoice_config_missing(('commission',))
         self.assertEqual(len(missing), 2)
-        with self.assertRaises(UserError):
-            self.shopee_store._shopee_invoice_preflight(('commission',))
+        self.assertTrue(self.shopee_store._shopee_invoice_preflight_problems(('commission',)))
 
     def test_only_the_accounts_of_the_invoice_fee_types_are_required(self):
         self.shopee_store.shopee_invoice_account_ams_id = False

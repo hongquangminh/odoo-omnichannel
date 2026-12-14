@@ -35,11 +35,6 @@ class WebhookBaseController(Controller):
             _logger.info("Failed to decode webhook JSON body: %s", ex)
             return {}, False
 
-    def _get_post_json(self) -> dict:
-        """Parse raw request body as JSON dict."""
-        data, _valid = self._parse_post_json()
-        return data
-
     def _json_response(self, data: dict, status: int = 200) -> Response:
         """Create JSON HTTP Response."""
         return Response(

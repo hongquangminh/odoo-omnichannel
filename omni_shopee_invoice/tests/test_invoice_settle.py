@@ -252,15 +252,15 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
         original = type(invoice)._shopee_invoice_assert_bill
         calls = []
 
-        def second_call_fails(record, bill, posted=False):
-            calls.append(posted)
-            if posted:
+        def second_call_fails(record, bill):
+            calls.append(bill)
+            if len(calls) == 2:
                 raise UserError(record.env._('payable line changed after posting'))
-            return original(record, bill, posted=posted)
+            return original(record, bill)
 
         with patch.object(type(invoice), '_shopee_invoice_assert_bill', autospec=True, side_effect=second_call_fails):
             self.run_job(invoice)
-        self.assertEqual(calls, [False, True])
+        self.assertEqual(len(calls), 2)
         self.assertEqual((invoice.state, invoice.bill_id.state), ('billed', 'draft'))
         self.assertIn('after posting', invoice.settle_error)
 
