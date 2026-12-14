@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import psycopg2.errors
 from psycopg2 import IntegrityError
+from werkzeug.wrappers import Request
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
@@ -1159,9 +1160,16 @@ class TestShopeeReturns(ShopeeReturnCase):
     def _return_webhook_response(self):
         controller = ShopeeWebhook()
         self.shopee_store.shopee_partner_key = 'task4_test_key'
-        request = Mock(httprequest=Mock(headers={'Authorization': 'test-signature'}), env=self.env)
+        http_request = Request.from_values(
+            path=f'/omni/shopee/webhook/{self.shopee_store.id}',
+            method='POST',
+            headers={'Authorization': 'test-signature'},
+            environ_base={'REMOTE_ADDR': '192.0.2.1'},
+        )
+        request = Mock(httprequest=http_request, env=self.env, db=self.env.cr.dbname)
         payload = {'code': 29, 'shop_id': self.shopee_store.shopee_shop_id, 'data': {'return_sn': 'RET123'}}
         with patch('odoo.addons.omni_shopee.controllers.webhook.request', request), \
+                patch('odoo.addons.omni_shopee.controllers.webhook._APP_RATE_WINDOWS', {}), \
                 patch.object(controller, '_parse_post_json', return_value=(payload, True)), \
                 patch.object(controller, '_omni_check_signature', return_value=True):
             return controller.receive_store_webhook(store_id=self.shopee_store.id)
