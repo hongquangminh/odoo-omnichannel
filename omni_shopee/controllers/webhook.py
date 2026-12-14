@@ -5,6 +5,7 @@
 
 import hashlib
 import hmac
+import json
 from collections import Counter
 from contextvars import ContextVar
 from threading import Lock
@@ -183,7 +184,23 @@ class ShopeeWebhook(WebhookBaseController):
         if not isinstance(payload_data, dict):
             return self._json_response({'error': 'Event data must be an object'}, status=400)
 
-        store._shopee_dispatch_webhook_event(code, payload_data)
+        return self._accept_event(store, code, payload_data)
+
+    def _accept_event(self, store, code, data):
+        """Acknowledge only after handing the event to the selected durable path."""
+        inbox = request.env['omni.shopee.webhook.inbox'].sudo()
+        if inbox._enabled():
+            try:
+                canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+            except ValueError:
+                return self._json_response({'error': 'Malformed JSON body'}, status=400)
+            retry_after = inbox._accept(store, code, data, canonical)
+            if retry_after is not None:
+                response = self._json_response({'error': 'Webhook backlog full'}, status=503)
+                response.headers['Retry-After'] = str(retry_after)
+                return response
+        else:
+            store._shopee_dispatch_webhook_event(code, data)
         return self._json_response({'code': 0, 'message': 'Success'}, status=200)
 
     @route([

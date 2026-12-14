@@ -1,0 +1,129 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Durable Shopee webhook reception and dispatch."""
+
+import hashlib
+import hmac
+import json
+from unittest.mock import patch
+
+from odoo.exceptions import AccessError
+from odoo.tests.common import HttpCase
+
+from ..models.omni_shopee_webhook_inbox import _event_key
+from ..shopee_api import ShopeeAPIClient
+
+
+class TestShopeeWebhookInbox(HttpCase):
+    """Confirm signing, duplicate acknowledgement and delayed dispatch over HTTP."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch('odoo.addons.omni_shopee.controllers.webhook._APP_RATE_WINDOWS', {}))
+        self.store = self.env['omni.store'].create({
+            'name': 'Inbox fixture store', 'channel': 'shopee', 'state': 'active',
+            'shopee_shop_id': '990101005', 'shopee_push_partner_key': 'synthetic-inbox-key',
+        })
+        self.params = self.env['ir.config_parameter'].sudo()
+        self.params.set_bool('omni_shopee.inbox_enabled', True)
+
+    def _push(self, data, signed=True, code=3):
+        path = '/omni/shopee/webhook'
+        body = json.dumps({'shop_id': self.store.shopee_shop_id, 'code': code, 'data': data}).encode()
+        signing_input = f'{self.base_url()}{path}|'.encode() + body
+        signature = hmac.new(b'synthetic-inbox-key', signing_input, hashlib.sha256).hexdigest()
+        return self.url_open(path, data=body, headers={
+            'Authorization': signature if signed else '0' * 64, 'Content-Type': 'application/json',
+        })
+
+    def test_signed_push_waits_in_inbox_and_dispatches_once(self):
+        """A repeated HTTP event survives beyond the lifetime of its queue job."""
+        payload = {'ordersn': 'INBOX-SYN-01', 'status': 'READY_TO_SHIP', 'update_time': 1780000000}
+        with patch.object(type(self.store), '_shopee_dispatch_webhook_event') as dispatch:
+            self.assertEqual(self._push(payload, signed=False).status_code, 401)
+            self.assertEqual(self._push(payload).status_code, 200)
+            self.assertEqual(self._push(dict(payload, noise='different')).status_code, 200)
+            dispatch.assert_not_called()
+            inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+            event = inbox.search([('store_id', '=', self.store.id)])
+            self.assertEqual(len(event), 1)
+            self.assertEqual(event.state, 'pending')
+            # pylint: disable-next=protected-access
+            inbox._dispatch_batch()
+            self.assertEqual(event.state, 'done')
+            self.assertFalse(event.payload)
+            self.assertEqual(self._push(payload).status_code, 200)
+            self.assertEqual(inbox.search_count([('store_id', '=', self.store.id)]), 1)
+            dispatch.assert_called_once()
+
+    def test_backpressure_does_not_drop_or_reject_a_duplicate(self):
+        """Once saturated, an acknowledged event remains a success on every retry."""
+        self.params.set_int('omni_shopee.inbox_pending_hard_limit', 1)
+        data = {'ordersn': 'INBOX-SYN-02', 'status': 'READY_TO_SHIP', 'update_time': 1780000001}
+        self.assertEqual(self._push(data).status_code, 200)
+        rejected = self._push(dict(data, ordersn='INBOX-SYN-03'))
+        self.assertEqual(rejected.status_code, 503)
+        self.assertEqual(rejected.headers['Retry-After'], '300')
+        self.assertEqual(self._push(data).status_code, 200)
+
+    def test_code_29_uses_canonical_hash_and_authorization_is_required(self):
+        """The temporary return key distinguishes different nested changes."""
+        base = {'return_sn': 'INBOX-RET', 'updated_values': [{'update_field': 'return_status', 'new_value': 'CLOSED'}]}
+        reordered = {'updated_values': [{'new_value': 'CLOSED', 'update_field': 'return_status'}],
+                     'return_sn': 'INBOX-RET'}
+        other = dict(base, updated_values=[{'update_field': 'logistics_status', 'new_value': 'IN_TRANSIT'}])
+
+        def canonical(data):
+            return json.dumps(data, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+
+        self.assertEqual(_event_key(29, base, canonical(base)), _event_key(29, reordered, canonical(reordered)))
+        self.assertNotEqual(_event_key(29, base, canonical(base)), _event_key(29, other, canonical(other)))
+        with self.assertRaises(AccessError):
+            self.env['omni.shopee.webhook.inbox'].with_user(self.env.ref('base.public_user')).search([])
+
+    def test_savepoint_rolls_back_a_partial_dispatch_only(self):
+        """One job creation rolls back without losing the other acknowledged event."""
+        payload = {'ordersn': 'INBOX-RETRY-01', 'status': 'READY_TO_SHIP', 'update_time': 1780000002}
+        for selected in (payload, dict(payload, ordersn='INBOX-RETRY-02')):
+            self.assertEqual(self._push(selected).status_code, 200)
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        events = inbox.search([('store_id', '=', self.store.id)], order='id')
+        # pylint: disable-next=protected-access
+        dispatch_event = type(inbox)._dispatch_event
+
+        def fail_after_dispatch(event):
+            dispatch_event(event)
+            if event == events[0]:
+                raise RuntimeError('Synthetic crash before commit')
+
+        with patch.object(type(inbox), '_dispatch_event', fail_after_dispatch):
+            # pylint: disable-next=protected-access
+            self.assertEqual(inbox._dispatch_batch(), 2)
+
+        self.assertEqual(events[0].state, 'pending')
+        self.assertEqual(events[0].attempts, 1)
+        self.assertEqual(events[0].payload, payload)
+        self.assertEqual(events[1].state, 'done')
+        self.assertFalse(events[1].payload)
+        jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_order_status_webhook')])
+        self.assertEqual(len(jobs), 1)
+        self.assertIn('INBOX-RETRY-02', str(jobs.kwargs))
+
+    def test_inbox_tracking_fetches_current_package_when_event_arrives_late(self):
+        """Untimed tracking pushes cannot revert tracking for the same package."""
+        partner = self.env['res.partner'].create({'name': 'Synthetic inbox tracking buyer'})
+        order = self.env['sale.order'].create({
+            'partner_id': partner.id,
+            'company_id': self.store.company_id.id,
+            'omni_store_id': self.store.id,
+            'omni_external_ref': 'INBOX-SYN-ORDER',
+        })
+        with patch.object(ShopeeAPIClient, 'get_tracking_number',
+                          return_value={'tracking_number': 'INBOX-SYN-CURRENT'}) as fetch:
+            for tracking in ('INBOX-SYN-CURRENT', 'INBOX-SYN-STALE', 'INBOX-SYN-STALE'):
+                # pylint: disable-next=protected-access
+                self.store._shopee_process_tracking_webhook(
+                    'INBOX-SYN-ORDER', tracking, package_number='INBOX-SYN-PACKAGE', refresh_tracking=True,
+                )
+                self.assertEqual(order.omni_shopee_tracking_ref, 'INBOX-SYN-CURRENT')
+        self.assertEqual(fetch.call_count, 3)
+        fetch.assert_called_with('INBOX-SYN-ORDER', package_number='INBOX-SYN-PACKAGE')

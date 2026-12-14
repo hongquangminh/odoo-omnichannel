@@ -14,6 +14,7 @@ import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import SQL
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -583,6 +584,7 @@ class OmniStore(models.Model):
                 'ordersn': payload.get('ordersn'),
                 'tracking_no': payload.get('tracking_no'),
                 'package_number': payload.get('package_number'),
+                **({'refresh_tracking': True} if self.env.context.get('shopee_webhook_inbox') else {}),
             }
         return {}
 
@@ -623,7 +625,7 @@ class OmniStore(models.Model):
         )
         getattr(delayed, method_name)(**self._shopee_webhook_job_kwargs(code, payload_data))
 
-    def _shopee_process_tracking_webhook(self, ordersn, tracking_no, package_number=None):
+    def _shopee_process_tracking_webhook(self, ordersn, tracking_no, package_number=None, *, refresh_tracking=False):
         self.ensure_one()
         if not ordersn or not tracking_no:
             return
@@ -648,6 +650,14 @@ class OmniStore(models.Model):
         if not order.omni_store_id:
             order.omni_store_id = self.id
 
+        if refresh_tracking:
+            # Serialise tracking writes for this order and resolve untimed pushes
+            # from the current Shopee value rather than job execution order.
+            self.env.cr.execute(SQL('SELECT id FROM sale_order WHERE id = %s FOR NO KEY UPDATE', order.id))
+            detail = self.adapter.get_tracking_number(ordersn, package_number=package_number)
+            tracking_no = detail.get('tracking_number') if isinstance(detail, dict) else None
+            if not tracking_no:
+                raise RetryableJobError('Shopee package tracking is unavailable', seconds=300)
         self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
 
     def _shopee_apply_tracking(self, order, tracking_no, package_number=None, include_done=False):

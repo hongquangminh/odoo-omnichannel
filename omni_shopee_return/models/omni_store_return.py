@@ -542,8 +542,11 @@ class OmniStore(models.Model):
         super()._shopee_dispatch_webhook_event(code, payload_data)
         if self.is_active and str(code) == '3' and isinstance(payload_data, dict) \
                 and payload_data.get('status') == 'TO_RETURN':
+            identity_key = f'shopee_return_sync:{self.id}'
+            if self.env.context.get('shopee_webhook_inbox'):
+                identity_key = f"shopee_return_recon:{self.id}:{payload_data.get('ordersn') or ''}"
             self.with_company(self.company_id).with_delay(
-                identity_key=f'shopee_return_sync:{self.id}',
+                identity_key=identity_key,
                 description=f'{self.name}: Shopee Return reconcile (TO_RETURN)',
                 channel='root.shopee',
             )._shopee_sync_returns(hours_back=2)

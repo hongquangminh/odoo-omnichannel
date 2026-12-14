@@ -433,12 +433,15 @@ msgstr "Bỏ (lần chạy không hoàn tất)"
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__done
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__done
 msgid "Done"
 msgstr "Xong"
 
@@ -548,6 +551,7 @@ msgstr "Đơn FBS do Shopee SBS giao và không thể tạo giao vận thủ cô
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__failed
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__failed
 msgid "Failed"
 msgstr "Không thành công"
 
@@ -716,6 +720,8 @@ msgstr "Giữ"
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__id
 msgid "ID"
 msgstr "ID"
 
@@ -2208,6 +2214,7 @@ msgstr "Bắt đầu / Tiếp tục"
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__state
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__state
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__state
 msgid "State"
 msgstr "Trạng thái"
 
@@ -2225,6 +2232,7 @@ msgstr "Điều chuyển tồn kho"
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_paste_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__store_id
 msgid "Store"
 msgstr "Cửa hàng"
 
@@ -3224,3 +3232,88 @@ msgid ""
 msgstr ""
 "Ngày bắt đầu đồng bộ phải từ ngày cắt đơn hàng theo giờ của cửa hàng (%s) "
 "trở đi."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__attempts
+msgid "Attempts"
+msgstr "Số lần thử"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__code
+msgid "Code"
+msgstr "Mã"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__done_at
+msgid "Done At"
+msgstr "Hoàn tất lúc"
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_webhook_inbox_store_key_unique
+msgid "Each Shopee event must be unique per store."
+msgstr "Mỗi sự kiện Shopee phải là duy nhất trong từng cửa hàng."
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__error_type
+msgid "Error Type"
+msgstr "Loại lỗi"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__event_key
+msgid "Event Key"
+msgstr "Khóa sự kiện"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__event_key_version
+msgid "Event Key Version"
+msgstr "Phiên bản khóa sự kiện"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__next_attempt_at
+msgid "Next Attempt At"
+msgstr "Thử lại lúc"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__payload
+msgid "Payload"
+msgstr "Nội dung sự kiện"
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__pending
+msgid "Pending"
+msgstr "Đang chờ"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__received_at
+msgid "Received At"
+msgstr "Tiếp nhận lúc"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_webhook_inbox
+msgid "Shopee Webhook Inbox"
+msgstr "Hàng đợi tiếp nhận webhook Shopee"
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_webhook_inbox_admission
+msgid "Shopee Webhook Inbox Admission"
+msgstr "Điều phối tiếp nhận webhook Shopee"
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_cleanup_ir_actions_server
+msgid "Shopee: clean up webhook inbox"
+msgstr "Shopee: dọn hàng đợi webhook"
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_ir_actions_server
+msgid "Shopee: dispatch webhook inbox"
+msgstr "Shopee: chuyển sự kiện webhook sang hàng đợi xử lý"
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_monitor_ir_actions_server
+msgid "Shopee: monitor webhook inbox"
+msgstr "Shopee: theo dõi hàng đợi webhook"
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__touched_at
+msgid "Touched At"
+msgstr "Cập nhật lúc"

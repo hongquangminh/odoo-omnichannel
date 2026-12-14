@@ -9,4 +9,31 @@
         <field name="interval_type">days</field>
         <field name="active" eval="True"/>
     </record>
+    <record id="webhook_inbox_admission" model="omni.shopee.webhook.inbox.admission">
+        <field name="touched_at" eval="False"/>
+    </record>
+    <record id="ir_cron_shopee_webhook_inbox" model="ir.cron">
+        <field name="name">Shopee: dispatch webhook inbox</field>
+        <field name="model_id" ref="model_omni_shopee_webhook_inbox"/>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="code">model._cron_dispatch()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+    </record>
+    <record id="ir_cron_shopee_webhook_inbox_cleanup" model="ir.cron">
+        <field name="name">Shopee: clean up webhook inbox</field>
+        <field name="model_id" ref="model_omni_shopee_webhook_inbox"/>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="code">model._cron_cleanup()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+    </record>
+    <record id="ir_cron_shopee_webhook_inbox_monitor" model="ir.cron">
+        <field name="name">Shopee: monitor webhook inbox</field>
+        <field name="model_id" ref="model_omni_shopee_webhook_inbox"/>
+        <field name="user_id" ref="base.user_root"/>
+        <field name="code">model._cron_monitor()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+    </record>
 </odoo>
