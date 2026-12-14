@@ -132,10 +132,10 @@ logging body data; controllers return the same generic 401 response.
 `omni_shopee.inbox_enabled` mặc định tắt. Sau khi nâng module, hai route tiếp tục
 tạo job qua dispatcher trực tiếp cho tới khi bật cờ. Khi bật, push hợp lệ được ghi
 vào inbox trước khi ACK 200. Hai route dùng chung unique key theo store và event.
-Push trùng đã nhận vẫn được ACK khi đầy backlog. Push mới trả 503 và `Retry-After` khi hàng chờ đạt
-giới hạn cứng hoặc nhiều worker tranh khóa tiếp nhận. Với xung đột, Odoo trả
-ngay để Shopee gửi lại, tránh chờ retry giao dịch nội bộ trong request HTTP. Kiểm tra hoặc giới hạn tần suất ở biên
-vẫn chạy trước khi ghi inbox.
+Push trùng đã nhận vẫn được ACK khi đầy backlog. Push mới trả 503 và `Retry-After`
+khi số bản pending nhìn thấy trong giao dịch đạt trần mềm `pending_hard_limit`. Các request đồng thời
+có thể cùng thấy số lượng dưới trần và làm hàng chờ vượt ngưỡng trong thời gian ngắn.
+Kiểm tra và giới hạn tần suất ở biên vẫn chạy trước khi ghi inbox.
 
 Code 3 dùng mã đơn, trạng thái, mốc cập nhật và `completed_scenario` nếu có. Code 4
 dùng mã đơn, mã gói, mã vận đơn và mốc cập nhật nếu có. Code 29 dùng SHA-256 của

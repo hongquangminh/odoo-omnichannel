@@ -117,8 +117,20 @@ class TestShopeeWebhookInbox(HttpCase):
             'omni_store_id': self.store.id,
             'omni_external_ref': 'INBOX-SYN-ORDER',
         })
-        with patch.object(ShopeeAPIClient, 'get_tracking_number',
-                          return_value={'tracking_number': 'INBOX-SYN-CURRENT'}) as fetch:
+        def fetch_current(*_args, **kwargs):
+            if fetch.call_count == 1:
+                self.env.cr.execute("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid()
+                        AND locktype = 'relation' AND relation = 'sale_order'::regclass
+                        AND mode = 'RowShareLock' AND granted
+                    )
+                """)
+                self.assertFalse(self.env.cr.fetchone()[0])
+            self.assertEqual(kwargs['timeout'], 5)
+            return {'tracking_number': 'INBOX-SYN-CURRENT'}
+
+        with patch.object(ShopeeAPIClient, 'get_tracking_number', side_effect=fetch_current) as fetch:
             for tracking in ('INBOX-SYN-CURRENT', 'INBOX-SYN-STALE', 'INBOX-SYN-STALE'):
                 # pylint: disable-next=protected-access
                 self.store._shopee_process_tracking_webhook(
@@ -126,7 +138,7 @@ class TestShopeeWebhookInbox(HttpCase):
                 )
                 self.assertEqual(order.omni_shopee_tracking_ref, 'INBOX-SYN-CURRENT')
         self.assertEqual(fetch.call_count, 3)
-        fetch.assert_called_with('INBOX-SYN-ORDER', package_number='INBOX-SYN-PACKAGE')
+        fetch.assert_called_with('INBOX-SYN-ORDER', package_number='INBOX-SYN-PACKAGE', timeout=5)
 
     def test_growing_backlog_wakes_cron_again(self):
         """An insert racing the end of a cron run cannot strand the backlog."""
@@ -177,15 +189,13 @@ class TestShopeeWebhookInbox(HttpCase):
         self.assertTrue(pending.payload)
         self.assertTrue(failed.payload)
 
-    def test_admission_contention_returns_retry_after_without_ack(self):
-        """The next delivery can safely retry a request denied by the admission lock."""
+    def test_push_does_not_require_a_global_admission_record(self):
+        """A valid push below the soft cap is accepted without a shared gate."""
         payload = {'ordersn': 'SYN-INBOX-LOCK', 'status': 'READY_TO_SHIP'}
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()
         domain = [('store_id', '=', self.store.id)]
-        with patch.object(type(inbox), '_try_lock_admission', return_value=False):
-            response = self._push(payload)
-            self.assertEqual(response.status_code, 503)
-            self.assertEqual(response.headers['Retry-After'], '300')
-            self.assertFalse(inbox.search(domain))
+        gate = self.env.ref('omni_shopee.webhook_inbox_admission', raise_if_not_found=False)
+        if gate:
+            gate.unlink()
         self.assertEqual(self._push(payload).status_code, 200)
         self.assertEqual(inbox.search_count(domain), 1)

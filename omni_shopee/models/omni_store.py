@@ -647,17 +647,22 @@ class OmniStore(models.Model):
         if not order:
             return
 
-        if not order.omni_store_id:
-            order.omni_store_id = self.id
-
         if refresh_tracking:
-            # Serialise tracking writes for this order and resolve untimed pushes
-            # from the current Shopee value rather than job execution order.
-            self.env.cr.execute(SQL('SELECT id FROM sale_order WHERE id = %s FOR NO KEY UPDATE', order.id))
-            detail = self.adapter.get_tracking_number(ordersn, package_number=package_number)
+            # Serialise tracking jobs for this store and order while keeping the sale row free during HTTP.
+            self.env.cr.execute(SQL(
+                'SELECT pg_advisory_xact_lock(%s, hashtext(%s))',
+                const.TRACKING_LOCK_NAMESPACE, f'{self.id}:{order.id}',
+            ))
+            detail = self.adapter.get_tracking_number(ordersn, package_number=package_number, timeout=5)
             tracking_no = detail.get('tracking_number') if isinstance(detail, dict) else None
             if not tracking_no:
                 raise RetryableJobError('Shopee package tracking is unavailable', seconds=300)
+            # A prior writer may have changed the row after this job took its repeatable-read snapshot.
+            # Check before comparing tracking fields so PostgreSQL retries a stale transaction.
+            self.env.cr.execute(SQL('SELECT id FROM sale_order WHERE id = %s FOR NO KEY UPDATE', order.id))
+
+        if not order.omni_store_id:
+            order.omni_store_id = self.id
         self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
 
     def _shopee_apply_tracking(self, order, tracking_no, package_number=None, include_done=False):

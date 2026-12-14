@@ -434,7 +434,6 @@ msgstr "Bỏ (lần chạy không hoàn tất)"
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__display_name
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -721,7 +720,6 @@ msgstr "Giữ"
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__id
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__id
 msgid "ID"
 msgstr "ID"
 
@@ -3294,11 +3292,6 @@ msgid "Shopee Webhook Inbox"
 msgstr "Hàng đợi tiếp nhận webhook Shopee"
 
 #. module: omni_shopee
-#: model:ir.model,name:omni_shopee.model_omni_shopee_webhook_inbox_admission
-msgid "Shopee Webhook Inbox Admission"
-msgstr "Điều phối tiếp nhận webhook Shopee"
-
-#. module: omni_shopee
 #: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_cleanup_ir_actions_server
 msgid "Shopee: clean up webhook inbox"
 msgstr "Shopee: dọn hàng đợi webhook"
@@ -3312,8 +3305,3 @@ msgstr "Shopee: chuyển sự kiện webhook sang hàng đợi xử lý"
 #: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_monitor_ir_actions_server
 msgid "Shopee: monitor webhook inbox"
 msgstr "Shopee: theo dõi hàng đợi webhook"
-
-#. module: omni_shopee
-#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox_admission__touched_at
-msgid "Touched At"
-msgstr "Cập nhật lúc"

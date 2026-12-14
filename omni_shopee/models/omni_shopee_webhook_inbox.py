@@ -52,18 +52,6 @@ def _event_key(code, data, canonical):
     return hashlib.sha256(message.encode()).hexdigest()
 
 
-# Odoo supplies BaseModel.onchange through its registry.
-# pylint: disable-next=abstract-method
-class ShopeeWebhookInboxAdmission(models.Model):
-    """A singleton write fences concurrent admissions under repeatable read."""
-
-    _name = 'omni.shopee.webhook.inbox.admission'
-    _description = 'Shopee Webhook Inbox Admission'
-    _log_access = False
-
-    touched_at = fields.Datetime()
-
-
 # pylint: disable-next=abstract-method
 class ShopeeWebhookInbox(models.Model):
     """Keep proof of acceptance after releasing the payload."""
@@ -102,37 +90,14 @@ class ShopeeWebhookInbox(models.Model):
         return self.env['ir.config_parameter'].sudo().get_bool(f'{_PREFIX}enabled', False)
 
     @api.model
-    def _try_lock_admission(self):
-        """Fence other writers without letting Odoo retry a stale snapshot in HTTP."""
-        gate = self.env.ref('omni_shopee.webhook_inbox_admission')
-        cr = self.env.cr
-        try:
-            with cr.savepoint(flush=False):
-                cr.execute(SQL(
-                    "SELECT id FROM omni_shopee_webhook_inbox_admission WHERE id = %s FOR UPDATE NOWAIT", gate.id,
-                ), log_exceptions=False)
-                # A write forces an old repeatable-read snapshot to retry on the
-                # next delivery. Dispatch can only decrease backlog concurrently.
-                cr.execute(SQL(
-                    "UPDATE omni_shopee_webhook_inbox_admission "
-                    "SET touched_at = clock_timestamp() AT TIME ZONE 'UTC' WHERE id = %s", gate.id,
-                ), log_exceptions=False)
-        except DatabaseError as exc:
-            if exc.pgcode not in (errorcodes.LOCK_NOT_AVAILABLE, errorcodes.SERIALIZATION_FAILURE):
-                raise
-            return False
-        return True
-
-    @api.model
     def _accept(self, store, code, payload, canonical):
-        """Admit a new event or acknowledge a duplicate. Return a retry delay if full or busy."""
+        """Admit a new event or acknowledge a duplicate. Return a retry delay when the visible backlog is full."""
         key = _event_key(code, payload, canonical)
         if self.search_count([('store_id', '=', store.id), ('event_key', '=', key)], limit=1):
             return None
 
         table = SQL.identifier(self._table)
-        if not self._try_lock_admission():
-            return self._limit('backpressure_retry_seconds', 300)
+        # Concurrent requests may see the same backlog and cross this soft cap.
         limit = self._limit('pending_hard_limit', 50000)
         self.env.cr.execute(SQL(
             "SELECT count(*) FROM (SELECT 1 FROM %s WHERE state = 'pending' LIMIT %s) pending",
