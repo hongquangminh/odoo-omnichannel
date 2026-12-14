@@ -5,8 +5,10 @@
 
 import hashlib
 import hmac
+import logging
 from collections import Counter
 from contextvars import ContextVar
+from math import ceil
 from threading import Lock
 from time import monotonic
 
@@ -14,50 +16,84 @@ from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
 
 _SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
+_logger = logging.getLogger(__name__)
 _APP_RATE_WINDOWS = {}
 _APP_RATE_LOCK = Lock()
-_APP_RATE_ADMITTED = 'omni_shopee.webhook_app_admitted'
-_APP_RATE_DEFAULT = 60
+_RATE_WINDOW = 'omni_shopee.webhook_rate_window'
+_SHOP_ADMISSION = 'omni_shopee.webhook_shop_admission'
+_AUTH_FAILURE_RECORDED = 'omni_shopee.webhook_auth_failure_recorded'
 
 
 class _AppRateWindow:
-    """One database's 60-second admission budget in this worker process."""
+    """One database's 60-second budget in this Odoo worker."""
 
     def __init__(self, expires_at, params):
         self.expires_at = expires_at
-        self.remaining = params.get_int(
-            'omni_shopee.webhook_app_rate_limit_per_minute', _APP_RATE_DEFAULT,
-        )
-        self.per_ip = params.get_int(
-            'omni_shopee.webhook_app_rate_limit_per_ip_per_minute', _APP_RATE_DEFAULT,
-        )
-        self.remaining = self.remaining if self.remaining > 0 else _APP_RATE_DEFAULT
-        self.per_ip = self.per_ip if self.per_ip > 0 else _APP_RATE_DEFAULT
-        self.by_ip = Counter()
+        self.remaining = self._positive_limit(params, 'app_rate_limit_per_minute', 3000)
+        self.per_ip = self._positive_limit(params, 'app_rate_limit_per_ip_per_minute', 1200)
+        self.per_shop = self._positive_limit(params, 'shop_rate_limit_per_minute', 600)
+        self.failed_auth_threshold = self._positive_limit(params, 'failed_auth_threshold_per_ip_per_minute', 40)
+        self.by_source = Counter()
+        self.by_shop = Counter()
 
+    @staticmethod
+    def _positive_limit(params, parameter, default):
+        value = params.get_int(f'omni_shopee.webhook_{parameter}', default)
+        return value if value > 0 else default
 
-def _admit_app_request():
-    """Spend quota before authentication and reuse admission on Odoo transaction retries."""
-    http_request = request.httprequest
-    if http_request.environ.get(_APP_RATE_ADMITTED) is True:
+    def admit_ip(self, address):
+        """Spend raw IP and DB quota only when both have capacity."""
+        key = ('requests', address)
+        if self.remaining <= 0 or self.by_source[key] >= self.per_ip:
+            return False
+        self.remaining -= 1
+        self.by_source[key] += 1
         return True
+
+    def admit_shop(self, shop_id):
+        """Spend quota for the authenticated shop."""
+        if self.by_shop[shop_id] >= self.per_shop:
+            return False
+        self.by_shop[shop_id] += 1
+        return True
+
+    def record_failed_auth(self, address):
+        """Signal a burst once per address per window, without changing admission."""
+        key = ('failures', address)
+        count = self.by_source[key]
+        if count < self.failed_auth_threshold:
+            self.by_source[key] += 1
+        return count + 1 == self.failed_auth_threshold
+
+
+def _admit_raw_request():
+    """Apply the flood ceiling before reading the body or resolving the shop."""
+    http_request = request.httprequest
+    if _RATE_WINDOW in http_request.environ:
+        return None
 
     with _APP_RATE_LOCK:
         now = monotonic()
         window = _APP_RATE_WINDOWS.get(request.db)
         if window is None or now >= window.expires_at:
-            # Read configuration only on rollover so throttled requests never query it.
             params = request.env['ir.config_parameter'].sudo()
             window = _APP_RATE_WINDOWS[request.db] = _AppRateWindow(now + 60, params)
 
-        address = http_request.remote_addr
-        if window.remaining <= 0 or window.by_ip[address] >= window.per_ip:
-            return False
+        if not window.admit_ip(http_request.remote_addr):
+            return window.expires_at
+        http_request.environ[_RATE_WINDOW] = window
+        return None
 
-        window.remaining -= 1
-        window.by_ip[address] += 1
-        http_request.environ[_APP_RATE_ADMITTED] = True
-        return True
+
+def _admit_authenticated_shop(store):
+    """Charge only a shop bound to a valid signature, once across transaction retries."""
+    environ = request.httprequest.environ
+    if _SHOP_ADMISSION not in environ:
+        window = environ[_RATE_WINDOW]
+        with _APP_RATE_LOCK:
+            admitted = window.admit_shop(store.shopee_shop_id)
+        environ[_SHOP_ADMISSION] = None if admitted else window.expires_at
+    return environ[_SHOP_ADMISSION]
 
 
 class ShopeeWebhook(WebhookBaseController):
@@ -113,14 +149,30 @@ class ShopeeWebhook(WebhookBaseController):
         return bool(secret_key and matched)
 
     def _authentication_failure(self):
-        """Do not disclose which identity, header, key or signature check failed."""
+        """Keep the failure response uniform regardless of the diagnostic count."""
+        http_request = request.httprequest
+        environ = http_request.environ
+        if not environ.get(_AUTH_FAILURE_RECORDED):
+            environ[_AUTH_FAILURE_RECORDED] = True
+            with _APP_RATE_LOCK:
+                report = environ[_RATE_WINDOW].record_failed_auth(http_request.remote_addr)
+            if report:
+                _logger.warning('Shopee webhook authentication failure threshold reached for a source IP')
         return self._json_response({'error': 'Unauthorized'}, status=401)
+
+    def _throttled(self, deadline):
+        response = self._json_response({'error': 'Too Many Requests'}, status=429)
+        response.headers['Retry-After'] = str(max(1, ceil(deadline - monotonic())))
+        return response
 
     @route([
         '/omni/shopee/webhook/<int:store_id>',
     ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_store_webhook(self, store_id=None, **_kw):
         """Store-specific webhook endpoint."""
+        deadline = _admit_raw_request()
+        if deadline is not None:
+            return self._throttled(deadline)
         if self._get_missing_headers():
             return self._authentication_failure()
 
@@ -162,6 +214,10 @@ class ShopeeWebhook(WebhookBaseController):
                 or str(payload_shop_id) != store.shopee_shop_id):
             return self._authentication_failure()
 
+        deadline = _admit_authenticated_shop(store)
+        if deadline is not None:
+            return self._throttled(deadline)
+
         if not store.is_active:
             return self._json_response({'code': 0, 'message': 'Store inactive'}, status=200)
 
@@ -191,8 +247,9 @@ class ShopeeWebhook(WebhookBaseController):
     ], type='http', auth='public', methods=['POST'], csrf=False, max_content_length=1024 * 1024)
     def receive_app_webhook(self, **_kw):
         """Authenticate before parsing JSON, then resolve shop only among authenticated stores."""
-        if not _admit_app_request():
-            return self._authentication_failure()
+        deadline = _admit_raw_request()
+        if deadline is not None:
+            return self._throttled(deadline)
 
         if self._get_missing_headers():
             return self._authentication_failure()

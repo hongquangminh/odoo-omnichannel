@@ -20,20 +20,27 @@ dùng cùng phản hồi `401`, body `{"error": "Unauthorized"}` và cùng các 
 
 Chỉ HMAC hợp lệ với khoá của đúng store và `shop_id` ràng buộc đúng store mới có thể nhận 2xx.
 Store inactive vẫn trả 200 nhưng không dispatch; topic/code bị bỏ qua giữ nguyên hành vi.
-JSON sai cấu trúc chỉ nhận 400 sau HMAC hợp lệ; body chưa xác thực luôn nhận 401.
+JSON sai cấu trúc chỉ nhận 400 sau HMAC hợp lệ.
+
+Cập nhật #142: mọi lỗi xác thực trả 401 đồng nhất. Throttling trả 429 kèm
+`Retry-After`. Quyết định throttle không dựa vào `shop_id` do client tự khai hay
+kết quả chữ ký. Giới hạn sau xác thực dùng định danh shop từ store đã xác thực.
+Xem [hướng dẫn vận hành](DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66-142).
 Issue #26 / F3: body không phải UTF-8 hợp lệ cũng nhận 401 đồng nhất, kể cả khi HMAC đúng trên raw bytes.
 Không nới điều kiện dữ liệu event phải là object hoặc kiểm soát topic.
 
 ## Thứ tự và giới hạn bảo mật
 
-1. Kiểm Authorization, đọc raw body để tính HMAC; không phân tích JSON trước khi HMAC hợp lệ.
-2. Đường dẫn store chỉ kiểm khoá của store được chỉ định. Store thiếu/sai channel/thiếu khoá
-   vẫn tính HMAC và gọi `hmac.compare_digest` bằng khoá giả; kết quả khoá giả không bao giờ được chấp nhận.
-3. Đường dẫn app chưa biết shop trước xác thực: thử HMAC với mọi store Shopee, không dừng sớm;
-   chỉ giữ các store có khoá hợp lệ. Nếu không có store, vẫn kiểm HMAC giả.
-4. Sau HMAC, phân tích JSON, tìm shop trong tập store đã xác thực và ràng buộc shop trước dispatch.
-   Store dùng chung app key vẫn được ràng buộc theo `shop_id`.
-5. Không ghi payload shop, chữ ký hoặc khoá vào log khi từ chối; không trả lại định danh do bên gửi cung cấp.
+1. Áp giới hạn chống flood theo IP và DB trước khi đọc body hoặc tra store.
+2. Kiểm Authorization và tính HMAC trên raw body trước khi phân tích JSON.
+3. Đường dẫn store chỉ kiểm khoá của store được chỉ định. Store thiếu/sai channel/thiếu khoá
+   vẫn tính HMAC và gọi `hmac.compare_digest` bằng khoá giả. Khoá giả không xác thực được request.
+4. Đường dẫn app thử HMAC với mọi store Shopee, không dừng sớm, và chỉ giữ các store có khoá
+   hợp lệ. Nếu không có store, vẫn kiểm HMAC giả.
+5. Sau HMAC, phân tích JSON, ràng buộc shop với store đã xác thực, rồi kiểm tra quota của shop
+   trước dispatch. Store dùng chung app key vẫn được ràng buộc theo `shop_id`.
+6. Khi từ chối, giữ payload shop, chữ ký và khoá ngoài log, giữ định danh do bên gửi cung cấp
+   ngoài phản hồi.
 
 Các URL ứng viên hiện tại và URL public sau reverse proxy vẫn được hỗ trợ. Mọi URL ứng viên
 được so sánh, không thoát sớm khi tìm được chữ ký đúng. Biện pháp này giảm chênh lệch tính HMAC,

@@ -88,35 +88,34 @@ Checklist cho mỗi môi trường:
 | Push thử từ Shopee qua proxy được chấp nhận (2xx) | ☐ | ☐ |
 | Push key riêng cho môi trường, đã nhập trên mọi store | ☐ | ☐ |
 
-## Giới hạn tần suất trong Odoo (#66)
+## Giới hạn tần suất trong Odoo (#66, #142)
 
-Route `/omni/shopee/webhook` dùng hai tham số hệ thống (`ir.config_parameter`).
-Cả hai nhận số nguyên dương và dùng 60 khi giá trị thiếu hoặc không hợp lệ.
+Bốn tham số hệ thống (`ir.config_parameter`) áp dụng trên cả hai route. Các giá trị
+là số nguyên dương. Nếu thiếu hoặc không hợp lệ, Odoo dùng mặc định.
 
-| Tham số | Hạn mức trong mỗi cửa sổ 60 giây |
-|---|---|
-| `omni_shopee.webhook_app_rate_limit_per_minute` | Tổng request được chuyển tới bước xác thực |
-| `omni_shopee.webhook_app_rate_limit_per_ip_per_minute` | Request được chuyển tới bước xác thực từ một IP |
+| Tham số | Mặc định mỗi 60 giây | Phạm vi |
+|---|---:|---|
+| `omni_shopee.webhook_app_rate_limit_per_minute` | 3.000 | Mọi request được nhận vào bước xác thực của một DB |
+| `omni_shopee.webhook_app_rate_limit_per_ip_per_minute` | 1.200 | Request từ một IP trước xác thực |
+| `omni_shopee.webhook_shop_rate_limit_per_minute` | 600 | Request đã xác thực cho một shop, gộp cả hai route |
+| `omni_shopee.webhook_failed_auth_threshold_per_ip_per_minute` | 40 | Ngưỡng ghi một cảnh báo xác thực thất bại cho một IP |
 
-Mỗi database có bộ đếm riêng trong từng worker Odoo. Các worker và máy chủ
-đếm độc lập. Worker đọc lại tham số ở request đầu tiên của cửa sổ tiếp theo.
-Hai mặc định bằng nhau để webhook Shopee qua cùng một dải IP có thể dùng đủ
-hạn mức tổng. Đặt ngưỡng IP thấp hơn ngưỡng tổng để một IP hết quota trước
-khi dùng hết quota tổng.
-
-Odoo kiểm tra hạn mức trước khi tìm store hoặc tính HMAC. Request được nhận
-vào bước xác thực tiêu tốn cả hai hạn mức, kể cả khi thiếu hoặc sai chữ ký.
-Vượt một trong hai ngưỡng thì trả cùng response 401 `{"error": "Unauthorized"}`.
-Giới hạn body 1 MiB áp dụng cho cả hai route. Route theo store tiếp tục dùng
-một push key mỗi request.
-
-## Đã bỏ qua, chưa kiểm tra, rủi ro
-
-- Chưa chạy trên server staging/prod thật (chưa có server). Các ngưỡng `limit_req`
-  là mặc định, chưa đo theo lưu lượng Shopee thật.
-- Mỗi request app được Odoo chuyển vào bước xác thực vẫn có chi phí O(số store).
-- Nếu có CDN/load balancer đứng trước nginx, `$remote_addr` là IP của lớp đó: cần
-  `real_ip_header`/`set_real_ip_from` cho đúng dải IP, nếu không rate limit gộp mọi client.
+- Trước HMAC, giới hạn chống flood dựa vào IP nguồn và tổng DB. Mọi request được
+  nhận vào bước xác thực đều tiêu tốn quota này. Khi vượt ngưỡng, Odoo chưa đọc body
+  hay tra store.
+- Sau HMAC, đối chiếu shop trong payload với store đã xác thực rồi mới trừ quota
+  theo shop của store. Verify không có shop dùng giới hạn IP và DB.
+- Throttling trả `429` với `Retry-After` là số giây còn lại của cửa sổ, làm tròn lên.
+  Dữ liệu `shop_id` do client khai và việc chữ ký đúng hay sai không phải là điều kiện
+  throttle: bước sau xác thực dùng định danh từ bản ghi store đã ràng buộc. Mọi lỗi
+  xác thực vẫn trả `401 {"error": "Unauthorized"}`. Bộ đếm lỗi chỉ phát cảnh báo
+  khi chạm ngưỡng, không hạn chế push hợp lệ từ cùng IP.
+- Cửa sổ và bộ đếm nằm trong bộ nhớ riêng của từng worker và DB. Mỗi máy chủ có
+  bộ đếm riêng. Tham số được đọc khi bắt đầu cửa sổ mới. Giới hạn body 1 MiB
+  vẫn áp dụng độc lập cho cả hai route.
+- Khi deploy, kiểm tra giá trị đã đặt trên DB. Các override cũ được giữ và có
+  thể vẫn đặt ngưỡng 60. Đối chiếu `429` ở nginx và Odoo riêng, vì nginx vẫn áp
+  dụng cấu hình `rate`/`burst` của nó và có thể chặn một đợt dồn trước Odoo.
 
 ## Connector signature contract
 
