@@ -342,7 +342,8 @@ class TestShopeePickingFulfillment(TransactionCase):
         mock_adapter.get_shipping_document_result.return_value = {'result_list': [{'status': 'READY'}]}
         mock_adapter.download_shipping_document.return_value = b'%PDF-1.4 test awb'
 
-        with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter):
+        with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter), \
+                patch('time.sleep') as mock_sleep:
             self.picking.carrier_tracking_ref = 'SPX_AWB_TRK'
 
             # First print: executes pipeline, creates attachment named Shopee_AWB_<order_sn>.pdf, status stored
@@ -351,12 +352,15 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.assertTrue(self.picking.omni_shopee_awb_attachment_id)
             self.assertEqual(self.picking.omni_shopee_awb_attachment_id.name, 'Shopee_AWB_240921ORDER001.pdf')
             self.assertEqual(res1['type'], 'ir.actions.act_url')
+            mock_sleep.assert_not_called()
+            mock_adapter.get_shipping_document_result.assert_called_once()
 
             # Second print: cache hit! Zero API calls executed
             mock_adapter.download_shipping_document.reset_mock()
             res2 = self.picking.action_shopee_print_awb()
             self.assertEqual(res2['type'], 'ir.actions.act_url')
             mock_adapter.download_shipping_document.assert_not_called()
+            mock_sleep.assert_not_called()
 
     def test_action_shopee_print_awb_processing_timeout_and_resume(self):
         mock_adapter = MagicMock()
@@ -364,17 +368,20 @@ class TestShopeePickingFulfillment(TransactionCase):
         mock_adapter.get_shipping_document_result.return_value = {'result_list': [{'status': 'PROCESSING'}]}
 
         with patch.object(type(self.store), '_omni_get_adapter', return_value=mock_adapter), \
-             patch('time.sleep'):
+                patch('time.sleep') as mock_sleep:
             self.picking.carrier_tracking_ref = 'SPX_AWB_TRK'
 
-            # Initial call: stays PROCESSING, returns warning display_notification without crashing
+            # Initial call: one status check, stays PROCESSING, warning notification (no sleep)
             res = self.picking.action_shopee_print_awb()
             self.assertEqual(self.picking.omni_shopee_label_status, 'processing')
             self.assertEqual(res['type'], 'ir.actions.client')
             self.assertEqual(res['tag'], 'display_notification')
+            mock_sleep.assert_not_called()
+            mock_adapter.get_shipping_document_result.assert_called_once()
 
             # Resume call: when status becomes READY, it downloads without calling create_shipping_document again
             mock_adapter.create_shipping_document.reset_mock()
+            mock_adapter.get_shipping_document_result.reset_mock()
             mock_adapter.get_shipping_document_result.return_value = {'result_list': [{'status': 'READY'}]}
             mock_adapter.download_shipping_document.return_value = b'%PDF-1.4 test awb'
 
@@ -382,6 +389,8 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.assertEqual(self.picking.omni_shopee_label_status, 'stored')
             self.assertEqual(res_resume['type'], 'ir.actions.act_url')
             mock_adapter.create_shipping_document.assert_not_called()
+            mock_sleep.assert_not_called()
+            mock_adapter.get_shipping_document_result.assert_called_once()
 
     def test_action_shopee_print_awb_resume_from_ready_state(self):
         mock_adapter = MagicMock()

@@ -1,7 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,abstract-method
 """Shopee picking fulfillment, tracking export, and AWB document generation."""
-import time
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -139,35 +138,29 @@ class StockPicking(models.Model):
                 }
             self.omni_shopee_label_status = 'processing'
 
-        # Step 2: Poll document result if processing
+        # Step 2: One immediate status check if processing (do not block the HTTP worker).
         if self.omni_shopee_label_status == 'processing':
-            is_ready = False
-            for _attempt in range(5):
-                poll_res = adapter.get_shipping_document_result(order_sn)
-                poll_list = (poll_res.get('result_list') or [{}]) if isinstance(poll_res, dict) else [{}]
-                doc_status = poll_list[0].get('status')
-                if doc_status == 'READY':
-                    is_ready = True
-                    self.omni_shopee_label_status = 'ready'
-                    break
-                if doc_status == 'FAILED':
-                    self.omni_shopee_label_status = 'failed'
-                    return {
-                        'type': 'ir.actions.client',
-                        'tag': 'display_notification',
-                        'params': {
-                            'title': self.env._('Shopee AWB Processing Failed'),
-                            'message': self.env._(
-                                'Shopee document generation failed for order %(order)s.',
-                                order=order_sn,
-                            ),
-                            'type': 'danger',
-                            'sticky': True,
-                        },
-                    }
-                time.sleep(1)
-
-            if not is_ready:
+            poll_res = adapter.get_shipping_document_result(order_sn)
+            poll_list = (poll_res.get('result_list') or [{}]) if isinstance(poll_res, dict) else [{}]
+            doc_status = poll_list[0].get('status')
+            if doc_status == 'READY':
+                self.omni_shopee_label_status = 'ready'
+            elif doc_status == 'FAILED':
+                self.omni_shopee_label_status = 'failed'
+                return {
+                    'type': 'ir.actions.client',
+                    'tag': 'display_notification',
+                    'params': {
+                        'title': self.env._('Shopee AWB Processing Failed'),
+                        'message': self.env._(
+                            'Shopee document generation failed for order %(order)s.',
+                            order=order_sn,
+                        ),
+                        'type': 'danger',
+                        'sticky': True,
+                    },
+                }
+            else:
                 self.omni_shopee_label_status = 'processing'
                 return {
                     'type': 'ir.actions.client',

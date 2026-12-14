@@ -412,15 +412,15 @@ class TestInventoryDispatch(InventoryDispatchCase):
         bad = self._mapped(store, "Bad Payload", "BAD", qty=1, logged_at=self.clock.now)
         healthy = self._mapped(store, "Healthy Payload", "OK", qty=1, logged_at=self.clock.now)
         other = self._mapped(peer, "Peer Payload", "PEER", qty=1, logged_at=self.clock.now)
-        to_external = type(bad)._omni_to_externals
+        to_tracked = type(bad)._omni_is_inventory_tracked
 
-        def fail_one(product, target):
+        def fail_one(product):
             if product == bad:
                 product.env.cr.execute("SELECT 1 / 0")
-            return to_external(product, target)
+            return to_tracked(product)
 
         logger = "odoo.addons.omni_core.models.omni_store_inventory"
-        with patch.object(type(bad), "_omni_to_externals", fail_one), self.assertLogs(logger, "WARNING"):
+        with patch.object(type(bad), "_omni_is_inventory_tracked", fail_one), self.assertLogs(logger, "WARNING"):
             self.run_dispatch()
         row = self.queue_row(store, bad)
         self.assertEqual(row.attempts, 1)

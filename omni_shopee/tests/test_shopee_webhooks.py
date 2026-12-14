@@ -16,6 +16,7 @@ from werkzeug.wrappers import Request
 
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase, TransactionCase
+from odoo.addons.queue_job.exception import RetryableJobError
 
 from ..shopee_api import ShopeeAPIClient
 
@@ -428,6 +429,24 @@ class TestShopeeWebhooks(TransactionCase):
         self.assertEqual(order.omni_shopee_tracking_ref, 'VN_SPX_112233')
         self.assertEqual(picking.carrier_tracking_ref, 'VN_SPX_112233')
         self.assertEqual(len(picking.message_ids), msg_count)
+
+    def test_code4_tracking_retries_when_input_pending_without_order(self):
+        """Push 4 retries when the sale order is still being imported."""
+        ordersn = 'PENDING_SN_NO_ORDER'
+        rec = self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': ordersn,
+            'raw_data': {'order_sn': ordersn},
+        })
+        self.assertFalse(rec.order_id)
+        self.assertIn(rec.state, ('draft', 'pending'))
+        with self.assertRaises(RetryableJobError) as ctx:
+            self.integration._shopee_process_tracking_webhook(ordersn, 'VN_SPX_RETRY')
+        self.assertEqual(ctx.exception.seconds, 60)
+
+        self.assertIsNone(
+            self.integration._shopee_process_tracking_webhook('NO_SUCH_SN', 'VN_SPX_DROP')
+        )
 
     def test_15_code3_cancel_idempotent_no_duplicate_chatter(self):
         """Verify repeated CANCELLED status on an already cancelled order returns early without duplicate chatter."""

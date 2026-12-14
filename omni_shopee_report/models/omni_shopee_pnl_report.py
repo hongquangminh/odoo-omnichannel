@@ -101,6 +101,7 @@ return_orders AS (
       FROM sale_order ro
       JOIN sale_order_line rl ON rl.order_id = ro.id AND rl.display_type IS NULL
       JOIN sale_order origin ON origin.id = ro.omni_return_origin_id
+      JOIN orders o ON o.order_id = ro.omni_return_origin_id
       LEFT JOIN omni_store st ON st.id = COALESCE(ro.omni_store_id, origin.omni_store_id)
      WHERE ro.omni_is_return AND ro.state = 'sale'
      GROUP BY ro.id, st.shop_tz
@@ -115,6 +116,7 @@ returns AS (
 invoices AS (
     SELECT sol.order_id, MIN(am.invoice_date) AS invoice_date
       FROM sale_order_line sol
+      JOIN orders o ON o.order_id = sol.order_id
       JOIN sale_order_line_invoice_rel rel ON rel.order_line_id = sol.id
       JOIN account_move_line aml ON aml.id = rel.invoice_line_id
       JOIN account_move am ON am.id = aml.move_id
@@ -185,7 +187,10 @@ cogs AS (
       FROM stock_move sm
       JOIN sale_order_line sol ON sol.id = sm.sale_line_id
       JOIN sale_order so ON so.id = sol.order_id
+      LEFT JOIN orders o ON o.order_id = so.id
+      LEFT JOIN return_orders ro ON ro.id = so.id
      WHERE sm.state = 'done' AND (sm.is_in OR sm.is_out)
+       AND (o.order_id IS NOT NULL OR ro.id IS NOT NULL)
      GROUP BY 1
 ),
 base AS (

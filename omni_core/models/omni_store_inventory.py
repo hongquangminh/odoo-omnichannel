@@ -328,28 +328,27 @@ class OmniStore(models.Model):
     @api.private
     def _omni_inventory_queue_full_syncs(self, stores):
         """Turn a pending full sync request into low-priority rows for every mapped product."""
-        mapping_model = self.env["omni.external.mapping"]
+        self.env.flush_all()
+        now = self._omni_inventory_now()
         for store in stores:
             requested_at = store.inventory_full_sync_requested_at
             if not requested_at:
                 continue
-            mapped_ids = sorted(set(mapping_model.search([
-                ("store_id", "=", store.id),
-                ("res_model", "=", "product.product"),
-            ]).mapped("res_id")))
-            if mapped_ids:
-                self.env.cr.execute(
-                    """
-                    INSERT INTO omni_inventory_queue
-                        (store_id, product_id, priority, first_seen, pending_since,
-                         next_attempt_at, bom_changed, revision, attempts)
-                    SELECT %s, p.id, 'full', %s, %s, %s, FALSE, 0, 0
-                    FROM unnest(%s::int[]) AS d(product_id)
-                    JOIN product_product p ON p.id = d.product_id
-                    ON CONFLICT (store_id, product_id) DO NOTHING
-                    """,
-                    (store.id, requested_at, requested_at, self._omni_inventory_now(), mapped_ids),
-                )
+            self.env.cr.execute(
+                """
+                INSERT INTO omni_inventory_queue
+                    (store_id, product_id, priority, first_seen, pending_since,
+                     next_attempt_at, bom_changed, revision, attempts)
+                SELECT DISTINCT %s, p.id, 'full', %s, %s, %s, FALSE, 0, 0
+                FROM omni_external_mapping m
+                JOIN product_product p ON p.id = m.res_id
+                WHERE m.res_model = 'product.product'
+                  AND m.store_id = %s
+                  AND p.active = TRUE
+                ON CONFLICT (store_id, product_id) DO NOTHING
+                """,
+                (store.id, requested_at, requested_at, now, store.id),
+            )
             # Clear the request only if nobody asked again while this run was reading it.
             self.env.cr.execute(
                 "UPDATE omni_store SET inventory_full_sync_requested_at = NULL "
@@ -476,13 +475,31 @@ class OmniStore(models.Model):
         dropped = self.env["omni.inventory.queue"]
         # Read the queue revision before building the payload so a newer change remains pending.
         rows.invalidate_recordset(["revision"])
+        products = rows.product_id
+        codes_by_product = {}
+        if products:
+            for mapping in self.env["omni.external.mapping"].search_read(
+                [
+                    ("store_id", "=", self.id),
+                    ("res_model", "=", "product.product"),
+                    ("res_id", "in", products.ids),
+                ],
+                ["res_id", "code"],
+                order="id",
+                load="",
+            ):
+                codes_by_product.setdefault(mapping["res_id"], []).append(mapping["code"])
+        qty_by_loc = {}
+        for loc in store_locs:
+            loc_qtys = products.with_context(location=loc.location_ids.ids).read([qty_field])
+            qty_by_loc[loc.id] = {rec["id"]: float(rec[qty_field] or 0.0) for rec in loc_qtys}
         for row in rows:
             payload = None
             try:
                 with self.env.cr.savepoint():
                     revision = row.revision
                     product = row.product_id
-                    codes = product._omni_to_externals(self)
+                    codes = codes_by_product.get(product.id) or []
                     if len(codes) > 20:
                         _logger.warning(
                             "Inventory product %s on store %s has %s external mappings",
@@ -494,8 +511,9 @@ class OmniStore(models.Model):
                         if tracked or row.bom_changed:
                             payload = [
                                 {
-                                    "qty": float(product.with_context(location=loc.location_ids.ids)[qty_field])
-                                    if tracked else 0.0,
+                                    "qty": (
+                                        qty_by_loc[loc.id].get(product.id, 0.0) if tracked else 0.0
+                                    ),
                                     "external_location_id": loc.external_location_id,
                                 }
                                 for loc in store_locs

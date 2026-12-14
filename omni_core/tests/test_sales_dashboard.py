@@ -1,6 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Sales dashboard totals, calendar periods and caller visibility."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
@@ -174,6 +174,23 @@ class TestSalesDashboard(OmniCase):
             self.dashboard.omni_sales_dashboard_data(date_from="2025-02-30")
         with self.assertRaises(ValidationError):
             self.dashboard.omni_sales_dashboard_data(date_from="2025-03-02", date_to="2025-03-01")
+        exact = self.dashboard.omni_sales_dashboard_data(date_from="2025-01-01", date_to="2026-01-01")
+        self.assertEqual((exact["date_from"], exact["date_to"]), ("2025-01-01", "2026-01-01"))
+
+    def test_dashboard_date_window_clamped_to_366_days(self):
+        """A range longer than 366 inclusive days clamps date_from; KPIs use that window."""
+        self._order(10, "2024-06-15 12:00:00")
+        self._order(40, "2025-06-15 12:00:00")
+        data = self.dashboard.omni_sales_dashboard_data(date_from="2024-01-01", date_to="2026-01-01")
+        self.assertEqual(data["date_from"], (date(2026, 1, 1) - timedelta(days=365)).isoformat())
+        self.assertEqual(data["date_to"], "2026-01-01")
+        self.assertEqual(data["kpis"]["total_revenue"], 40)
+        self.assertEqual(data["kpis"]["order_count"], 1)
+        self.assertEqual(data["top_products"], [{
+            "product_id": self.product.id, "name": self.product.name, "reference": "",
+            "units_sold": 1.0, "revenue": 40.0, "share_pct": 100.0,
+        }])
+        self.assertEqual(data["top_regions"], [{"name": False, "order_count": 1, "share_pct": 100.0}])
 
     def test_access_requires_both_groups(self):
         """A salesperson alone and an omnichannel user alone are each denied."""

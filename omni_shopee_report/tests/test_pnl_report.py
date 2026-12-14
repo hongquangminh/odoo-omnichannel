@@ -408,3 +408,36 @@ class TestPnlViews(PnlCase):
             self.assertTrue(report.get_view(view_type=view_type)['arch'])
         groups = report._read_group([('order_id', '=', order.id)], ['store_id'], ['net_profit:sum'])
         self.assertEqual(groups[0][0], self.shopee_store)
+
+
+@tagged('post_install', '-at_install')
+class TestPnlScope(PnlCase):
+    """Return, invoice and COGS CTEs must not scan or aggregate non-Shopee sales."""
+
+    def test_non_shopee_orders_invoices_and_cogs_do_not_leak(self):
+        self.Report._create_report_view()
+        shopee = self.stock_order('SCOPE-SHOPEE', qty=2, price=110000)
+        self.invoice(shopee)
+        other = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'company_id': self.company.id,
+            'warehouse_id': self.warehouse.id,
+            'order_line': [Command.create({
+                'product_id': self.stock_product.id, 'product_uom_qty': 2, 'price_unit': 999000,
+                'tax_ids': [Command.clear()],
+            })],
+        })
+        other.action_confirm()
+        self.validate_picking(other.picking_ids)
+        self.invoice(other)
+        other_return = self.partial_return(other, 1)
+
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.assertFalse(self.Report.search([('order_id', '=', other.id)]))
+        self.assertFalse(self.Report.search([('order_id', '=', other_return.id)]))
+        row = self.row(shopee)
+        self.assertEqual(row.gross_revenue, 220000)
+        self.assertEqual(row.returns, 0)
+        self.assertEqual(row.net_cogs, 126000)
+        self.assertEqual(row.invoice_date, shopee.invoice_ids.invoice_date)

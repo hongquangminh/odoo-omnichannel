@@ -85,6 +85,8 @@ class OmniStore(models.Model):
             raise ValidationError(self.env._("Enter dashboard dates in YYYY-MM-DD format.")) from exc
         if start > end:
             raise ValidationError(self.env._("The start date must be on or before the end date."))
+        if (end - start).days > 365:
+            start = end - timedelta(days=365)
         return start, end
 
     def _omni_dashboard_metrics(self, orders, period_format, start_dt, store_ids):
@@ -155,26 +157,24 @@ class OmniStore(models.Model):
             return []
         company = self.env.company
         currency = company.currency_id
-        lines = self.env["sale.order.line"].search_fetch(
+        rows = self.env["sale.order.line"]._read_group(
             [
                 ("order_id", "in", orders.ids), ("display_type", "=", False),
                 ("product_id", "!=", False), ("is_delivery", "=", False),
             ],
-            ["order_id", "product_id", "product_uom_qty", "price_total"],
-            order="id",
+            ["product_id", "order_id"],
+            ["product_uom_qty:sum", "price_total:sum"],
         )
         by_product = {}
-        for line in lines:
-            order = line.order_id
-            rev = line.price_total
+        for product, order, qty, price in rows:
+            rev = price
             if order.currency_id != currency:
                 rev = order.currency_id._convert(rev, currency, company, order.date_order.date())
-            product = line.product_id
             entry = by_product.setdefault(
                 product.id,
                 {"name": product.name, "reference": product.default_code or "", "units": 0.0, "revenue": 0.0},
             )
-            entry["units"] += line.product_uom_qty
+            entry["units"] += qty
             entry["revenue"] += rev
         product_total = sum(entry["revenue"] for entry in by_product.values())
         ranked = sorted(
@@ -228,14 +228,17 @@ class OmniStore(models.Model):
         """Return up to 10 shipping states/regions ranked by order count."""
         if not orders:
             return []
+        rows = self.env["sale.order"]._read_group(
+            [("id", "in", orders.ids)], ["partner_shipping_id", "partner_id"], ["__count"],
+        )
         counts = Counter()
-        for order in orders:
-            shipping = order.partner_shipping_id or order.partner_id
+        for shipping, partner, count in rows:
+            shipping = shipping or partner
             region = (
-                shipping.state_id.name or order.partner_id.state_id.name
-                or shipping.country_id.name or order.partner_id.country_id.name or ""
+                shipping.state_id.name or partner.state_id.name
+                or shipping.country_id.name or partner.country_id.name or ""
             )
-            counts[region] += 1
+            counts[region] += count
         total = len(orders)
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0] or "\uffff"))[:10]
         return [
