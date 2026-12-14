@@ -538,8 +538,10 @@ class OmniStore(models.Model):
     def _shopee_dispatch_webhook_event(self, code, payload_data):
         self.ensure_one()
         if str(code) == '29' and not self.shopee_webhook_return:
-            return
-        super()._shopee_dispatch_webhook_event(code, payload_data)
+            return False
+        if super()._shopee_dispatch_webhook_event(code, payload_data) is False:
+            # No status job was queued, so the reconcile job must wait for the same retry.
+            return False
         if self.is_active and str(code) == '3' and isinstance(payload_data, dict) \
                 and payload_data.get('status') == 'TO_RETURN':
             identity_key = f'shopee_return_sync:{self.id}'
@@ -550,6 +552,7 @@ class OmniStore(models.Model):
                 description=f'{self.name}: Shopee Return reconcile (TO_RETURN)',
                 channel='root.shopee',
             )._shopee_sync_returns(hours_back=2)
+        return True
 
     def _shopee_wait_for_return_origin(self, return_sn, ordersn, origin_wait):
         """Re-check the return later, in a new job, once the origin order import has run."""

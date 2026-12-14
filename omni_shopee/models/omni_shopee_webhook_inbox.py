@@ -124,11 +124,21 @@ class ShopeeWebhookInbox(models.Model):
         return None
 
     def _dispatch_event(self):
-        """Reuse the dispatcher within the store's company and finish atomically."""
+        """Reuse the dispatcher within the store's company; finish only after every job is queued."""
         self.ensure_one()
         store = self.store_id.with_company(self.store_id.company_id)
         # pylint: disable-next=protected-access
-        store.with_context(shopee_webhook_inbox=True)._shopee_dispatch_webhook_event(self.code, self.payload)
+        handled = store.with_context(shopee_webhook_inbox=True)._shopee_dispatch_webhook_event(
+            self.code, self.payload)
+        if handled is False:
+            # Nothing was queued (store paused or topic disabled). Keep the acknowledged payload for a later pass
+            # without spending a retry attempt.
+            delay = self._limit('deferred_retry_seconds', 900)
+            self.write({
+                'next_attempt_at': fields.Datetime.now() + timedelta(seconds=delay),
+                'error_type': 'Deferred',
+            })
+            return
         self.write({
             'state': 'done', 'done_at': fields.Datetime.now(), 'payload': False, 'error_type': False,
         })

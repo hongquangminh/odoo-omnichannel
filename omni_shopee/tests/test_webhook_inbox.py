@@ -170,6 +170,38 @@ class TestShopeeWebhookInbox(HttpCase):
         self.assertEqual(event.state, 'done')
         self.assertEqual(jobs.search_count([('method_name', '=', '_shopee_process_order_status_webhook')]), before + 2)
 
+    def test_deferred_dispatch_keeps_acknowledged_event_until_job_is_queued(self):
+        """A store or topic switched off after the 200 cannot consume the event without queuing a job."""
+        payload = {'ordersn': 'SYN-INBOX-DEFER', 'status': 'READY_TO_SHIP', 'update_time': 1780000010}
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        method = '_shopee_process_order_status_webhook'
+        jobs = self.env['queue.job']
+        before = jobs.search_count([('method_name', '=', method)])
+        self.assertEqual(self._push(payload).status_code, 200)
+        event = inbox.search([('store_id', '=', self.store.id)])
+        for disable, enable in (
+            ({'shopee_webhook_order_status': False}, {'shopee_webhook_order_status': True}),
+            ({'state': 'inactive'}, {'state': 'active'}),
+        ):
+            self.store.write(disable)
+            # pylint: disable-next=protected-access
+            self.assertEqual(inbox._dispatch_batch(), 1)
+            self.assertEqual(event.state, 'pending')
+            self.assertEqual(event.payload, payload)
+            self.assertEqual(event.attempts, 0)
+            self.assertGreater(event.next_attempt_at, fields.Datetime.now())
+            self.assertEqual(jobs.search_count([('method_name', '=', method)]), before)
+            # A retry of the same event is still acknowledged without creating a second row.
+            self.assertEqual(self._push(payload).status_code, 200)
+            self.assertEqual(inbox.search_count([('store_id', '=', self.store.id)]), 1)
+            self.store.write(enable)
+            event.next_attempt_at = fields.Datetime.now()
+        # pylint: disable-next=protected-access
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual(event.state, 'done')
+        self.assertFalse(event.payload)
+        self.assertEqual(jobs.search_count([('method_name', '=', method)]), before + 1)
+
     def test_retention_uses_done_time_and_keeps_pending_and_failed(self):
         """Receipt age alone cannot purge a record or its idempotency key."""
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()
