@@ -2,6 +2,7 @@
 """Durable receipt and transactional dispatch of authenticated Shopee pushes."""
 
 import hashlib
+import json
 import logging
 from datetime import timedelta
 
@@ -22,6 +23,11 @@ _KEY_FIELDS = {
     4: ('ordersn', 'package_number', 'tracking_no', 'update_time'),
 }
 _PREFIX = 'omni_shopee.inbox_'
+
+
+def canonical_payload(data):
+    """Serialize JSON without envelope metadata or unstable object key order."""
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
 def _key_value(value):
@@ -174,7 +180,9 @@ class ShopeeWebhookInbox(models.Model):
                 with self.env.cr.savepoint():
                     # pylint: disable-next=protected-access
                     event._dispatch_event()
-            except (BaseQueueJobError, DatabaseError, UserError, RuntimeError, LookupError, ValueError, TypeError) as exc:
+            except (
+                BaseQueueJobError, DatabaseError, UserError, RuntimeError, LookupError, ValueError, TypeError,
+            ) as exc:
                 if getattr(exc, 'pgcode', None) in (
                     errorcodes.SERIALIZATION_FAILURE, errorcodes.DEADLOCK_DETECTED, errorcodes.LOCK_NOT_AVAILABLE,
                 ):

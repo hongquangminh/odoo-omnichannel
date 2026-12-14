@@ -9,7 +9,7 @@ from unittest.mock import patch
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase
 
-from ..models.omni_shopee_webhook_inbox import _event_key
+from ..models.omni_shopee_webhook_inbox import _event_key, canonical_payload
 from ..shopee_api import ShopeeAPIClient
 
 
@@ -72,11 +72,9 @@ class TestShopeeWebhookInbox(HttpCase):
                      'return_sn': 'INBOX-RET'}
         other = dict(base, updated_values=[{'update_field': 'logistics_status', 'new_value': 'IN_TRANSIT'}])
 
-        def canonical(data):
-            return json.dumps(data, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-
-        self.assertEqual(_event_key(29, base, canonical(base)), _event_key(29, reordered, canonical(reordered)))
-        self.assertNotEqual(_event_key(29, base, canonical(base)), _event_key(29, other, canonical(other)))
+        event_key = _event_key(29, base, canonical_payload(base))
+        self.assertEqual(event_key, _event_key(29, reordered, canonical_payload(reordered)))
+        self.assertNotEqual(event_key, _event_key(29, other, canonical_payload(other)))
         with self.assertRaises(AccessError):
             self.env['omni.shopee.webhook.inbox'].with_user(self.env.ref('base.public_user')).search([])
 

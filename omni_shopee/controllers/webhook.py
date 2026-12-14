@@ -5,7 +5,6 @@
 
 import hashlib
 import hmac
-import json
 from collections import Counter
 from contextvars import ContextVar
 from threading import Lock
@@ -13,6 +12,8 @@ from time import monotonic
 
 from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
+
+from ..models.omni_shopee_webhook_inbox import canonical_payload
 
 _SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
 _APP_RATE_WINDOWS = {}
@@ -191,7 +192,7 @@ class ShopeeWebhook(WebhookBaseController):
         inbox = request.env['omni.shopee.webhook.inbox'].sudo()
         if inbox._enabled():
             try:
-                canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+                canonical = canonical_payload(data)
             except ValueError:
                 return self._json_response({'error': 'Malformed JSON body'}, status=400)
             retry_after = inbox._accept(store, code, data, canonical)
