@@ -254,7 +254,7 @@ class TestShopeeInventory(TransactionCase):
             ]])
 
     def test_export_inventory_malformed_failure_entries(self):
-        """Invalid failure data leaves unacknowledged models pending."""
+        """Unattributable failure data keeps every requested model pending (#158)."""
         inventory = {
             '7-0': [{'qty': 5}],
             '7-20': [{'qty': 10}],
@@ -271,8 +271,8 @@ class TestShopeeInventory(TransactionCase):
                     },
                 ):
                     self.assertEqual(list(self.adapter.iter_export_inventory(inventory)), [[
-                        ('7-0', 'delivered', ''),
-                        ('7-20', 'failed', 'stock_update_unconfirmed'),
+                        ('7-0', 'failed', 'stock_update_failed'),
+                        ('7-20', 'failed', 'stock_update_failed'),
                     ]])
 
     def test_export_inventory_failure_overrides_success(self):
