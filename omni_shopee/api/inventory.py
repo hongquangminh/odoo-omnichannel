@@ -199,16 +199,18 @@ class InventoryMixin:
                             or fail_entry.get('failure_reason')
                             or ''
                         )
-                        failed_models[f_mid] = f_reason
-                    for m_id, codes in model_codes.items():
-                        reason = failed_models.get(m_id)
-                        if unattributed_failure:
-                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
-                        elif reason is None:
-                            resolve(codes, part_counts, 'delivered', '')
-                        elif _is_promotion_rejection(reason):
-                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
+                        if _is_promotion_rejection(f_reason):
+                            status, reason = 'refused', 'promotion_reserved_stock'
                         else:
-                            resolve(codes, part_counts, 'failed', 'stock_update_failed')
+                            status, reason = 'failed', 'stock_update_failed'
+                        current = failed_models.get(f_mid)
+                        if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
+                            failed_models[f_mid] = (status, reason)
+                    for m_id, codes in model_codes.items():
+                        if unattributed_failure:
+                            status, reason = 'failed', 'stock_update_failed'
+                        else:
+                            status, reason = failed_models.get(m_id, ('delivered', ''))
+                        resolve(codes, part_counts, status, reason)
                 yield drain()
         return False

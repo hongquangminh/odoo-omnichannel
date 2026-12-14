@@ -699,6 +699,36 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
                 self.assertEqual(row.attempts, 1)
                 self.assertEqual(row.last_error, 'stock_update_failed')
 
+    def test_dispatch_prioritizes_retryable_failure_over_promotion(self):
+        """A promotion in either position cannot hide a retryable failure in the same response."""
+        products = {}
+        for model_id in (17, 18, 19):
+            product = self.create_product(f'Failure priority fixture {model_id}')
+            self.create_mapping(product, self.shopee_store, f'601-{model_id}')
+            self.log_change(product, self.clock_start)
+            products[model_id] = product
+
+        failures = [
+            {'model_id': model_id, 'failed_reason': reason}
+            for model_id, reason in (
+                (17, 'Stock update failed'),
+                (17, 'Promotion reserved stock'),
+                ('18', 'Promotion reserved stock'),
+                (18, 'Stock update failed'),
+                (19, 'Promotion reserved stock'),
+            )
+        ]
+        with patch.object(ShopeeAPIClient, 'update_stock', return_value={'failure_stock': failures}) as update:
+            self.run_dispatch()
+
+        update.assert_called_once()
+        for model_id in (17, 18):
+            with self.subTest(model_id=model_id):
+                row = self.queue_row(self.shopee_store, products[model_id])
+                self.assertTrue(row)
+                self.assertEqual(row.last_error, 'stock_update_failed')
+        self.assertFalse(self.queue_row(self.shopee_store, products[19]))
+
     def test_failure_stock_reason_not_leaked_to_queue_or_activity(self):
         """failure_stock text must become a controlled code on the queue and in late activities."""
         token = 'SYNTHETIC_SECRET_MARKER_775544'
