@@ -13,6 +13,25 @@ from ._pinned_image import _is_promotion_rejection
 _INVENTORY_OUTCOME_RANK = {'delivered': 0, 'refused': 1, 'failed': 2}
 
 
+def _stock_model_id(value):
+    """Return a valid non-negative Shopee model ID (zero allowed), else None."""
+    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 19:
+        value = int(value)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def _stock_result_entries(entries):
+    """Yield stock results keyed by a valid Shopee model ID (including zero)."""
+    if not isinstance(entries, list):
+        return
+    for entry in entries:
+        model_id = _stock_model_id(entry.get('model_id')) if isinstance(entry, dict) else None
+        if model_id is not None:
+            yield model_id, entry
+
+
 class InventoryMixin:
     """Shopee warehouse mapping and inventory export."""
 
@@ -185,13 +204,16 @@ class InventoryMixin:
                     yield fail_pending(type(ex).__name__)
                     return True
                 else:
+                    if not isinstance(response, dict):
+                        response = {}
+                    failure_entries = response.get('failure_list', response.get('failure_stock'))
                     failed_models = {}
-                    unattributed_failure = False
-                    for fail_entry in (response.get('failure_stock') or []):
-                        f_mid = fail_entry.get('model_id') if isinstance(fail_entry, dict) else None
-                        if isinstance(f_mid, str) and f_mid.isascii() and f_mid.isdecimal() and len(f_mid) <= 19:
-                            f_mid = int(f_mid)
-                        if not isinstance(f_mid, int) or isinstance(f_mid, bool) or f_mid not in model_codes:
+                    unattributed_failure = bool(failure_entries) and not isinstance(failure_entries, list)
+                    for fail_entry in (failure_entries if isinstance(failure_entries, list) else []):
+                        f_mid = _stock_model_id(
+                            fail_entry.get('model_id') if isinstance(fail_entry, dict) else None,
+                        )
+                        if f_mid is None or f_mid not in model_codes:
                             unattributed_failure = True
                             continue
                         f_reason = (
@@ -199,18 +221,27 @@ class InventoryMixin:
                             or fail_entry.get('failure_reason')
                             or ''
                         )
-                        if _is_promotion_rejection(f_reason):
+                        if isinstance(f_reason, str) and _is_promotion_rejection(f_reason):
                             status, reason = 'refused', 'promotion_reserved_stock'
                         else:
                             status, reason = 'failed', 'stock_update_failed'
                         current = failed_models.get(f_mid)
                         if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
                             failed_models[f_mid] = (status, reason)
+                    confirmed_models = {
+                        model_id for model_id, _ in _stock_result_entries(
+                            response.get('success_list', response.get('success_stock')),
+                        )
+                    }
                     for m_id, codes in model_codes.items():
                         if unattributed_failure:
                             status, reason = 'failed', 'stock_update_failed'
+                        elif m_id in failed_models:
+                            status, reason = failed_models[m_id]
+                        elif m_id in confirmed_models:
+                            status, reason = 'delivered', ''
                         else:
-                            status, reason = failed_models.get(m_id, ('delivered', ''))
+                            status, reason = 'failed', 'stock_update_unconfirmed'
                         resolve(codes, part_counts, status, reason)
                 yield drain()
         return False

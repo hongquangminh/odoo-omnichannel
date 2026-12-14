@@ -164,7 +164,7 @@ class TestInventoryDispatch(InventoryDispatchCase):
         good = self._mapped(store, "Good Product", "GOOD-01", qty=5, logged_at=self.clock.now)
         bad = self._mapped(store, "Bad Product", "BAD-01", qty=5, logged_at=self.clock.now)
         FakeOmniAdapter.set_inventory_outcome(
-            self._outcomes({"GOOD-01": ("delivered", ""), "BAD-01": ("failed", "server_busy")})
+            self._outcomes({"GOOD-01": ("delivered", ""), "BAD-01": ("failed", "stock_update_unconfirmed")})
         )
 
         self.run_dispatch()
@@ -174,10 +174,16 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertTrue(row)
         self.assertEqual(row.attempts, 1)
         self.assertEqual(row.next_attempt_at, self.clock_start + timedelta(minutes=1))
+        self.assertEqual(row.last_error, "stock_update_unconfirmed")
         self.assertFalse(self._inventory_jobs(), "a retry never becomes a queue job")
 
         FakeOmniAdapter.reset()
-        self.clock.advance(61)
+        self.clock.advance(59)
+        self.run_dispatch()
+        self.assertFalse(FakeOmniAdapter.shared_inventory_calls)
+        self.assertEqual(self.queue_row(store, bad).attempts, 1)
+
+        self.clock.advance(2)
         self.run_dispatch()
         self.assertEqual(FakeOmniAdapter.shared_inventory_calls, [["BAD-01"]])
         self.assertFalse(self.queue_row(store, bad))

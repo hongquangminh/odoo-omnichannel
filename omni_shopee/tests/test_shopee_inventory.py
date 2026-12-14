@@ -150,7 +150,7 @@ class TestShopeeInventory(TransactionCase):
     def test_08_export_inventory_variants_grouped(self):
         """Verify variants of the same item are grouped into one request."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
-            mock_update.return_value = {'success_stock': []}
+            mock_update.return_value = {'success_stock': [{'model_id': 1}, {'model_id': 2}]}
             inventory = {
                 '1000-1': [{'qty': 10.0, 'external_reference': 'VAR-1', 'external_location_id': 'default'}],
                 '1000-2': [{'qty': 15.0, 'external_reference': 'VAR-2', 'external_location_id': 'default'}],
@@ -253,6 +253,43 @@ class TestShopeeInventory(TransactionCase):
                 ('7000-20', 'failed', 'stock_update_failed'),
             ]])
 
+    def test_export_inventory_malformed_failure_entries(self):
+        """Invalid failure data leaves unacknowledged models pending."""
+        inventory = {
+            '7-0': [{'qty': 5}],
+            '7-20': [{'qty': 10}],
+        }
+        for field in ('failure_list', 'failure_stock'):
+            for malformed in (1, {'model_id': 20}, [
+                None, 'invalid', {'model_id': [20]}, {'model_id': {'id': 20}}, {},
+                {'model_id': False}, {'model_id': 0.0}, {'model_id': 'invalid'},
+            ]):
+                with self.subTest(field=field, payload=malformed), patch.object(
+                    ShopeeAPIClient, 'update_stock', return_value={
+                        'success_list': [{'model_id': 0}],
+                        field: malformed,
+                    },
+                ):
+                    self.assertEqual(list(self.adapter.iter_export_inventory(inventory)), [[
+                        ('7-0', 'delivered', ''),
+                        ('7-20', 'failed', 'stock_update_unconfirmed'),
+                    ]])
+
+    def test_export_inventory_failure_overrides_success(self):
+        """Recognize string model IDs and keep explicit failures with incomplete reasons."""
+        inventory = {'7-20': [{'qty': 10}], '7-30': [{'qty': 15}]}
+        for field in ('failure_list', 'failure_stock'):
+            with self.subTest(field=field), patch.object(
+                ShopeeAPIClient, 'update_stock', return_value={
+                    'success_list': [{'model_id': 20}, {'model_id': 30}],
+                    field: [{'model_id': '20'}, {'model_id': 30, 'failed_reason': ['invalid']}],
+                },
+            ):
+                self.assertEqual(list(self.adapter.iter_export_inventory(inventory)), [[
+                    ('7-20', 'failed', 'stock_update_failed'),
+                    ('7-30', 'failed', 'stock_update_failed'),
+                ]])
+
     def test_14_export_inventory_malformed_external_code(self):
         """Verify a malformed external code is refused without crashing."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
@@ -311,7 +348,7 @@ class TestShopeeInventory(TransactionCase):
     def test_iter_yields_after_each_request(self):
         """Two items mean two requests and therefore two yields."""
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
-            mock_update.return_value = {'success_stock': []}
+            mock_update.return_value = {'success_stock': [{'model_id': 0}]}
             inventory = {
                 '1000': [{'qty': 1.0, 'external_location_id': 'default'}],
                 '2000': [{'qty': 2.0, 'external_location_id': 'default'}],
@@ -331,7 +368,7 @@ class TestShopeeInventory(TransactionCase):
             ]
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = [
-                {'success_stock': []},
+                {'success_stock': [{'model_id': model_id} for model_id in range(1, 18)]},
                 {'failure_stock': [{'model_id': 17, 'failed_reason': 'Stock update failed'}]},
             ]
             batches = list(self.adapter.iter_export_inventory(inventory))
@@ -342,8 +379,11 @@ class TestShopeeInventory(TransactionCase):
 
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = [
-                {'failure_stock': [{'model_id': 17, 'failed_reason': 'Stock update failed'}]},
-                {'success_stock': []},
+                {
+                    'success_stock': [{'model_id': model_id} for model_id in range(1, 17)],
+                    'failure_stock': [{'model_id': 17, 'failed_reason': 'Stock update failed'}],
+                },
+                {'success_stock': [{'model_id': 17}]},
             ]
             batches = list(self.adapter.iter_export_inventory(inventory))
         self.assertEqual(mock_update.call_count, 2)
@@ -358,7 +398,7 @@ class TestShopeeInventory(TransactionCase):
             '12345': [{'qty': 3.0, 'external_location_id': 'default'}],
         }
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
-            mock_update.return_value = {'success_stock': []}
+            mock_update.return_value = {'success_stock': [{'model_id': 0}]}
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='ERROR'):
                 batches = list(self.adapter.iter_export_inventory(inventory))
             self.assertEqual(batches[0], [('BAD-CODE', 'refused', 'invalid_external_code')])
@@ -376,7 +416,7 @@ class TestShopeeInventory(TransactionCase):
         }
         with patch.object(ShopeeAPIClient, 'update_stock') as mock_update:
             mock_update.side_effect = [
-                {'success_stock': []},
+                {'success_stock': [{'model_id': 0}]},
                 requests.exceptions.Timeout('request timed out'),
             ]
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING'):
@@ -558,7 +598,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.set_qty(product, 15, location=self.store_location(self.shopee_store))
         self.log_change(product, self.clock_start)
 
-        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": []}) as update:
+        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": [{"model_id": 0}]}) as update:
             self.run_dispatch()
 
         self.assertEqual(
@@ -576,7 +616,8 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.log_change(product, self.clock_start)
         response = Mock(status_code=429)
         error = requests.HTTPError(response=response)
-        with patch.object(ShopeeAPIClient, "update_stock", side_effect=[{"success_stock": []}, error]) as update:
+        responses = [{"success_stock": [{"model_id": 0}]}, error]
+        with patch.object(ShopeeAPIClient, "update_stock", side_effect=responses) as update:
             with self.assertLogs('odoo.addons.omni_shopee.shopee_api', 'WARNING'):
                 self.run_dispatch()
 
@@ -586,7 +627,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.assertEqual(row.attempts, 1)
         self.assertEqual(row.next_attempt_at, self.clock_start + timedelta(minutes=1))
         self.clock.advance(61)
-        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": []}) as retry:
+        with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": [{"model_id": 0}]}) as retry:
             self.run_dispatch()
         self.assertEqual([call.args[0] for call in retry.call_args_list], [601, 602])
         self.assertFalse(self.queue_row(self.shopee_store, product))
@@ -628,7 +669,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
             sent.append((item_id, len(stock_list)))
             if len(sent) == 2:
                 return {'failure_stock': [{'model_id': variants, 'failed_reason': 'Stock update failed'}]}
-            return {'success_stock': []}
+            return {'success_stock': stock_list}
 
         with patch.object(ShopeeAPIClient, 'update_stock', autospec=True,
                           side_effect=fake_update_stock):
@@ -653,8 +694,10 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
 
         sent.clear()
         self.clock.advance(61)
-        with patch.object(ShopeeAPIClient, 'update_stock', autospec=True,
-                          side_effect=lambda *args, **kwargs: {'success_stock': []}):
+        with patch.object(
+            ShopeeAPIClient, 'update_stock',
+            side_effect=lambda item_id, stock_list, **kwargs: {'success_stock': stock_list},
+        ):
             self.run_dispatch()
 
         self.assertFalse(
@@ -729,6 +772,43 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
                 self.assertEqual(row.last_error, 'stock_update_failed')
         self.assertFalse(self.queue_row(self.shopee_store, products[19]))
 
+    def test_dispatch_retries_unconfirmed_stock_models(self):
+        """An empty or partial acknowledgement keeps the affected stock rows pending."""
+        first = self.create_product('First acknowledgement fixture')
+        second = self.create_product('Second acknowledgement fixture')
+        for product, code in ((first, '601-17'), (second, '601-18')):
+            self.create_mapping(product, self.shopee_store, code)
+            self.log_change(product, self.clock_start)
+
+        with patch.object(ShopeeAPIClient, 'update_stock', return_value={}):
+            self.run_dispatch()
+        for product in (first, second):
+            row = self.queue_row(self.shopee_store, product)
+            self.assertTrue(row)
+            self.assertEqual(row.attempts, 1)
+            self.assertEqual(row.last_error, 'stock_update_unconfirmed')
+            self.assertEqual(row.next_attempt_at, self.clock_start + timedelta(minutes=1))
+
+        self.clock.advance(61)
+        with patch.object(ShopeeAPIClient, 'update_stock', return_value={
+            'success_stock': [{'model_id': 17, 'normal_stock': 0}],
+            'failure_stock': [],
+        }):
+            self.run_dispatch()
+        self.assertFalse(self.queue_row(self.shopee_store, first))
+        row = self.queue_row(self.shopee_store, second)
+        self.assertEqual(row.attempts, 2)
+        self.assertEqual(row.last_error, 'stock_update_unconfirmed')
+        self.assertEqual(row.next_attempt_at, self.clock.now + timedelta(minutes=2))
+
+        self.clock.advance(121)
+        with patch.object(ShopeeAPIClient, 'update_stock', return_value={
+            'success_list': [{'model_id': 18, 'stock': 0}],
+            'failure_list': [],
+        }):
+            self.run_dispatch()
+        self.assertFalse(self.queue_row(self.shopee_store, second))
+
     def test_failure_stock_reason_not_leaked_to_queue_or_activity(self):
         """failure_stock text must become a controlled code on the queue and in late activities."""
         token = 'SYNTHETIC_SECRET_MARKER_775544'
@@ -741,7 +821,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         row.write({'first_seen': old, 'pending_since': old})
         with patch.object(ShopeeAPIClient, 'update_stock', return_value={
             'success_stock': [],
-            'failure_stock': [{'model_id': 99, 'failed_reason': f'Access refused with {token}'}],
+            'failure_list': [{'model_id': 99, 'failed_reason': f'Access refused with {token}'}],
         }):
             self.run_dispatch()
         row = self.queue_row(self.shopee_store, product)
