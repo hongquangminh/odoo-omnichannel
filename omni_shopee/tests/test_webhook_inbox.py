@@ -4,8 +4,10 @@
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.tests.common import HttpCase
 
@@ -135,3 +137,42 @@ class TestShopeeWebhookInbox(HttpCase):
                 payload = {'ordersn': f'SYN-INBOX-WAKE-{index}', 'status': 'READY_TO_SHIP'}
                 self.assertEqual(self._push(payload).status_code, 200)
                 self.assertEqual(wake.call_count, expected)
+
+    def test_rollback_flag_keeps_pending_event_dispatchable(self):
+        """Turning the flag off restores the legacy route while the inbox drains."""
+        payload = {'ordersn': 'SYN-INBOX-DRAIN', 'status': 'READY_TO_SHIP'}
+        domain = [('store_id', '=', self.store.id)]
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        jobs = self.env['queue.job']
+        before = jobs.search_count([('method_name', '=', '_shopee_process_order_status_webhook')])
+        self.assertEqual(self._push(payload).status_code, 200)
+        event = inbox.search(domain)
+        self.assertEqual(event.state, 'pending')
+        self.params.set_bool('omni_shopee.inbox_enabled', False)
+        self.assertEqual(self._push(dict(payload, ordersn='SYN-INBOX-LEGACY')).status_code, 200)
+        self.assertEqual(inbox.search(domain), event)
+        self.assertEqual(jobs.search_count([('method_name', '=', '_shopee_process_order_status_webhook')]), before + 1)
+        # pylint: disable-next=protected-access
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual(event.state, 'done')
+        self.assertEqual(jobs.search_count([('method_name', '=', '_shopee_process_order_status_webhook')]), before + 2)
+
+    def test_retention_uses_done_time_and_keeps_pending_and_failed(self):
+        """Receipt age alone cannot purge a record or its idempotency key."""
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        now = fields.Datetime.now()
+        received = now - timedelta(days=10)
+        common = {'store_id': self.store.id, 'code': 3, 'received_at': received}
+        expired, recent, pending, failed = inbox.create([
+            dict(common, event_key='SYN-EXPIRED', state='done', done_at=received),
+            dict(common, event_key='SYN-RECENT', state='done', done_at=now),
+            dict(common, event_key='SYN-PENDING', state='pending', payload={'ordersn': 'SYN-PENDING'}),
+            dict(common, event_key='SYN-FAILED', state='failed', payload={'ordersn': 'SYN-FAILED'}),
+        ])
+        with patch.object(type(self.env['ir.cron']), '_commit_progress'):
+            # pylint: disable-next=protected-access
+            inbox._cron_cleanup()
+        self.assertFalse(expired.exists())
+        self.assertEqual((recent | pending | failed).exists(), recent | pending | failed)
+        self.assertTrue(pending.payload)
+        self.assertTrue(failed.payload)
