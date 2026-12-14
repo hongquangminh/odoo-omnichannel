@@ -124,8 +124,8 @@ class TestWebhookSignatureWork(TransactionCase):
         signature = self._generate_shopee_signature(f'https://odoo.example.com{path}', body,
                                                     'test_primary_partner_key')
         with patch.object(webhook, 'monotonic', return_value=100):
-            for address, status in [('192.0.2.1', 200), ('192.0.2.1', 401),
-                                    ('192.0.2.2', 200), ('192.0.2.3', 401)]:
+            for address, status in [('192.0.2.1', 200), ('192.0.2.1', 429),
+                                    ('192.0.2.2', 200), ('192.0.2.3', 429)]:
                 fake = Request(EnvironBuilder(path=path, base_url='https://odoo.example.com',
                                               method='POST', data=body, headers={'Authorization': signature},
                                               environ_base={'REMOTE_ADDR': address}).get_environ())
@@ -174,38 +174,81 @@ class TestWebhookBodyLimits(HttpCase):
                           if k.lower() not in ('date', 'set-cookie')}
         return response.content, stable_headers
 
-    def test_app_throttle_matches_401_and_recovers_in_next_window(self):
+    def test_raw_throttle_skips_hmac_and_recovers_in_next_window(self):
         from ..controllers import webhook
         params = self.env['ir.config_parameter'].sudo()
         params.set_int('omni_shopee.webhook_app_rate_limit_per_minute', 3)
         path = '/omni/shopee/webhook'
         body = '{"shop_id":"990011","code":99,"data":{}}'
-        other_body = '{"shop_id":"990022","code":99,"data":{}}'
         signature = self._sign(f'{self.base_url()}{path}', body, 'PUSH_KEY_SECURITY_TEST_456')
         headers = {'Authorization': signature, 'Content-Type': 'application/json'}
 
         with patch.object(webhook, 'monotonic', return_value=100) as clock:
             self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
-            baseline = self.url_open(path, data=other_body, headers=dict(headers, Authorization='0' * 64))
+            baseline = self.url_open(path, data=body, headers=dict(headers, Authorization='0' * 64))
             self.assertEqual(baseline.status_code, 401)
             self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
 
-            with patch.object(type(self.store), 'search', autospec=True,
-                              side_effect=type(self.store).search) as search, \
-                    patch.object(type(params), 'get_int', autospec=True,
-                                 side_effect=type(params).get_int) as get_int, \
-                    patch.object(webhook.ShopeeWebhook, '_omni_check_signature', autospec=True,
-                                 side_effect=webhook.ShopeeWebhook._omni_check_signature) as check:
-                throttled = self.url_open(path, data=body, headers=headers)
-                self.assertEqual(throttled.status_code, 401)
-                search.assert_not_called()
-                self.assertFalse(any(call.args[1].startswith('omni_shopee.webhook_app_rate_limit_')
-                                     for call in get_int.call_args_list))
+            with patch.object(webhook.ShopeeWebhook, '_omni_check_signature') as check:
+                for endpoint in (path, f'{path}/{self.store.id}'):
+                    throttled = self.url_open(endpoint, data=body, headers=headers)
+                    self.assertEqual(throttled.status_code, 429)
+                    self.assertEqual(throttled.headers['Retry-After'], '60')
                 check.assert_not_called()
-            self.assertEqual(self._response_snapshot(throttled), self._response_snapshot(baseline))
 
             clock.return_value += 60
             self.assertEqual(self.url_open(path, data=body, headers=headers).status_code, 200)
+
+    def test_authenticated_shop_burst_of_400_pushes(self):
+        from ..controllers import webhook
+        path = '/omni/shopee/webhook'
+        body = '{"shop_id":"990011","code":3,"data":{"ordersn":"BURST","status":"READY_TO_SHIP"}}'
+        signature = self._sign(f'{self.base_url()}{path}', body, 'PUSH_KEY_SECURITY_TEST_456')
+        headers = {'Authorization': signature, 'Content-Type': 'application/json'}
+        with patch.object(webhook, 'monotonic', return_value=100), \
+                patch.object(type(self.store), '_shopee_dispatch_webhook_event') as dispatch:
+            for index in range(400):
+                response = self.url_open(path, data=body, headers=headers)
+                self.assertEqual(response.status_code, 200, f'Push {index + 1}')
+            self.assertEqual(dispatch.call_count, 400)
+
+    def test_shop_throttle_uses_authenticated_store_and_shares_routes(self):
+        from ..controllers import webhook
+        params = self.env['ir.config_parameter'].sudo()
+        params.set_int('omni_shopee.webhook_shop_rate_limit_per_minute', 1)
+        params.set_int('omni_shopee.webhook_failed_auth_threshold_per_ip_per_minute', 1)
+        other = self.env['omni.store'].create({
+            'name': 'Other webhook limit store', 'channel': 'shopee', 'state': 'active',
+            'shopee_shop_id': '990022', 'shopee_push_partner_key': 'PUSH_KEY_SECURITY_TEST_456',
+        })
+        path = '/omni/shopee/webhook'
+        store_path = f'{path}/{self.store.id}'
+        body = '{"shop_id":"990011","code":99,"data":{}}'
+        other_body = '{"shop_id":"990022","code":99,"data":{}}'
+        headers = {'Content-Type': 'application/json'}
+
+        def send(endpoint, payload, signed=True):
+            signature = self._sign(f'{self.base_url()}{endpoint}', payload, 'PUSH_KEY_SECURITY_TEST_456')
+            return self.url_open(endpoint, data=payload,
+                                 headers=dict(headers, Authorization=signature if signed else '0' * 64))
+
+        with patch.object(webhook, 'monotonic', return_value=100) as clock:
+            with self.assertLogs(webhook._logger, level='WARNING') as alerts:
+                first_failure = send(path, body, signed=False)
+                self.assertEqual(first_failure.status_code, 401)
+                self.assertEqual(send(path, body, signed=False).status_code, 401)
+            self.assertEqual(len(alerts.output), 1)
+            self.assertEqual(send(path, body).status_code, 200)
+            clock.return_value += 15.5
+            throttled = send(store_path, body)
+            self.assertEqual(throttled.status_code, 429)
+            self.assertEqual(throttled.headers['Retry-After'], '45')
+            failure = send(store_path, other_body)
+            self.assertEqual(failure.status_code, 401)
+            self.assertEqual(self._response_snapshot(failure), self._response_snapshot(first_failure))
+            self.assertEqual(send(f'{path}/{other.id}', other_body).status_code, 200)
+            clock.return_value += 44.5
+            self.assertEqual(send(store_path, body).status_code, 200)
 
     def test_non_ascii_utf8_payload_authenticates_and_dispatches(self):
         """Issue #26: literal Vietnamese UTF-8 bytes authenticate unchanged on both routes."""
