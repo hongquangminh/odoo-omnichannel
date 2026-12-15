@@ -1199,6 +1199,68 @@ class TestShopeeReturns(ShopeeReturnCase):
         jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')])
         self.assertEqual(len(jobs), 0)
 
+    def test_muted_return_topic_is_not_stored_in_the_inbox(self):
+        """A muted code 29 push is acknowledged at the door and never joins the shared backlog."""
+        self.env['ir.config_parameter'].sudo().set_bool('omni_shopee.inbox_enabled', True)
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        self.shopee_store.shopee_webhook_return = False
+        response = self._return_webhook_response()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Muted topic ignored', response.get_data(as_text=True))
+        self.assertFalse(inbox.search([('store_id', '=', self.shopee_store.id)]))
+
+    def test_inbox_to_return_enqueues_two_jobs_across_replay(self):
+        """One acknowledged TO_RETURN event creates exactly its two jobs."""
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        payload = {'ordersn': 'SYN-INBOX-RETURN', 'status': 'TO_RETURN', 'update_time': 1780000010}
+        canonical = '{"ordersn":"SYN-INBOX-RETURN","status":"TO_RETURN","update_time":1780000010}'
+        jobs = self.env['queue.job']
+        before = jobs.search([])
+        inbox._accept(self.shopee_store, 3, payload, canonical)
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        inbox._accept(self.shopee_store, 3, payload, canonical)
+        self.assertEqual(inbox._dispatch_batch(), 0)
+        created = jobs.search([('id', 'not in', before.ids)])
+        self.assertEqual(len(created), 2)
+        by_method = {job.method_name: job.identity_key for job in created}
+        self.assertIn('_shopee_process_order_status_webhook', by_method)
+        self.assertEqual(by_method['_shopee_sync_returns'],
+                         f'shopee_return_recon:{self.shopee_store.id}:SYN-INBOX-RETURN')
+
+    def test_inbox_to_return_deferred_when_status_topic_is_off(self):
+        """A deferred TO_RETURN event keeps its payload and queues neither job until the topic is back."""
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        payload = {'ordersn': 'SYN-INBOX-DEFER-RET', 'status': 'TO_RETURN', 'update_time': 1780000011}
+        canonical = '{"ordersn":"SYN-INBOX-DEFER-RET","status":"TO_RETURN","update_time":1780000011}'
+        jobs = self.env['queue.job']
+        before = jobs.search([])
+        inbox._accept(self.shopee_store, 3, payload, canonical)
+        event = inbox.search([('store_id', '=', self.shopee_store.id)])
+        self.shopee_store.shopee_webhook_order_status = False
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual(event.state, 'pending')
+        self.assertEqual(event.payload, payload)
+        self.assertFalse(jobs.search([('id', 'not in', before.ids)]))
+        self.shopee_store.shopee_webhook_order_status = True
+        event.next_attempt_at = event.received_at
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual(event.state, 'done')
+        self.assertEqual(len(jobs.search([('id', 'not in', before.ids)])), 2)
+
+    def test_inbox_code_29_deferred_when_return_topic_is_off(self):
+        """A return push stays in the inbox while the return topic is muted."""
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        payload = {'return_sn': 'SYN-INBOX-RET-29'}
+        inbox._accept(self.shopee_store, 29, payload, '{"return_sn":"SYN-INBOX-RET-29"}')
+        event = inbox.search([('store_id', '=', self.shopee_store.id)])
+        self.shopee_store.shopee_webhook_return = False
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual((event.state, event.payload), ('pending', payload))
+        self.shopee_store.shopee_webhook_return = True
+        event.next_attempt_at = event.received_at
+        self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual(event.state, 'done')
+
     def test_t21_to_return_reconcile(self):
         """T21: Code 3 TO_RETURN enqueues reconcile job and handles debounce."""
         self.env['queue.job'].search([('method_name', '=', '_shopee_sync_returns')]).unlink()
@@ -1257,6 +1319,13 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(len(return_so.order_line), 1)
         self.assertEqual(return_so.order_line[0].product_id, product1)
         self.assertEqual(return_so.order_line[0].product_uom_qty, -1)
+
+        # A delayed or repeated return push must converge on the current API detail.
+        lines = return_so.order_line
+        self.assertEqual(self.shopee_store._shopee_process_return('RET_T03'), return_so)
+        self.assertEqual(return_so.order_line, lines)
+        self.assertEqual(return_so.state, 'draft')
+        self.assertEqual(self.env['sale.order'].search_count([('omni_shopee_return_sn', '=', 'RET_T03')]), 1)
 
         # T08: Unknown item
         mock_get_return_detail.return_value = {

@@ -441,11 +441,12 @@ class TestInventoryDispatch(InventoryDispatchCase):
 
         def fail_bad_mapping(records, *args, **kwargs):
             domain = args[0] if args else kwargs.get("domain")
-            for leaf in domain or ():
-                if isinstance(leaf, (list, tuple)) and len(leaf) == 3 and leaf[0] == "res_id":
-                    targets = leaf[2] if isinstance(leaf[2], (list, tuple, set)) else [leaf[2]]
-                    if bad.id in targets:
-                        records.env.cr.execute("SELECT 1 / 0")
+            if ("store_id", "=", store.id) in (domain or ()):
+                for leaf in domain or ():
+                    if isinstance(leaf, (list, tuple)) and len(leaf) == 3 and leaf[0] == "res_id":
+                        targets = leaf[2] if isinstance(leaf[2], (list, tuple, set)) else [leaf[2]]
+                        if bad.id in targets:
+                            records.env.cr.execute("SELECT 1 / 0")
             return orig_search_read(records, *args, **kwargs)
 
         logger = "odoo.addons.omni_core.models.omni_store_inventory"
@@ -471,8 +472,8 @@ class TestInventoryDispatch(InventoryDispatchCase):
         orig_read = product_cls.read
 
         def fail_bad_qty(records, *args, **kwargs):
-            fields = args[0] if args else kwargs.get("fields")
-            if fields and "free_qty" in fields and bad.id in records.ids:
+            field_names = args[0] if args else kwargs.get("fields")
+            if field_names and "free_qty" in field_names and bad.id in records.ids:
                 records.env.cr.execute("SELECT 1 / 0")
             return orig_read(records, *args, **kwargs)
 

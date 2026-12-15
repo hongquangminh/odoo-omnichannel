@@ -538,12 +538,14 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__display_name
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__display_name
 msgid "Display Name"
 msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold_line__recovery_phase__done
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__done
 msgid "Done"
 msgstr ""
 
@@ -676,6 +678,7 @@ msgstr ""
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__stock_picking__omni_shopee_label_status__failed
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__failed
 msgid "Failed"
 msgstr ""
 
@@ -845,6 +848,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_sale_order_line__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_move__id
 #: model:ir.model.fields,field_description:omni_shopee.field_stock_picking__id
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__id
 msgid "ID"
 msgstr ""
 
@@ -2502,6 +2506,7 @@ msgstr ""
 #. module: omni_shopee
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold__state
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_import_hold_line__state
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__state
 msgid "State"
 msgstr ""
 
@@ -2525,6 +2530,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_token__store_id
 #: model:ir.model.fields,field_description:omni_shopee.field_omni_store_shopee_tax_map__store_id
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_order_import_hold_search
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__store_id
 msgid "Store"
 msgstr ""
 
@@ -3065,4 +3071,79 @@ msgstr ""
 msgid ""
 "The synchronization start date must be on or after the shop-local order "
 "cutoff date (%s)."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__attempts
+msgid "Attempts"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__code
+msgid "Code"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__done_at
+msgid "Done At"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.constraint,message:omni_shopee.constraint_omni_shopee_webhook_inbox_store_key_unique
+msgid "Each Shopee event must be unique per store."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__error_type
+msgid "Error Type"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__event_key
+msgid "Event Key"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__event_key_version
+msgid "Event Key Version"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__next_attempt_at
+msgid "Next Attempt At"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__payload
+msgid "Payload"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_webhook_inbox__state__pending
+msgid "Pending"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model.fields,field_description:omni_shopee.field_omni_shopee_webhook_inbox__received_at
+msgid "Received At"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.model,name:omni_shopee.model_omni_shopee_webhook_inbox
+msgid "Shopee Webhook Inbox"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_cleanup_ir_actions_server
+msgid "Shopee: clean up webhook inbox"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_ir_actions_server
+msgid "Shopee: dispatch webhook inbox"
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_monitor_ir_actions_server
+msgid "Shopee: monitor webhook inbox"
 msgstr ""
