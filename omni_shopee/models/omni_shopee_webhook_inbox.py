@@ -82,11 +82,13 @@ class ShopeeWebhookInbox(models.Model):
 
     @api.model
     def _limit(self, name, default):
+        # sudo: ir.config_parameter is restricted to system administrators.
         value = self.env['ir.config_parameter'].sudo().get_int(f'{_PREFIX}{name}', default)
         return value if value > 0 else default
 
     @api.model
     def _enabled(self):
+        # sudo: ir.config_parameter is restricted to system administrators.
         return self.env['ir.config_parameter'].sudo().get_bool(f'{_PREFIX}enabled', False)
 
     @api.model
