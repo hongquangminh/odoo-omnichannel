@@ -35,35 +35,33 @@ _INERT_COMMENT = re.compile(
 )
 
 # Comment or docstring must show privilege / ACL / company-scope intent.
+# Avoid matching bare business nouns like "billing", "accountant", or "internal".
 _REASON_COMMENT = re.compile(
-    r"sudo|privileg|elevat(?:e|ed|ion)|bypass|\bacl\b|"
-    r"permission|access(?:\s+right)?s?|"
-    r"cannot\s+(?:read|write|complete)|(?:may|might)\s+(?:not\s+)?(?:lack|read|write)|"
-    r"lack(?:s)?\s+(?:read\s+)?(?:access|permission)|"
-    r"no\s+(?:direct\s+)?(?:acl|access)|not\s+readable|invisible\s+to|"
-    r"cross[- ]company|with_company|unauthenticated|record\s+rules?|"
-    r"technical\s+(?:write|field|path|writes|data|wallet|order)|"
-    r"accounting(?:-|\s+)?only|append-only|system\s+parameter|"
-    r"administrators?|accountants?|accounting\s+user|billing(?:\s+users?|\s+triggers?)?|"
-    r"protected(?:\s+rows?)?|company(?:\s+check|\s+was\s+checked)|"
-    r"internal(?:\s+state|\s+settlement)?|"
-    r"users?\s+never|ownership|elevated|private\s+to|webhook\s+runs|"
-    r"scoped\s+to|read-only|write\s+access|read\s+access|"
+    r"\bsudo\b|privileg|elevat(?:e|ed|ing|ion)|bypass|\bacl\b|\bir\.access\b|"
+    r"permission|access(?:\s+right)?s?|record\s+rules?|"
+    r"cannot\s+(?:read|write|complete|unlink|create)|"
+    r"(?:may|might)\s+(?:not\s+)?(?:lack|read|write|have\s+access)|"
+    r"lack(?:s)?\s+(?:read\s+|write\s+)?(?:access|permission|privileg)|"
+    r"no\s+(?:direct\s+)?(?:acl|access|permission)|not\s+readable|invisible\s+to|"
+    r"cross[- ]company|\bwith_company\b|unauthenticated|"
+    r"read[- ]only|write\s+access|read\s+access|insert[- ]only|append[- ]only|"
+    r"system\s+parameter|scoped\s+to|company(?:\s+check|\s+was\s+checked|\s+scope)|"
+    r"group\s+and\s+company|verifying\s+the\s+user|checking\s+the\s+user|"
     r"never\s+(?:elevate|return\s+an\s+elevated)|drop\s+elevation|"
     r"without\s+(?:elevating|granting)|requires?\s+elevation|"
-    r"operational\s+users|accounting\s+permissions|accounting\s+manager|"
-    r"accounting\s+users|accounting\s+privileges|ordinary\s+accounting|"
-    r"under\s+accounting|may\s+lack|lost\s+(?:the\s+)?company|"
-    r"not\s+necessarily\s+an\s+accountant|deliberately\s+(?:read-only|not\s+enough)|"
-    r"insert-only|whoever\s+asks|warehouse\s+user|confirming\s+user|"
-    r"actor(?:'s)?\s+(?:may|ACL)|creator\s+nor\s+the\s+assignee|"
-    r"only\s+the\s+creator|group\s+and\s+company\s+read|"
-    r"shared\s+reason|pending-return|pending\s+return|"
-    r"Omnichannel\s+managers\s+may\s+lack|managers\s+may\s+lack|"
-    r"verifying\s+the\s+user|checking\s+the\s+user|confirming\s+the\s+accounting|"
-    r"rules\s+on\s+them|ir\.access|sentinel|"
-    r"discovery\s+cursor|cursor\s+row",
+    r"accounting(?:-|\s+)?only|only\s+the\s+creator|ownership|private\s+to|"
+    r"technical\s+(?:write|field|path|writes)|protected\s+rows?",
     re.IGNORECASE,
+)
+
+_COMPOUND_STMTS = (
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
 )
 
 
@@ -189,52 +187,103 @@ class _SudoVisitor(ast.NodeVisitor):
             ln -= 1
         return lines
 
+    def _sudo_calls_in_stmt(self, stmt: ast.stmt) -> list[ast.Call]:
+        """Return all non-privilege-drop '.sudo()' calls directly inside ``stmt``."""
+        calls: list[ast.Call] = []
+
+        class _Collector(ast.NodeVisitor):
+            def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+                return
+
+            def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+                return
+
+            def visit_ClassDef(self, node: ast.ClassDef) -> None:
+                return
+
+            def visit_Call(self, node: ast.Call) -> None:
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "sudo"
+                    and not _is_sudo_false_call(node)
+                ):
+                    calls.append(node)
+                self.generic_visit(node)
+
+        _Collector().visit(stmt)
+        return calls
+
+    @staticmethod
+    def _sudo_report_line(call: ast.Call) -> int:
+        return (
+            call.func.end_lineno or call.func.lineno
+            if isinstance(call.func, ast.Attribute)
+            else call.lineno
+        )
+
+    @staticmethod
+    def _sudo_receiver_key(call: ast.Call) -> str:
+        if isinstance(call.func, ast.Attribute):
+            return ast.dump(call.func.value)
+        return ast.dump(call.func)
+
     def _reason_comments_for_call(self, call: ast.Call) -> list[str]:
-        """Comments bound to this '.sudo()' call (same lines / preceding block)."""
+        """Comments bound to this '.sudo()' call (or shared only across identical receivers)."""
+        report_line = self._sudo_report_line(call)
         call_start = call.lineno
-        call_end = call.end_lineno or call.lineno
-        stmt_start = self._stmts[-1].lineno if self._stmts else call_start
+        stmt = self._stmts[-1] if self._stmts else None
+        stmt_calls = self._sudo_calls_in_stmt(stmt) if stmt is not None else [call]
+        distinct_receivers = {self._sudo_receiver_key(c) for c in stmt_calls}
+        same_line_receivers = {
+            self._sudo_receiver_key(c)
+            for c in stmt_calls
+            if self._sudo_report_line(c) == report_line
+        }
 
         candidate_lines: set[int] = set()
-        for ln in range(call_start, call_end + 1):
-            if ln in self.comment_lines:
+        # Inline comment on the '.sudo()' line itself, unless two distinct receivers share that line.
+        if len(same_line_receivers) <= 1 and report_line in self.comment_lines:
+            candidate_lines.add(report_line)
+        # Standalone comment block immediately above this '.sudo()' line (unless shared with another receiver).
+        if len(same_line_receivers) <= 1:
+            for ln in self._preceding_standalone_block(report_line):
                 candidate_lines.add(ln)
-        for ln in self._preceding_standalone_block(stmt_start):
-            candidate_lines.add(ln)
-        # Inline comment on the line immediately above a single-line call.
-        if (call_start - 1) in self.standalone_comment_lines:
-            candidate_lines.add(call_start - 1)
+            if call_start != report_line and len(distinct_receivers) == 1:
+                for ln in self._preceding_standalone_block(call_start):
+                    candidate_lines.add(ln)
+        # Statement-level comment block applies only when all '.sudo()' calls in the statement share one receiver.
+        if stmt is not None and len(distinct_receivers) == 1:
+            for ln in self._preceding_standalone_block(stmt.lineno):
+                candidate_lines.add(ln)
 
         return [self.comment_lines[ln] for ln in sorted(candidate_lines) if ln in self.comment_lines]
 
     def _sudo_explained(self, call: ast.Call) -> bool:
-        """True if this '.sudo()' has a bound privilege-reason comment (or first-stmt docstring)."""
+        """True if this '.sudo()' has a bound privilege-reason comment (or simple first-stmt docstring)."""
         for text in self._reason_comments_for_call(call):
             if _is_reason_text(text):
                 return True
 
-        # Function docstring with a privilege reason covers only the first executable
-        # statement — later escalations in the same function need their own comments.
-        if self._funcs:
+        # Function docstring with a privilege reason covers only a simple (non-compound)
+        # first executable statement with a single distinct '.sudo()' receiver.
+        if self._funcs and self._stmts:
             fn = self._funcs[-1]
             doc = ast.get_docstring(fn)
             if doc and _is_reason_text(doc):
                 first = _first_executable_stmt(fn)
-                if first is not None and self._stmts and self._stmts[-1] is first:
-                    return True
-                if first is not None:
-                    first_end = first.end_lineno or first.lineno
-                    if first.lineno <= call.lineno <= first_end:
+                if (
+                    first is not None
+                    and not isinstance(first, _COMPOUND_STMTS)
+                    and self._stmts[-1] is first
+                ):
+                    first_calls = self._sudo_calls_in_stmt(first)
+                    if len({self._sudo_receiver_key(c) for c in first_calls}) == 1:
                         return True
         return False
 
     def visit_Call(self, node: ast.Call) -> None:
         if isinstance(node.func, ast.Attribute) and node.func.attr == "sudo":
-            report_line = (
-                node.func.end_lineno or node.func.lineno
-                if isinstance(node.func, ast.Attribute)
-                else node.lineno
-            )
+            report_line = self._sudo_report_line(node)
             if not _is_sudo_false_call(node) and not self._sudo_explained(node):
                 self.findings.append((self.rel_posix, report_line))
         self.generic_visit(node)

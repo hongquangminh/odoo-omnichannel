@@ -148,6 +148,89 @@ class TestCheckSudoExplained(unittest.TestCase):
                 1,
             )
 
+    def test_business_comment_is_not_a_privilege_reason(self) -> None:
+        """Plain business comments mentioning billing/accountant/internal must not pass."""
+        src = (
+            "class DemoModel:\n"
+            "    def bad_billing_comment(self, moves):\n"
+            "        # Recalculate billing totals\n"
+            "        return moves.sudo().mapped('amount_total')\n"
+            "\n"
+            "    def bad_internal_comment(self, rec):\n"
+            "        # Update internal counter\n"
+            "        return rec.sudo().write({'count': 1})\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "omni_demo" / "models" / "biz.py"
+            target.parent.mkdir(parents=True)
+            target.write_text(src, encoding="utf-8")
+            findings = check_sudo_explained.scan_paths(root, [str(target)])
+            self.assertEqual(len(findings), 2, findings)
+
+    def test_same_statement_distinct_receivers_require_separate_reasons(self) -> None:
+        """One comment on a statement must not cover two different recordsets."""
+        same_line = (
+            "class DemoModel:\n"
+            "    def bad_same_line(self, moves, partners):\n"
+            "        # Moves require sudo to bypass read ACL after company check.\n"
+            "        return moves.sudo().amount_total + partners.sudo().credit\n"
+        )
+        multiline = (
+            "class DemoModel:\n"
+            "    def bad_multiline_tuple(self, moves, partners):\n"
+            "        return (\n"
+            "            # Moves require sudo to bypass read ACL after company check.\n"
+            "            moves.sudo().search([]),\n"
+            "            partners.sudo().search([]),\n"
+            "        )\n"
+        )
+        same_receiver = (
+            "class DemoModel:\n"
+            "    def good_same_receiver(self, moves):\n"
+            "        # Moves require sudo to bypass read ACL after company check.\n"
+            "        return moves.sudo().amount_total or moves.sudo().amount_untaxed\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mod_dir = root / "omni_demo" / "models"
+            mod_dir.mkdir(parents=True)
+
+            f1 = mod_dir / "same_line.py"
+            f1.write_text(same_line, encoding="utf-8")
+            self.assertEqual(len(check_sudo_explained.scan_paths(root, [str(f1)])), 2)
+
+            f2 = mod_dir / "multi_tuple.py"
+            f2.write_text(multiline, encoding="utf-8")
+            findings = check_sudo_explained.scan_paths(root, [str(f2)])
+            self.assertEqual(len(findings), 1, findings)
+            self.assertEqual(findings[0][1], 6)
+
+            f3 = mod_dir / "same_receiver.py"
+            f3.write_text(same_receiver, encoding="utf-8")
+            self.assertEqual(check_sudo_explained.scan_paths(root, [str(f3)]), [])
+
+    def test_docstring_does_not_cover_compound_if_else_branches(self) -> None:
+        """A function docstring must not cover .sudo() inside compound if/else branches."""
+        src = (
+            "class DemoModel:\n"
+            "    def branch_sudo(self, flag, moves, partners):\n"
+            '        """Read moves under sudo after ACL check."""\n'
+            "        if flag:\n"
+            "            # Moves require sudo after company check.\n"
+            "            return moves.sudo().mapped('id')\n"
+            "        else:\n"
+            "            return partners.sudo().mapped('id')\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "omni_demo" / "models" / "branch.py"
+            target.parent.mkdir(parents=True)
+            target.write_text(src, encoding="utf-8")
+            findings = check_sudo_explained.scan_paths(root, [str(target)])
+            self.assertEqual(len(findings), 1, findings)
+            self.assertEqual(findings[0][1], 8)
+
 
 if __name__ == "__main__":
     unittest.main()
