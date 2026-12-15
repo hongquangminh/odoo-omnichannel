@@ -125,3 +125,55 @@ use core's `_omni_signing_message(url, raw_body)`; URLs containing `|` are rejec
 Core checks the bytes contract before calling the hook and validates strict UTF-8
 only after authentication succeeds. Contract violations fail authentication without
 logging body data; controllers return the same generic 401 response.
+
+## Inbox webhook Shopee (#142)
+
+`omni_shopee.inbox_enabled` mặc định tắt. Sau khi nâng module, hai route tiếp tục
+tạo job qua dispatcher trực tiếp cho tới khi bật cờ. Khi bật, push hợp lệ được ghi
+vào inbox trước khi ACK 200. Hai route dùng chung unique key theo store và event.
+Push trùng đã nhận vẫn được ACK khi đầy backlog. Push mới trả 503 và `Retry-After`
+khi số bản pending nhìn thấy trong giao dịch đạt trần mềm `pending_hard_limit`. Các request đồng thời
+có thể cùng thấy số lượng dưới trần và làm hàng chờ vượt ngưỡng trong thời gian ngắn.
+Kiểm tra và giới hạn tần suất ở biên vẫn chạy trước khi ghi inbox.
+
+Code 3 dùng mã đơn, trạng thái, mốc cập nhật và `completed_scenario` nếu có. Code 4
+dùng mã đơn, mã gói, mã vận đơn và mốc cập nhật nếu có. Code 29 dùng SHA-256 của
+`data` canonical với tiền tố `v1h`, vì log o20 lưu `return_sn` đã được trích cho
+job và chưa xác nhận schema gốc. Cách này dedupe khi các giá trị retry giống nhau,
+kể cả khi thứ tự key object hoặc metadata ở envelope thay đổi. Thay đổi nội dung
+hoặc thứ tự phần tử mảng trong `data` có thể sinh khóa khác.
+
+| Tham số `omni_shopee.inbox_*` | Mặc định |
+|---|---:|
+| `enabled` | Tắt |
+| `batch_size` | 50, trần 50 |
+| `retry_base_seconds`, `retry_max_seconds` | 30, 900 |
+| `max_attempts` | 5 |
+| `pending_warn_age_seconds`, `pending_critical_age_seconds` | 300, 900 |
+| `pending_warn_count`, `pending_hard_limit` | 5.000, 50.000 |
+| `backpressure_retry_seconds` | 300 |
+| `failed_alert_age_seconds` | 86.400 |
+| `retention_days` | 7 kể từ `done_at` |
+| `cleanup_batch_size` | 1.000 |
+
+Cron inbox hoạt động độc lập với cờ nhận mới. Khi backlog tăng, đường tiếp nhận
+đánh thức lại cron sau mỗi nhóm tối đa 25 record đang chờ để xử lý trường hợp
+request đến đúng lúc cron kết thúc lô trước. Mỗi event dùng một savepoint và
+commit chung job đã tạo với trạng thái done. `TO_RETURN` chuyển cả xử lý trạng
+thái và đối soát sang dispatcher worker. Chỉ nhóm hệ thống được đọc inbox. Sau
+dispatch thành công, xóa payload, giữ khóa trong thời gian retention. Bản pending
+và failed giữ payload để vận hành xử lý. Không ghi body, chữ ký hay khóa HMAC
+vào log. Theo dõi lỗi job OCA riêng với lỗi chuyển event từ inbox sang queue.
+
+### Bật inbox và rollback
+
+1. Nâng module để ORM tạo schema. Xác nhận cờ tắt và dùng DB test riêng để kiểm tra
+   HMAC, push trùng, 503 và retry. Không seed từ job cũ.
+2. Trong cửa sổ ít tải, chờ job webhook của dispatcher cũ drain rồi bật cờ. Xác nhận
+   push được ACK, inbox chuyển done, job thuộc đúng store/công ty và backlog giảm.
+   Các retry tối đa ba giờ của job hoàn tất trước cutover có thể lại được tiếp nhận.
+   Handler phải hội tụ khi chạy lại. DB mới không có các job cũ này.
+3. Muốn rollback, tắt cờ để đẩy request mới về luồng cũ. Giữ cron inbox và worker
+   queue chạy tới khi pending về 0. Xử lý hoặc bàn giao có biên nhận các event failed
+   và kiểm job đã sinh trước khi dừng cron inbox. Giữ bảng, payload chưa xử lý và
+   khóa chưa hết hạn. Không downgrade schema hoặc đổi callback trong bước này.

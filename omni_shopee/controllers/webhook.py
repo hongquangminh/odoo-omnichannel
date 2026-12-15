@@ -15,6 +15,8 @@ from time import monotonic
 from odoo.http import request, route
 from odoo.addons.omni_core.controllers.webhook_base import WebhookBaseController
 
+from ..models.omni_shopee_webhook_inbox import canonical_payload
+
 _SIGNATURE_CACHE = ContextVar('shopee_webhook_signature_cache', default=None)
 _logger = logging.getLogger(__name__)
 _APP_RATE_WINDOWS = {}
@@ -230,16 +232,29 @@ class ShopeeWebhook(WebhookBaseController):
         if code not in handlers:
             return self._json_response({'code': 0, 'message': 'Push code ignored'}, status=200)
 
-        topic = handlers[code][0]
-        if topic == 'order_status_update' and not store.shopee_webhook_order_status:
-            return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
-        if topic == 'order_tracking_no' and not store.shopee_webhook_tracking:
+        if store._shopee_webhook_topic_muted(code):
             return self._json_response({'code': 0, 'message': 'Muted topic ignored'}, status=200)
 
         if not isinstance(payload_data, dict):
             return self._json_response({'error': 'Event data must be an object'}, status=400)
 
-        store._shopee_dispatch_webhook_event(code, payload_data)
+        return self._accept_event(store, code, payload_data)
+
+    def _accept_event(self, store, code, data):
+        """Acknowledge only after handing the event to the selected durable path."""
+        inbox = request.env['omni.shopee.webhook.inbox'].sudo()
+        if inbox._enabled():
+            try:
+                canonical = canonical_payload(data)
+            except ValueError:
+                return self._json_response({'error': 'Malformed JSON body'}, status=400)
+            retry_after = inbox._accept(store, code, data, canonical)
+            if retry_after is not None:
+                response = self._json_response({'error': 'Webhook inbox unavailable'}, status=503)
+                response.headers['Retry-After'] = str(retry_after)
+                return response
+        else:
+            store._shopee_dispatch_webhook_event(code, data)
         return self._json_response({'code': 0, 'message': 'Success'}, status=200)
 
     @route([

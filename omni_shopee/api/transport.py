@@ -52,7 +52,7 @@ class TransportMixin:
     # pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
     def _shopee_request_once(  # pylint: disable=too-many-statements
         self, operation, method='GET', params=None, body=None, is_file=False,
-        token_nowait=False, strict_envelope=False,
+        token_nowait=False, strict_envelope=False, timeout=20,
     ):
         self.check_and_refresh_token(nowait=token_nowait)
         base_url = self._get_base_url()
@@ -76,9 +76,9 @@ class TransportMixin:
 
         try:
             if method.upper() == 'GET':
-                resp = requests.get(url, params=query_params, timeout=20)
+                resp = requests.get(url, params=query_params, timeout=timeout)
             else:
-                resp = requests.post(url, params=query_params, json=body or {}, timeout=20)
+                resp = requests.post(url, params=query_params, json=body or {}, timeout=timeout)
             resp.raise_for_status()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             raise_transient_error(
@@ -155,10 +155,12 @@ class TransportMixin:
 
     # pylint: disable-next=too-many-arguments,too-many-positional-arguments
     def _shopee_request(self, operation, method='GET', params=None, body=None, is_file=False,
-                        replay_on_auth=True, token_nowait=False, strict_envelope=False):
+                        replay_on_auth=True, token_nowait=False, strict_envelope=False, timeout=20):
         request_kwargs = {'token_nowait': token_nowait}
         if strict_envelope:
             request_kwargs['strict_envelope'] = True
+        if timeout != 20:
+            request_kwargs['timeout'] = timeout
         try:
             return self._shopee_request_once(
                 operation, method, params, body, is_file, **request_kwargs,

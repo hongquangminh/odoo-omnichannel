@@ -91,6 +91,7 @@ DEFAULT_EXPIRATION_THRESHOLD_MINUTES = 5
 
 TOKEN_LOCK_NAMESPACE = 7461          # pg_advisory_xact_lock(namespace, store_id)
 PRODUCT_CREATE_LOCK_NAMESPACE = 7462  # pg_try_advisory_xact_lock(namespace, hashtext('store_id:item_id'))
+TRACKING_LOCK_NAMESPACE = 7463
 PRODUCT_CREATE_RETRY_SECONDS = 15     # an order job retries this soon when another job is creating its item
 TOKEN_SETTING_KEYS = ('key', 'refresh_token', 'access_token_expiration_date')
 AUTH_ERROR_CODES = frozenset({'error_auth', 'invalid_access_token', 'error_invalid_access_token'})

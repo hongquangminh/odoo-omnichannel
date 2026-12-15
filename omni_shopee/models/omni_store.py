@@ -14,6 +14,7 @@ import requests
 
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import SQL
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -571,6 +572,14 @@ class OmniStore(models.Model):
             return {'webhook': [(label, topic) for topic, label, _method in self._shopee_webhook_handlers().values()]}
         return {'webhook': []}
 
+    def _shopee_webhook_topic_muted(self, code):
+        """Return True when this store ignores pushes of the given supported code."""
+        self.ensure_one()
+        handler = self._shopee_webhook_handlers().get(code)
+        topic = handler[0] if handler else None
+        return (topic == 'order_status_update' and not self.shopee_webhook_order_status) or (
+            topic == 'order_tracking_no' and not self.shopee_webhook_tracking)
+
     def _shopee_webhook_job_kwargs(self, code, payload):
         if code == 3:
             return {
@@ -583,34 +592,38 @@ class OmniStore(models.Model):
                 'ordersn': payload.get('ordersn'),
                 'tracking_no': payload.get('tracking_no'),
                 'package_number': payload.get('package_number'),
+                **({'refresh_tracking': True} if self.env.context.get('shopee_webhook_inbox') else {}),
             }
         return {}
 
     def _shopee_dispatch_webhook_event(self, code, payload_data):
+        """Queue the jobs for one push. Return False when handling is deferred (store paused or topic off).
+
+        Any other outcome, including a deliberate ignore of an unusable payload, returns True. The durable inbox
+        keeps a deferred event so it can be dispatched once the store or topic is enabled again.
+        """
         self.ensure_one()
         if not self.is_active:
-            return
+            return False
         try:
             code = int(code)
         except (TypeError, ValueError):
             _logger.info('Shopee "%s": ignoring push with invalid code %r', self.name, code)
-            return
+            return True
         handler = self._shopee_webhook_handlers().get(code)
         if not handler:
             _logger.info('Shopee "%s": ignoring unsupported push code %s', self.name, code)
-            return
+            return True
         topic, _label, method_name = handler
-        if topic == 'order_status_update' and not self.shopee_webhook_order_status:
-            return
-        if topic == 'order_tracking_no' and not self.shopee_webhook_tracking:
-            return
+        if self._shopee_webhook_topic_muted(code):
+            return False
 
         if not isinstance(payload_data, dict):
             _logger.info(
                 'Shopee "%s": ignoring push code %s with non-dict payload type %s',
                 self.name, code, type(payload_data).__name__,
             )
-            return
+            return True
 
         digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()
         # Documented elevation: webhook runs unauthenticated from public HTTP, but must process orders
@@ -622,8 +635,9 @@ class OmniStore(models.Model):
             description=f'{self.name}: Shopee Webhook {topic}',
         )
         getattr(delayed, method_name)(**self._shopee_webhook_job_kwargs(code, payload_data))
+        return True
 
-    def _shopee_process_tracking_webhook(self, ordersn, tracking_no, package_number=None):
+    def _shopee_process_tracking_webhook(self, ordersn, tracking_no, package_number=None, *, refresh_tracking=False):
         self.ensure_one()
         if not ordersn or not tracking_no:
             return
@@ -645,9 +659,22 @@ class OmniStore(models.Model):
         if not order:
             return
 
+        if refresh_tracking:
+            # Serialise tracking jobs for this store and order while keeping the sale row free during HTTP.
+            self.env.cr.execute(SQL(
+                'SELECT pg_advisory_xact_lock(%s, hashtext(%s))',
+                const.TRACKING_LOCK_NAMESPACE, f'{self.id}:{order.id}',
+            ))
+            detail = self.adapter.get_tracking_number(ordersn, package_number=package_number, timeout=5)
+            tracking_no = detail.get('tracking_number') if isinstance(detail, dict) else None
+            if not tracking_no:
+                raise RetryableJobError('Shopee package tracking is unavailable', seconds=300)
+            # A prior writer may have changed the row after this job took its repeatable-read snapshot.
+            # Check before comparing tracking fields so PostgreSQL retries a stale transaction.
+            self.env.cr.execute(SQL('SELECT id FROM sale_order WHERE id = %s FOR NO KEY UPDATE', order.id))
+
         if not order.omni_store_id:
             order.omni_store_id = self.id
-
         self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
 
     def _shopee_apply_tracking(self, order, tracking_no, package_number=None, include_done=False):
