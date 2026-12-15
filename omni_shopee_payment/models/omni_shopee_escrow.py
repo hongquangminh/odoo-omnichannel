@@ -91,7 +91,7 @@ class ShopeeEscrow(models.Model):
         self.ensure_one()
         released = release_time or self.release_time
         release_ts = int(released.replace(tzinfo=timezone.utc).timestamp()) if released else None
-        # The cancellation check only reads the escrow's linked order, like settlement preflight.
+        # sudo: cancellation preflight only reads the linked order; Billing may lack sale.order ACL.
         cancelled_empty = detail.get('order_income') == {} and self.sudo().order_id.state == 'cancel'
         amounts, fee_lines = normalize_escrow(detail, release_ts=release_ts, allow_empty=cancelled_empty)
         integration = self.store_id
@@ -157,10 +157,11 @@ class ShopeeEscrow(models.Model):
                 raise UserError(self.env._(
                     'Escrow %(sn)s is settled: cannot edit %(fields)s.',
                     sn=', '.join(frozen.mapped('order_sn')), fields=', '.join(sorted(touched))))
-        # COD status event: an escrow settled, unsettled or linked to another order moves its order(s) on
+        # sudo: COD refresh reads linked orders; accountants settle escrows without sale.order write ACL.
         orders = self.sudo().order_id if {'state', 'order_id'}.intersection(vals) else self.env['sale.order']
         result = super().write(vals)
         if orders or 'order_id' in vals:
+            # sudo: same COD refresh privilege as above after order_id may have changed.
             (orders | self.sudo().order_id)._omni_refresh_cod_status()
         return result
 
@@ -231,14 +232,14 @@ class ShopeeEscrow(models.Model):
         sns = self._return_sns()
         if not sns:
             return self.env['sale.order']
-        # Re-evaluation searches listed returns only in the escrow company.
+        # sudo: re-evaluation searches listed returns in this company; Billing may lack sale.order ACL.
         return self.env['sale.order'].sudo().search([
             ('omni_shopee_return_sn', 'in', sns), ('company_id', '=', self.company_id.id)])
 
     def _uncredited_return_orders(self):
         """Confirmed returns still needing a credit note, including ones absent at settlement."""
         self.ensure_one()
-        # Re-evaluation reads only the linked origin's returns.
+        # sudo: read linked origin returns under accounting-only users without sale.order ACL.
         return self.sudo().order_id.omni_return_order_ids.filtered(
             lambda order: order.state == 'sale' and order.omni_shopee_return_sn
             and not order.invoice_ids.filtered(lambda move: move.move_type == 'out_refund'
@@ -248,7 +249,7 @@ class ShopeeEscrow(models.Model):
         self.ensure_one()
         self._lock_row()
         if self.state == 'posted' and detail.get('order_sn') == self.order_sn:
-            # Only sync writes fresh refund evidence; booking stays frozen.
+            # sudo: only sync writes fresh refund evidence; booking stays frozen for ordinary users.
             self.sudo().with_context(**{REFUND_EVIDENCE_KEY: _REFUND_EVIDENCE_GRANT}).write({'refund_evidence': detail})
 
     def _proves_listed_refunds(self, return_sns, refunded, kind):
@@ -265,7 +266,7 @@ class ShopeeEscrow(models.Model):
         if kind == 'claw_back':
             return False
         if kind == 'return_refund':
-            # Re-evaluation proves only listed refunds in this escrow company.
+            # sudo: prove listed refunds in this company; Billing may lack sale.order ACL.
             orders = self.env['sale.order'].sudo().search([
                 ('omni_shopee_return_sn', 'in', sns),
                 ('company_id', '=', self.company_id.id),
@@ -588,7 +589,7 @@ class ShopeeEscrow(models.Model):
                 'is outside the settled release; the return credit note is handled as a return after settlement '
                 '(Shopee wallet).',
                 amount=self.post_release_adjustment))
-        # Re-evaluation writes chatter only on this escrow's origin.
+        # sudo: chatter on the origin order; accountants settle without sale.order write ACL.
         self.sudo().order_id.message_post(body=self.env._('Shopee escrow %s is settled.', self.order_sn))
 
     def _reevaluate_for_origin(self, order):

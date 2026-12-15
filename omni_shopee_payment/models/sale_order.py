@@ -85,6 +85,7 @@ class SaleOrder(models.Model):
         orders = self.sudo().filtered(lambda order: order.omni_payment_type == 'cod' or order.omni_cod_status)
         if not orders:
             return
+        # sudo: escrow settlement lookup for COD; accountants lack sale.order write access (see docstring).
         settled = {order.id for [order] in self.env['omni.shopee.escrow'].sudo()._read_group(
             [('order_id', 'in', orders.ids), ('state', '=', 'posted')], ['order_id'])}
         by_status = {}

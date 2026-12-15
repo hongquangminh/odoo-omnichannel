@@ -186,6 +186,7 @@ class OmniStore(models.Model):
                 # The standard connector uses an Integer identifier, so a
                 # non-numeric value cannot refer to one of its shops.
                 continue
+            # sudo: see docstring — company rules / missing Enterprise ACLs must not hide a conflict.
             if self.env['shopee.shop'].sudo().search_count([
                 ('shop_identifier', '=', shop_identifier), ('active', '=', True),
             ], limit=1):

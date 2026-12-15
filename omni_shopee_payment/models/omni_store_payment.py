@@ -114,7 +114,7 @@ class OmniStorePayment(models.Model):
     def _shopee_escrow_sync_state(self):
         self.ensure_one()
         self._shopee_payment_settings()
-        # Discovery cursor is separate from the store row; company was checked above.
+        # sudo: discovery cursor is internal state; company was checked above, users never write it.
         state_model = self.env['omni.shopee.escrow.sync.state'].sudo()
         state = state_model.search([('store_id', '=', self.id)], limit=1)
         if not state:
@@ -491,7 +491,7 @@ class OmniStorePayment(models.Model):
         self.ensure_one()
         origins = returns.filtered(
             lambda order: order.state == 'sale' and order.omni_shopee_return_sn).omni_return_origin_id
-        # Evidence lookup is restricted to posted escrows of this store and these origins.
+        # sudo: evidence lookup of posted escrows; Billing may lack escrow read ACL for enqueue.
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
         for escrow in escrows:

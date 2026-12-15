@@ -28,6 +28,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: unexplained-sudo-ratchet
+        name: Check unexplained .sudo() baseline
+        entry: python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: conventional-commit
         name: Check Conventional Commit title
         entry: python3 .github/scripts/check_commit_msg.py
