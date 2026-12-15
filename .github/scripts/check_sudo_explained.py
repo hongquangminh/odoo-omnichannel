@@ -6,6 +6,10 @@ Exit codes:
   0 = Clean (or within ratchet baseline)
   1 = Regression / violation detected
   2 = Usage or baseline error
+
+Baseline ratchet (when ``--baseline`` is set) compares per-file unexplained
+counts to ``.garden/baseline.json`` and fails only on a net increase for that
+file (new unexplained calls above the stored allowance).
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import ast
 import collections
 import io
 import json
+import re
 import sys
 import tokenize
 from pathlib import Path
@@ -23,8 +28,46 @@ from typing import Any
 EXCLUDED_DIRS = {".git", "__pycache__", "migrations", "i18n", "node_modules", ".venv", "venv"}
 RULE_ID = "orm-sudo-unexplained"
 
+# Tooling / linter markers are never a privilege-elevation reason.
+_INERT_COMMENT = re.compile(
+    r"^#\s*(noqa\b|type:\s*|pylint:|fmt:|pragma:|pyright:|ruff:)",
+    re.IGNORECASE,
+)
 
-def _is_excluded(rel_path: Path) -> bool:
+# Comment or docstring must show privilege / ACL / company-scope intent.
+_REASON_COMMENT = re.compile(
+    r"sudo|privileg|elevat(?:e|ed|ion)|bypass|\bacl\b|"
+    r"permission|access(?:\s+right)?s?|"
+    r"cannot\s+(?:read|write|complete)|(?:may|might)\s+(?:not\s+)?(?:lack|read|write)|"
+    r"lack(?:s)?\s+(?:read\s+)?(?:access|permission)|"
+    r"no\s+(?:direct\s+)?(?:acl|access)|not\s+readable|invisible\s+to|"
+    r"cross[- ]company|with_company|unauthenticated|record\s+rules?|"
+    r"technical\s+(?:write|field|path|writes|data|wallet|order)|"
+    r"accounting(?:-|\s+)?only|append-only|system\s+parameter|"
+    r"administrators?|accountants?|accounting\s+user|billing(?:\s+users?|\s+triggers?)?|"
+    r"protected(?:\s+rows?)?|company(?:\s+check|\s+was\s+checked)|"
+    r"internal(?:\s+state|\s+settlement)?|"
+    r"users?\s+never|ownership|elevated|private\s+to|webhook\s+runs|"
+    r"scoped\s+to|read-only|write\s+access|read\s+access|"
+    r"never\s+(?:elevate|return\s+an\s+elevated)|drop\s+elevation|"
+    r"without\s+(?:elevating|granting)|requires?\s+elevation|"
+    r"operational\s+users|accounting\s+permissions|accounting\s+manager|"
+    r"accounting\s+users|accounting\s+privileges|ordinary\s+accounting|"
+    r"under\s+accounting|may\s+lack|lost\s+(?:the\s+)?company|"
+    r"not\s+necessarily\s+an\s+accountant|deliberately\s+(?:read-only|not\s+enough)|"
+    r"insert-only|whoever\s+asks|warehouse\s+user|confirming\s+user|"
+    r"actor(?:'s)?\s+(?:may|ACL)|creator\s+nor\s+the\s+assignee|"
+    r"only\s+the\s+creator|group\s+and\s+company\s+read|"
+    r"shared\s+reason|pending-return|pending\s+return|"
+    r"Omnichannel\s+managers\s+may\s+lack|managers\s+may\s+lack|"
+    r"verifying\s+the\s+user|checking\s+the\s+user|confirming\s+the\s+accounting|"
+    r"rules\s+on\s+them|ir\.access|sentinel|"
+    r"discovery\s+cursor|cursor\s+row",
+    re.IGNORECASE,
+)
+
+
+def _is_excluded(rel_path: Path, *, explicit_file: bool = False) -> bool:
     parts = rel_path.parts
     if any(d in parts for d in EXCLUDED_DIRS):
         return True
@@ -32,7 +75,17 @@ def _is_excluded(rel_path: Path) -> bool:
         return True
     if rel_path.name.startswith("test_") or rel_path.name.endswith("_test.py"):
         return True
-    return len(parts) >= 2 and parts[0] == ".github" and parts[1] == "scripts"
+    # Keep checker scripts out of repo-wide scans. Explicit fixture file paths
+    # remain scannable so replay can assert exit 1/0 on sudo_{fail,pass}.py.
+    if len(parts) >= 2 and parts[0] == ".github" and parts[1] == "scripts":
+        if (
+            explicit_file
+            and len(parts) >= 3
+            and parts[2] == "fixtures"
+        ):
+            return False
+        return True
+    return False
 
 
 def _is_sudo_false_call(node: ast.Call) -> bool:
@@ -44,6 +97,16 @@ def _is_sudo_false_call(node: ast.Call) -> bool:
         val = node.keywords[0].value
         return isinstance(val, ast.Constant) and val.value is False
     return False
+
+
+def _is_reason_text(text: str) -> bool:
+    """True when comment/docstring text states a privilege-elevation reason."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if stripped.startswith("#") and _INERT_COMMENT.match(stripped):
+        return False
+    return _REASON_COMMENT.search(stripped) is not None
 
 
 def _extract_comments(source: str) -> tuple[dict[int, str], set[int]]:
@@ -61,6 +124,23 @@ def _extract_comments(source: str) -> tuple[dict[int, str], set[int]]:
     except (tokenize.TokenError, IndentationError):
         pass
     return comments_by_line, standalone_lines
+
+
+def _first_executable_stmt(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> ast.stmt | None:
+    """Return the first non-docstring statement in ``fn``, if any."""
+    body = fn.body
+    if not body:
+        return None
+    first = body[0]
+    if (
+        isinstance(first, ast.Expr)
+        and isinstance(first.value, ast.Constant)
+        and isinstance(first.value.value, str)
+    ):
+        return body[1] if len(body) > 1 else None
+    return first
 
 
 class _SudoVisitor(ast.NodeVisitor):
@@ -100,57 +180,88 @@ class _SudoVisitor(ast.NodeVisitor):
         finally:
             self._funcs.pop()
 
-    def _sudo_explained(self, call_line: int) -> bool:
-        """True if '.sudo()' has a nearby real comment or 'sudo' in the function docstring/header."""
-        if call_line in self.comment_lines or (call_line - 1) in self.standalone_comment_lines:
-            return True
-        if self._stmts:
-            start = self._stmts[-1].lineno
-            if any(ln in self.comment_lines for ln in range(start, call_line + 1)) or (
-                (start - 1) in self.standalone_comment_lines
-            ):
+    def _preceding_standalone_block(self, before_line: int) -> list[int]:
+        """Collect consecutive standalone comment lines immediately above ``before_line``."""
+        lines: list[int] = []
+        ln = before_line - 1
+        while ln in self.standalone_comment_lines:
+            lines.append(ln)
+            ln -= 1
+        return lines
+
+    def _reason_comments_for_call(self, call: ast.Call) -> list[str]:
+        """Comments bound to this '.sudo()' call (same lines / preceding block)."""
+        call_start = call.lineno
+        call_end = call.end_lineno or call.lineno
+        stmt_start = self._stmts[-1].lineno if self._stmts else call_start
+
+        candidate_lines: set[int] = set()
+        for ln in range(call_start, call_end + 1):
+            if ln in self.comment_lines:
+                candidate_lines.add(ln)
+        for ln in self._preceding_standalone_block(stmt_start):
+            candidate_lines.add(ln)
+        # Inline comment on the line immediately above a single-line call.
+        if (call_start - 1) in self.standalone_comment_lines:
+            candidate_lines.add(call_start - 1)
+
+        return [self.comment_lines[ln] for ln in sorted(candidate_lines) if ln in self.comment_lines]
+
+    def _sudo_explained(self, call: ast.Call) -> bool:
+        """True if this '.sudo()' has a bound privilege-reason comment (or first-stmt docstring)."""
+        for text in self._reason_comments_for_call(call):
+            if _is_reason_text(text):
                 return True
+
+        # Function docstring with a privilege reason covers only the first executable
+        # statement — later escalations in the same function need their own comments.
         if self._funcs:
             fn = self._funcs[-1]
             doc = ast.get_docstring(fn)
-            if doc and "sudo" in doc.lower():
-                return True
-            if fn.body:
-                head_end = fn.body[0].end_lineno or fn.body[0].lineno
-                for ln in range(fn.lineno, min(head_end, call_line)):
-                    if ln in self.comment_lines and "sudo" in self.comment_lines[ln].lower():
+            if doc and _is_reason_text(doc):
+                first = _first_executable_stmt(fn)
+                if first is not None and self._stmts and self._stmts[-1] is first:
+                    return True
+                if first is not None:
+                    first_end = first.end_lineno or first.lineno
+                    if first.lineno <= call.lineno <= first_end:
                         return True
         return False
 
     def visit_Call(self, node: ast.Call) -> None:
         if isinstance(node.func, ast.Attribute) and node.func.attr == "sudo":
-            if not _is_sudo_false_call(node) and not self._sudo_explained(node.lineno):
-                self.findings.append((self.rel_posix, node.lineno))
+            report_line = (
+                node.func.end_lineno or node.func.lineno
+                if isinstance(node.func, ast.Attribute)
+                else node.lineno
+            )
+            if not _is_sudo_false_call(node) and not self._sudo_explained(node):
+                self.findings.append((self.rel_posix, report_line))
         self.generic_visit(node)
 
 
 def scan_paths(repo: Path, targets: list[str] | None = None) -> list[tuple[str, int]]:
     """Scan Python files under repo (or explicit target paths) for unexplained '.sudo()' calls."""
     repo = repo.resolve()
-    py_files: list[Path] = []
+    py_files: list[tuple[Path, bool]] = []
     if targets:
         for raw in targets:
             p = Path(raw)
             candidate = p if p.is_absolute() else (repo / p)
             if candidate.is_dir():
-                py_files.extend(sorted(candidate.rglob("*.py")))
+                py_files.extend((path, False) for path in sorted(candidate.rglob("*.py")))
             elif candidate.is_file() and candidate.suffix == ".py":
-                py_files.append(candidate)
+                py_files.append((candidate, True))
     else:
-        py_files = sorted(repo.rglob("*.py"))
+        py_files = [(path, False) for path in sorted(repo.rglob("*.py"))]
 
     findings: list[tuple[str, int]] = []
-    for py_file in py_files:
+    for py_file, explicit_file in py_files:
         try:
             rel = py_file.resolve().relative_to(repo)
         except ValueError:
             continue
-        if _is_excluded(rel):
+        if _is_excluded(rel, explicit_file=explicit_file):
             continue
         try:
             source = py_file.read_text(encoding="utf-8")
@@ -166,13 +277,20 @@ def scan_paths(repo: Path, targets: list[str] | None = None) -> list[tuple[str, 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Check for '.sudo()' calls lacking an explanation comment."
+        description=(
+            "Check for '.sudo()' calls lacking a privilege-reason explanation comment. "
+            "With --baseline, fail only when a file's unexplained count exceeds its "
+            "stored allowance (net-increase ratchet)."
+        )
     )
     parser.add_argument("--repo", default=".", help="Repository root (default: .)")
     parser.add_argument(
         "--baseline",
         default=None,
-        help="Optional ratchet baseline JSON (.garden/baseline.json); only regressions above baseline fail.",
+        help=(
+            "Optional ratchet baseline JSON (.garden/baseline.json); "
+            "only per-file net increases above baseline fail."
+        ),
     )
     parser.add_argument("paths", nargs="*", help="Optional files or directories to scan")
     args = parser.parse_args(argv)

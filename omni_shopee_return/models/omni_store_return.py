@@ -627,7 +627,7 @@ class OmniStore(models.Model):
     def _shopee_replay_outcome(self, pending, detail):
         """(result, reason, return order) after a replay (spec rev.9.2, 4c). Only 'done' (confirmed return order)
         and 'closed' (request cancelled, nothing left in Odoo) end it; every other case stays 'pending'."""
-        # Outcome lookup is limited to this pending return and the store's company.
+        # sudo: outcome lookup of the pending return in this company; operational users lack ACL.
         return_order = self.env['sale.order'].sudo().search([
             ('omni_shopee_return_sn', '=', pending.return_sn), ('company_id', '=', self.company_id.id)], limit=1)
         status = detail.get('status')

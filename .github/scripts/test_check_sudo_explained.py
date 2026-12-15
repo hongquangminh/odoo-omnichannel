@@ -4,57 +4,121 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
+FIXTURES_DIR = SCRIPTS_DIR / "fixtures"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import check_sudo_explained  # noqa: E402
 
-FAIL_FIXTURE = """
+FAIL_FIXTURE = (FIXTURES_DIR / "sudo_fail.py").read_text(encoding="utf-8")
+PASS_FIXTURE = (FIXTURES_DIR / "sudo_pass.py").read_text(encoding="utf-8")
+
+UNRELATED_COMMENT_FIXTURE = """
 class DemoModel:
-    def bad_sudo_search(self, rec):
+    def bad_unrelated_comment(self, rec):
+        # rename this helper later
         return self.env["mail.activity"].sudo().search([("res_id", "=", rec.id)])
 
-    def bad_sudo_write(self):
-        self.sudo().write({"state": "done"})
+    def bad_inert_marker(self):
+        return self.sudo().write({"state": "done"})  # noqa: E501
 """
 
-PASS_FIXTURE = """
+MULTI_SUDO_DOCSTRING_FIXTURE = """
 class DemoModel:
-    def good_privilege_drop(self):
-        self.sudo(False).check_access("read")
-
-    def good_inline_comment(self):
-        return self.env["ir.config_parameter"].sudo().get_param("web.base.url")  # system parameter lookup
-
-    def good_preceding_comment(self):
-        # Webhook runs unauthenticated; scope is restricted to store.company_id below.
-        return self.sudo().with_company(self.company_id)
-
-    def good_docstring_sudo(self):
+    def multi_sudo(self):
         \"\"\"Run under sudo because the sync bot has no direct ACL on mail.activity.\"\"\"
-        return self.env["mail.activity"].sudo().search([("res_id", "=", self.id)])
+        self.env["mail.activity"].sudo().search([])
+        return self.env["res.partner"].sudo().browse(1)
+"""
+
+MULTILINE_PASS_FIXTURE = """
+class DemoModel:
+    def good_multiline(self, rec):
+        return (
+            self.env["mail.activity"]
+            .sudo()  # sync bot has no direct ACL on mail.activity
+            .search([("res_id", "=", rec.id)])
+        )
+"""
+
+MULTILINE_FAIL_FIXTURE = """
+class DemoModel:
+    def bad_multiline(self, rec):
+        return (
+            self.env["mail.activity"]
+            .sudo()
+            .search([("res_id", "=", rec.id)])  # rename search later
+        )
 """
 
 
 class TestCheckSudoExplained(unittest.TestCase):
-    def test_fail_and_pass_fixtures(self) -> None:
+    def test_fail_and_pass_fixture_files(self) -> None:
+        """Replay fixtures themselves must exit 1/0 when placed in a scanned tree."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             mod_dir = root / "omni_demo" / "models"
             mod_dir.mkdir(parents=True)
 
-            bad_file = mod_dir / "bad.py"
+            bad_file = mod_dir / "sudo_fail.py"
             bad_file.write_text(FAIL_FIXTURE, encoding="utf-8")
             self.assertEqual(check_sudo_explained.main(["--repo", str(root), str(bad_file)]), 1)
 
-            good_file = mod_dir / "good.py"
+            good_file = mod_dir / "sudo_pass.py"
             good_file.write_text(PASS_FIXTURE, encoding="utf-8")
             self.assertEqual(check_sudo_explained.main(["--repo", str(root), str(good_file)]), 0)
+
+            # Explicit paths under .github/scripts/fixtures must also be scannable.
+            fixtures_root = root / ".github" / "scripts" / "fixtures"
+            fixtures_root.mkdir(parents=True)
+            shutil.copy(FIXTURES_DIR / "sudo_fail.py", fixtures_root / "sudo_fail.py")
+            shutil.copy(FIXTURES_DIR / "sudo_pass.py", fixtures_root / "sudo_pass.py")
+            self.assertEqual(
+                check_sudo_explained.main(["--repo", str(root), str(fixtures_root / "sudo_fail.py")]),
+                1,
+            )
+            self.assertEqual(
+                check_sudo_explained.main(["--repo", str(root), str(fixtures_root / "sudo_pass.py")]),
+                0,
+            )
+
+    def test_unrelated_comment_is_not_a_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "omni_demo" / "models" / "bad.py"
+            target.parent.mkdir(parents=True)
+            target.write_text(UNRELATED_COMMENT_FIXTURE, encoding="utf-8")
+            self.assertEqual(check_sudo_explained.main(["--repo", str(root), str(target)]), 1)
+
+    def test_docstring_does_not_cover_later_sudo_calls(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "omni_demo" / "models" / "multi.py"
+            target.parent.mkdir(parents=True)
+            target.write_text(MULTI_SUDO_DOCSTRING_FIXTURE, encoding="utf-8")
+            findings = check_sudo_explained.scan_paths(root, [str(target)])
+            self.assertEqual(len(findings), 1, findings)
+            self.assertIn("res.partner", Path(target).read_text(encoding="utf-8"))
+
+    def test_multiline_sudo_comment_on_call_line(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mod_dir = root / "omni_demo" / "models"
+            mod_dir.mkdir(parents=True)
+
+            good = mod_dir / "good_multi.py"
+            good.write_text(MULTILINE_PASS_FIXTURE, encoding="utf-8")
+            self.assertEqual(check_sudo_explained.main(["--repo", str(root), str(good)]), 0)
+
+            bad = mod_dir / "bad_multi.py"
+            bad.write_text(MULTILINE_FAIL_FIXTURE, encoding="utf-8")
+            self.assertEqual(check_sudo_explained.main(["--repo", str(root), str(bad)]), 1)
 
     def test_ratchet_baseline_allows_existing_and_blocks_regression(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +130,7 @@ class TestCheckSudoExplained(unittest.TestCase):
 
             baseline = root / "baseline.json"
             baseline.write_text(
-                json.dumps({"version": 1, "counts": {"omni_demo/models/escrow.py::orm-sudo-unexplained": 2}}),
+                json.dumps({"version": 1, "counts": {"omni_demo/models/escrow.py::orm-sudo-unexplained": 1}}),
                 encoding="utf-8",
             )
             self.assertEqual(
@@ -74,7 +138,7 @@ class TestCheckSudoExplained(unittest.TestCase):
                 0,
             )
 
-            # Adding one more unexplained .sudo() must fail
+            # Adding one more unexplained .sudo() must fail (net-increase ratchet).
             target.write_text(
                 FAIL_FIXTURE + "\n    def extra(self):\n        return self.sudo().unlink()\n",
                 encoding="utf-8",
