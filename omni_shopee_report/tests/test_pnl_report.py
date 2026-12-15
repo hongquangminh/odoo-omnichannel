@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,invalid-name,import-error,no-name-in-module,missing-function-docstring
 """Profit and loss report: AC-FIN-01 (revenue and fees), AC-FIN-02 (returns), AC-FIN-03 (COGS), access, volume."""
 from datetime import datetime, time, timedelta
+from unittest.mock import patch
 
 from lxml.etree import fromstring
 
@@ -288,6 +289,43 @@ class TestPnlCogs(PnlCase):
 @tagged('post_install', '-at_install')
 class TestPnlWallet(PnlCase):
     """AC-FIN-02: wallet money enters once, and the lines that duplicate the escrow stay out."""
+
+    def test_wallet_dirty_dates_follow_move_company(self):
+        companies = self.company | self.company_b
+        account = self.env['account.account'].create({
+            'name': 'Shared clearing', 'account_type': 'asset_current', 'company_ids': [Command.set(companies.ids)],
+            'code_mapping_ids': [Command.create({'company_id': company.id, 'code': 'PNLSHARED'})
+                                 for company in companies],
+        })
+        self.wallet.default_account_id = account
+        foreign_journal = self.env['account.journal'].with_company(self.company_b).create({
+            'name': 'Other wallet', 'code': 'PNLB', 'type': 'bank', 'default_account_id': account.id,
+        })
+        journals = self.wallet | foreign_journal
+        (journals.inbound_payment_method_line_ids | journals.outbound_payment_method_line_ids).write(
+            {'payment_account_id': account.id})
+        self.enable_sync()
+        # The second store only needs to participate in dirty-date marking.
+        with patch.object(type(self.foreign_store), '_shopee_wallet_enable_errors', return_value=[]):
+            self.foreign_store.write({
+                'shopee_wallet_journal_id': foreign_journal.id, 'shopee_wallet_sync_enabled': True,
+            })
+        posted_date = self.shopee_store.shopee_wallet_start_date
+        new_date = posted_date + timedelta(days=1)
+        move = self.env['account.move'].with_company(self.company).create({
+            'journal_id': self.wallet.id, 'date': posted_date,
+            'line_ids': [Command.create({'account_id': account.id, 'debit': 1}),
+                         Command.create({'account_id': self.adjust.id, 'credit': 1})],
+        })
+        move.action_post()
+        move.with_context(skip_readonly_check=True).write({'date': new_date})
+
+        marks = self.env['omni.shopee.wallet.dirty.date'].sudo().search([
+            ('store_id', 'in', (self.shopee_store | self.foreign_store).ids),
+        ])
+        self.assertCountEqual([(mark.store_id, mark.date) for mark in marks], [
+            (self.shopee_store, posted_date), (self.shopee_store, posted_date), (self.shopee_store, new_date),
+        ])
 
     def test_fsf_and_compensation_reach_the_order(self):
         order, _escrow = self.settle_escrow(SETTLED_SN)

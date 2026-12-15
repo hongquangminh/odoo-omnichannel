@@ -115,6 +115,28 @@ class TestEscrowTryPost(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'to_review')
         self.assertIn('currency', escrow.review_reason)
 
+    def test_foreign_currency_credit_note_blocks_settlement(self):
+        order_sn = 'TEST-CREDIT-CURRENCY'
+        order = self.make_order(order_sn, 100)
+        invoice = self.invoice(order)
+        refund_currency = self.vnd if invoice.currency_id != self.vnd else self.env.ref('base.USD')
+        refund_currency.active = True
+        refund = invoice._reverse_moves(default_values_list=[{
+            'currency_id': refund_currency.id, 'invoice_date': invoice.invoice_date,
+        }])
+        refund.invoice_line_ids.write({'price_unit': 25, 'sale_line_ids': [(6, 0, order.order_line.ids)]})
+        refund.action_post()
+        self.assertEqual(refund.currency_id, refund_currency)
+        self.assertEqual(refund.amount_residual, 25)
+
+        detail = {'order_sn': order_sn, 'order_income': {'escrow_amount': 75, 'escrow_amount_after_adjustment': 75}}
+        with self._post_stub() as post:
+            escrow = self.sync(order_sn, detail=detail)
+        post.assert_not_called()
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertIn('currency', escrow.review_reason)
+        self.assertEqual(escrow.receivable_at_check, 0)
+
     def test_to_review_not_picked_by_try_post(self):
         self.make_order(SN, 1)
         escrow = self.sync(SN, released=False)

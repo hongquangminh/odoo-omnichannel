@@ -67,6 +67,26 @@ class TestInvoiceImport(ShopeeInvoiceCase):
         self.assertIn('DEMO SELLER', invoice.signer_subject)
         self.assertTrue(invoice.signing_time)
 
+    def test_settled_invoice_source_files_are_private_and_immutable(self):
+        model = self.env['omni.shopee.fee.invoice'].with_user(self.accountant).with_context(
+            default_public=True, default_access_token='synthetic')
+        invoice = model._import_xml(self._xml(), 'invoice.xml', b'%PDF-1.4 demo', 'invoice.pdf')
+        invoice._sudo_internal().write({'state': 'settled'})
+        outsider = self._accountant_b()
+        for attachment in invoice.xml_attachment_id | invoice.pdf_attachment_id:
+            with self.subTest(file=attachment.name):
+                self.assertFalse(attachment.public)
+                self.assertFalse(attachment.sudo().access_token)
+                self.assertTrue(attachment.with_user(self.accountant).read(['raw'])[0]['raw'])
+                foreign = attachment.with_user(outsider).with_context(allowed_company_ids=outsider.company_ids.ids)
+                with self.assertRaises(AccessError):
+                    foreign.read(['raw'])
+                with self.assertRaises(UserError):
+                    attachment.with_user(self.manager).write({'raw': b'changed'})
+                with self.assertRaises(UserError):
+                    attachment.sudo().unlink()
+                self.assertTrue(attachment.exists())
+
     def test_shop_not_found_needs_a_manual_choice(self):
         with self.assertRaises(UserError):
             self._import(shop_id='12345')

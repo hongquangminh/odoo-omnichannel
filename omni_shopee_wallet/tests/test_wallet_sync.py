@@ -12,7 +12,7 @@ from odoo.tools import mute_logger
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
-from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, T_ESCROW_ADD, T_FSF
+from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF
 from ..wallet_normalizer import normalize_wallet_tx
 from .common import WalletSyncCase
 
@@ -263,23 +263,22 @@ class TestWalletSync(WalletSyncCase):
                 self.assertTrue(self.shopee_store._shopee_wallet_sync())
         self.assertEqual(len(self.ledger()), 6)
 
-    def test_a_reduced_slice_is_kept_for_the_following_slices(self):
-        from ..models.omni_store_wallet_sync import WalletListingIncomplete  # pylint: disable=import-outside-toplevel
-        items = self.chain(1000, [(day * 86400 + 10, T_FSF, -1) for day in range(6)])
-        Model = type(self.shopee_store)
-        original = Model._shopee_wallet_list_window
+    def test_slice_size_recovers_after_a_dense_window(self):
+        start = self.start_ts - PRE_START_SECONDS
+        now = start + 3 * DAY
         attempts = []
 
-        def window(rec, time_from, time_to):
-            attempts.append(time_to - time_from)
-            if time_to - time_from > 3 * DAY:  # Shopee cannot list a window longer than 3 days in one go
-                raise WalletListingIncomplete('too many pages')
-            return original(rec, time_from, time_to)
+        def pages(time_from, time_to, _page_no):
+            width = time_to - time_from
+            attempts.append(width)
+            return {'transaction_list': [], 'more': time_from == start and width > DAY // 4}
 
-        with patch.object(Model, '_shopee_wallet_list_window', window), self.serve(items):
+        with patch.multiple(shopee_const, WALLET_LIST_MAX_WINDOW_DAYS=1, WALLET_LIST_MIN_SLICE_SECONDS=DAY // 4,
+                            WALLET_LIST_MAX_PAGES=1), self.mock_wallet(pages), \
+                patch(CLOCK, SimpleNamespace(time=lambda: now)):
             self.assertTrue(self.shopee_store._shopee_wallet_sync())
-        self.assertEqual(len(self.ledger()), 6)
-        self.assertEqual(attempts.count(shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * DAY), 1)
+        self.assertEqual(attempts, [DAY, DAY // 2, DAY // 4, DAY // 2, DAY, DAY, DAY // 4])
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(now))
 
     def test_a_slice_too_dense_at_one_hour_stops_and_alerts_once(self):
         self.set_alert_user()

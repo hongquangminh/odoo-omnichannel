@@ -5,8 +5,10 @@
 
 from datetime import datetime, timezone
 
+import psycopg2
+
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
 
 from ..const import WALLET_CURRENCY
 from ..wallet_normalizer import sequence_key
@@ -60,9 +62,19 @@ class OmniStoreWallet(models.Model):
         self._shopee_wallet_settings()
         # The cursor row is internal state: users never write it, so it is created and found after the company check.
         state_model = self.env['omni.shopee.wallet.sync.state'].sudo()
-        state = state_model.search([('store_id', '=', self.id)], limit=1)
+        domain = [('store_id', '=', self.id)]
+        state = state_model.search(domain, limit=1)
         if not state:
-            state = state_model.create({'store_id': self.id})
+            try:
+                with self.env.cr.savepoint():
+                    state = state_model.create({'store_id': self.id})
+            except psycopg2.errors.UniqueViolation as ex:
+                if ex.diag.constraint_name != f'{state_model._table}_store_unique':
+                    raise
+                state = state_model.search(domain, limit=1)
+                if not state:
+                    # Under REPEATABLE READ the winner may only be visible in a new transaction.
+                    raise ConcurrencyError('Wallet sync state was created concurrently') from ex
         return state.with_env(self.env)
 
     def _shopee_wallet_start_utc(self):

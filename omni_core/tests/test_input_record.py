@@ -102,6 +102,24 @@ class TestOmniInputRecord(OmniCase):
         ])
         self.assertEqual(jobs_after, 1)
 
+    def test_process_skips_terminal_records_in_batch(self):
+        """Only the draft input gets a job when processing a mixed batch."""
+        partner = self.env['res.partner'].create({'name': 'Process batch partner'})
+        order = self.env['sale.order'].create({'partner_id': partner.id, 'company_id': self.company.id})
+        done, skipped, draft = self.env['omni.input.record'].with_context(default_store_id=self.store.id).create([
+            {'name': 'BATCH-DONE', 'order_id': order.id},
+            {'name': 'BATCH-SKIPPED', 'skipped': True},
+            {'name': 'BATCH-DRAFT'},
+        ])
+
+        self.assertFalse(done.process())
+        self.assertFalse(skipped.process())
+        jobs = (done | skipped | draft).process()
+
+        self.assertEqual(jobs.uuid, draft.job_uuid)
+        self.assertEqual((done.state, skipped.state, draft.state), ('done', 'skipped', 'pending'))
+        self.assertFalse((done | skipped).filtered('job_uuid'))
+
     def test_03_failed_job_reflects_in_record_state_and_last_error(self):
         """A failed queue.job sets record state to failed and exposes exc_message."""
         record = self.store._omni_create_input_record({"id": "ORD_03", "data": {}})
@@ -216,10 +234,9 @@ class TestOmniInputRecord(OmniCase):
             self.assertEqual(replay_res, first_order)
             self.assertEqual(self.env["sale.order"].search_count([]), so_count_start + 1)
 
-            # 3. Action retry enqueues a second job and runs it
+            # 3. Action retry skips already-done records without enqueueing another job
             retry_job = record.action_retry()
-            self.assertTrue(retry_job)
-            self.perform_jobs(method_name="_omni_create_order_from_input")
+            self.assertFalse(retry_job)
             self.assertEqual(record.order_id, first_order)
             self.assertEqual(self.env["sale.order"].search_count([]), so_count_start + 1)
 

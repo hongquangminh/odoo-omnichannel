@@ -199,6 +199,18 @@ class TestWalletBalance(ShopeeWalletCase):
         check = self.check(OCT2)
         self.assertEqual((check.status, check.orphan_payment_count), ('mismatch', 1))
 
+    def test_orphan_action_excludes_orders_with_wallet_lines_without_an_orm_scan(self):
+        self.init_opening(0)
+        _order, orphan = self.settle_escrow(self.sn)
+        check = self.check(OCT2).with_user(self.accountant)
+        with patch.object(type(orphan), 'search', side_effect=AssertionError('Escrow ORM scan')):
+            self.assertEqual(check.action_open_orphans()['domain'], [('id', 'in', orphan.ids)])
+        self.make_tx(T_ESCROW_ADD, 1, order_sn=self.sn)
+        self.assertEqual(check.action_open_orphans()['domain'], [('id', 'in', [])])
+        foreign = check.with_user(self.accountant_b).with_context(allowed_company_ids=self.company_b.ids)
+        with self.assertRaises(AccessError):
+            foreign.action_open_orphans()
+
     def test_timing_warning(self):
         self.settle_escrow(self.sn)                              # payment 2 October
         tx = self.make_tx(T_ESCROW_ADD, 267123, ts=1790916131 + 4 * 86400, order_sn=self.sn)    # 6 October

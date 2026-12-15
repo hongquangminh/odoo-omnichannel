@@ -2,6 +2,8 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access
 """Tests for itemised billing and escrow reconciliation."""
 
+from unittest.mock import patch
+
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 
@@ -123,9 +125,14 @@ class TestInvoiceExpected(ShopeeInvoiceCase):
 
     def test_loading_the_list_computes_the_reconciliation(self):
         fee = self.make_fee('commission', 1080000)
-        invoice = self.make_invoice(rows=self.rows_of(fee))
+        invoice_model = type(self.env['omni.shopee.fee.invoice'])
+        with patch.object(invoice_model, '_candidate_lines', autospec=True,
+                          side_effect=invoice_model._candidate_lines) as candidates:
+            invoice = self.make_invoice(rows=self.rows_of(fee))
+        candidates.assert_called_once()
         self.assertEqual(invoice.item_ids.status, 'match')
         self.assertEqual(invoice.expected_total, 1080000)
+        self.assertEqual(invoice.diagnostics_data['balance_table']['candidates'], [1, 1080000])
 
     def test_diagnostics_explain_the_missing_items(self):
         self.shopee_store.shopee_escrow_start_date = '2026-09-10'

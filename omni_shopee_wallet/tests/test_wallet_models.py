@@ -5,13 +5,13 @@
 import calendar
 import warnings
 from datetime import date, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import psycopg2.errors
 from psycopg2 import IntegrityError
 
 from odoo import fields
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, ConcurrencyError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
@@ -76,6 +76,19 @@ class TestWalletModels(WalletLedgerCase):
     def test_one_sync_state_per_integration(self):
         self.assertEqual(self.shopee_store._shopee_wallet_state(), self.shopee_store._shopee_wallet_state())
         self.assertTrue(self.wallet_state._lock())
+
+    @mute_logger('odoo.sql_db')
+    def test_sync_state_creation_recovers_after_a_duplicate_insert(self):
+        state = self.wallet_state
+        empty = state.browse()
+        # Miss the first lookup so create hits the real unique constraint.
+        with patch.object(type(state), 'search', wraps=state.sudo().search, side_effect=[empty, DEFAULT]):
+            self.assertEqual(self.wallet_state, state)
+        # A repeatable-read snapshot can still miss the winner after the savepoint rolls back.
+        with patch.object(type(state), 'search', side_effect=[empty, empty]):
+            with self.assertRaises(ConcurrencyError):
+                self.shopee_store._shopee_wallet_state()
+        self.assertEqual(self.wallet_state, state)
 
     def test_type_account_falls_back_to_clearing(self):
         self.assertEqual(self.shopee_store._shopee_wallet_type_account(T_FSF), self.clearing)
