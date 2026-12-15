@@ -539,8 +539,11 @@ class OmniStore(models.Model):
         return 'cancelled'
 
     def _reset_channel_account_authorization(self):
-        result = super()._reset_channel_account_authorization()
         stores = self.filtered(lambda store: store.channel == 'shopee')
+        # Use the refresh lock and hold it until the credential change and token reset commit together.
+        for store_id in sorted(stores.ids):
+            self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
+        result = super()._reset_channel_account_authorization()
         if stores:
             tokens = self.env['omni.shopee.token'].sudo().search([('store_id', 'in', stores.ids)])
             tokens.write(dict.fromkeys(('access_token', 'refresh_token', 'token_expire_datetime'), False))

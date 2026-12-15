@@ -52,8 +52,8 @@ class ShopeeFeeInvoice(models.Model):
     variance_total = fields.Monetary(string='Variance (V = G + R − D)')
     settle_job_uuid = fields.Char(copy=False)
     settle_error = fields.Text(copy=False)
-    xml_attachment_id = fields.Many2one('ir.attachment', ondelete='set null', copy=False)
-    pdf_attachment_id = fields.Many2one('ir.attachment', ondelete='set null', copy=False)
+    xml_attachment_id = fields.Many2one('ir.attachment', ondelete='set null', index=True, copy=False)
+    pdf_attachment_id = fields.Many2one('ir.attachment', ondelete='set null', index=True, copy=False)
     signing_time = fields.Datetime()
     signer_subject = fields.Char(string='Certificate Subject')
     confirmed_resolution = fields.Selection(

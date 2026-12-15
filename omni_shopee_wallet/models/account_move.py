@@ -23,18 +23,22 @@ class AccountMove(models.Model):
         if not self:
             return
         # sudo: stores and journals are not readable by accounting users; only account ids are read.
-        stores = self.env['omni.store'].sudo().search([('shopee_wallet_sync_enabled', '=', True)])
+        stores = self.env['omni.store'].sudo().search([
+            ('shopee_wallet_sync_enabled', '=', True),
+            ('company_id', 'in', self.company_id.ids),
+        ])
         by_account = defaultdict(list)
         for store in stores:
             account = store.shopee_wallet_journal_id.default_account_id
             if account:
-                by_account[account.id].append(store.id)
+                by_account[store.company_id.id, account.id].append(store.id)
         if not by_account:
             return
         vals = []
         for move in self:
-            for account_id in set(move.line_ids.account_id.ids) & set(by_account):
-                vals += [{'store_id': store_id, 'date': move.date} for store_id in by_account[account_id]]
+            for account_id in set(move.line_ids.account_id.ids):
+                store_ids = by_account.get((move.company_id.id, account_id), ())
+                vals += [{'store_id': store_id, 'date': move.date} for store_id in store_ids]
         if vals:
             # sudo: insert-only worklist nobody writes by hand.
             self.env['omni.shopee.wallet.dirty.date'].sudo().create(vals)

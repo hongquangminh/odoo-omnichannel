@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 from odoo import api, fields, models
+from odoo.tools import SQL
 
 from ..const import BALANCE_STATUSES, ESCROW_TYPES
 
@@ -158,16 +159,21 @@ class OmniShopeeWalletBalanceCheck(models.Model):
     def action_open_orphans(self):
         """Escrow payments up to this day whose order has no wallet line in the ledger."""
         self.ensure_one()
+        self.check_access('read')
         start = self.store_id._shopee_wallet_settings()['start_date']
-        escrows = self.env['omni.shopee.escrow'].search([
+        escrow_model = self.env['omni.shopee.escrow']
+        tx_model = self.env['omni.shopee.wallet.transaction']
+        # Compose both searches so their ACLs and record rules apply to the anti-join.
+        escrows = escrow_model._search([
             ('store_id', '=', self.store_id.id), ('state', '=', 'posted'),
-            ('payment_id.date', '>=', start), ('payment_id.date', '<=', self.date)])
-        known = set(self.env['omni.shopee.wallet.transaction'].search([
-            ('store_id', '=', self.store_id.id), ('order_sn', 'in', escrows.mapped('order_sn')),
-            ('transaction_type', 'in', ESCROW_TYPES)]).mapped('order_sn'))
-        orphans = escrows.filtered(lambda escrow: escrow.order_sn not in known)
+            ('payment_id.date', '>=', start), ('payment_id.date', '<=', self.date)], order=escrow_model._order)
+        wallet_lines = tx_model._search([
+            ('store_id', '=', self.store_id.id), ('transaction_type', 'in', ESCROW_TYPES)])
+        wallet_lines.add_where(SQL('%s = %s', wallet_lines.table.order_sn, escrows.table.order_sn))
+        escrows.add_where(SQL('NOT EXISTS %s', wallet_lines.subselect(SQL('1'))))
+        orphan_ids = [escrow_id for escrow_id, in self.env.execute_query(escrows.select())]
         return {'type': 'ir.actions.act_window', 'name': self.env._('Payments without wallet transaction'),
-                'res_model': 'omni.shopee.escrow', 'view_mode': 'list,form', 'domain': [('id', 'in', orphans.ids)]}
+                'res_model': 'omni.shopee.escrow', 'view_mode': 'list,form', 'domain': [('id', 'in', orphan_ids)]}
 
     @api.model
     def _recompute(self, store, date_from, date_to):  # pylint: disable=too-many-locals

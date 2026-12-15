@@ -2,6 +2,9 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
 
+from unittest import TestCase
+from unittest.mock import patch
+
 from odoo.exceptions import AccessError, UserError
 
 from .common import ShopeePaymentCase
@@ -101,6 +104,22 @@ class TestEscrowCancel(ShopeePaymentCase):
             escrow.with_user(self.accountant).action_reopen()
         escrow.with_user(self.manager).action_reopen()
         self.assertEqual(escrow.state, 'ready')
+
+    def test_mark_manual_rechecks_state_under_lock(self):
+        escrow = self.sync('TEST-MANUAL-RACE', detail={
+            'order_sn': 'TEST-MANUAL-RACE', 'order_income': {'escrow_amount': 10},
+        }, released=False)
+        lock_row = type(escrow)._lock_row
+
+        def finish_settlement(record):
+            lock_row(record)
+            record._write_posted_settlement({})
+
+        with patch.object(type(escrow), '_lock_row', autospec=True, side_effect=finish_settlement):
+            with TestCase.assertRaises(self, UserError):
+                escrow.action_mark_manual('Handled externally')
+        self.assertEqual(escrow.state, 'posted')
+        self.assertFalse(escrow.skip_reason)
 
     def test_reason_wizard_cancel(self):
         _order, _invoice, escrow = self._posted()

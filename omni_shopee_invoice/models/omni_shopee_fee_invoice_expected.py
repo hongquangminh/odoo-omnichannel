@@ -165,15 +165,15 @@ class ShopeeFeeInvoiceExpected(models.Model):
             'line_ids': line_commands,
         })
         self._store_item_results(figures['by_pair'])
-        self._store_diagnostics()
+        self._store_diagnostics(figures['lines'])
 
-    def _store_diagnostics(self):
+    def _store_diagnostics(self, candidates):
         self.ensure_one()
         if not self.items_digest:
             return
         # Persist protected results on the invoice after its accounting and company checks.
         self._sudo_internal().write({
-            'diagnostics_data': _json_safe(self._diagnostics()),
+            'diagnostics_data': _json_safe(self._diagnostics(candidates)),
             'diagnostics_key': self._diagnostics_input_key(),
         })
 
@@ -248,7 +248,7 @@ class ShopeeFeeInvoiceExpected(models.Model):
         return (integration._shopee_day_start_utc(self.period_from),
                 integration._shopee_day_start_utc(self.period_to + timedelta(days=1)))
 
-    def _diagnostics(self):  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    def _diagnostics(self, candidates=None):  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
         """Why Odoo's number differs from the list. Information only: nothing here changes an amount."""
         self.ensure_one()
         integration = self.store_id
@@ -311,7 +311,7 @@ class ShopeeFeeInvoiceExpected(models.Model):
         # (d) fee lines on the books, released in the period, of the invoice's types, not in the list
         listed = {(item['order_sn'], item['fee_type']) for item in item_model.search_read(
             [('invoice_id', '=', self.id)], ['order_sn', 'fee_type'])}
-        candidates = self._candidate_lines()
+        candidates = self._candidate_lines() if candidates is None else candidates
         not_in_list = (0, 0.0)
         bounds = self._period_bounds_utc()
         if bounds:

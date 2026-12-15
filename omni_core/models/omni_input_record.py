@@ -141,26 +141,21 @@ class OmniInputRecord(models.Model):
         return {}
 
     def process(self):
-        """Enqueue order creation for this input record if not already pending."""
-        self.ensure_one()
+        """Enqueue order creation for inputs that still need processing."""
         if self.env.context.get("omni_skip_create_order"):
             return False
-        if self.state == "pending":
-            return False
-
-        delayable = self.store_id.with_company(self.store_id.company_id).with_delay(
-            channel=f"root.{self.store_id.channel}",
-            identity_key=f"omni-create-order-{self.id}",
-        )
-        job = delayable._omni_create_order_from_input(self)
-        self._omni_link_job(job)
-        return job.db_record() if hasattr(job, "db_record") else job
+        jobs = self.env["queue.job"]
+        for record in self.filtered(lambda item: item.state not in ("pending", "done", "skipped")):
+            store = record.store_id
+            delayable = store.with_company(store.company_id).with_delay(
+                channel=f"root.{store.channel}",
+                identity_key=f"omni-create-order-{record.id}",
+            )
+            job = delayable._omni_create_order_from_input(record)
+            record._omni_link_job(job)
+            jobs |= job.db_record() if hasattr(job, "db_record") else job
+        return jobs or False
 
     def action_retry(self):
         """Action or button to retry processing."""
-        jobs = self.env["queue.job"]
-        for record in self:
-            res = record.process()
-            if res:
-                jobs |= res
-        return jobs or False
+        return self.process()

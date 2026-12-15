@@ -164,7 +164,10 @@ class ShopeeFeeInvoiceImport(models.Model):
     def _attach_import_files(self, invoice, xml_bytes, xml_name, pdf_bytes, pdf_name):
         # These immutable attachments belong to the invoice just created after the accounting and company checks.
         attachments = self._internal(self.env['ir.attachment'])
-        target = {'res_model': self._name, 'res_id': invoice.id, 'company_id': invoice.company_id.id}
+        target = {
+            'res_model': self._name, 'res_id': invoice.id, 'company_id': invoice.company_id.id,
+            'res_field': False, 'type': 'binary', 'url': False, 'public': False, 'access_token': False,
+        }
         values = {'xml_attachment_id': attachments.create(dict(
             target, name=xml_name or f'{invoice.name}.xml', raw=xml_bytes, mimetype='application/xml')).id}
         if pdf_bytes:

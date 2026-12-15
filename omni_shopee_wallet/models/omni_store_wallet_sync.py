@@ -74,6 +74,7 @@ class OmniStoreWalletSync(models.Model):
             window_from = max(start_ts, _ts(state.last_create_time) - OVERLAP_SECONDS)
         now = int(time.time())
         step = shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * 86400
+        max_step = step
         slice_from = window_from
         while slice_from < now:
             slice_to = min(slice_from + step, now)
@@ -96,6 +97,7 @@ class OmniStoreWalletSync(models.Model):
             if not self._shopee_wallet_store_slice(state, items, start_ts, slice_to):
                 return False
             slice_from = slice_to
+            step = min(step * 2, max_step)
         alerts = self.env['omni.shopee.wallet.alert']
         feedback = self.env._('The wallet sync read up to now.')
         alerts._resolve(state, ALERT_STALLED, feedback)

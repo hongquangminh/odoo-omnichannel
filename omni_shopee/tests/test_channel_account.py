@@ -13,6 +13,8 @@ from odoo import fields, modules
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user
 
+from .. import const
+
 
 class TestChannelAccount(TransactionCase):
     """Regression checks for accounts and the existing store/token models."""
@@ -146,6 +148,19 @@ class TestChannelAccount(TransactionCase):
         legacy_token._write_tokens({'access_token': 'existing-legacy-token'})
         legacy_account.write({'partner_id': False})
         self.assertEqual(legacy_token.access_token, 'existing-legacy-token')
+
+    def test_reset_holds_token_refresh_lock_until_transaction_ends(self):
+        account = self._account()
+        store = self._store(channel_account_id=account.id)
+
+        account.partner_id = 'replacement-app'
+
+        self.cr.execute("""
+            SELECT 1 FROM pg_locks
+            WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND granted
+              AND classid = %s AND objid = %s AND objsubid = 2
+        """, (const.TOKEN_LOCK_NAMESPACE, store.id))
+        self.assertTrue(self.cr.fetchone())
 
     def test_credential_precedence_and_archive_guard(self):
         """AC-14/21/25: linked getters, legacy fallback, and fail-closed archive."""
