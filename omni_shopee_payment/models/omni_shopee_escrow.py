@@ -640,12 +640,12 @@ class ShopeeEscrow(models.Model):
                 escrow.write({'post_release_return': True})
             elif not late and escrow.post_release_return:
                 escrow.write({'post_release_return': False})
-                # Close existing system alert activities regardless of original assignee.
+                # sudo: bypass mail.activity record rules to close system alerts regardless of assignee.
                 activities.sudo().action_feedback(feedback=self.env._(
                     'The credit note for the return after settlement is closed.'))
                 continue
             if late and not activities:
-                # Schedule system alert activity for the configured accounting user.
+                # sudo: bypass mail.activity ACL to schedule system alert for the configured accounting user.
                 escrow.sudo().activity_schedule(
                     'mail.mail_activity_data_todo',
                     summary=summary,

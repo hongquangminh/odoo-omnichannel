@@ -242,6 +242,7 @@ class ShopeeWebhook(WebhookBaseController):
 
     def _accept_event(self, store, code, data):
         """Acknowledge only after handing the event to the selected durable path."""
+        # sudo: public webhook endpoint requires system privilege to access webhook inbox.
         inbox = request.env['omni.shopee.webhook.inbox'].sudo()
         if inbox._enabled():
             try:
