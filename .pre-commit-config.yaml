@@ -28,6 +28,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: orm-loop-search-ratchet
+        name: Check loop ORM query baseline
+        entry: python3 .github/scripts/check_orm_loop_search.py --baseline .garden/baseline.json
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: unexplained-sudo-ratchet
         name: Check unexplained .sudo() baseline
         entry: python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json

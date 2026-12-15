@@ -113,6 +113,13 @@ jobs:
           python3 .github/scripts/test_check_lint_suppressions.py
           python3 .github/scripts/check_lint_suppressions.py
 
+      - name: Check garden AST guardrails
+        run: |
+          python3 .github/scripts/test_check_orm_loop_search.py
+          python3 .github/scripts/check_orm_loop_search.py --baseline .garden/baseline.json
+          python3 .github/scripts/test_check_sudo_explained.py
+          python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json
+
       - name: Install lint dependencies
         run: pip3 install --break-system-packages flake8==7.5.0 pylint==4.0.10 pylint-odoo==10.0.12
 
