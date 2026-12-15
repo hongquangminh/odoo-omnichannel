@@ -184,11 +184,12 @@ class TestReturnFoundation(ReturnCase):
         self.make_return(origin, {origin.order_line: 2}, confirm=True)
         execute, locked = self.env.cr.execute, []
 
-        def wrapped(query, params=None, *args, **kwargs):
+        def wrapped(query, *args, **kwargs):
+            params = args[0] if args else kwargs.get("params")
             text = query if isinstance(query, str) else str(query)
             if "FROM sale_order_line" in text and "FOR UPDATE" in text:
                 locked.append(params)
-            return execute(query, params, *args, **kwargs)
+            return execute(query, *args, **kwargs)
 
         with patch.object(self.env.cr, "execute", wrapped):
             with self.assertRaises(ValidationError), self.env.cr.savepoint():

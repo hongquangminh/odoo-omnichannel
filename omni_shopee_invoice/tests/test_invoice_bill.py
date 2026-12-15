@@ -263,9 +263,9 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         self.assertIn('Service Fee', invoice.bill_problems)
 
     def test_bill_actions_lock_invoice_rows_in_id_order(self):
-        Invoice = self.env['omni.shopee.fee.invoice']
+        invoice_model = self.env['omni.shopee.fee.invoice']
         locked = []
-        real = type(Invoice)._lock_invoice_row
+        real = type(invoice_model)._lock_invoice_row
 
         def spy(record):
             locked.append(record.id)
@@ -273,18 +273,18 @@ class TestInvoiceBill(ShopeeInvoiceCase):
 
         first = self.make_invoice(number='1000101')
         second = self.make_invoice(number='1000102', month='10/2026')
-        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
             (second | first).with_user(self.accountant).action_create_bill()
         self.assertEqual(locked, [first.id, second.id])
         locked.clear()
-        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
             (second | first).with_user(self.manager).action_cancel_bill()
         self.assertEqual(locked, [first.id, second.id])
         (second | first).with_user(self.accountant).action_create_bill()
         self._post(first)
         self._post(second)
         locked.clear()
-        with patch.object(type(Invoice), '_lock_invoice_row', spy):
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
             (second | first).with_user(self.manager).action_detach_bill()
         self.assertEqual(locked, [first.id, second.id])
 

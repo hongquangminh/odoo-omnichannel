@@ -957,18 +957,8 @@ class TestOmniOrderBuilder(OmniCase):
             "ref": "ORD_PERF_CORE_01",
             "amount_total": 200.0,
             "lines": [
-                {
-                    "id": "l_perf_1",
-                    "sku": "SKU-PROD-1",
-                    "qty": 1.0,
-                    "price_unit": 100.0,
-                },
-                {
-                    "id": "l_perf_2",
-                    "sku": "SKU-PROD-2",
-                    "qty": 1.0,
-                    "price_unit": 100.0,
-                },
+                {"id": "l_perf_1", "sku": "SKU-PROD-1", "qty": 1.0, "price_unit": 100.0},
+                {"id": "l_perf_2", "sku": "SKU-PROD-2", "qty": 1.0, "price_unit": 100.0},
             ],
         }
         self.fake_adapter.orders = [contract]

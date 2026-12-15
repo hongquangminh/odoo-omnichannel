@@ -24,7 +24,7 @@ class TestInventoryScale(InventoryDispatchCase):
         inactive = self.create_product("Scale Inactive")
         peer_only = self.create_product("Scale Peer Only")
         self.create_mapping(mapped, store, "SCALE-A")
-        mapped._omni_create_mapping(store, code="SCALE-A2")
+        self.create_mapping(mapped, store, "SCALE-A2")
         self.create_mapping(also_mapped, store, "SCALE-B")
         self.create_mapping(inactive, store, "SCALE-INACTIVE")
         self.create_mapping(peer_only, peer, "SCALE-PEER")
@@ -32,7 +32,7 @@ class TestInventoryScale(InventoryDispatchCase):
         requested_at = self.clock.now
         store.write({"inventory_full_sync_requested_at": requested_at})
 
-        self.env["omni.store"]._omni_inventory_queue_full_syncs(store)
+        self.queue_full_syncs(store)
         self.env["omni.inventory.queue"].invalidate_model()
         store.invalidate_recordset(["inventory_full_sync_requested_at"])
 
@@ -60,8 +60,8 @@ class TestInventoryScale(InventoryDispatchCase):
             "location_ids": [Command.set(loc_b.ids)],
         })
         storable = self.create_product("Scale Storable")
-        storable._omni_create_mapping(store, code="SCALE-Q1")
-        storable._omni_create_mapping(store, code="SCALE-Q2")
+        self.create_mapping(storable, store, "SCALE-Q1")
+        self.create_mapping(storable, store, "SCALE-Q2")
         kit_like = self.create_product("Scale Consumable Kit", is_storable=False)
         self.create_mapping(kit_like, store, "SCALE-KIT")
         self.set_qty(storable, 7, location=self.stock_location)
@@ -69,7 +69,7 @@ class TestInventoryScale(InventoryDispatchCase):
 
         storable_row = self.add_queue_row(store, storable)
         kit_row = self.add_queue_row(store, kit_like, bom_changed=True)
-        data, rows_by_code, revisions = store._omni_inventory_payload(storable_row | kit_row)
+        data, rows_by_code, revisions = self.inventory_payload(store, storable_row | kit_row)
 
         self.assertEqual(
             {item["external_location_id"]: item["qty"] for item in data["SCALE-Q1"]},

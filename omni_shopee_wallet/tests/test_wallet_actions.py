@@ -63,14 +63,16 @@ class TestZWalletActions(WalletSyncCase):
         self.assertEqual(tx.state, 'matched')
 
     def test_bulk_retry_handles_business_errors_per_record(self):
-        sn = self.escrow_alias(267123)
-        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        sn_first = self.escrow_alias(267123)
+        sn_second = self.escrow_alias(84333)
+        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn_first)
         first._to_review('no_escrow', 'test')
         failing = self.make_tx(T_ESCROW_ADD, 1, order_sn='990101BULKFAIL')
         failing._to_review('config', 'test')
-        second = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        second = self.make_tx(T_ESCROW_ADD, 84333, order_sn=sn_second)
         second._to_review('no_escrow', 'test')
-        self.settle_escrow(sn)
+        self.settle_escrow(sn_first)
+        self.settle_escrow(sn_second)
         tx_model = type(self.Tx)
         original = tx_model._dispatch
 

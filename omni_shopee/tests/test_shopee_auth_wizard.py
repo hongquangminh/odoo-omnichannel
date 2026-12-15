@@ -166,9 +166,9 @@ class TestIntegrationAuthShopee(TransactionCase):
         wizard = self.env['omni.shopee.paste.token'].with_user(manager_a).create({
             'store_id': self.store.id, 'shopee_shop_id': '11', 'access_token': 'plaintext-secret-token',
         })
-        Paste = self.env['omni.shopee.paste.token']
-        self.assertEqual(Paste.with_user(manager_a).search([('id', '=', wizard.id)]), wizard)
-        self.assertFalse(Paste.with_user(manager_b).search_read([('id', '=', wizard.id)], ['access_token']))
+        paste_model = self.env['omni.shopee.paste.token']
+        self.assertEqual(paste_model.with_user(manager_a).search([('id', '=', wizard.id)]), wizard)
+        self.assertFalse(paste_model.with_user(manager_b).search_read([('id', '=', wizard.id)], ['access_token']))
         with self.assertRaises(AccessError):
             wizard.with_user(manager_b).read(['access_token'])
 
