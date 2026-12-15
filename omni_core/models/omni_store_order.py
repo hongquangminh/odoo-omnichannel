@@ -347,7 +347,7 @@ class OmniStore(models.Model):
         order_vals = store._omni_prepare_order_vals(data)
         order_model = store.env["sale.order"]
         assignment = {}
-        if store.env.uid == store.env.ref("omni_core.user_omni_sync").id:
+        if store._omni_is_sync_bot():
             # Salespeople can only create their own orders and lines.
             salesperson = order_model.new(order_vals).user_id
             if salesperson and salesperson.id != store.env.uid:
@@ -411,9 +411,6 @@ class OmniStore(models.Model):
                 if diff_vals:
                     store.env["sale.order.line"].create({"order_id": order.id, **diff_vals})
 
-        if assignment:
-            order.write(assignment)
-
         # Hook for post creation customizations
         store._omni_post_create_order(order, data)
 
@@ -426,4 +423,6 @@ class OmniStore(models.Model):
         # In the exact same job transaction: mapping and input record link
         order._omni_create_mapping(store, code=record.name, name=order.name)
         record.order_id = order.id
+        if assignment:
+            order.write(assignment)
         return order

@@ -396,6 +396,45 @@ class TestOmniOrderBuilder(OmniCase):
         mapped_order = self.env["sale.order"]._omni_from_external(self.store, "ORD_CANCEL_01")
         self.assertEqual(mapped_order, order)
 
+    def test_sync_user_assigns_salesperson_after_cancel_and_status(self):
+        """Own-documents salesman ACL: assign store.user_id only after cancel/status/mapping."""
+        salesperson = self.env["res.users"].create({
+            "name": "Store Salesperson",
+            "login": "store_salesperson_omni",
+            "email": "store_salesperson_omni@example.com",
+            "company_id": self.company.id,
+            "company_ids": [Command.set([self.company.id])],
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("sales_team.group_sale_salesman").id,
+            ])],
+        })
+        self.store.user_id = salesperson
+        store = self.store.with_user(self.sync_user)
+        cases = [
+            ("ORD_SYNC_ASSIGN_CANCEL", {"is_cancelled": True, "status": "CANCELLED"}, "cancel"),
+            ("ORD_SYNC_ASSIGN_STATUS", {"is_cancelled": False, "status": "READY_TO_SHIP"}, "draft"),
+        ]
+        for code, extra, expected_state in cases:
+            with self.subTest(code=code):
+                contract = {
+                    "id": code,
+                    "ref": code,
+                    "amount_total": 100.0,
+                    "lines": [{
+                        "id": f"{code}-l1",
+                        "sku": "SKU-PROD-1",
+                        "qty": 1.0,
+                        "price_unit": 100.0,
+                    }],
+                    **extra,
+                }
+                self.fake_adapter.orders = [contract]
+                record = self.store._omni_create_input_record(contract)
+                order = store._omni_create_order_from_input(record.with_user(self.sync_user))
+                self.assertEqual(order.state, expected_state)
+                self.assertEqual(order.user_id, salesperson)
+
     def test_04_missing_product_with_fallback(self):
         """Line with missing product uses fallback product and prefix [ref] name."""
         contract = {
@@ -918,18 +957,8 @@ class TestOmniOrderBuilder(OmniCase):
             "ref": "ORD_PERF_CORE_01",
             "amount_total": 200.0,
             "lines": [
-                {
-                    "id": "l_perf_1",
-                    "sku": "SKU-PROD-1",
-                    "qty": 1.0,
-                    "price_unit": 100.0,
-                },
-                {
-                    "id": "l_perf_2",
-                    "sku": "SKU-PROD-2",
-                    "qty": 1.0,
-                    "price_unit": 100.0,
-                },
+                {"id": "l_perf_1", "sku": "SKU-PROD-1", "qty": 1.0, "price_unit": 100.0},
+                {"id": "l_perf_2", "sku": "SKU-PROD-2", "qty": 1.0, "price_unit": 100.0},
             ],
         }
         self.fake_adapter.orders = [contract]

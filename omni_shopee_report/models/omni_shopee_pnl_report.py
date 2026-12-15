@@ -18,7 +18,7 @@ def _dated_rate(currency, date):
     return SQL("""
         COALESCE(
             (SELECT r.rate FROM res_currency_rate r
-              WHERE r.currency_id = %(currency)s AND r.name < %(date)s
+              WHERE r.currency_id = %(currency)s AND r.name <= %(date)s
                 AND (r.company_id = %(root)s OR r.company_id IS NULL)
               ORDER BY r.company_id NULLS LAST, r.name DESC LIMIT 1),
             (SELECT r.rate FROM res_currency_rate r
@@ -96,11 +96,15 @@ lines AS (
 ),
 return_orders AS (
     SELECT ro.id, ro.omni_return_origin_id AS order_id, ro.company_id, ro.currency_id, ro.date_order,
+           COALESCE(NULLIF(st.shop_tz, ''), 'UTC') AS tz,
            -SUM(rl.price_subtotal) AS amount
       FROM sale_order ro
       JOIN sale_order_line rl ON rl.order_id = ro.id AND rl.display_type IS NULL
+      JOIN sale_order origin ON origin.id = ro.omni_return_origin_id
+      JOIN orders o ON o.order_id = ro.omni_return_origin_id
+      LEFT JOIN omni_store st ON st.id = COALESCE(ro.omni_store_id, origin.omni_store_id)
      WHERE ro.omni_is_return AND ro.state = 'sale'
-     GROUP BY ro.id
+     GROUP BY ro.id, st.shop_tz
 ),
 returns AS (
     SELECT ro.order_id, SUM(%(return_amount)s) AS amount
@@ -112,6 +116,7 @@ returns AS (
 invoices AS (
     SELECT sol.order_id, MIN(am.invoice_date) AS invoice_date
       FROM sale_order_line sol
+      JOIN orders o ON o.order_id = sol.order_id
       JOIN sale_order_line_invoice_rel rel ON rel.order_line_id = sol.id
       JOIN account_move_line aml ON aml.id = rel.invoice_line_id
       JOIN account_move am ON am.id = aml.move_id
@@ -182,7 +187,10 @@ cogs AS (
       FROM stock_move sm
       JOIN sale_order_line sol ON sol.id = sm.sale_line_id
       JOIN sale_order so ON so.id = sol.order_id
+      LEFT JOIN orders o ON o.order_id = so.id
+      LEFT JOIN return_orders ro ON ro.id = so.id
      WHERE sm.state = 'done' AND (sm.is_in OR sm.is_out)
+       AND (o.order_id IS NOT NULL OR ro.id IS NOT NULL)
      GROUP BY 1
 ),
 base AS (
@@ -348,10 +356,12 @@ class OmniShopeePnlReport(models.Model):
             'CREATE VIEW %s AS (%s)', SQL.identifier(self._table),
             SQL(REPORT_QUERY, fsf=T_FSF, adj_center=T_ADJ_CENTER, return_comp=T_RETURN_COMP,
                 offset=WALLET_ROW_OFFSET,
-                order_exchange=_exchange_join(SQL('o.currency_id'), SQL('o.date_order::date')),
+                order_exchange=_exchange_join(SQL('o.currency_id'), SQL(
+                    "(o.date_order AT TIME ZONE 'UTC' AT TIME ZONE o.tz)::date")),
                 list_amount=_company_amount(SQL('l.list_amount')),
                 discount_amount=_company_amount(SQL('l.discount_amount')),
-                return_exchange=_exchange_join(SQL('ro.currency_id'), SQL('ro.date_order::date')),
+                return_exchange=_exchange_join(SQL('ro.currency_id'), SQL(
+                    "(ro.date_order AT TIME ZONE 'UTC' AT TIME ZONE ro.tz)::date")),
                 return_amount=_company_amount(SQL('ro.amount')),
                 fee_exchange=_exchange_join(SQL('e.currency_id'), SQL(
                     "(e.release_time AT TIME ZONE 'UTC' AT TIME ZONE COALESCE(NULLIF(st.shop_tz, ''), 'UTC'))::date")),

@@ -711,6 +711,28 @@ class TestReceiveOrdersRunOverlap(OmniCase):
         self.assertTrue(res)
         self.assertEqual(len(self._get_store_jobs()), 1)
 
+    def test_open_run_does_not_supersede_when_job_in_progress_after_lock(self):
+        """After locking the store, a live receive job must keep the current run."""
+        self.store._omni_receive_orders_start()
+        run1 = self.env["omni.import.run"].search([
+            ("store_id", "=", self.store.id),
+            ("state", "=", "running"),
+        ], limit=1)
+        self.assertTrue(run1)
+        self.assertTrue(self.store._omni_receive_orders_run_in_progress())
+        run2 = self.store._omni_import_open_run()
+        self.assertFalse(run2)
+        run1.invalidate_recordset(["state", "stop_reason"])
+        self.assertEqual(run1.state, "running")
+        self.assertFalse(run1.stop_reason)
+        self.assertEqual(
+            self.env["omni.import.run"].search_count([
+                ("store_id", "=", self.store.id),
+                ("state", "=", "running"),
+            ]),
+            1,
+        )
+
     def test_scheduled_run_skipped_while_the_next_page_waits(self):
         items = [{"id": "P_ITEM_A", "updated_at": "2027-11-14T08:10:00Z"}]
         FakeOmniAdapter.set_pages([(items, "cursor_next")])

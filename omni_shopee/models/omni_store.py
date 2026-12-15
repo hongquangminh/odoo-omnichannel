@@ -655,9 +655,13 @@ class OmniStore(models.Model):
             ], limit=1)
             if input_rec and input_rec.order_id:
                 order = input_rec.order_id
-
-        if not order:
-            return
+            elif self._shopee_tracking_webhook_order_inflight(ordersn, input_rec):
+                raise RetryableJobError(
+                    f'Shopee tracking for {ordersn}: sale order not created yet, retrying.',
+                    seconds=60,
+                )
+            else:
+                return
 
         if refresh_tracking:
             # Serialise tracking jobs for this store and order while keeping the sale row free during HTTP.
@@ -676,6 +680,16 @@ class OmniStore(models.Model):
         if not order.omni_store_id:
             order.omni_store_id = self.id
         self._shopee_apply_tracking(order, tracking_no, package_number=package_number)
+
+    def _shopee_tracking_webhook_order_inflight(self, ordersn, input_rec):
+        """True when order import is still pending, so tracking push 4 should retry."""
+        self.ensure_one()
+        if input_rec and not input_rec.order_id and input_rec.state in ('draft', 'pending'):
+            return True
+        return bool(self.env['queue.job'].search_count([
+            ('identity_key', '=', f'omni-import-order-{self.id}-{ordersn}'),
+            ('state', 'in', ('pending', 'enqueued', 'started')),
+        ]))
 
     def _shopee_apply_tracking(self, order, tracking_no, package_number=None, include_done=False):
         self.ensure_one()

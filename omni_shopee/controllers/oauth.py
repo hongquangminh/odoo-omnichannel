@@ -99,11 +99,15 @@ class ShopeeOAuth(Controller):
         client = wizard._oauth_client()
         env.cr.execute('SELECT id FROM omni_channel_account WHERE id = %s FOR SHARE NOWAIT', (account.id,))
 
-        if not main_account_id:
+        if main_account_id:
+            main_account_id = self._shop_id(
+                env, main_account_id, env._('Shopee did not return a valid main account identifier.'),
+            )
+        else:
             shop_id = self._shop_id(env, shop_id)
         body = {'code': code, 'partner_id': int(client.get_settings_value('partner_id'))}
         if main_account_id:
-            body['main_account_id'] = main_account_id
+            body['main_account_id'] = int(main_account_id)
         else:
             body['shop_id'] = int(shop_id)
         token = self._request(env, client, 'get_token', body=body)
@@ -188,10 +192,10 @@ class ShopeeOAuth(Controller):
         return store
 
     @staticmethod
-    def _shop_id(env, value):
+    def _shop_id(env, value, error=None):
         identifier = str(value or '')
         if not identifier.isascii() or not identifier.isdecimal() or not int(identifier):
-            raise UserError(env._('Shopee did not return a valid shop identifier.'))
+            raise UserError(error or env._('Shopee did not return a valid shop identifier.'))
         return identifier
 
     @staticmethod

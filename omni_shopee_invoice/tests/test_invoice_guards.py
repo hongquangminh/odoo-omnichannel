@@ -126,11 +126,11 @@ class TestInvoiceGuards(ShopeeInvoiceCase):
                     'invoice_line_ids': [Command.update(line.id, {'price_unit': line.price_unit - 1000})]})
         self.assertEqual(invoice._bill_problems(bill), [])
         self.internal(bill)._post(soft=False)
-        self.assertEqual(invoice._bill_problems(bill, posted=True), [])
+        self.assertEqual(invoice._bill_problems(bill), [])
         self.internal(bill).button_draft()                                        # core locks the date of a posted bill
         bill.write({'date': '2026-10-20'})                                        # still billed: still editable
         self.assertTrue(any('accounting date' in problem.lower()
-                            for problem in invoice._bill_problems(bill, posted=True)))
+                            for problem in invoice._bill_problems(bill)))
 
     def test_guard_applies_to_user_without_invoice_rights(self):
         invoice = self._billed()

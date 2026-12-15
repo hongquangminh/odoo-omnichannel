@@ -847,6 +847,29 @@ class TestShopeeOrderLineAutoCreate(TransactionCase):
             '\n'.join(logs.output),
         )
 
+    def test_unknown_variant_item_is_created_by_sync_user_with_images(self):
+        sync_user = self.env.ref('omni_core.user_omni_sync')
+        store = self.integration.with_user(sync_user)
+        self.assertFalse(store.env.su)
+        with patch.object(ShopeeAPIClient, 'get_item_base_info',
+                          return_value={'item_list': [VARIANT_ITEM], 'failure_list': []}), \
+                patch.object(ShopeeAPIClient, 'get_model_list', return_value=VARIANT_MODELS), \
+                patch.object(ShopeeAPIClient, 'get_image_data', return_value=TINY_PNG_B64):
+            product = store._try_get_odoo_product({
+                'product_id': '3001-9002',
+                'reference': 'HELMET-BLACK-XL',
+                'name': 'x',
+            })
+        template = product.product_tmpl_id
+        red_l = self.env['product.product']._omni_from_external(store, '3001-9001')
+        self.assertEqual(product.default_code, 'HELMET-BLACK-XL')
+        self.assertEqual(template.company_id, store.company_id)
+        self.assertEqual(template.create_uid, sync_user)
+        self.assertFalse(product.env.su)
+        self.assertTrue(template.image_1920)
+        self.assertTrue(red_l.image_variant_1920)
+        self.assertTrue(product.image_variant_1920)
+
     def test_sync_user_cannot_auto_create_when_disabled(self):
         self.integration.auto_create_products = False
         store = self.integration.with_user(self.env.ref('omni_core.user_omni_sync'))

@@ -2,6 +2,8 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,too-many-public-methods
 """Per-rate tax bill creation and per-line "Kiểm bill" check."""
 
+from unittest.mock import patch
+
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
@@ -179,11 +181,11 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         self.assertTrue(any('accounting date' in problem.lower() for problem in invoice._bill_problems(bill)))
         bill.date = invoice.accounting_date
         self._post(invoice)
-        self.assertEqual(invoice._bill_problems(bill, posted=True), [])
+        self.assertEqual(invoice._bill_problems(bill), [])
         invoice._internal(bill).button_draft()
         bill.date = '2026-10-20'
         self.assertTrue(any('accounting date' in problem.lower()
-                            for problem in invoice._bill_problems(bill, posted=True)))
+                            for problem in invoice._bill_problems(bill)))
 
     def test_accounting_date_follows_a_draft_bill_and_is_frozen_after_posting(self):
         invoice = self._billed()
@@ -260,6 +262,32 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         self.assertIn('Commission Fee', invoice.bill_problems)
         self.assertIn('Service Fee', invoice.bill_problems)
 
+    def test_bill_actions_lock_invoice_rows_in_id_order(self):
+        invoice_model = self.env['omni.shopee.fee.invoice']
+        locked = []
+        real = type(invoice_model)._lock_invoice_row
+
+        def spy(record):
+            locked.append(record.id)
+            return real(record)
+
+        first = self.make_invoice(number='1000101')
+        second = self.make_invoice(number='1000102', month='10/2026')
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
+            (second | first).with_user(self.accountant).action_create_bill()
+        self.assertEqual(locked, [first.id, second.id])
+        locked.clear()
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
+            (second | first).with_user(self.manager).action_cancel_bill()
+        self.assertEqual(locked, [first.id, second.id])
+        (second | first).with_user(self.accountant).action_create_bill()
+        self._post(first)
+        self._post(second)
+        locked.clear()
+        with patch.object(type(invoice_model), '_lock_invoice_row', spy):
+            (second | first).with_user(self.manager).action_detach_bill()
+        self.assertEqual(locked, [first.id, second.id])
+
     def test_offsetting_per_line_tax_deviations_are_caught(self):
         self._add_10_percent_tax()
         invoice = self._billed(lines=(('commission', 100006, 8001, 8), ('service', 100000, 9999, 10)))
@@ -311,4 +339,4 @@ class TestInvoiceBill(ShopeeInvoiceCase):
         service.tax_ids = [Command.set(self.vat_tax.ids)]
         self.assertTrue(invoice._bill_problems(bill))                         # before confirmation
         self._post(invoice)
-        self.assertTrue(invoice._bill_problems(bill, posted=True))            # and after posting
+        self.assertTrue(invoice._bill_problems(bill))                         # and after posting

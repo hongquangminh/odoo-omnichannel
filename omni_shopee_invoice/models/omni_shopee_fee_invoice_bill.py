@@ -70,7 +70,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_create_bill(self):
         """Create the draft vendor bill from the XML lines and mark the invoice billed."""
         self._check_accountant()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             problems = invoice._bill_prerequisites()
             if problems:
                 raise UserError('\n'.join(problems))
@@ -161,10 +162,9 @@ class ShopeeFeeInvoiceBill(models.Model):
                     tax_amount=money(extra.price_total - extra.price_subtotal), total=money(extra.price_total)))
         return problems
 
-    def _bill_problems(self, bill, posted=False):  # pylint: disable=too-many-locals,too-many-branches,unused-argument
+    def _bill_problems(self, bill):  # pylint: disable=too-many-locals,too-many-branches
         """Everything that must hold between the XML and the bill. Run at creation, on demand, at confirmation
-        and twice in the settlement job (before and after posting). The ``posted`` flag is kept for the job
-        (Task 8); D1 checks the accounting date in both phases."""
+        and twice in the settlement job (before and after posting). D1 checks the accounting date in both phases."""
         self.ensure_one()
         store = self.store_id
         company = self.company_id
@@ -225,8 +225,8 @@ class ShopeeFeeInvoiceBill(models.Model):
             problems.append(self.env._('Only the payable line may use the provisional payable account.'))
         return problems
 
-    def _shopee_invoice_assert_bill(self, bill, posted=False):
-        problems = self._bill_problems(bill, posted=posted)
+    def _shopee_invoice_assert_bill(self, bill):
+        problems = self._bill_problems(bill)
         if problems:
             raise UserError('\n'.join(problems))
 
@@ -255,7 +255,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_cancel_bill(self):
         """Delete a draft bill and return the invoice to draft."""
         self._check_manager()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             if invoice.state != 'billed' or not invoice.bill_id:
                 raise UserError(self.env._('Invoice %(invoice)s has no draft bill to cancel.', invoice=invoice.name))
             if invoice.bill_id.state != 'draft':
@@ -269,7 +270,8 @@ class ShopeeFeeInvoiceBill(models.Model):
     def action_detach_bill(self):
         """Detach a bill that was posted outside the flow, back to draft."""
         self._check_manager()
-        for invoice in self:
+        for invoice in self.sorted('id'):
+            invoice._lock_invoice_row()
             if invoice.state != 'billed' or not invoice.bill_id or invoice.bill_id.state == 'draft':
                 raise UserError(self.env._(
                     'Only detach a bill that was posted outside the flow; cancel a draft bill instead.'))

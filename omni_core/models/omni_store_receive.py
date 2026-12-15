@@ -185,6 +185,10 @@ class OmniStore(models.Model):
             log_exceptions=False,
         )
 
+        # Re-check after the store lock so a concurrent starter cannot supersede a live job.
+        if self._omni_receive_orders_run_in_progress():
+            return False
+
         run_model = self.env["omni.import.run"].sudo()
         running_runs = run_model.search([
             ("store_id", "=", self.id),

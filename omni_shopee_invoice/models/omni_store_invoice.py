@@ -3,7 +3,7 @@
 """Shopee fee invoice accounting settings."""
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.float_utils import float_compare
 
 from ..const import FEE_TYPE_KEYS, INVOICE_FEE_TYPES
@@ -191,8 +191,3 @@ class OmniStoreInvoice(models.Model):
                 company=company.name))
         problems.extend(self._shopee_invoice_tax_problems(settings['taxes'], company))
         return problems
-
-    def _shopee_invoice_preflight(self, fee_types=()):
-        problems = self._shopee_invoice_preflight_problems(fee_types)
-        if problems:
-            raise UserError('\n'.join(problems))

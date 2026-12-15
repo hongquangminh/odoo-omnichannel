@@ -1439,6 +1439,24 @@ class TestShopeeTask10Additional(OmniCase):
         with self.assertRaises(AccessError):
             self.integration._omni_write_checkpoint({'shopee_order_history_floor': fields.Date.today()})
 
+    def test_code4_tracking_retries_when_input_pending_without_order(self):
+        """Push 4 retries when the sale order is still being imported."""
+        ordersn = 'PENDING_SN_NO_ORDER'
+        rec = self.env['omni.input.record'].create({
+            'store_id': self.integration.id,
+            'name': ordersn,
+            'raw_data': {'order_sn': ordersn},
+        })
+        self.assertFalse(rec.order_id)
+        self.assertIn(rec.state, ('draft', 'pending'))
+        with self.assertRaises(RetryableJobError) as ctx:
+            self.integration._shopee_process_tracking_webhook(ordersn, 'VN_SPX_RETRY')
+        self.assertEqual(ctx.exception.seconds, 60)
+
+        self.assertIsNone(
+            self.integration._shopee_process_tracking_webhook('NO_SUCH_SN', 'VN_SPX_DROP')
+        )
+
 
 class TestShopeeImportClaimPageMessages(OmniCase):
 

@@ -69,6 +69,13 @@ class SaleOrderLine(models.Model):
     def _omni_validate_return_quantity_limit(self):
         """Aggregate selected lines and exclude their existing confirmed quantities."""
         lines = self.filtered(lambda line: line.order_id.omni_is_return and not line.display_type)
+        origin_ids = sorted(set(lines.omni_origin_line_id.ids))
+        if origin_ids:
+            self.env.cr.execute(
+                "SELECT id FROM sale_order_line WHERE id IN %s ORDER BY id FOR UPDATE",
+                [tuple(origin_ids)],
+            )
+            lines.omni_origin_line_id.invalidate_recordset(["omni_return_line_ids"])
         for origin in lines.omni_origin_line_id:
             selected = lines.filtered(lambda line, origin=origin: line.omni_origin_line_id == origin)
             requested = sum(abs(line.product_uom_qty) for line in selected)

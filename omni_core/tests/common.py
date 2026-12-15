@@ -471,3 +471,11 @@ class InventoryDispatchCase(OmniCase):
         """Run one dispatcher pass over every eligible store, with a fresh time budget."""
         self.run_started_at = self.clock.now
         return self.env["omni.store"]._omni_inventory_dispatch_cron()
+
+    def queue_full_syncs(self, stores):
+        """Turn pending full-sync requests into queue rows."""
+        return self.env["omni.store"]._omni_inventory_queue_full_syncs(stores)
+
+    def inventory_payload(self, store, rows):
+        """Build the batched inventory payload for these queue rows."""
+        return store._omni_inventory_payload(rows)

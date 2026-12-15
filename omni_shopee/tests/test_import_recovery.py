@@ -137,6 +137,23 @@ class TestImportRecovery(ImportCase):
         self.assertTrue(hold._shopee_try_release())
         self.assertEqual(self.resume_ts(), hold.t0 - const.ORDER_LIST_RUN_END_MARGIN)
 
+    def test_release_advances_past_a_dense_window_at_t0(self):
+        """A resolved window with hi >= t0 must resume after hi, not clamp back into it."""
+        hold = self.held_run()
+        hold.line_ids.write({
+            'lo': hold.t0 - 1,
+            'hi': hold.t0 + 1,
+            'state': 'resolved',
+            'method': 'auto',
+            'pin_orders_since': self.L,
+            'pin_history_floor': self.L,
+        })
+        self.set_resume(NOW - 5000)
+        self.assertTrue(hold._shopee_try_release())
+        max_hi = max(hold.line_ids.mapped('hi'))
+        self.assertGreater(self.resume_ts(), max_hi)
+        self.assertEqual(self.resume_ts(), max_hi + 1)
+
     def test_sliding_cursor_over_a_reshuffled_list(self):
         """A real sliding cursor: every call reshuffles the second, so the three cursor walks skip some orders
         and repeat others. Recovery must not depend on them."""

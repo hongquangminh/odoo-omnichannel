@@ -328,28 +328,27 @@ class OmniStore(models.Model):
     @api.private
     def _omni_inventory_queue_full_syncs(self, stores):
         """Turn a pending full sync request into low-priority rows for every mapped product."""
-        mapping_model = self.env["omni.external.mapping"]
+        self.env.flush_all()
+        now = self._omni_inventory_now()
         for store in stores:
             requested_at = store.inventory_full_sync_requested_at
             if not requested_at:
                 continue
-            mapped_ids = sorted(set(mapping_model.search([
-                ("store_id", "=", store.id),
-                ("res_model", "=", "product.product"),
-            ]).mapped("res_id")))
-            if mapped_ids:
-                self.env.cr.execute(
-                    """
-                    INSERT INTO omni_inventory_queue
-                        (store_id, product_id, priority, first_seen, pending_since,
-                         next_attempt_at, bom_changed, revision, attempts)
-                    SELECT %s, p.id, 'full', %s, %s, %s, FALSE, 0, 0
-                    FROM unnest(%s::int[]) AS d(product_id)
-                    JOIN product_product p ON p.id = d.product_id
-                    ON CONFLICT (store_id, product_id) DO NOTHING
-                    """,
-                    (store.id, requested_at, requested_at, self._omni_inventory_now(), mapped_ids),
-                )
+            self.env.cr.execute(
+                """
+                INSERT INTO omni_inventory_queue
+                    (store_id, product_id, priority, first_seen, pending_since,
+                     next_attempt_at, bom_changed, revision, attempts)
+                SELECT DISTINCT %s, p.id, 'full', %s, %s, %s, FALSE, 0, 0
+                FROM omni_external_mapping m
+                JOIN product_product p ON p.id = m.res_id
+                WHERE m.res_model = 'product.product'
+                  AND m.store_id = %s
+                  AND p.active = TRUE
+                ON CONFLICT (store_id, product_id) DO NOTHING
+                """,
+                (store.id, requested_at, requested_at, now, store.id),
+            )
             # Clear the request only if nobody asked again while this run was reading it.
             self.env.cr.execute(
                 "UPDATE omni_store SET inventory_full_sync_requested_at = NULL "
@@ -465,6 +464,77 @@ class OmniStore(models.Model):
         }))
         return clean.with_company(company)
 
+    def _omni_inventory_isolated_call(self, fn, *args):
+        """Run ``fn(*args)`` inside a savepoint; return ``(None, ex)`` on non-transient errors."""
+        try:
+            with self.env.cr.savepoint():
+                return fn(*args), None
+        except Exception as ex:  # pylint: disable=broad-exception-caught
+            self._omni_reraise_if_transient(ex)
+            return None, ex
+
+    def _omni_inventory_batch_codes(self, products):
+        """Return ``{product_id: [code, ...]}`` for ``products`` on this store."""
+        codes_by_product = {}
+        if not products:
+            return codes_by_product
+        for mapping in self.env["omni.external.mapping"].search_read(
+            [
+                ("store_id", "=", self.id),
+                ("res_model", "=", "product.product"),
+                ("res_id", "in", products.ids),
+            ],
+            ["res_id", "code"],
+            order="id",
+            load="",
+        ):
+            codes_by_product.setdefault(mapping["res_id"], []).append(mapping["code"])
+        return codes_by_product
+
+    def _omni_inventory_batch_qtys(self, products, store_locs, qty_field):
+        """Return ``{store_loc_id: {product_id: qty}}`` for ``products`` across ``store_locs``."""
+        qty_by_loc = {}
+        if not products:
+            return qty_by_loc
+        for loc in store_locs:
+            loc_qtys = products.with_context(location=loc.location_ids.ids).read([qty_field])
+            qty_by_loc[loc.id] = {rec["id"]: float(rec[qty_field] or 0.0) for rec in loc_qtys}
+        return qty_by_loc
+
+    def _omni_inventory_row_payload(self, row, store_locs, qty_field, batch_cache):
+        """Build ``(revision, codes, payload)`` for one queue row, falling back per product if batch read failed."""
+        codes_by_product, qty_by_loc = batch_cache
+        revision = row.revision
+        product = row.product_id
+        if codes_by_product is None:
+            codes = self._omni_inventory_batch_codes(product).get(product.id) or []
+        else:
+            codes = codes_by_product.get(product.id) or []
+        if len(codes) > 20:
+            _logger.warning(
+                "Inventory product %s on store %s has %s external mappings",
+                product.id, self.id, len(codes),
+            )
+        payload = None
+        if codes:
+            tracked = product._omni_is_inventory_tracked()
+            # A product that stopped being tracked still owes one zero after a BoM change.
+            if tracked or row.bom_changed:
+                if tracked and qty_by_loc is None:
+                    row_qtys = self._omni_inventory_batch_qtys(product, store_locs, qty_field)
+                else:
+                    row_qtys = qty_by_loc
+                payload = [
+                    {
+                        "qty": (
+                            row_qtys[loc.id].get(product.id, 0.0) if tracked else 0.0
+                        ),
+                        "external_location_id": loc.external_location_id,
+                    }
+                    for loc in store_locs
+                ]
+        return revision, codes, payload
+
     def _omni_inventory_payload(self, rows):
         """Return ``(data, rows_by_code, revisions)`` for these queue rows."""
         self.ensure_one()
@@ -476,36 +546,24 @@ class OmniStore(models.Model):
         dropped = self.env["omni.inventory.queue"]
         # Read the queue revision before building the payload so a newer change remains pending.
         rows.invalidate_recordset(["revision"])
+        products = rows.product_id
+        codes_by_product, _codes_err = self._omni_inventory_isolated_call(
+            self._omni_inventory_batch_codes, products,
+        )
+        qty_by_loc, _qty_err = self._omni_inventory_isolated_call(
+            self._omni_inventory_batch_qtys, products, store_locs, qty_field,
+        )
+        batch_cache = (codes_by_product, qty_by_loc)
         for row in rows:
-            payload = None
-            try:
-                with self.env.cr.savepoint():
-                    revision = row.revision
-                    product = row.product_id
-                    codes = product._omni_to_externals(self)
-                    if len(codes) > 20:
-                        _logger.warning(
-                            "Inventory product %s on store %s has %s external mappings",
-                            product.id, self.id, len(codes),
-                        )
-                    if codes:
-                        tracked = product._omni_is_inventory_tracked()
-                        # A product that stopped being tracked still owes one zero after a BoM change.
-                        if tracked or row.bom_changed:
-                            payload = [
-                                {
-                                    "qty": float(product.with_context(location=loc.location_ids.ids)[qty_field])
-                                    if tracked else 0.0,
-                                    "external_location_id": loc.external_location_id,
-                                }
-                                for loc in store_locs
-                            ]
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                self._omni_reraise_if_transient(ex)
+            result, ex = self._omni_inventory_isolated_call(
+                self._omni_inventory_row_payload, row, store_locs, qty_field, batch_cache,
+            )
+            if ex is not None:
                 reason = type(ex).__name__
                 _logger.warning("Inventory payload skipped for queue row %s [%s]", row.id, reason)
                 self._omni_inventory_defer(row, reason, self._omni_inventory_now())
                 continue
+            revision, codes, payload = result
             if payload is None:
                 dropped |= row
                 continue

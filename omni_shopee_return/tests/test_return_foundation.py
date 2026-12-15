@@ -178,6 +178,25 @@ class TestReturnFoundation(ReturnCase):
                 "order_id": order.id, "product_uom_qty": -1, "omni_origin_line_id": origin.order_line.id,
             })
 
+    def test_validate_return_quantity_locks_origin_and_rejects_over_return(self):
+        """Origin sale lines are locked before summing confirmed returns, so over-return is rejected."""
+        origin = self._delivered_origin(2)
+        self.make_return(origin, {origin.order_line: 2}, confirm=True)
+        execute, locked = self.env.cr.execute, []
+
+        def wrapped(query, *args, **kwargs):
+            params = args[0] if args else kwargs.get("params")
+            text = query if isinstance(query, str) else str(query)
+            if "FROM sale_order_line" in text and "FOR UPDATE" in text:
+                locked.append(params)
+            return execute(query, *args, **kwargs)
+
+        with patch.object(self.env.cr, "execute", wrapped):
+            with self.assertRaises(ValidationError), self.env.cr.savepoint():
+                self.make_return(origin, {origin.order_line: 1})
+        self.assertTrue(locked)
+        self.assertIn(origin.order_line.id, locked[0][0])
+
     def test_two_returns_reduce_remaining_quantity(self):
         """Only confirmed returns consume the remaining return allowance."""
         origin = self._delivered_origin(3)

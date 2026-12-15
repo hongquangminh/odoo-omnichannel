@@ -127,6 +127,12 @@ class OmniShopeeWalletTransaction(models.Model):
                 'Wallet %(wallet)s %(wc)s, escrow payment %(pay)s %(pc)s.', wallet=self.amount,
                 wc=self.currency_id.name, pay=signed, pc=payment.currency_id.name))
             return
+        if self.search_count([
+            ('state', '=', 'matched'), ('payment_id', '=', payment.id), ('id', '!=', self.id),
+        ], limit=1):
+            self._to_review('amount_mismatch', self.env._(
+                'Payment %s is already matched to another wallet transaction.', payment.display_name))
+            return
         self._wallet_write({'state': 'matched', 'escrow_id': escrow.id, 'payment_id': payment.id,
                             'order_id': escrow.sudo().order_id.id, 'review_kind': False, 'review_reason': False})
 

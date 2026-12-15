@@ -443,21 +443,23 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
         self.assertEqual(self.env['account.payment'].search_count([]), payments)     # matching only
 
     def test_a_reconciled_payment_still_matches_and_a_cancelled_one_is_refused(self):
-        amount = 267123
-        sn = self.escrow_alias(amount)
-        _order, escrow = self.settle_escrow(sn)
-        for state, expected in (
-                ('reconciled', 'matched'), ('in_process', 'amount_mismatch'), ('canceled', 'amount_mismatch')):
-            with self.subTest(state=state):
-                self.env.cr.execute('UPDATE account_payment SET state = %s WHERE id = %s',
-                                    [state, escrow.payment_id.id])
-                escrow.payment_id.invalidate_recordset(['state'])
-                first = self.make_tx(T_ESCROW_ADD, amount, order_sn=sn)
-                again = self.make_tx(T_ESCROW_ADD, amount, order_sn=sn)
-                again._wallet_write({'state': 'to_review', 'review_kind': 'no_escrow'})
-                self.stored_job(first, '_shopee_wallet_process').perform()
-                self.stored_job(again, '_shopee_wallet_rematch').perform()
-                for tx in (first, again):
+        jobs = (
+            (267123, '_shopee_wallet_process'),
+            (84333, '_shopee_wallet_rematch'),
+        )
+        for amount, method in jobs:
+            sn = self.escrow_alias(amount)
+            _order, escrow = self.settle_escrow(sn)
+            for state, expected in (
+                    ('reconciled', 'matched'), ('in_process', 'amount_mismatch'), ('canceled', 'amount_mismatch')):
+                with self.subTest(state=state, method=method):
+                    self.env.cr.execute('UPDATE account_payment SET state = %s WHERE id = %s',
+                                        [state, escrow.payment_id.id])
+                    escrow.payment_id.invalidate_recordset(['state'])
+                    tx = self.make_tx(T_ESCROW_ADD, amount, order_sn=sn)
+                    if method == '_shopee_wallet_rematch':
+                        tx._wallet_write({'state': 'to_review', 'review_kind': 'no_escrow'})
+                    self.stored_job(tx, method).perform()
                     tx.invalidate_recordset()
                     if expected == 'matched':
                         self.assertEqual((tx.state, tx.payment_id), ('matched', escrow.payment_id))
