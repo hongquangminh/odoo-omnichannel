@@ -361,7 +361,8 @@ class ShopeeEscrow(models.Model):
             self.write({'state': 'skipped', 'skip_reason': 'no_order',
                         'review_reason': self.env._('Order %s is not yet in Odoo.', self.order_sn)})
             return
-        invoices = self._order_moves().filtered(lambda m: m.move_type == 'out_invoice')
+        moves = self._order_moves()
+        invoices = moves.filtered(lambda m: m.move_type == 'out_invoice')
         if order.state == 'cancel':
             if invoices:
                 self._to_review(self.env._('The order is cancelled but has a posted invoice: manual handling is '
@@ -371,7 +372,7 @@ class ShopeeEscrow(models.Model):
             else:
                 self._to_review(self.env._('The order is cancelled but escrow is not zero.'))
             return
-        if invoices.filtered(lambda m: m.currency_id != currency):
+        if moves.currency_id - currency:
             self._to_review(self.env._('Invoice currency differs from escrow currency (%s).', currency.name))
             return
         if not invoices:
@@ -614,25 +615,36 @@ class ShopeeEscrow(models.Model):
         cleared with its activity once all are closed), so re-running it never re-flags a credit
         note that Phase 8 (or an accountant) already closed, and never adds a second activity.
         """
-        for escrow in self.filtered(lambda e: e.state == 'posted'):
+        posted = self.filtered(lambda e: e.state == 'posted').sorted('id')
+        if not posted:
+            return
+        for escrow in posted:
             escrow._lock_row()
-            if escrow.state != 'posted':
-                continue
+        locked = posted.filtered(lambda e: e.state == 'posted')
+        if not locked:
+            return
+        activities_by_escrow = {}
+        # System alert lookup runs under sudo because callers may not have read ACL on all assigned activities.
+        for act in self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'omni.shopee.escrow'),
+            ('res_id', 'in', locked.ids),
+            ('omni_alert_key', '=', 'shopee_post_release_return'),
+        ]):
+            activities_by_escrow[act.res_id] = activities_by_escrow.get(act.res_id, self.env['mail.activity']) | act
+        for escrow in locked:
             late = escrow._late_open_refunds()
             summary = self.env._('Return after escrow %s was settled', escrow.order_sn)
-            activities = self.env['mail.activity'].sudo().search([
-                ('res_model', '=', 'omni.shopee.escrow'),
-                ('res_id', '=', escrow.id),
-                ('omni_alert_key', '=', 'shopee_post_release_return'),
-            ])
+            activities = activities_by_escrow.get(escrow.id, self.env['mail.activity'])
             if late and not escrow.post_release_return:
                 escrow.write({'post_release_return': True})
             elif not late and escrow.post_release_return:
                 escrow.write({'post_release_return': False})
+                # Close existing system alert activities regardless of original assignee.
                 activities.sudo().action_feedback(feedback=self.env._(
                     'The credit note for the return after settlement is closed.'))
                 continue
             if late and not activities:
+                # Schedule system alert activity for the configured accounting user.
                 escrow.sudo().activity_schedule(
                     'mail.mail_activity_data_todo',
                     summary=summary,
@@ -694,7 +706,10 @@ class ShopeeEscrow(models.Model):
     def action_retry(self):
         """Re-evaluate corrected review records using the caller accounting permissions."""
         self.check_access('write')
-        for escrow in self.filtered(lambda e: e.state == 'to_review'):
+        for escrow in self.filtered(lambda e: e.state == 'to_review').sorted('id'):
+            escrow._lock_row()
+            if escrow.state != 'to_review':
+                continue
             escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'review_reason': False,
                           'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow._try_post()
@@ -704,7 +719,8 @@ class ShopeeEscrow(models.Model):
         self.check_access('write')
         if not (reason or '').strip():
             raise UserError(self.env._('Enter a reason.'))
-        for escrow in self:
+        for escrow in self.sorted('id'):
+            escrow._lock_row()
             if escrow.state == 'posted':
                 raise UserError(self.env._('Escrow is settled: cancel the settlement first.'))
             escrow.write({'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason})
@@ -714,7 +730,10 @@ class ShopeeEscrow(models.Model):
         """Let accounting managers reopen manually skipped records."""
         self._check_manager()
         self.check_access('write')
-        for escrow in self.filtered(lambda e: e.state == 'skipped' and e.skip_reason == 'manual'):
+        for escrow in self.filtered(lambda e: e.state == 'skipped' and e.skip_reason == 'manual').sorted('id'):
+            escrow._lock_row()
+            if escrow.state != 'skipped' or escrow.skip_reason != 'manual':
+                continue
             escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
                           'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow.message_post(body=self.env._('Reopened by %s', self.env.user.name))

@@ -234,6 +234,7 @@ class SaleOrder(models.Model):
             writable = confirmed.sudo() if allow_retax_write else confirmed
             writable.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
         leftovers = lines - confirmed
+        # Retax write elevation is opt-in via allow_retax_write after caller read check.
         (leftovers.sudo() if allow_retax_write else leftovers).unlink()
 
     def _shopee_reallocate(self, lines, parts, *, allow_retax_write=False):
@@ -255,6 +256,7 @@ class SaleOrder(models.Model):
             else:
                 line_model = self.env['sale.order.line']
                 if allow_retax_write:
+                    # Retax write elevation is opt-in via allow_retax_write after caller read check.
                     line_model = line_model.sudo()
                 line_model.create(dict(vals, order_id=self.id))
         self._shopee_drop_lines(lines[len(parts):], allow_retax_write=allow_retax_write)
@@ -327,6 +329,7 @@ class SaleOrder(models.Model):
                 )
                 writable = discounts.sudo() if allow_retax_write else discounts
                 writable.tax_ids = taxes
+        # Retax write elevation is opt-in via allow_retax_write after caller read check.
         order = self.sudo() if allow_retax_write else self
         order.omni_tax_date = tax_date
         if not changed:
