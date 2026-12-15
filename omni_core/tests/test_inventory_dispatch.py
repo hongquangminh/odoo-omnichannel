@@ -428,6 +428,65 @@ class TestInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(store, healthy))
         self.assertFalse(self.queue_row(peer, other))
 
+    @mute_logger("odoo.sql_db")
+    def test_payload_mapping_batch_error_isolates_bad_product(self):
+        """A SQL failure in batched mapping lookup falls back per product so healthy rows and peer stores still send."""
+        store = self.make_eligible(self.store)
+        peer = self._second_store()
+        bad = self._mapped(store, "Bad Mapping", "BAD-MAP", qty=1, logged_at=self.clock.now)
+        healthy = self._mapped(store, "Healthy Mapping", "OK-MAP", qty=2, logged_at=self.clock.now)
+        other = self._mapped(peer, "Peer Mapping", "PEER-MAP", qty=3, logged_at=self.clock.now)
+        mapping_cls = type(self.env["omni.external.mapping"])
+        orig_search_read = mapping_cls.search_read
+
+        def fail_bad_mapping(records, *args, **kwargs):
+            domain = args[0] if args else kwargs.get("domain")
+            for leaf in domain or ():
+                if isinstance(leaf, (list, tuple)) and len(leaf) == 3 and leaf[0] == "res_id":
+                    targets = leaf[2] if isinstance(leaf[2], (list, tuple, set)) else [leaf[2]]
+                    if bad.id in targets:
+                        records.env.cr.execute("SELECT 1 / 0")
+            return orig_search_read(records, *args, **kwargs)
+
+        logger = "odoo.addons.omni_core.models.omni_store_inventory"
+        with patch.object(mapping_cls, "search_read", fail_bad_mapping), self.assertLogs(logger, "WARNING"):
+            self.run_dispatch()
+        row = self.queue_row(store, bad)
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.last_error, "DivisionByZero")
+        self.assertFalse(self.queue_row(store, healthy))
+        self.assertFalse(self.queue_row(peer, other))
+        exported_codes = {code for batch in FakeOmniAdapter.shared_exported_inventory for code in batch}
+        self.assertEqual(exported_codes, {"OK-MAP", "PEER-MAP"})
+
+    @mute_logger("odoo.sql_db")
+    def test_payload_qty_batch_error_isolates_bad_product(self):
+        """A SQL failure in batched qty lookup falls back per product so healthy rows and peer stores still send."""
+        store = self.make_eligible(self.store)
+        peer = self._second_store()
+        bad = self._mapped(store, "Bad Qty", "BAD-QTY", qty=1, logged_at=self.clock.now)
+        healthy = self._mapped(store, "Healthy Qty", "OK-QTY", qty=2, logged_at=self.clock.now)
+        other = self._mapped(peer, "Peer Qty", "PEER-QTY", qty=3, logged_at=self.clock.now)
+        product_cls = type(bad)
+        orig_read = product_cls.read
+
+        def fail_bad_qty(records, *args, **kwargs):
+            fields = args[0] if args else kwargs.get("fields")
+            if fields and "free_qty" in fields and bad.id in records.ids:
+                records.env.cr.execute("SELECT 1 / 0")
+            return orig_read(records, *args, **kwargs)
+
+        logger = "odoo.addons.omni_core.models.omni_store_inventory"
+        with patch.object(product_cls, "read", fail_bad_qty), self.assertLogs(logger, "WARNING"):
+            self.run_dispatch()
+        row = self.queue_row(store, bad)
+        self.assertEqual(row.attempts, 1)
+        self.assertEqual(row.last_error, "DivisionByZero")
+        self.assertFalse(self.queue_row(store, healthy))
+        self.assertFalse(self.queue_row(peer, other))
+        exported_codes = {code for batch in FakeOmniAdapter.shared_exported_inventory for code in batch}
+        self.assertEqual(exported_codes, {"OK-QTY", "PEER-QTY"})
+
     def test_new_stock_does_not_restart_failed_backoff(self):
         """A persistently failing code retries on schedule while new quantities accumulate."""
         store = self.make_eligible(self.store)
