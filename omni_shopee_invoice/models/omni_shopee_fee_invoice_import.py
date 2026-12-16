@@ -132,7 +132,13 @@ class ShopeeFeeInvoiceImport(models.Model):
 
     @api.model
     def _check_import_duplicate(self, data):
-        key = [(field, '=', data[field]) for field in ('seller_vat', 'form_code', 'series', 'number')]
+        seller_vat = _digits(data['seller_vat']) or data['seller_vat']
+        key = [
+            ('seller_vat', '=', seller_vat),
+            ('form_code', '=', data['form_code']),
+            ('series', '=', data['series']),
+            ('number', '=', data['number']),
+        ]
         # Check the global key after confirming the accounting user, selected company and invoice parties.
         existing = self.sudo().search(key, limit=1)
         if not existing:

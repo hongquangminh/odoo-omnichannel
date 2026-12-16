@@ -174,6 +174,15 @@ class TestInvoiceImport(ShopeeInvoiceCase):
         with self.assertRaises(UserError):
             self.env['omni.shopee.fee.invoice'].with_user(self.accountant)._import_xml(converted, 'x_hdcd.xml')
 
+    def test_duplicate_with_formatted_seller_vat_is_refused(self):
+        self.shopee_partner.vat = '0100000001-001'
+        invoice = self._import(seller_vat='0100000001-001', number='1000099')
+        self.assertEqual(invoice.seller_vat, '0100000001001')
+        with self.assertRaises(UserError) as ctx:
+            self._import(seller_vat='0100000001001', number='1000099')
+        self.assertIn('1K26TAC-1000099', str(ctx.exception))
+        self.assertEqual(self.env['omni.shopee.fee.invoice'].search_count([('number', '=', '1000099')]), 1)
+
     def test_database_unique_key(self):
         invoice = self._import()
         model = self.env['omni.shopee.fee.invoice']._sudo_internal()
@@ -181,6 +190,9 @@ class TestInvoiceImport(ShopeeInvoiceCase):
                 'number': invoice.number, 'seller_vat': invoice.seller_vat, 'invoice_date': invoice.invoice_date}
         with mute_logger('odoo.sql_db'), self.assertRaises(IntegrityError), self.env.cr.savepoint():
             model.create(vals)
+        formatted_vals = dict(vals, seller_vat=f'{invoice.seller_vat[:4]}-{invoice.seller_vat[4:]}')
+        with mute_logger('odoo.sql_db'), self.assertRaises(IntegrityError), self.env.cr.savepoint():
+            model.create(formatted_vals)
 
     def test_wizard_imports_and_opens_the_form(self):
         wizard = self.env['omni.shopee.fee.invoice.import.wizard'].with_user(self.accountant).create({

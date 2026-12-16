@@ -2,7 +2,7 @@
 # pylint: disable=missing-module-docstring
 {  # noqa: B018
     'name': 'Omnichannel Shopee Fee Invoices',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'category': 'Accounting',
     'summary': 'Settle monthly Shopee fee invoices against the provisional payable account',
     'author': 'Minh Hong',
