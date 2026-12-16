@@ -16,6 +16,7 @@ from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 from odoo.addons.queue_job.job import Job
 
 from ..const import ALERT_WITHDRAWAL_LATE, T_ESCROW_ADD, T_FSF, T_WD_CREATED
+from ..models import omni_store_wallet_cron
 from .common import WalletSyncCase
 
 STAGES = ('_shopee_wallet_sync', '_shopee_wallet_backlog', '_shopee_wallet_withdrawal_watch',
@@ -353,6 +354,22 @@ class TestWalletCron(WalletSyncCase):
             job = self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')
             self.assertEqual(Job.load(self.env, job.uuid).recordset, tx)
             self.assertEqual(job.company_id, self.company)
+
+    def test_backlog_caps_per_store_and_skips_already_pending_jobs(self):
+        """Per-store backlog cap must skip already-queued rows so newer transactions are not starved."""
+        txs = [self.make_tx(T_FSF, -(idx + 1)) for idx in range(5)]
+        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 2):
+            self.cron_store()._shopee_wallet_backlog()
+            queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
+            self.assertEqual(queued, txs[:2])
+
+            self.cron_store()._shopee_wallet_backlog()
+            queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
+            self.assertEqual(queued, txs[:4])
+
+            self.cron_store()._shopee_wallet_backlog()
+            queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
+            self.assertEqual(queued, txs)
 
     # -- balance check actions -----------------------------------------------------------------------
     def test_balance_check_actions_open_the_right_records(self):

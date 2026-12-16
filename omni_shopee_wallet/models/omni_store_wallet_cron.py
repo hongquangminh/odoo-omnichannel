@@ -16,6 +16,8 @@ CRON_XMLID = 'omni_shopee_wallet.ir_cron_shopee_wallet'
 CRON_STAGES = ('_shopee_wallet_log_config', '_shopee_wallet_sync', '_shopee_wallet_backlog',
                '_shopee_wallet_withdrawal_watch', '_shopee_wallet_recompute')
 JOB_CHANNEL = 'root.shopee'
+BACKLOG_BATCH_LIMIT = 200
+ACTIVE_JOB_STATES = ('pending', 'enqueued', 'started')
 
 
 class OmniStoreWalletCron(models.Model):
@@ -60,20 +62,43 @@ class OmniStoreWalletCron(models.Model):
         if missing:
             _logger.warning('Shopee store %s: wallet configuration incomplete (%s item(s))', self.id, len(missing))
 
+    def _shopee_wallet_pending_tx_ids(self, prefix):
+        """Return transaction IDs that already have an active queue job for ``prefix``."""
+        # sudo: cron checks active queue.job identity keys for this store to skip already-queued rows.
+        rows = self.env['queue.job'].sudo().search_read(
+            [('identity_key', '=like', f'{prefix}%'), ('state', 'in', ACTIVE_JOB_STATES)],
+            ['identity_key'],
+        )
+        pending = set()
+        for row in rows:
+            suffix = (row.get('identity_key') or '').removeprefix(prefix)
+            if suffix.isdigit():
+                pending.add(int(suffix))
+        return pending
+
     def _shopee_wallet_backlog(self):
-        """One job per ``new`` transaction, as the cron's own user; ``identity_key`` keeps one pending job per
-        transaction however often the cron runs. Also one rematch job per escrow transaction left under review
-        (``no_escrow``) whose escrow has been posted since."""
+        """One job per ``new`` transaction, capped per store per run while skipping already-queued rows.
+        Also one rematch job per escrow transaction left under review (``no_escrow``) whose escrow has been
+        posted since."""
         self.ensure_one()
         if not self._shopee_wallet_state().opening_set:
             return
+        tx_prefix = f'shopee_wallet_tx:{self.id}:'
+        pending_tx_ids = self._shopee_wallet_pending_tx_ids(tx_prefix)
+        domain = [('store_id', '=', self.id), ('state', '=', 'new'), ('pre_start', '=', False)]
+        if pending_tx_ids:
+            domain.append(('id', 'not in', list(pending_tx_ids)))
         transactions = self.env['omni.shopee.wallet.transaction']
-        for tx in transactions.search([('store_id', '=', self.id), ('state', '=', 'new'), ('pre_start', '=', False)]):
+        for tx in transactions.search(domain, order='id', limit=BACKLOG_BATCH_LIMIT):
+            self._shopee_wallet_enqueue(tx, '_shopee_wallet_process', f'{tx_prefix}{tx.id}', 'Shopee wallet')
+        rematch_prefix = f'shopee_wallet_rematch:{self.id}:'
+        pending_rematch_ids = self._shopee_wallet_pending_tx_ids(rematch_prefix)
+        rematch_txs = self._shopee_wallet_rematch_candidates()
+        if pending_rematch_ids:
+            rematch_txs = rematch_txs.filtered(lambda tx: tx.id not in pending_rematch_ids)
+        for tx in rematch_txs.sorted('id')[:BACKLOG_BATCH_LIMIT]:
             self._shopee_wallet_enqueue(
-                tx, '_shopee_wallet_process', f'shopee_wallet_tx:{self.id}:{tx.id}', 'Shopee wallet')
-        for tx in self._shopee_wallet_rematch_candidates():
-            self._shopee_wallet_enqueue(
-                tx, '_shopee_wallet_rematch', f'shopee_wallet_rematch:{self.id}:{tx.id}', 'Shopee wallet rematch')
+                tx, '_shopee_wallet_rematch', f'{rematch_prefix}{tx.id}', 'Shopee wallet rematch')
 
     def _shopee_wallet_enqueue(self, tx, method, identity_key, label):
         """Queue ``method`` for one transaction: its own record set in its own company, never superuser."""
