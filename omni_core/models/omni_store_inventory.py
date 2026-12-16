@@ -18,6 +18,8 @@ from ..exceptions import OmniError
 _logger = logging.getLogger(__name__)
 
 INVENTORY_BATCH_SIZE = 50
+INVENTORY_INGEST_BATCH_SIZE = 5000
+INVENTORY_DISPATCH_CURSOR_PARAM = "omni_core.inventory_dispatch_last_store_id"
 INVENTORY_MIN_BUDGET = 30.0
 INVENTORY_LATE_MINUTES = 5
 INVENTORY_BACKOFF_MAX_MINUTES = 15
@@ -179,8 +181,8 @@ class OmniStore(models.Model):
         if max_id:
             self.env.cr.execute(
                 "SELECT id, product_id, bom_changed, logged_at FROM omni_inventory_change "
-                "WHERE id <= %s ORDER BY id",
-                (max_id,),
+                "WHERE id <= %s ORDER BY id LIMIT %s",
+                (max_id, INVENTORY_INGEST_BATCH_SIZE),
             )
             rows = self.env.cr.fetchall()
 
@@ -829,6 +831,16 @@ class OmniStore(models.Model):
         budget = model._omni_inventory_commit(remaining=model._omni_inventory_due_count())
 
         active = [store.id for store in stores]
+        self.env.cr.execute(
+            "SELECT value FROM ir_config_parameter WHERE key = %s",
+            (INVENTORY_DISPATCH_CURSOR_PARAM,),
+        )
+        cursor_row = self.env.cr.fetchone()
+        raw_cursor = cursor_row[0] if cursor_row else ""
+        last_store_id = int(raw_cursor) if raw_cursor and raw_cursor.isdigit() else 0
+        if last_store_id and active:
+            active = [sid for sid in active if sid > last_store_id] + [sid for sid in active if sid <= last_store_id]
+        last_serviced = None
         while active and budget >= INVENTORY_MIN_BUDGET:
             progressed = False
             for store_id in list(active):
@@ -841,6 +853,7 @@ class OmniStore(models.Model):
                     active.remove(store_id)
                     continue
                 progressed = True
+                last_serviced = store_id
                 if not outcome:
                     continue
                 budget = model._omni_inventory_commit(
@@ -860,6 +873,14 @@ class OmniStore(models.Model):
                 )
             if not progressed:
                 break
+        if last_serviced is not None:
+            self.env.cr.execute(
+                "INSERT INTO ir_config_parameter (key, value, create_uid, write_uid, create_date, write_date) "
+                "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "
+                "write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
+                (INVENTORY_DISPATCH_CURSOR_PARAM, str(last_serviced), self.env.uid, self.env.uid),
+            )
 
         # Re-check every store that started this run: one whose rows were all deferred was dropped
         # from `active` on turn one, and it may have crossed five minutes during another store's

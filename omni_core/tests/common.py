@@ -476,6 +476,10 @@ class InventoryDispatchCase(OmniCase):
         """Turn pending full-sync requests into queue rows."""
         return self.env["omni.store"]._omni_inventory_queue_full_syncs(stores)
 
+    def ingest_inventory(self):
+        """Ingest one bounded batch of logged inventory changes."""
+        return self.env["omni.store"]._omni_inventory_ingest()
+
     def inventory_payload(self, store, rows):
         """Build the batched inventory payload for these queue rows."""
         return store._omni_inventory_payload(rows)

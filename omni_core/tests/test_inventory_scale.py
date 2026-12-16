@@ -1,8 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Scale-oriented inventory enqueue and payload: one SQL insert, batched mappings and quantities."""
+from unittest.mock import patch
+
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
+from ..models import omni_store_inventory
 from .common import InventoryDispatchCase
 
 
@@ -85,3 +88,61 @@ class TestInventoryScale(InventoryDispatchCase):
         self.assertEqual(rows_by_code["SCALE-KIT"], kit_row)
         self.assertEqual(revisions[storable_row.id], storable_row.revision)
         self.assertEqual(revisions[kit_row.id], kit_row.revision)
+
+    def test_ingest_drains_backlog_in_bounded_batches(self):
+        """Ingest reads and deletes at most INVENTORY_INGEST_BATCH_SIZE rows per call."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        products = [self.create_mapping(self.create_product(f"Batch P{i}"), store, f"BATCH-{i}") for i in range(5)]
+        for product in products:
+            self.log_change(product, self.clock.now)
+
+        change_model = self.env["omni.inventory.change"]
+        with patch.object(omni_store_inventory, "INVENTORY_INGEST_BATCH_SIZE", 2):
+            self.ingest_inventory()
+            self.assertEqual(change_model.search_count([]), 3)
+            self.assertEqual(len(self.queue_rows(store)), 2)
+
+            self.ingest_inventory()
+            self.assertEqual(change_model.search_count([]), 1)
+            self.assertEqual(len(self.queue_rows(store)), 4)
+
+            self.ingest_inventory()
+            self.assertEqual(change_model.search_count([]), 0)
+            self.assertEqual(set(self.queue_rows(store).product_id.ids), {p.id for p in products})
+
+    def test_dispatch_rotates_stores_across_budget_limited_runs(self):
+        """Two consecutive budget-limited runs service both stores instead of starving the second."""
+        store_a = self.make_eligible(self.store)
+        store_b = self.make_eligible(self.env["omni.store"].create({
+            "name": "Peer Fair Store",
+            "channel": "none",
+            "state": "active",
+            "company_id": self.company.id,
+        }))
+        (store_a | store_b).write({"inventory_full_sync_requested_at": False})
+        prod_a1 = self.create_mapping(self.create_product("Fair A1"), store_a, "FAIR-A1")
+        prod_a2 = self.create_mapping(self.create_product("Fair A2"), store_a, "FAIR-A2")
+        prod_b1 = self.create_mapping(self.create_product("Fair B1"), store_b, "FAIR-B1")
+        self.add_queue_row(store_a, prod_a1)
+        self.add_queue_row(store_a, prod_a2)
+        self.add_queue_row(store_b, prod_b1)
+        self.fake_adapter.set_inventory_chunk_size(1)
+
+        spent = [False]
+
+        def one_request_budget(_self_model, processed=0, remaining=0):
+            _ = remaining
+            if processed:
+                spent[0] = True
+            return 0.0 if spent[0] else omni_store_inventory.INVENTORY_MIN_BUDGET
+
+        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", one_request_budget):
+            self.run_dispatch()
+            self.assertEqual(len(self.queue_rows(store_a)), 1)
+            self.assertEqual(len(self.queue_rows(store_b)), 1)
+
+            spent[0] = False
+            self.run_dispatch()
+            self.assertEqual(len(self.queue_rows(store_a)), 1)
+            self.assertEqual(len(self.queue_rows(store_b)), 0)
