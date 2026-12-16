@@ -134,6 +134,8 @@ class OmniStore(models.Model):
         currency = origin.currency_id
         products, values, order_discount, last = [], {}, 0.0, None
         for line in origin.order_line.filtered(lambda ol: not ol.display_type).sorted(lambda ol: (ol.sequence, ol.id)):
+            if line.omni_tax_alloc_type == 'price_difference':
+                continue
             if discount_product and line.product_id == discount_product:
                 amount = line.price_unit * line.product_uom_qty
                 if last and self._shopee_is_item_discount(line, last):

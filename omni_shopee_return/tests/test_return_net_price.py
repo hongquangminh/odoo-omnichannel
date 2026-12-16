@@ -192,3 +192,20 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.assertNotIn(diff_line, prices)
         self.assertEqual(prices[p1_line], 90000)
         self.assertEqual(prices[p2_line], 90000)
+
+    def test_price_difference_marker_kept_out_after_shop_setting_change(self):
+        p1 = self._product('DIFFM-1', 'DIFFM-1-0')
+        old_diff, new_diff = self.env['product.product'].create([
+            {'name': name, 'type': 'service', 'taxes_id': [(5, 0, 0)]}
+            for name in ('Old Marked Diff', 'New Marked Diff')
+        ])
+        self.shopee_store.positive_price_difference_product_id = old_diff
+        origin = self._origin('TEST-DIFFM-SO', [(p1, 1, 100000, 0), (old_diff, 1, 5000, 0)], voucher=10000)
+        p1_line = origin.order_line.filtered(lambda line: line.product_id == p1)
+        diff_line = origin.order_line.filtered(lambda line: line.product_id == old_diff)
+        diff_line.omni_tax_alloc_type = 'price_difference'
+
+        self.shopee_store.positive_price_difference_product_id = new_diff
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(list(prices), [p1_line])
+        self.assertEqual(prices[p1_line], 90000)

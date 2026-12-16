@@ -80,6 +80,27 @@ class TestPnlRevenueAndFees(PnlCase):
         self.assertEqual(row.fee_adjustment, 2)
         self.assertEqual(row.total_fees, 9)
 
+    def test_price_difference_marker_survives_shop_setting_change(self):
+        order, _escrow = self.settle_escrow(SETTLED_SN)
+        old_diff, new_diff = self.env['product.product'].create([
+            {'name': name, 'type': 'service', 'taxes_id': [Command.clear()]}
+            for name in ('Old Price Diff', 'New Price Diff')
+        ])
+        self.shopee_store.positive_price_difference_product_id = old_diff
+        order.write({'order_line': [
+            Command.create({
+                'product_id': old_diff.id, 'price_unit': 25000,
+                'tax_ids': [Command.clear()], 'omni_tax_alloc_type': 'price_difference',
+            }),
+        ]})
+        before = self.row(order)
+        gross_before, profit_before = before.gross_revenue, before.net_profit
+
+        self.shopee_store.positive_price_difference_product_id = new_diff
+        after = self.row(order)
+        self.assertEqual(after.gross_revenue, gross_before)
+        self.assertEqual(after.net_profit, profit_before)
+
     def _included_vat(self):
         group = self.env['account.tax.group'].create({'name': 'Report VAT', 'company_id': self.company.id})
         return self.env['account.tax'].create({

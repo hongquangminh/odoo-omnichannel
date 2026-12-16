@@ -81,6 +81,7 @@ lines AS (
           JOIN orders o ON o.order_id = sol.order_id
          WHERE sol.display_type IS NULL AND NOT COALESCE(sol.is_delivery, FALSE)
            AND sol.product_id IS NOT NULL
+           AND sol.omni_tax_alloc_type IS DISTINCT FROM 'price_difference'
            AND (sol.product_id IS NOT DISTINCT FROM o.discount_product_id OR (
                 sol.product_id IS DISTINCT FROM o.positive_price_difference_product_id
                 AND sol.product_id IS DISTINCT FROM o.negative_price_difference_product_id
