@@ -28,33 +28,51 @@ class OmniShopeeWalletOrderLock(models.Model):
 
     @api.model
     def _acquire(self, store, order_sn):
-        """Insert-or-lock the order's row, then write it.
+        """Lock first, then write the order lock so an older snapshot cannot decide on stale data.
 
-        Escrow posting and wallet matching both call this before they decide. Because both *write* the row, under
-        REPEATABLE READ the later of two concurrent callers finds it locked (NOWAIT, transient retry), waits on
-        the INSERT and gets a serialization failure, or runs after the commit and sees the result: it never
-        decides on a stale snapshot. Raw SQL on the caller's cursor, so nothing runs with extra rights.
+        Existing rows use NOWAIT. The first creator reserves this order with a transaction-scoped
+        advisory try-lock before the unique insert. A snapshot conflict is left to PostgreSQL so
+        the caller retries in a fresh transaction.
         """
         cr = self.env.cr
         table = SQL.identifier(self._table)
         self.flush_model()
-        cr.execute(SQL(
-            "INSERT INTO %s (store_id, order_sn, touched_at) VALUES (%s, %s, now() AT TIME ZONE 'UTC') "
-            "ON CONFLICT (store_id, order_sn) DO NOTHING", table, store.id, order_sn))
+        select = SQL(
+            'SELECT id FROM %s WHERE store_id = %s AND order_sn = %s FOR UPDATE NOWAIT',
+            table, store.id, order_sn,
+        )
         try:
-            with cr.savepoint(flush=False):
+            row = self._select_lock_row(select)
+            if row is None:
+                key = f'omni.shopee.wallet.order.lock:{store.id}:{order_sn}'
+                cr.execute(SQL('SELECT pg_try_advisory_xact_lock(hashtextextended(%s, 0))', key))
+                if not cr.fetchone()[0]:
+                    self._raise_order_busy(order_sn)
                 cr.execute(SQL(
-                    'SELECT id FROM %s WHERE store_id = %s AND order_sn = %s FOR UPDATE NOWAIT',
-                    table, store.id, order_sn))
-                lock_id = cr.fetchone()[0]
+                    "INSERT INTO %s (store_id, order_sn, touched_at) VALUES (%s, %s, now() AT TIME ZONE 'UTC') "
+                    "ON CONFLICT (store_id, order_sn) DO NOTHING RETURNING id", table, store.id, order_sn,
+                ))
+                row = cr.fetchone() or self._select_lock_row(select)
         except psycopg2.errors.LockNotAvailable:  # pylint: disable=no-member
-            raise_transient_error(
-                self.env, self.env._('Order %s is being processed by another transaction; try again later.',
-                                     order_sn), seconds=30)
+            self._raise_order_busy(order_sn)
+        if row is None:
+            self._raise_order_busy(order_sn)
+
+        lock_id = row[0]
         cr.execute(SQL("UPDATE %s SET touched_at = now() AT TIME ZONE 'UTC' WHERE id = %s", table, lock_id))
         lock = self.browse(lock_id)
         lock.invalidate_recordset()
         return lock
+
+    def _select_lock_row(self, query):
+        with self.env.cr.savepoint(flush=False):
+            self.env.cr.execute(query)
+            return self.env.cr.fetchone()
+
+    def _raise_order_busy(self, order_sn):
+        raise_transient_error(
+            self.env, self.env._('Order %s is being processed by another transaction; try again later.',
+                                 order_sn), seconds=30)
 
     @api.model
     def _active_suspense_txs(self, store_id, order_sn):
