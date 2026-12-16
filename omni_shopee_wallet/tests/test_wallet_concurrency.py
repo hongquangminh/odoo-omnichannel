@@ -12,7 +12,7 @@ from odoo.modules.registry import Registry
 from odoo.tests.common import get_db_name
 from odoo.tools import mute_logger
 
-from ..const import T_FSF
+from ..const import T_ESCROW_ADD, T_FSF
 from .common import ShopeeWalletCase
 from .test_wallet_job import CommittedCase, CommittedWallet
 
@@ -187,3 +187,34 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                 self.assertGreater(free_state.last_create_time, datetime(2026, 9, 2))   # read up to now
                 self.assertEqual(busy_state.last_create_time, datetime(2026, 9, 1))     # untouched
                 holder.cr.rollback()
+
+    @mute_logger('odoo.sql_db')
+    def test_escrow_reopen_yields_to_concurrent_suspense_booking(self):
+        sn = 'REOPEN-CONCURRENT-SUSPENSE'
+        with self.committed('RCS') as ids, self.cursor_env() as build_env:
+            wallet = CommittedWallet(build_env, 'RCS', 75, ids)
+            user = wallet.user('reopen')
+            _order, _invoice, escrow = wallet.order_flow(sn)
+            tx = wallet.tx(T_ESCROW_ADD, 100, sn)
+            build_env.cr.commit()
+            company = wallet.company_id
+            with self.cursor_env() as holder:
+                accounting = holder(context={'allowed_company_ids': [company]})
+                booking_tx = accounting['omni.shopee.wallet.transaction'].browse(tx.id)
+                booking_tx._process_one()
+                self.assertEqual(booking_tx.state, 'booked')
+                with self.cursor_env(user.id) as worker:
+                    worker = worker(context={'allowed_company_ids': [company]})
+                    candidate = worker['omni.shopee.escrow'].browse(escrow.id)
+                    candidate.store_id._shopee_escrow_reopen_no_order()
+                    self.assertEqual((candidate.state, candidate.no_order_checked_at), ('skipped', False))
+                    self.assertFalse(candidate.order_id)
+                holder.cr.commit()
+            with self.cursor_env(user.id) as worker:
+                worker = worker(context={'allowed_company_ids': [company]})
+                candidate = worker['omni.shopee.escrow'].browse(escrow.id)
+                candidate.store_id._shopee_escrow_reopen_no_order()
+                self.assertEqual((candidate.state, candidate.skip_reason), ('skipped', 'no_order'))
+                self.assertFalse(candidate.order_id)
+                self.assertIn(tx.transaction_id, candidate.review_reason)
+                self.assertEqual(len(candidate.activity_ids), 1)

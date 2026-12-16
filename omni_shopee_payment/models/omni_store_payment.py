@@ -15,6 +15,7 @@ from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError, raise_transient_error
 from odoo.addons.omni_shopee import const as shopee_const
+from odoo.addons.omni_shopee import ship_cutoff
 
 from ..escrow_normalizer import normalize_escrow
 from ..const import DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, FEE_TYPES, RETURN_CREDIT_NOTE_BACKLOG_DAYS
@@ -22,6 +23,10 @@ from .sale_order import BUSINESS_ERRORS
 
 
 _logger = logging.getLogger(__name__)
+
+REOPEN_BUSY_ERRORS = BUSINESS_ERRORS + (
+    psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure, psycopg2.errors.DeadlockDetected,
+)
 
 
 class EscrowListingIncomplete(Exception):
@@ -304,7 +309,7 @@ class OmniStorePayment(models.Model):
             if missing:
                 _logger.warning('Shopee store %s: escrow sync skipped, missing %s', store.id, missing)
                 continue
-            for stage in ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+            for stage in ('_shopee_escrow_discovery', '_shopee_escrow_reopen_no_order', '_shopee_escrow_backlog',
                           '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck'):
                 try:
                     with self.env.cr.savepoint():
@@ -403,16 +408,126 @@ class OmniStorePayment(models.Model):
                 completed_until, tz=timezone.utc).replace(tzinfo=None)
         return completed_until == window_to
 
+    def _shopee_escrow_reopen_no_order(self):
+        """Recover orderless escrows using only local order evidence."""
+        self.ensure_one()
+        self = self.sudo(False)  # pylint: disable=self-cls-assignment
+        self.check_access('read')
+        self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
+        # sudo: read the internal batch size without granting system settings access to the cron user.
+        batch = self.env['ir.config_parameter'].sudo().get_int('omni_shopee_payment.reopen_batch_size', 25)
+        batch = min(100, max(0, batch))
+        if not batch:
+            return
+
+        escrow_model = self.env['omni.shopee.escrow']
+        escrow_model.flush_model([
+            'store_id', 'company_id', 'state', 'skip_reason', 'no_order_checked_at',
+            'settlement_type', 'settlement_id', 'payment_id',
+        ])
+        self.env['omni.shopee.escrow.settlement'].flush_model(['escrow_id'])
+        self.env.cr.execute(
+            """SELECT escrow.id FROM omni_shopee_escrow escrow
+               WHERE escrow.store_id = %s AND escrow.company_id = %s
+                     AND escrow.state = 'skipped' AND escrow.skip_reason = 'no_order'
+                     AND escrow.settlement_type IS NULL AND escrow.settlement_id IS NULL
+                     AND escrow.payment_id IS NULL
+                     AND NOT EXISTS (
+                         SELECT 1 FROM omni_shopee_escrow_settlement settlement
+                         WHERE settlement.escrow_id = escrow.id
+                     )
+               ORDER BY escrow.no_order_checked_at NULLS FIRST, escrow.id
+               LIMIT %s FOR UPDATE SKIP LOCKED""",
+            [self.id, self.company_id.id, 4 * batch],
+        )
+        candidates = escrow_model.browse([row[0] for row in self.env.cr.fetchall()])
+        candidates.invalidate_recordset()
+        orders = self._shopee_escrow_reopen_orders(candidates.mapped('order_sn'))
+        checked_at = fields.Datetime.now()
+        reopened = busy = 0
+        for escrow in candidates:
+            try:
+                with self.env.cr.savepoint():
+                    opened = self._shopee_escrow_reopen_one(escrow, orders.get(escrow.order_sn), checked_at)
+            except REOPEN_BUSY_ERRORS as ex:
+                busy += 1
+                _logger.info('Shopee escrow %s: reopen postponed [%s]', escrow.id, type(ex).__name__)
+                continue
+            reopened += int(opened)
+            if reopened >= batch:
+                break
+        if busy:
+            _logger.info('Shopee store %s: %s escrow reopen candidates postponed', self.id, busy)
+
+    def _shopee_escrow_reopen_orders(self, order_sns):
+        """Return unambiguous, store-local orders with qualifying cut-over evidence."""
+        mappings = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.id), ('res_model', '=', 'sale.order'), ('code', 'in', order_sns),
+        ]).grouped('code')
+        # sudo: read only mapped orders in this store/company, including other salespersons' orders.
+        orders = self.env['sale.order'].sudo().search([
+            ('id', 'in', [rows.res_id for rows in mappings.values() if len(rows) == 1]),
+            ('company_id', '=', self.company_id.id), ('omni_store_id', '=', self.id),
+            ('omni_is_return', '=', False),
+        ])
+        by_id = {order.id: order for order in orders}
+        resolved = {sn: by_id[rows.res_id] for sn, rows in mappings.items()
+                    if len(rows) == 1 and rows.res_id in by_id}
+        skipped = self._shopee_lookup_skipped_rows(list(resolved))
+        resolved = {sn: order for sn, order in resolved.items()
+                    if sn not in skipped or skipped[sn].state != 'cutover_legacy'}
+        if not self.orders_cut_off_datetime or not resolved:
+            return resolved
+
+        cutoff = self._shopee_cutoff_ts(self.orders_cut_off_datetime)
+        # sudo: read raw import evidence for the already checked store and the mapped orders only.
+        inputs = self.env['omni.input.record'].sudo().search([
+            ('store_id', '=', self.id), ('name', 'in', list(resolved)),
+        ])
+        eligible = {}
+        for record in inputs:
+            if record.order_id != resolved[record.name]:
+                continue
+            detail = self._omni_unwrap_order_data(record.raw_data)
+            if isinstance(detail, dict) and ship_cutoff.decide_creation(detail, cutoff).keep:
+                eligible[record.name] = resolved[record.name]
+        return eligible
+
+    def _shopee_escrow_reopen_one(self, escrow, order, checked_at):
+        """Recheck a locked candidate and save its queue job in the same transaction."""
+        if (escrow.state != 'skipped' or escrow.skip_reason != 'no_order'
+                or escrow.store_id != self or escrow.company_id != self.company_id):
+            return False
+        if escrow.settlement_type or escrow.settlement_id or escrow.payment_id or escrow.settlement_log_ids:
+            return False
+        if not order or not escrow.currency_id or (escrow.order_id and escrow.order_id.id != order.id):
+            escrow.no_order_checked_at = checked_at
+            return False
+        blocker = escrow._shopee_reopen_blocker()
+        if blocker:
+            escrow.write({'review_reason': blocker, 'no_order_checked_at': checked_at})
+            escrow._shopee_alert_reopen_blocker(blocker)
+            return False
+
+        escrow.order_id = order.id
+        escrow._reopen_from_no_order()
+        if escrow.state == 'ready':
+            self._shopee_enqueue_post(escrow)
+        return True
+
+    def _shopee_enqueue_post(self, escrow):
+        escrow.with_company(self.company_id).with_delay(
+            identity_key=f'shopee_escrow_post:{escrow.id}',
+            description=f'Shopee: Post escrow {escrow.order_sn}',
+            channel='root.shopee',
+        )._shopee_post_from_backlog()
+
     def _shopee_escrow_backlog(self):
         """Stage B: retry every ready escrow (no API); fires the wait timeouts."""
         self.ensure_one()
         escrows = self.env['omni.shopee.escrow'].search([('store_id', '=', self.id), ('state', '=', 'ready')])
         for escrow in escrows:
-            escrow.with_company(self.company_id).with_delay(
-                identity_key=f'shopee_escrow_post:{escrow.id}',
-                description=f'Shopee: Post escrow {escrow.order_sn}',
-                channel='root.shopee',
-            )._shopee_post_from_backlog()
+            self._shopee_enqueue_post(escrow)
 
     def _shopee_after_return_sync(self, return_so):
         res = super()._shopee_after_return_sync(return_so)

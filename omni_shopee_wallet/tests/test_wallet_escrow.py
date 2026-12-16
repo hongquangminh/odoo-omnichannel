@@ -164,3 +164,62 @@ class TestWalletEscrow(ShopeeWalletCase):
                 patch.object(Tx, '_lock_tx', spy('tx', originals[2])):
             tx._process_one()
         self.assertEqual(calls, ['escrow', 'order', 'tx'])
+
+    def test_reopen_holds_active_suspense_and_closes_activity_after_cancellation(self):
+        sn = 'REOPEN-WALLET-SUSPENSE'
+        store = self.shopee_store.with_user(self.cron_operator)
+        self.shopee_store.alert_user_ids = self.accountant
+        escrow = self.escrow_record(
+            sn, state='skipped', skip_reason='no_order', currency_id=self.company.currency_id.id,
+            release_time=fields.Datetime.now(), escrow_amount_after_adjustment=100,
+        )
+        tx = self.age(self.fresh(T_ESCROW_ADD, 100, sn))
+        tx._process_one()
+        self.assertEqual(tx.state, 'booked')
+        order = self.make_order(sn, 100)
+        for _attempt in range(2):
+            store._shopee_escrow_reopen_no_order()
+            self.assertEqual((escrow.state, escrow.skip_reason), ('skipped', 'no_order'))
+            self.assertFalse(escrow.order_id)
+            self.assertIn(tx.transaction_id, escrow.review_reason)
+            activities = escrow.activity_ids.filtered(
+                lambda activity: activity.omni_alert_key == 'shopee_escrow_reopen_blocked')
+            self.assertEqual(len(activities), 1)
+            self.assertEqual(activities.user_id, self.accountant)
+        tx._rematch_one()
+        self.assertEqual(tx.state, 'booked')
+        tx.with_user(self.manager).action_cancel_booking('Test suspense cancellation')
+        store._shopee_escrow_reopen_no_order()
+        self.assertEqual((escrow.state, escrow.order_id), ('ready', order))
+        self.assertFalse(escrow.activity_ids or escrow.review_reason)
+
+    def test_reopen_post_rematches_waiting_wallet_and_rejects_mismatches(self):
+        sn = 'REOPEN-WALLET-REMATCH'
+        escrow = self.escrow_record(
+            sn, state='skipped', skip_reason='no_order', currency_id=self.company.currency_id.id,
+            release_time=fields.Datetime.now(), escrow_amount_after_adjustment=100,
+        )
+        tx = self.age(self.fresh(T_ESCROW_ADD, 100, sn))
+        tx._to_review('no_escrow', 'Waiting for escrow')
+        pending = [self.fresh(T_ESCROW_ADD, amount, sn) for amount in (101, 100, 100, 100)]
+        for other in pending:
+            other._to_review('no_escrow', 'Waiting for escrow')
+        wrong_amount, wrong_currency, already_matched, cancelled = pending
+        wrong_currency.currency_id = self.vnd if self.company.currency_id != self.vnd else self.env.ref('base.USD')
+        order = self.make_order(sn, 100)
+        self.invoice(order)
+        self.shopee_store.with_user(self.cron_operator)._shopee_escrow_reopen_no_order()
+        escrow._shopee_post_from_backlog()
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        tx._rematch_one()
+        self.assertEqual((tx.state, tx.payment_id), ('matched', escrow.payment_id))
+        for other in (wrong_amount, wrong_currency, already_matched):
+            other._rematch_one()
+            self.assertEqual((other.state, other.review_kind), ('to_review', 'amount_mismatch'))
+        payment = escrow.payment_id
+        # Model a payment cancelled outside the settlement flow, at the matching boundary.
+        payment.flush_recordset(['state'])
+        self.env.cr.execute("UPDATE account_payment SET state = 'canceled' WHERE id = %s", [payment.id])
+        payment.invalidate_recordset(['state'], flush=False)
+        cancelled._rematch_one()
+        self.assertEqual((cancelled.state, cancelled.review_kind), ('to_review', 'amount_mismatch'))

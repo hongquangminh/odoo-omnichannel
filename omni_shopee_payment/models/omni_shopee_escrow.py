@@ -42,6 +42,7 @@ class ShopeeEscrow(models.Model):
     review_reason = fields.Text()
     release_time = fields.Datetime()
     ready_since = fields.Datetime()
+    no_order_checked_at = fields.Datetime(copy=False)
     escrow_amount = fields.Monetary()
     escrow_amount_after_adjustment = fields.Monetary()
     cost_of_goods_sold = fields.Monetary()
@@ -174,12 +175,42 @@ class ShopeeEscrow(models.Model):
         """The only state transitions done by sync (spec §4.4 step 4, S1)."""
         self.ensure_one()
         released = bool(self.release_time)
-        reopen_no_order = self.state == 'skipped' and self.skip_reason == 'no_order' and self.order_id
-        if self.state == 'pending' or reopen_no_order:
+        if self.state == 'skipped' and self.skip_reason == 'no_order' and self.order_id:
+            self._reopen_from_no_order()
+        elif self.state == 'pending':
             vals = {'state': 'ready' if released else 'pending', 'skip_reason': False}
             if released and not self.ready_since:
                 vals['ready_since'] = fields.Datetime.now()
             self.write(vals)
+
+    def _reopen_from_no_order(self):
+        """Start a fresh invoice wait once, when a skipped escrow gains its order."""
+        self.ensure_one()
+        if self.state != 'skipped' or self.skip_reason != 'no_order' or not self.order_id:
+            return
+        self.write({
+            'state': 'ready' if self.release_time else 'pending',
+            'skip_reason': False, 'review_reason': False,
+            'ready_since': fields.Datetime.now() if self.release_time else False,
+        })
+        self.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == 'shopee_escrow_reopen_blocked'
+        ).action_feedback()
+
+    def _shopee_reopen_blocker(self):
+        """Optional accounting veto, called with the escrow row locked."""
+        return False
+
+    def _shopee_alert_reopen_blocker(self, reason):
+        activity_xmlid = 'omni_shopee_payment.activity_type_escrow_posting_error'
+        activity_type = self.env.ref(activity_xmlid)
+        if self.activity_ids.filtered(lambda activity: activity.activity_type_id == activity_type):
+            return
+        self.activity_schedule(
+            activity_xmlid, summary=self.env._('Shopee Escrow Reopening Blocked'),
+            user_id=self._accounting_alert_user().id, note=reason,
+            omni_alert_key='shopee_escrow_reopen_blocked',
+        )
 
     def _lock_row(self, nowait=True):
         """Row lock for one escrow; busy → transient (job retry / UI message)."""

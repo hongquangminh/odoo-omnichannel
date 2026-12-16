@@ -1716,3 +1716,14 @@ msgstr ""
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "The creation time of Shopee order %s could not be verified."
 msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__no_order_checked_at
+msgid "No Order Checked At"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Shopee Escrow Reopening Blocked"
+msgstr ""
