@@ -29,13 +29,14 @@ class TestCreditNoteConcurrency(TransactionCase):
                 origin.invoice_ids.journal_id.default_account_id = origin.invoice_ids.invoice_line_ids.account_id
                 returned = env['sale.order'].create({
                     'omni_is_return': True, 'omni_return_origin_id': origin.id,
-                    'omni_shopee_return_sn': 'S2-CN-CONCURRENT', 'omni_shopee_return_status': 'REFUND_PAID',
+                    'omni_shopee_return_sn': 'S2-CN-CONCURRENT',
                     'order_line': [(0, 0, {
                         'product_id': origin.order_line.product_id.id,
                         'omni_origin_line_id': origin.order_line.id, 'product_uom_qty': -1,
                         'price_unit': 100, 'tax_ids': [(5, 0, 0)],
                     })],
                 })
+                returned._shopee_set_return_status('REFUND_PAID')
                 returned.action_confirm()
                 return_id = returned.id
                 env.cr.commit()
@@ -81,13 +82,14 @@ class TestCreditNoteConcurrency(TransactionCase):
                     origin.invoice_ids.journal_id.default_account_id = origin.invoice_ids.invoice_line_ids.account_id
                     returned = env_b['sale.order'].create({
                         'omni_is_return': True, 'omni_return_origin_id': origin.id,
-                        'omni_shopee_return_sn': 'S2-F2-BUSY', 'omni_shopee_return_status': 'ACCEPTED',
+                        'omni_shopee_return_sn': 'S2-F2-BUSY',
                         'order_line': [(0, 0, {
                             'product_id': origin.order_line.product_id.id,
                             'omni_origin_line_id': origin.order_line.id, 'product_uom_qty': -1,
                             'price_unit': 100, 'tax_ids': [(5, 0, 0)],
                         })],
                     })
+                    returned._shopee_set_return_status('ACCEPTED')
                     returned.action_confirm()
                     origin.omni_store_id._shopee_update_return_order(
                         returned, {}, 'REFUND_PAID', 'RETURN_AND_REFUND', 100)

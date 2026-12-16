@@ -143,9 +143,10 @@ class ShopeePaymentCase(ReturnCase):
         """Build a return through the slice 2 negative-line foundation."""
         order = super().make_return(origin, {line: line.product_uom_qty for line in origin.order_line}, confirm=False)
         order.write({
-            "omni_shopee_return_sn": return_sn, "omni_shopee_return_status": status,
+            "omni_shopee_return_sn": return_sn,
             "omni_shopee_return_solution": "RETURN_AND_REFUND",
         })
+        order._shopee_set_return_status(status)
         if confirm:
             order.action_confirm()
         return order

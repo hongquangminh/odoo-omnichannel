@@ -2,6 +2,11 @@
 # pylint: disable=abstract-method,no-member,missing-module-docstring,missing-class-docstring
 # pylint: disable=consider-merging-classes-inherited
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
+
+_REFUND_EVIDENCE_FIELDS = {'omni_shopee_refund_paid', 'omni_shopee_return_status'}
+_REFUND_EVIDENCE_KEY = 'shopee_refund_evidence_grant'
+_REFUND_EVIDENCE_GRANT = object()
 
 
 class SaleOrder(models.Model):
@@ -23,6 +28,7 @@ class SaleOrder(models.Model):
     )
     omni_shopee_return_status = fields.Char(
         string='Shopee Return Status',
+        readonly=True,
         copy=False,
     )
     omni_shopee_refund_paid = fields.Boolean(
@@ -60,16 +66,29 @@ class SaleOrder(models.Model):
         """Allow the refund warning marker in the standard message creation API."""
         return super()._get_message_create_valid_field_names() | {'omni_shopee_refund_key'}
 
+    def _shopee_guard_refund_evidence(self, vals_list):
+        """Only the return sync can supply refund evidence, including through defaults."""
+        if self.env.su and self.env.context.get(_REFUND_EVIDENCE_KEY) is _REFUND_EVIDENCE_GRANT:
+            return
+        if (any(_REFUND_EVIDENCE_FIELDS.intersection(vals) for vals in vals_list)
+                or any(f'default_{field}' in self.env.context for field in _REFUND_EVIDENCE_FIELDS)):
+            raise AccessError(self.env._('Only Shopee return synchronization can set refund evidence.'))
+
+    def _shopee_set_return_status(self, status):
+        """Remember a reported refund even if Shopee later closes the return."""
+        vals = {'omni_shopee_return_status': status}
+        if status == 'REFUND_PAID':
+            vals['omni_shopee_refund_paid'] = True
+        # Sudo only for these evidence fields from the synced return detail.
+        self.sudo().with_context(**{_REFUND_EVIDENCE_KEY: _REFUND_EVIDENCE_GRANT, 'tracking_disable': True}).write(vals)
+
     @api.model_create_multi
     def create(self, vals_list):
-        for vals in vals_list:
-            if vals.get('omni_shopee_return_status') == 'REFUND_PAID':
-                vals['omni_shopee_refund_paid'] = True
+        self._shopee_guard_refund_evidence(vals_list)
         return super().create(vals_list)
 
     def write(self, vals):
-        if vals.get('omni_shopee_return_status') == 'REFUND_PAID':
-            vals = {**vals, 'omni_shopee_refund_paid': True}
+        self._shopee_guard_refund_evidence([vals])
         return super().write(vals)
 
     _shopee_return_sn_unique = models.Constraint(

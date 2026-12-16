@@ -166,9 +166,8 @@ class TestKitReturnGuard(KitReturnCase):
                 self._assert_no_credit_note(return_so)
 
                 # The credit note waits for the 1 B + 2 C the delivered kit is made of.
-                return_so.write({
-                    "omni_shopee_return_status": "REFUND_PAID", "omni_shopee_return_solution": "RETURN_AND_REFUND",
-                })
+                return_so.omni_shopee_return_solution = "RETURN_AND_REFUND"
+                return_so._shopee_set_return_status("REFUND_PAID")
                 self.assertTrue(return_so._shopee_credit_note_blocker())
                 return_so._shopee_credit_note_safely()
                 self._assert_no_credit_note(return_so)
