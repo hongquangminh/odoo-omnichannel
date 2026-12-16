@@ -362,6 +362,9 @@ class OmniShopeeWalletTransaction(models.Model):
         (self | created)._lock_tx()
         if self.state != 'new':
             return
+        if not self.currency_id.is_zero(self.amount):
+            self._to_review('amount_mismatch', self.env._('A completed withdrawal must have a zero amount.'))
+            return
         if not created:
             cutoff = self.store_id._shopee_wallet_settings()['order_cutoff']
             if cutoff and self.withdrawal_id:

@@ -1666,12 +1666,12 @@ msgstr "Giao dịch"
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
 msgid ""
 "Transaction %(tx)s (%(time)s) is already stored with amount "
-"%(stored_amount)s and balance %(stored_balance)s, but Shopee now returns "
-"amount %(amount)s and balance %(balance)s."
+"%(stored_amount)s, balance %(stored_balance)s and fee %(stored_fee)s, but "
+"Shopee now returns amount %(amount)s, balance %(balance)s and fee %(fee)s."
 msgstr ""
-"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s và số "
-"dư %(stored_balance)s, nhưng Shopee giờ trả về số tiền %(amount)s và số dư "
-"%(balance)s."
+"Giao dịch %(tx)s (%(time)s) đã được lưu với số tiền %(stored_amount)s, số dư "
+"%(stored_balance)s và phí %(stored_fee)s, nhưng Shopee hiện trả về số tiền "
+"%(amount)s, số dư %(balance)s và phí %(fee)s."
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -2292,3 +2292,15 @@ msgid ""
 " order cutoff."
 msgstr ""
 "Kiểm tra thủ công lệnh rút này vì có thể gồm tiền từ trước mốc cắt đơn hàng."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Each wallet-synced store in a company must have a dedicated liquidity account."
+msgstr "Mỗi cửa hàng đồng bộ ví trong cùng công ty phải có tài khoản thanh khoản riêng."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "A completed withdrawal must have a zero amount."
+msgstr "Giao dịch hoàn tất rút tiền phải có số tiền bằng 0."

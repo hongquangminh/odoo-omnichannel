@@ -12,7 +12,7 @@ from odoo.tools import mute_logger
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
-from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF
+from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF, T_WD_CREATED
 from ..wallet_normalizer import normalize_wallet_tx
 from .common import WalletSyncCase
 
@@ -94,7 +94,8 @@ class TestWalletSync(WalletSyncCase):
         self.assertEqual(state.break_tx_ref, str(stored[0]['transaction_id']))
         self.assertEqual(state.break_info, (
             f"Transaction {stored[0]['transaction_id']} ({self.utc(stored[0]['create_time'])}) is already stored "
-            'with amount -30.0 and balance 970.0, but Shopee now returns amount -10.0 and balance 990.0.'))
+            'with amount -30.0, balance 970.0 and fee 0.0, but Shopee now returns amount -10.0, '
+            'balance 990.0 and fee 0.0.'))
         self.assertTrue(state.break_stored_mismatch)  # the re-read mismatch, not a plain balance break
 
     def test_a_changed_amount_or_balance_is_a_mismatch_in_either_direction(self):
@@ -112,8 +113,8 @@ class TestWalletSync(WalletSyncCase):
                 self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
                                  (run, str(tx_id), True))
                 self.assertEqual(state.break_info, (
-                    f'Transaction {tx_id} ({created}) is already stored with amount -30.0 and balance 970.0, '
-                    f'but Shopee now returns amount {amount} and balance {balance}.'))
+                    f'Transaction {tx_id} ({created}) is already stored with amount -30.0, balance 970.0 '
+                    f'and fee 0.0, but Shopee now returns amount {amount}, balance {balance} and fee 0.0.'))
 
     def test_the_same_transaction_id_in_another_store_is_not_a_stored_transaction(self):
         twin = self.env['omni.store'].create({
@@ -328,6 +329,15 @@ class TestWalletSync(WalletSyncCase):
 
 class TestWalletSyncStrict(WalletSyncCase):
     """A slice that was not read or checked whole is dropped whole (spec 5.3)."""
+
+    def test_resync_detects_changed_withdrawal_fee(self):
+        withdrawal = self.raw_tx(T_WD_CREATED, -50, ts=self.start_ts + 10, balance=50, transaction_fee=2)
+        self.assertTrue(self.sync_at([withdrawal], self.start_ts + 3600))
+        self.assertFalse(self.sync_at([dict(withdrawal, transaction_fee=3)], self.start_ts + 7200))
+        state = self.wallet_state
+        self.assertTrue(state.break_stored_mismatch)
+        self.assertEqual(state.break_tx_ref, str(withdrawal['transaction_id']))
+        self.assertEqual(self.ledger().transaction_fee, 2)
 
     def first_slice_from(self):
         return self.start_ts - 3 * DAY

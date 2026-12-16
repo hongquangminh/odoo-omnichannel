@@ -82,6 +82,15 @@ class TestWalletEntries(ShopeeWalletCase):
         self.assertTrue(created.withdrawal_completed)
         self.assertFalse(completed.booking_ids)
 
+    def test_nonzero_withdrawal_completion_remains_open(self):
+        created = self.from_sample(WITHDRAWAL_PAIR[0])
+        created._process_one()
+        completed = self.from_sample(WITHDRAWAL_PAIR[1], ts=RELEASE_TS + 60, amount=-500)
+        completed._process_one()
+        self.assertEqual((completed.state, completed.review_kind), ('to_review', 'amount_mismatch'))
+        self.assertFalse(completed.related_tx_id)
+        self.assertFalse(created.withdrawal_completed)
+
     def test_withdrawal_fee_when_enabled(self):
         self.shopee_store.write({'shopee_wallet_withdrawal_fee_enabled': True,
                                  'shopee_wallet_withdrawal_fee_account_id': self.fee_account.id})

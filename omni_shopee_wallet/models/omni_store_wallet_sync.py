@@ -208,11 +208,13 @@ class OmniStoreWalletSync(models.Model):
             break_stored_mismatch=True,
             break_snapshot=False,
             break_info=self.env._(
-                'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s and balance '
-                '%(stored_balance)s, but Shopee now returns amount %(amount)s and balance %(balance)s.',
+                'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s, balance '
+                '%(stored_balance)s and fee %(stored_fee)s, but Shopee now returns amount %(amount)s, '
+                'balance %(balance)s and fee %(fee)s.',
                 tx=broken['transaction_id'], time=_dt(broken['create_time']),
                 stored_amount=saved['amount'], stored_balance=saved['current_balance'],
-                amount=broken['amount'], balance=broken['current_balance']),
+                stored_fee=saved['transaction_fee'], amount=broken['amount'], balance=broken['current_balance'],
+                fee=broken['transaction_fee']),
         )
         return vals
 
@@ -257,7 +259,10 @@ class OmniStoreWalletSync(models.Model):
         exist or neither does.
         """
         stored = {
-            record.transaction_id: {'amount': record.amount, 'current_balance': record.current_balance}
+            record.transaction_id: {
+                'amount': record.amount, 'current_balance': record.current_balance,
+                'transaction_fee': record.transaction_fee,
+            }
             for record in self._shopee_wallet_stored(items)
         }
         # sudo: users only read the ledger; the sync alone creates its rows (the company was checked by the settings).
