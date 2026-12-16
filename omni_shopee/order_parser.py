@@ -234,7 +234,11 @@ class ShopeeOrderParser:
             model_name = (item.get('model_name') or '').strip() if model_id else ''
             name = f'{item_name} - {model_name}' if model_name else item_name
 
-            qty = float(item.get('model_quantity_purchased') or 1.0)
+            raw_qty = item.get('model_quantity_purchased')
+            qty = float(raw_qty) if raw_qty is not None else 1.0
+            if qty <= 0:
+                term = _lt('Order line quantity must be greater than zero.')
+                raise ValidationError(self._env._(term) if self._env is not None else str(term))
             orig_price = float(item.get('model_original_price') or 0.0)
             disc_raw = item.get('model_discounted_price')
             disc_price = float(disc_raw) if disc_raw is not None else orig_price

@@ -417,6 +417,35 @@ class TestOmniOrderState(OmniCase):
         state = self._create_state("COMPANY_A_STATUS", confirm_order=True)
         self.assert_company_isolated(state)
 
+    def test_validate_picking_leaves_incoming_return_open(self):
+        """Apply delivery validation while a customer return is awaiting receipt."""
+        self.order.action_confirm()
+        delivery = self.order.picking_ids
+        self.assertEqual(delivery.picking_type_code, "outgoing")
+        receipt = self.env["stock.picking"].create({
+            "sale_id": self.order.id,
+            "picking_type_id": self.order.warehouse_id.in_type_id.id,
+            "location_id": delivery.location_dest_id.id,
+            "location_dest_id": delivery.location_id.id,
+            "move_ids": [Command.create({
+                "product_id": self.product.id,
+                "product_uom_qty": 1,
+                "uom_id": self.product.uom_id.id,
+                "sale_line_id": self.order.order_line.id,
+                "location_id": delivery.location_dest_id.id,
+                "location_dest_id": delivery.location_id.id,
+            })],
+        })
+        receipt.action_confirm()
+        self.assertIn(receipt, self.order.picking_ids)
+        open_state = receipt.state
+        self.assertNotIn(open_state, ("done", "cancel"))
+
+        state = self._create_state("SHIPPED", validate_picking=True)
+        self.assertTrue(self.order._omni_set_status(state.code), self.order.omni_state_error)
+        self.assertEqual(delivery.state, "done")
+        self.assertEqual(receipt.state, open_state)
+
     def test_full_successful_status_workflow(self):
         """Full execution of confirm, picking validation, invoice creation, and invoice posting."""
         state = self._create_state(

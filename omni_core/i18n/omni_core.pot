@@ -1817,6 +1817,12 @@ msgid "Orders (7 days)"
 msgstr ""
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_order.py:0
+msgid "Order line quantity must be greater than zero."
+msgstr ""
+
+#. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__orders_cut_off_datetime
 msgid "Orders Cut Off Datetime"
 msgstr ""
