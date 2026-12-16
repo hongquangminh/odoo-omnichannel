@@ -534,6 +534,12 @@ msgid "Invoice currency differs from escrow currency (%s)."
 msgstr "Tiền tệ hoá đơn khác tiền tệ escrow (%s)."
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "An invoice or credit note includes an unrelated sales order. Review the escrow manually."
+msgstr "Hóa đơn hoặc hóa đơn điều chỉnh giảm có dòng thuộc đơn bán hàng không liên quan. Vui lòng kiểm tra khoản ký quỹ thủ công."
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__message_is_follower
 msgid "Is Follower"
 msgstr "Là người theo dõi"

@@ -404,6 +404,11 @@ class ShopeeEscrow(models.Model):
             else:
                 self._to_review(self.env._('The order is cancelled but escrow is not zero.'))
             return
+        # sudo: Billing can settle invoices without read access to all linked sales orders.
+        if moves.sudo().invoice_line_ids.sale_line_ids.order_id - (order | order.omni_return_order_ids):
+            self._to_review(self.env._(
+                'An invoice or credit note includes an unrelated sales order. Review the escrow manually.'))
+            return
         if moves.currency_id - currency:
             self._to_review(self.env._('Invoice currency differs from escrow currency (%s).', currency.name))
             return
