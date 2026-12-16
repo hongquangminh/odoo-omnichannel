@@ -7,9 +7,10 @@ from unittest.mock import patch
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
-from odoo.tests.common import tagged
+from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
 from psycopg2 import IntegrityError
+from psycopg2.errors import LockNotAvailable, SerializationFailure
 
 from .common import ReturnCase
 
@@ -413,3 +414,68 @@ class TestReturnFoundation(ReturnCase):
         refunds = returns._create_invoices(final=True)
         self.assertEqual(len(refunds), 2)
         self.assertEqual(refunds.omni_return_origin_invoice_id, first.invoice_ids | second.invoice_ids)
+
+
+@tagged("post_install", "-at_install")
+class TestReturnQuantityConcurrency(TransactionCase):
+    """Exercise confirmation on independent PostgreSQL transactions."""
+
+    def _committed_return_pair(self):
+        with self.registry.cursor() as cr:
+            env = self.env(cr=cr, context={"tracking_disable": True})
+            partner = env["res.partner"].create({"name": "Concurrent return customer"})
+            product = env["product.product"].create({"name": "Concurrent return service", "type": "service"})
+            origin = env["sale.order"].create({
+                "partner_id": partner.id,
+                "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 1})],
+            })
+            origin.action_confirm()
+            origin.order_line.qty_delivered = 1  # Services support manual delivery.
+            drafts = env["sale.order"].create([{
+                "omni_is_return": True, "omni_return_origin_id": origin.id,
+                "order_line": [Command.create({
+                    "product_id": product.id, "product_uom_qty": -1, "omni_origin_line_id": origin.order_line.id,
+                })],
+            } for _ in range(2)])
+            draft_ids, origin_id = drafts.ids, origin.id
+            template_id, partner_id = product.product_tmpl_id.id, partner.id
+
+        def cleanup():
+            with self.registry.cursor() as clean_cr:
+                clean_env = self.env(cr=clean_cr, context={"tracking_disable": True})
+                orders = clean_env["sale.order"]
+                for records in (orders.browse(draft_ids), orders.browse(origin_id)):
+                    records._action_cancel()
+                    records.unlink()
+                clean_env["product.template"].browse(template_id).unlink()
+                clean_env["res.partner"].browse(partner_id).unlink()
+
+        self.addCleanup(cleanup)
+        return draft_ids
+
+    @mute_logger("odoo.sql_db")
+    def test_concurrent_confirmation_last_returnable_unit(self):
+        """A stale confirmer must retry, then see that the winner consumed the unit."""
+        first_id, second_id = self._committed_return_pair()
+        with self.registry.cursor() as cr_a, self.registry.cursor() as cr_b:
+            first = self.env(cr=cr_a)["sale.order"].browse(first_id)
+            second = self.env(cr=cr_b)["sale.order"].browse(second_id)
+            cr_b.execute("SHOW transaction_isolation")
+            self.assertEqual(cr_b.fetchone()[0], "repeatable read")
+            self.assertEqual((first.state, second.state), ("draft", "draft"))  # Pin both snapshots.
+            first.action_confirm()
+            # Bound the wait on A. Rolling back only the savepoint keeps B's old snapshot.
+            cr_b.execute("SET LOCAL lock_timeout = '100ms'")
+            with self.assertRaises(LockNotAvailable), cr_b.savepoint():
+                second.action_confirm()
+            cr_a.commit()
+            with self.assertRaises(SerializationFailure), cr_b.savepoint():
+                second.action_confirm()
+
+        with self.registry.cursor() as retry_cr:
+            orders = self.env(cr=retry_cr)["sale.order"]
+            second = orders.browse(second_id)
+            with self.assertRaisesRegex(ValidationError, "already returned: 1.*returnable: 0"), retry_cr.savepoint():
+                second.action_confirm()
+            self.assertEqual((orders.browse(first_id).state, second.state), ("sale", "draft"))
+            self.assertEqual(second.omni_return_origin_id.order_line.omni_qty_returned, 1)
