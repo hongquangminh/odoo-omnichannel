@@ -99,15 +99,15 @@ class TestInventoryScale(InventoryDispatchCase):
 
         change_model = self.env["omni.inventory.change"]
         with patch.object(omni_store_inventory, "INVENTORY_INGEST_BATCH_SIZE", 2):
-            self.env["omni.store"]._omni_inventory_ingest()
+            self.ingest_inventory()
             self.assertEqual(change_model.search_count([]), 3)
             self.assertEqual(len(self.queue_rows(store)), 2)
 
-            self.env["omni.store"]._omni_inventory_ingest()
+            self.ingest_inventory()
             self.assertEqual(change_model.search_count([]), 1)
             self.assertEqual(len(self.queue_rows(store)), 4)
 
-            self.env["omni.store"]._omni_inventory_ingest()
+            self.ingest_inventory()
             self.assertEqual(change_model.search_count([]), 0)
             self.assertEqual(set(self.queue_rows(store).product_id.ids), {p.id for p in products})
 
