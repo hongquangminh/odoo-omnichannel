@@ -105,6 +105,27 @@ class TestEscrowPost(ShopeePaymentCase):
         self.assertAlmostEqual(sum(adj.mapped('balance')), unit)
         self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
 
+    def test_consolidated_invoice_within_tolerance_goes_to_review(self):
+        order_sn = 'TEST-CONSOLIDATED-A'
+        order = self.make_order(order_sn, 50)
+        other = self.make_order('TEST-CONSOLIDATED-B', 1)
+        self.shopee_store.shopee_payment_tolerance = 1
+        invoice = self.invoice(order | other)
+        self.assertEqual(invoice.amount_residual, 51)
+        self.assertEqual(invoice.invoice_line_ids.sale_line_ids.order_id, order | other)
+
+        escrow = self.sync(order_sn, detail={
+            'order_sn': order_sn,
+            'order_income': {'cost_of_goods_sold': 50, 'escrow_amount': 50, 'escrow_amount_after_adjustment': 50},
+        })
+
+        self.assertEqual(escrow.state, 'to_review', escrow.review_reason)
+        self.assertIn('unrelated sales order', escrow.review_reason)
+        self.assertFalse(self.env['account.payment'].search([('memo', '=', order_sn)]))
+        self.assertFalse(escrow.settlement_log_ids)
+        self.assertEqual(invoice.payment_state, 'not_paid')
+        self.assertEqual(invoice.amount_residual, 51)
+
     def test_negative_escrow_outbound(self):
         order_sn = '2609261SVU4UBW'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
