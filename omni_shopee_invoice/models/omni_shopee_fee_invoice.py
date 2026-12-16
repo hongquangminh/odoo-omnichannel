@@ -2,12 +2,19 @@
 # pylint: disable=abstract-method,no-member
 """Shopee monthly fee invoice."""
 
+import re
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from ..const import DRAFT_ONLY_FIELDS, INVOICE_STATES, PROTECTED_FIELDS, RESOLUTIONS, SHOPEE_INVOICE_KEY, \
     _INVOICE_GRANT
 from .omni_shopee_invoice_locked import internal_granted
+
+
+def _canonical_vat(value):
+    digits = re.sub(r'\D', '', value or '')
+    return digits or value
 
 
 class ShopeeFeeInvoice(models.Model):
@@ -110,7 +117,11 @@ class ShopeeFeeInvoice(models.Model):
     def create(self, vals_list):
         if not internal_granted(self.env):
             raise UserError(self.env._('Use the XML import to create a Shopee fee invoice.'))
-        return super().create(vals_list)
+        normalized = [
+            {**vals, 'seller_vat': _canonical_vat(vals['seller_vat'])} if vals.get('seller_vat') else vals
+            for vals in vals_list
+        ]
+        return super().create(normalized)
 
     def write(self, vals):
         if not internal_granted(self.env):
@@ -125,6 +136,8 @@ class ShopeeFeeInvoice(models.Model):
                 self._check_parties(self._shopee_invoice_store_check(str(vals['store_id'])))
             if 'accounting_date' in vals and any(invoice.state in ('settling', 'settled') for invoice in self):
                 raise UserError(self.env._('The accounting date cannot be changed during or after settlement.'))
+        if vals.get('seller_vat'):
+            vals = {**vals, 'seller_vat': _canonical_vat(vals['seller_vat'])}
         return super().write(vals)
 
     def action_change_store(self, store_key):
