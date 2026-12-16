@@ -155,9 +155,10 @@ class TestReturnNetPrice(ShopeeReturnCase):
         origin = self._origin('UPD-1', [(product, 3, 219000, 0)], voucher=30000)
         return_so = self._create_order({
             'omni_is_return': True, 'omni_return_origin_id': origin.id, 'partner_id': origin.partner_id.id,
-            'omni_shopee_return_sn': 'UPD-R1', 'omni_shopee_return_status': 'ACCEPTED',
+            'omni_shopee_return_sn': 'UPD-R1',
             'order_line': [(0, 0, {'omni_origin_line_id': origin.order_line[0].id, 'product_id': product.id,
                                    'product_uom_qty': -2, 'price_unit': 219000, 'tax_ids': [(5, 0, 0)]})]})
+        return_so._shopee_set_return_status('ACCEPTED')
         mock_detail.return_value = self._detail('UPD-1', [('31243', '0', 2)], return_refund_type='RRAOC',
                                                 reverse_logistics_status='LOGISTICS_REQUEST_CANCELED')
         self.assertEqual(self.shopee_store._shopee_process_return('UPD-R1'), return_so)

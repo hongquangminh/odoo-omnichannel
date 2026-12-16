@@ -210,10 +210,10 @@ class TestShopeeReturns(ShopeeReturnCase):
             'partner_id': partner.id,
             'omni_shopee_return_sn': 'RET123456',
             'omni_shopee_return_solution': 'RETURN_AND_REFUND',
-            'omni_shopee_return_status': 'COMPLETED',
             'omni_shopee_refund_amount': 150.0,
             'omni_shopee_return_dest_location_id': location.id,
         })
+        order._shopee_set_return_status('COMPLETED')
         self.assertEqual(order.omni_shopee_return_sn, 'RET123456')
         self.assertEqual(order.omni_shopee_return_solution, 'RETURN_AND_REFUND')
         self.assertEqual(order.omni_shopee_return_status, 'COMPLETED')
@@ -481,6 +481,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertTrue(return_so)
         self.assertEqual(return_so.state, 'draft')
         self.assertEqual(return_so.omni_shopee_return_status, 'REFUND_PAID')
+        self.assertTrue(return_so.omni_shopee_refund_paid)
         self.assertEqual(return_so.omni_shopee_return_solution, 'REFUND_ONLY')
 
         # T14: update existing with mismatch amount
@@ -875,13 +876,14 @@ class TestShopeeReturns(ShopeeReturnCase):
 
         origin_so = self._create_order({
             'partner_id': partner.id,
-            'omni_store_id': self.shopee_store.id,
+            'omni_store_id': self.shopee_store.id, 'user_id': self.cron_operator.id,
             'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100})],
         })
         origin_so.action_confirm()
         origin_so.order_line.qty_delivered = 1
         self._create_order_mapping(origin_so, 'ORDER_REFUND_ONCE')
 
+        store = self.shopee_store.with_user(self.cron_operator)
         # 1. Initial creation with PROCESSING
         mock_get_return_detail.return_value = {
             'order_sn': 'ORDER_REFUND_ONCE',
@@ -890,13 +892,14 @@ class TestShopeeReturns(ShopeeReturnCase):
             'refund_amount': 100.0,
             'item': [{'item_id': 'item1', 'model_id': 'model1', 'amount': 1}],
         }
-        return_so = self.shopee_store._shopee_process_return('RET_REFUND_ONCE')
+        return_so = store._shopee_process_return('RET_REFUND_ONCE')
         self.assertEqual(return_so.omni_shopee_return_status, 'PROCESSING')
 
         # 2. Transition to REFUND_PAID -> Should post confirmation
         mock_get_return_detail.return_value['status'] = 'REFUND_PAID'
-        self.shopee_store._shopee_process_return('RET_REFUND_ONCE')
+        store._shopee_process_return('RET_REFUND_ONCE')
         self.assertEqual(return_so.omni_shopee_return_status, 'REFUND_PAID')
+        self.assertTrue(return_so.omni_shopee_refund_paid)
 
         confirm_msgs = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
@@ -907,7 +910,7 @@ class TestShopeeReturns(ShopeeReturnCase):
 
         # 3. Transition to CLOSED -> Should NOT post confirmation again
         mock_get_return_detail.return_value['status'] = 'CLOSED'
-        self.shopee_store._shopee_process_return('RET_REFUND_ONCE')
+        store._shopee_process_return('RET_REFUND_ONCE')
         self.assertEqual(return_so.omni_shopee_return_status, 'CLOSED')
 
         confirm_msgs_after = self.env['mail.message'].search([
@@ -1046,19 +1049,19 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def _return_so(self, status):
         partner = self.env['res.partner'].create({'name': 'Return buyer'})
-        return self._create_order({
-            'partner_id': partner.id, 'omni_store_id': self.shopee_store.id,
-            'omni_shopee_return_status': status})
+        order = self._create_order({'partner_id': partner.id, 'omni_store_id': self.shopee_store.id})
+        order._shopee_set_return_status(status)
+        return order
 
     def test_refund_paid_is_remembered_after_closed(self):
         return_so = self._return_so('REFUND_PAID')
         self.assertTrue(return_so.omni_shopee_refund_paid)
-        return_so.omni_shopee_return_status = 'CLOSED'
+        return_so._shopee_set_return_status('CLOSED')
         self.assertTrue(return_so.omni_shopee_refund_paid)
 
     def test_closed_without_refund_paid_is_not_flagged(self):
         return_so = self._return_so('ACCEPTED')
-        return_so.omni_shopee_return_status = 'CLOSED'
+        return_so._shopee_set_return_status('CLOSED')
         self.assertFalse(return_so.omni_shopee_refund_paid)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')

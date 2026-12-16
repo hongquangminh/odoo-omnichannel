@@ -81,7 +81,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         return_so = self.env['sale.order'].create({
             'omni_is_return': True, 'omni_return_origin_id': origin.id, 'partner_id': origin.partner_id.id,
             'pricelist_id': origin.pricelist_id.id, 'omni_shopee_return_sn': return_sn,
-            'omni_shopee_return_status': status, 'omni_shopee_return_solution': solution,
+            'omni_shopee_return_solution': solution,
             'omni_shopee_return_refund_type': refund_type, 'omni_shopee_reverse_logistics_status': logistics,
             'order_line': [(0, 0, {
                 'omni_origin_line_id': lines[index].id, 'product_id': lines[index].product_id.id,
@@ -89,6 +89,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                 'tax_ids': [(6, 0, tax.ids)] if tax else [(5, 0, 0)],
             }) for index, qty, price in returned],
         })
+        return_so._shopee_set_return_status(status)
         if confirm:
             return_so.action_confirm()
         return return_so
@@ -360,7 +361,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
     def test_closed_after_refund_paid_settles(self):
         origin = self.make_origin('CLS-2', [(100000, 1)])
         return_so = self.make_net_return(origin, 'CLS-R2', [(0, 1, 100000)], status='REFUND_PAID')
-        return_so.omni_shopee_return_status = 'CLOSED'
+        return_so._shopee_set_return_status('CLOSED')
         self.assertTrue(return_so._shopee_refund_settled())
 
     def test_closed_with_escrow_refund_settles(self):
@@ -514,7 +515,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_a))
         self.assertFalse(self.refunds(return_b))
         self.assertEqual(escrow.state, 'ready')
-        return_a.omni_shopee_return_status = 'REFUND_PAID'
+        return_a._shopee_set_return_status('REFUND_PAID')
         self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
         self.assertEqual(len(self.refunds(return_a)), 1)
         self.assertEqual(self.refunds(return_a).amount_total, 100000)

@@ -39,9 +39,10 @@ class TestKitReturnReceipt(KitReturnCase):
         """Confirmed return order whose refund Shopee already settled."""
         order = self.make_return(origin, quantities or {origin.order_line: 1}, confirm=False)
         order.write({
-            "omni_shopee_return_sn": sn, "omni_shopee_return_status": "REFUND_PAID",
+            "omni_shopee_return_sn": sn,
             "omni_shopee_return_solution": "RETURN_AND_REFUND",
         })
+        order._shopee_set_return_status("REFUND_PAID")
         order.action_confirm()
         return order
 
@@ -479,8 +480,8 @@ class TestKitReturnReceipt(KitReturnCase):
         """A draft return has no receipt to wait for, so no missing-components activity is opened."""
         origin, _invoice = self.make_kit_origin()
         order = self.make_return(origin, {origin.order_line: 1}, confirm=False)
-        order.write({"omni_shopee_return_sn": "RET-DRAFT", "omni_shopee_return_status": "REFUND_PAID",
-                     "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+        order.write({"omni_shopee_return_sn": "RET-DRAFT", "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+        order._shopee_set_return_status("REFUND_PAID")
         self.assertEqual(order.state, "draft")
         order._omni_kit_missing_activity()
         self.assertFalse(self._missing_activities(order))

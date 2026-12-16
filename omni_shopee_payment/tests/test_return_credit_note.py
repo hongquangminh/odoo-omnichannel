@@ -40,10 +40,36 @@ class TestReturnCreditNote(ShopeePaymentCase):
     def _refunds(self, return_so):
         return return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state == 'posted')
 
+    def test_salesperson_cannot_set_refund_evidence(self):
+        seller = new_test_user(self.env, login='refund_guard_seller', groups='sales_team.group_sale_salesman')
+        orders = self.env['sale.order'].with_user(seller)
+        values = {'partner_id': seller.partner_id.id, 'user_id': seller.id}
+        origin = orders.create(values)
+        returned = orders.create({
+            **values, 'omni_is_return': True, 'omni_return_origin_id': origin.id,
+            'omni_shopee_return_sn': 'TEST-GUARD',
+        })
+        returned.write({'client_order_ref': 'TEST'})
+        for field, value in [('omni_shopee_refund_paid', True), ('omni_shopee_return_status', 'REFUND_PAID')]:
+            with self.subTest(field=field):
+                with self.assertRaises(AccessError):
+                    orders.create([values, {**values, field: value}])
+                with self.assertRaises(AccessError):
+                    returned.write({field: value})
+                defaults = {f'default_{field}': value}
+                with self.assertRaises(AccessError):
+                    orders.with_context(**defaults).create(values)
+                with self.assertRaises(AccessError):
+                    returned.with_context(**defaults).write({'client_order_ref': 'TEST'})
+                # Sudo alone, even with a client-supplied flag, cannot authorize an evidence write.
+                with self.assertRaises(AccessError):
+                    returned.sudo().with_context(shopee_refund_evidence_grant=True).write({field: value})
+                self.assertFalse(returned._shopee_refund_settled())
+
     def test_status_trigger_creates_final_refund(self):
         origin, invoice = self._origin()
         return_so = self.make_return(origin, 'R1', status='PROCESSING')
-        return_so.omni_shopee_return_status = 'REFUND_PAID'
+        return_so._shopee_set_return_status('REFUND_PAID')
         self.shopee_store._shopee_after_return_sync(return_so)
         refund = self._refunds(return_so)
         self.assertEqual(len(refund), 1)

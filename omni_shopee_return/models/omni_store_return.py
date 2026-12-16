@@ -182,13 +182,13 @@ class OmniStore(models.Model):
         old_status = existing.omni_shopee_return_status
         was_refund_paid = existing.omni_shopee_refund_paid
         write_vals = {
-            'omni_shopee_return_status': status,
             'omni_shopee_return_solution': solution,
             **self._shopee_return_tracking_vals(detail),
         }
         if refund_amount is not None:
             write_vals['omni_shopee_refund_amount'] = refund_amount
         existing.write(write_vals)
+        existing._shopee_set_return_status(status)
         if status != 'CANCELLED':
             self._shopee_reprice_draft_return(existing)
 
@@ -402,7 +402,6 @@ class OmniStore(models.Model):
                 'omni_shopee_return_dest_location_id': self.shopee_return_dest_location_id.id or False,
                 'omni_shopee_return_sn': str(return_sn),
                 'omni_shopee_return_solution': solution,
-                'omni_shopee_return_status': status,
                 'omni_shopee_refund_amount': refund_amount if refund_amount is not None else 0.0,
                 **self._shopee_return_tracking_vals(detail),
                 'omni_store_id': False,
@@ -422,6 +421,7 @@ class OmniStore(models.Model):
             try:
                 with self.env.cr.savepoint():
                     return_so = self.env['sale.order'].create(vals)
+                    return_so._shopee_set_return_status(status)
             except (IntegrityError, ValidationError) as ex:
                 existing = self.env['sale.order'].search([
                     ('omni_shopee_return_sn', '=', str(return_sn)),
