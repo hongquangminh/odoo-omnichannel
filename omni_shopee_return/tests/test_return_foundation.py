@@ -9,8 +9,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
-from psycopg2 import IntegrityError
-from psycopg2.errors import LockNotAvailable, SerializationFailure
+from psycopg2 import IntegrityError, OperationalError
 
 from .common import ReturnCase
 
@@ -466,11 +465,13 @@ class TestReturnQuantityConcurrency(TransactionCase):
             first.action_confirm()
             # Bound the wait on A. Rolling back only the savepoint keeps B's old snapshot.
             cr_b.execute("SET LOCAL lock_timeout = '100ms'")
-            with self.assertRaises(LockNotAvailable), cr_b.savepoint():
+            with self.assertRaises(OperationalError) as lock_ctx, cr_b.savepoint():
                 second.action_confirm()
+            self.assertEqual(lock_ctx.exception.pgcode, "55P03")
             cr_a.commit()
-            with self.assertRaises(SerializationFailure), cr_b.savepoint():
+            with self.assertRaises(OperationalError) as ser_ctx, cr_b.savepoint():
                 second.action_confirm()
+            self.assertEqual(ser_ctx.exception.pgcode, "40001")
 
         with self.registry.cursor() as retry_cr:
             orders = self.env(cr=retry_cr)["sale.order"]
