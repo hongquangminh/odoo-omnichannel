@@ -689,24 +689,29 @@ class OmniStore(models.Model):
                 _logger.warning("Shopee return sync failed for store %s (%s).", integration.id, type(ex).__name__)
         return None
 
-    def _shopee_sync_returns(self, hours_back=168):
-        """Reconcile Shopee returns."""
+    def _shopee_sync_returns(self, hours_back=168, start_page=0, update_time_from=None, update_time_to=None):
+        """Reconcile Shopee returns; past the page cap, a follow-up job continues over the same time window."""
         self.ensure_one()
         self.check_access('read')
         self = self.with_company(self.company_id)  # pylint: disable=self-cls-assignment
-        now = int(time.time())
-        update_time_from = now - int(hours_back * 3600)
-        update_time_to = now
-        page_no = 0
+        update_time_to = int(time.time() if update_time_to is None else update_time_to)
+        update_time_from = int(update_time_to - int(hours_back * 3600) if update_time_from is None
+                               else update_time_from)
+        page_no = max(int(start_page or 0), 0)
         more = True
         max_pages = const.RETURN_LIST_MAX_PAGES
-        while more and page_no < max_pages:
+        end_page = page_no + max_pages
+        while more and page_no < end_page:
             returns_data, more = self.adapter.get_return_list(
                 page_no=page_no,
                 page_size=const.RETURN_LIST_PAGE_SIZE,
                 update_time_from=update_time_from,
                 update_time_to=update_time_to,
             )
+            if more and not returns_data:
+                _logger.warning("Shopee return sync for store %s: page %s is empty but more=True, stopping.",
+                                self.id, page_no)
+                return
             for item in returns_data:
                 return_sn = item.get('return_sn')
                 if not return_sn:
@@ -717,3 +722,10 @@ class OmniStore(models.Model):
                     channel='root.shopee',
                 )._shopee_process_return(return_sn=return_sn)
             page_no += 1
+        if more:
+            self.sudo(False).with_company(self.company_id).with_delay(
+                identity_key=f'shopee_return_sync:{self.id}:{update_time_from}:{update_time_to}:{page_no}',
+                description=f'{self.name}: Shopee Return reconcile (from page {page_no})',
+                channel='root.shopee',
+            )._shopee_sync_returns(
+                start_page=page_no, update_time_from=update_time_from, update_time_to=update_time_to)

@@ -26,6 +26,8 @@ from odoo.addons.omni_shopee.tests.ship_cutoff_common import B5_CUTOFF_UTC
 from ..models.omni_store_return import SHOPEE_RETURN_ORIGIN_MAX_WAITS
 from .common import ShopeeReturnCase
 
+RETURN_MODULE = 'odoo.addons.omni_shopee_return.models.omni_store_return'
+
 
 @tagged("post_install", "-at_install")
 class TestShopeeReturns(ShopeeReturnCase):
@@ -1475,6 +1477,74 @@ class TestShopeeReturns(ShopeeReturnCase):
 
         channels = jobs.mapped('channel')
         self.assertEqual(set(channels), {'root.shopee'})
+
+    def _sync_return_pages(self, pages, now, job=None):
+        """Run one sweep (or ``job``) at ``now`` with a two-page cap; ``pages[page_no]`` is Shopee's answer."""
+        store = self.shopee_store.with_user(self.cron_operator)
+        with patch('odoo.addons.omni_shopee.const.RETURN_LIST_MAX_PAGES', 2), \
+             patch(f'{RETURN_MODULE}.time', Mock(time=Mock(return_value=now))), \
+             patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_list',
+                   side_effect=lambda page_no, **_kwargs: pages[page_no]) as get_list:
+            if job:
+                Job.load(self.env, job.uuid).perform()
+            else:
+                store._shopee_sync_returns(hours_back=3)
+        return [call.kwargs for call in get_list.call_args_list]
+
+    def _return_jobs(self, method):
+        return self.env['queue.job'].search([('method_name', '=', method)])
+
+    def test_sync_returns_continues_past_page_cap_in_same_window(self):
+        """Issue #172: the page after the cap is read by a follow-up job over the very same window."""
+        now = 1780000000
+        window = {'update_time_from': now - 3 * 3600, 'update_time_to': now}
+        pages = {
+            0: ([{'return_sn': 'SYN-PAGE-0'}], True),
+            1: ([{'return_sn': 'SYN-PAGE-1'}], True),
+            2: ([{'return_sn': 'SYN-PAGE-2'}], False),
+        }
+        before = self._return_jobs('_shopee_sync_returns')
+        calls = self._sync_return_pages(pages, now)
+        self.assertEqual([call['page_no'] for call in calls], [0, 1])
+        job = self._return_jobs('_shopee_sync_returns') - before
+        self.assertEqual(len(job), 1)
+        self.assertEqual(job.kwargs, {'start_page': 2, **window})
+        self.assertEqual(job.channel, 'root.shopee')
+        self.assertEqual(job.identity_key, f'shopee_return_sync:{self.shopee_store.id}:{now - 3 * 3600}:{now}:2')
+        self.assertEqual(job.company_id, self.shopee_store.company_id)
+        env = Job.load(self.env, job.uuid).recordset.env
+        self.assertEqual((env.uid, env.su), (self.cron_operator.id, False))
+        next_return = [('identity_key', '=', f'shopee_return:{self.shopee_store.id}:SYN-PAGE-2')]
+        self.assertFalse(self.env['queue.job'].search(next_return))
+
+        # An hour later the clock has moved, but the job must still read the original window.
+        calls = self._sync_return_pages(pages, now + 3600, job=job)
+        self.assertEqual([call['page_no'] for call in calls], [2])
+        self.assertEqual({key: calls[0][key] for key in window}, window)
+        self.assertEqual(len(self.env['queue.job'].search(next_return)), 1)
+        self.assertEqual(self._return_jobs('_shopee_sync_returns') - before, job)
+
+    def test_sync_returns_complete_at_page_cap_queues_no_continuation(self):
+        """The last allowed page saying more=False ends the sweep."""
+        before = self._return_jobs('_shopee_sync_returns')
+        calls = self._sync_return_pages({
+            0: ([{'return_sn': 'SYN-END-0'}], True),
+            1: ([{'return_sn': 'SYN-END-1'}], False),
+        }, 1780000000)
+        self.assertEqual([call['page_no'] for call in calls], [0, 1])
+        self.assertEqual(self._return_jobs('_shopee_sync_returns'), before)
+
+    def test_sync_returns_stops_on_empty_page_with_more(self):
+        """An empty page claiming more=True stops the sweep, before or at the page cap."""
+        before = self._return_jobs('_shopee_sync_returns')
+        full = ([{'return_sn': 'SYN-EMPTY'}], True)
+        for pages in ({0: ([], True)}, {0: full, 1: ([], True)}):
+            with self.subTest(empty_page=len(pages) - 1), \
+                 self.assertLogs(RETURN_MODULE, level='WARNING') as logged:
+                calls = self._sync_return_pages(pages, 1780000000)
+                self.assertEqual([call['page_no'] for call in calls], list(pages))
+                self.assertEqual(len(logged.records), 1)
+                self.assertEqual(self._return_jobs('_shopee_sync_returns'), before)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail')
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
