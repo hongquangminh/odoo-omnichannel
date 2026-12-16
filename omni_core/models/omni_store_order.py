@@ -77,6 +77,10 @@ class OmniStore(models.Model):
     def _omni_prepare_order_line_vals(self, line: dict, data: dict) -> dict:
         """Prepare values dictionary for creating a sale.order.line."""
         self.ensure_one()
+        raw_qty = line.get("qty")
+        qty = float(raw_qty) if raw_qty is not None else 1.0
+        if qty <= 0:
+            raise OmniError(self.env._("Order line quantity must be greater than zero."))
         product = self._omni_get_line_product(line)
         code = line.get("product_code") or line.get("id") or ""
         sku = line.get("sku") or ""
@@ -91,7 +95,7 @@ class OmniStore(models.Model):
         return {
             "product_id": product.id,
             "name": line_name,
-            "product_uom_qty": float(line.get("qty") or 1.0),
+            "product_uom_qty": qty,
             "price_unit": float(line.get("price_unit") or 0.0),
             "tax_ids": [Command.set(taxes.ids)] if taxes else [Command.clear()],
             "omni_external_id": str(line.get("id") or "") if line.get("id") else False,

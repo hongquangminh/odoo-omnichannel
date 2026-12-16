@@ -84,6 +84,21 @@ class TestShopeeOrderParser(BaseCase):
         self.assertEqual(street, '')
         self.assertFalse(street2)
 
+    def test_parse_rejects_nonpositive_quantity(self):
+        for qty in (0, -1):
+            self.sample_order['item_list'][0]['model_quantity_purchased'] = qty
+            with self.subTest(qty=qty), self.assertRaises(ValidationError):
+                ShopeeOrderParser(self.sample_order, self.settings).parse()
+
+    def test_parse_defaults_absent_quantity(self):
+        item = self.sample_order['item_list'][0]
+        del item['model_quantity_purchased']
+        for fields in ({}, {'model_quantity_purchased': None}):
+            item.update(fields)
+            with self.subTest(fields=fields):
+                line = ShopeeOrderParser(self.sample_order, self.settings).parse()['lines'][0]
+                self.assertEqual(line['qty'], 1.0)
+
     def test_parse_header_and_mandatory_keys(self):
         parser = ShopeeOrderParser(self.sample_order, self.settings)
         data = parser.parse()

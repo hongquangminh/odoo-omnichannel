@@ -145,7 +145,9 @@ class SaleOrderState(models.Model):
                     self._omni_step_confirm_order()
 
             if any(s.validate_picking for s in self.omni_state_ids):
-                pickings = self.picking_ids.filtered(lambda p: p.state not in ("done", "cancel"))
+                pickings = self.picking_ids.filtered(
+                    lambda p: p.state not in ("done", "cancel") and p.picking_type_code != "incoming"
+                )
                 if pickings:
                     with self.env.cr.savepoint():
                         self._omni_step_validate_picking(pickings)
@@ -224,7 +226,7 @@ class SaleOrderState(models.Model):
             self.write({"date_order": orig_date})
 
     def _omni_step_validate_picking(self, pickings):
-        """Validate outgoing stock transfers automatically."""
+        """Validate the selected delivery transfers, including internal pick/pack steps."""
         self.ensure_one()
         for picking in pickings:
             for move in picking.move_ids.filtered(lambda m: m.state not in ("done", "cancel")):

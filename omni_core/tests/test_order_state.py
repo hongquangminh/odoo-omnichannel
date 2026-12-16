@@ -11,7 +11,7 @@ from odoo.fields import Command
 from odoo.orm.utils import SUPERUSER_ID
 from odoo.tests.common import tagged
 
-from ..exceptions import RetryableJobError
+from ..exceptions import OmniError, RetryableJobError
 from .common import FakeOmniAdapter, OmniCase
 
 
@@ -416,6 +416,49 @@ class TestOmniOrderState(OmniCase):
         """An omni.order.state record cannot be accessed by users from another company."""
         state = self._create_state("COMPANY_A_STATUS", confirm_order=True)
         self.assert_company_isolated(state)
+
+    def test_validate_picking_leaves_incoming_return_open(self):
+        """Apply delivery validation while a customer return is awaiting receipt."""
+        self.order.action_confirm()
+        delivery = self.order.picking_ids
+        self.assertEqual(delivery.picking_type_code, "outgoing")
+        receipt = self.env["stock.picking"].create({
+            "sale_id": self.order.id,
+            "picking_type_id": self.order.warehouse_id.in_type_id.id,
+            "location_id": delivery.location_dest_id.id,
+            "location_dest_id": delivery.location_id.id,
+            "move_ids": [Command.create({
+                "product_id": self.product.id,
+                "product_uom_qty": 1,
+                "uom_id": self.product.uom_id.id,
+                "sale_line_id": self.order.order_line.id,
+                "location_id": delivery.location_dest_id.id,
+                "location_dest_id": delivery.location_id.id,
+            })],
+        })
+        receipt.action_confirm()
+        self.assertIn(receipt, self.order.picking_ids)
+        open_state = receipt.state
+        self.assertNotIn(open_state, ("done", "cancel"))
+
+        state = self._create_state("SHIPPED", validate_picking=True)
+        self.assertTrue(self.order._omni_set_status(state.code), self.order.omni_state_error)
+        self.assertEqual(delivery.state, "done")
+        self.assertEqual(receipt.state, open_state)
+
+    def test_order_line_rejects_nonpositive_quantity(self):
+        """Reject explicit zero and negative quantities in the normalized contract."""
+        for qty in (0, -1):
+            with self.subTest(qty=qty), self.assertRaises(OmniError):
+                self.store._omni_prepare_order_line_vals({"qty": qty}, {})
+
+    def test_order_line_defaults_absent_quantity(self):
+        """Missing and null quantities both represent one unit."""
+        self.store.fallback_product_id = self.product
+        for line in ({}, {"qty": None}):
+            with self.subTest(line=line):
+                vals = self.store._omni_prepare_order_line_vals(line, {})
+                self.assertEqual(vals["product_uom_qty"], 1.0)
 
     def test_full_successful_status_workflow(self):
         """Full execution of confirm, picking validation, invoice creation, and invoice posting."""
