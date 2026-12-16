@@ -13,7 +13,7 @@
                         type="object"
                         class="oe_highlight"
                         confirm="Arrange shipment with Shopee and request a tracking number for this delivery?"
-                        invisible="not omni_shopee_is_picking or picking_type_code == 'incoming'
+                        invisible="not omni_shopee_is_picking or picking_type_code != 'outgoing'
                                    or state not in ('assigned', 'done') or carrier_tracking_ref
                                    or omni_shopee_fulfillment_type == 'fbs'"/>
                 <button name="action_shopee_print_awb"

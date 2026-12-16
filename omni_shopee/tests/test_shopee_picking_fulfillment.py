@@ -8,7 +8,7 @@ from lxml.etree import fromstring
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import TransactionCase, new_test_user
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
@@ -277,15 +277,45 @@ class TestShopeePickingFulfillment(TransactionCase):
         self.assertEqual(self.picking.carrier_tracking_ref, 'FBS_TRK_2')
         self.assertFalse(receipt.carrier_tracking_ref)
 
-    def test_shipping_confirmations_and_incoming_guard(self):
+    def test_shipping_confirmations_and_outgoing_guard(self):
         view = self.env.ref('stock.view_picking_form')
         arch = fromstring(self.picking.get_view(view.id, 'form')['arch'])
         ship, = arch.xpath('/form/header/button[@name="action_shopee_ship_order"]')
-        self.assertIn("picking_type_code == 'incoming'", ship.get('invisible'))
+        self.assertIn("picking_type_code != 'outgoing'", ship.get('invisible'))
         self.assertEqual(ship.get('confirm'),
                          'Arrange shipment with Shopee and request a tracking number for this delivery?')
         regenerate, = arch.xpath('/form/header/button[@name="action_shopee_regenerate_awb"]')
         self.assertEqual(regenerate.get('confirm'), 'Delete the cached AWB label and request a new one from Shopee?')
+
+    def test_ship_order_requires_picking_write_access(self):
+        reader = new_test_user(
+            self.env, login='shipment-reader',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman_all_leads,stock.group_stock_user',
+        )
+        self.picking.state = 'assigned'
+        self.env['ir.access'].create({
+            'name': 'Read-only test picking',
+            'model_id': self.env.ref('stock.model_stock_picking').id,
+            'operation': 'u',
+            'domain': repr([('id', '!=', self.picking.id)]),
+        })
+        picking = self.picking.with_user(reader)
+        self.assertTrue(picking.has_access('read'))
+        self.assertTrue(self.store.with_user(reader).has_access('read'))
+        self.assertFalse(picking.has_access('write'))
+        with patch.object(type(self.store), '_omni_get_adapter') as get_adapter:
+            with self.assertRaises(AccessError):
+                picking.action_shopee_ship_order()
+            get_adapter.assert_not_called()
+
+    def test_ship_order_rejects_non_outgoing_pickings(self):
+        for picking in (self._internal_picking(), self._return_receipt()):
+            with self.subTest(picking_type=picking.picking_type_code):
+                picking.state = 'assigned'
+                with patch.object(type(self.store), '_omni_get_adapter') as get_adapter:
+                    with self.assertRaisesRegex(UserError, 'outgoing deliveries'):
+                        picking.action_shopee_ship_order()
+                    get_adapter.assert_not_called()
 
     def test_action_shopee_ship_order_server_side_validation(self):
         # Fails when picking is draft

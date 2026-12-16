@@ -64,10 +64,11 @@ class StockPicking(models.Model):
     def action_shopee_ship_order(self):
         """Arrange shipment for this picking via Shopee export tracking."""
         self.ensure_one()
+        self.check_access('write')
         if not self.omni_shopee_is_picking:
             raise UserError(self.env._('This action is only available for Shopee orders.'))
-        if self.picking_type_code == 'incoming':
-            raise UserError(self.env._('Cannot arrange shipment for return receipts.'))
+        if self.picking_type_code != 'outgoing':
+            raise UserError(self.env._('Shipment can only be arranged for outgoing deliveries.'))
         if self.state not in ('assigned', 'done'):
             raise UserError(self.env._('Shipment can only be arranged when picking is Ready or Done.'))
         if self.carrier_tracking_ref:

@@ -196,12 +196,6 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/stock_picking.py:0
-msgid "Cannot arrange shipment for return receipts."
-msgstr "Không thể tạo giao vận cho phiếu nhập trả hàng."
-
-#. module: omni_shopee
-#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Cannot find the input file after import"
 msgstr "Không tra được file đầu vào sau khi nhập"
@@ -1541,6 +1535,12 @@ msgid ""
 "delivery?"
 msgstr ""
 "Sắp xếp giao hàng với Shopee và yêu cầu mã vận đơn cho lần giao hàng này?"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment can only be arranged for outgoing deliveries."
+msgstr "Chỉ có thể tạo giao vận cho phiếu xuất giao hàng."
 
 #. module: omni_shopee
 #. odoo-python

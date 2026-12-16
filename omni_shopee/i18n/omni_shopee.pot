@@ -232,12 +232,6 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/stock_picking.py:0
-msgid "Cannot arrange shipment for return receipts."
-msgstr ""
-
-#. module: omni_shopee
-#. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
 msgid "Cannot find the input file after import"
 msgstr ""
@@ -1806,6 +1800,12 @@ msgstr ""
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_picking_form_inherit_shopee
 msgid "Ship to Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/stock_picking.py:0
+msgid "Shipment can only be arranged for outgoing deliveries."
 msgstr ""
 
 #. module: omni_shopee
