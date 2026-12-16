@@ -346,9 +346,14 @@ class OmniStorePayment(models.Model):
             _logger.info('Shopee store %s: bypassed %s pre-cutoff escrow releases', self.id, legacy_count)
         if unknown_count:
             _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
+        complete = not unknown_count
         for item in items:
             order_sn = item.get('order_sn')
-            if not order_sn or reasons.get(order_sn):
+            if not order_sn:
+                _logger.warning('Shopee store %s: escrow item skipped, missing order_sn', self.id)
+                complete = False
+                continue
+            if reasons.get(order_sn):
                 continue
             raw_time = item.get('escrow_release_time')
             try:
@@ -358,13 +363,14 @@ class OmniStorePayment(models.Model):
                 released = datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
             except (TypeError, ValueError, OverflowError, OSError):
                 _logger.warning('Shopee store %s: escrow item skipped, invalid release time', self.id)
+                complete = False
                 continue
             self.sudo(False).with_company(self.company_id).with_delay(
                 identity_key=f'shopee_escrow:{self.id}:{order_sn}',
                 description=f'{self.name}: Shopee escrow {order_sn}',
                 channel='root.shopee',
             )._shopee_sync_escrow(order_sn, release_time=released)
-        return not unknown_count
+        return complete
 
     def _shopee_escrow_discovery(self):
         """Stage A: advance only through fully listed slices, overlapping the last pass by 24 hours."""
@@ -384,7 +390,7 @@ class OmniStorePayment(models.Model):
             while slice_from < window_to:
                 slice_to = min(slice_from + step, window_to)
                 if not self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to)):
-                    break  # re-scan this window when Shopee can provide the missing creation timestamps
+                    break  # re-scan this window until Shopee provides the missing order_sn or timestamps
                 completed_until = slice_from = slice_to
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)

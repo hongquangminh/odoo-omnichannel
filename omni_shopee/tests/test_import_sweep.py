@@ -144,6 +144,16 @@ class TestImportSweep(ImportCase):
         self.assertEqual(self.resume_ts(), resume)
         self.assertFalse(self.input_file('TEST-ORDER'))
 
+    def test_malformed_order_list_stops_the_import_before_cursor_advance(self):
+        """The valid empty page is test_an_empty_run_resumes_at_the_same_contract: there the date moves."""
+        resume = self.resume_ts()
+        for page in ({}, {'order_list': []}, {'order_list': [{}], 'more': False}):
+            with self.subTest(page=page), patch.object(ShopeeAPIClient, '_shopee_request', return_value=page):
+                with self.assertRaises(ShopeeResponseFormatError):
+                    self.assertTrue(self.integration._omni_receive_orders_start())
+                    self.perform(self.pending_pages()[:1])
+                self.assertEqual(self.resume_ts(), resume)
+
     # scenario 8, criterion 4 (path E)
     def test_forty_day_backlog_is_swept_without_cut(self):
         self.set_resume(NOW - 40 * DAY)

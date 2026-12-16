@@ -98,21 +98,38 @@ class TestReviewRegressions(ShopeePaymentCase):
         self.assertEqual(state.last_release_time, before)
         self.assertIn('ShopeeResponseFormatError', logged.output[0])
 
-    def test_discovery_skips_invalid_release_times_and_advances_cursor(self):
-        """Malformed releases do not poison a complete API slice or its valid neighbours."""
+    def test_malformed_page_holds_the_cursor_until_a_valid_empty_page(self):
+        """Only a well-formed empty page proves that a slice has no releases."""
         state = self.shopee_store._shopee_escrow_sync_state()
-        state.last_release_time = datetime(2026, 10, 1)
+        before = datetime(2026, 10, 1)
+        state.last_release_time = before
+        for page in ({}, {'escrow_list': []}, {'escrow_list': [{}], 'more': False}):
+            with self.subTest(page=page), \
+                 patch.object(ShopeeAPIClient, '_shopee_request', return_value=page), \
+                 self.assertLogs(LOGGER, level='WARNING') as logged:
+                self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+            self.assertIn('ShopeeResponseFormatError', logged.output[0])
+            self.assertEqual(state.last_release_time, before)
+        with patch.object(ShopeeAPIClient, '_shopee_request', return_value={'escrow_list': [], 'more': False}):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertGreater(state.last_release_time, before)
+
+    def test_discovery_queues_valid_neighbours_of_invalid_release_times_and_holds_cursor(self):
+        """Malformed releases do not block their valid neighbours, but the slice is scanned again."""
+        state = self.shopee_store._shopee_escrow_sync_state()
+        before = datetime(2026, 10, 1)
+        state.last_release_time = before
         items = [{'order_sn': 'NO-TIME'}] + [
             {'order_sn': 'BAD-TIME', 'escrow_release_time': value}
             for value in (None, False, 0, -1, 'bad', 'inf', [], 10 ** 100)] + [
             {'order_sn': 'GOOD-TIME', 'escrow_release_time': 1790916131}]
         with patch.object(ShopeeAPIClient, 'get_escrow_list', return_value=(items, False)), \
              self.assertLogs(LOGGER, level='WARNING') as logged:
-            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
         self.assertTrue(all('invalid release time' in record.getMessage() for record in logged.records))
         jobs = self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')])
         self.assertEqual(jobs.mapped('identity_key'), [f'shopee_escrow:{self.shopee_store.id}:GOOD-TIME'])
-        self.assertGreater(state.last_release_time, datetime(2026, 10, 1))
+        self.assertEqual(state.last_release_time, before)
 
     def test_backlog_business_error_creates_one_accounting_activity(self):
         """A failed posting rolls back its writes and leaves one task for its accounting user."""
