@@ -24,15 +24,23 @@ class FinanceMixin:
 
     def get_escrow_list(self, release_time_from, release_time_to, page_no=1, page_size=const.ESCROW_LIST_PAGE_SIZE):
         """Fetch a page of released escrow entries."""
-        res = self._shopee_request('get_escrow_list', method='GET', params={
+        operation = 'get_escrow_list'
+        res = self._shopee_request(operation, method='GET', params={
             'release_time_from': int(release_time_from),
             'release_time_to': int(release_time_to),
             'page_no': page_no,
             'page_size': page_size,
         }, strict_envelope=True)
         if not isinstance(res, dict):
-            raise ShopeeResponseFormatError('get_escrow_list', 'response')
-        return res.get('escrow_list') or [], bool(res.get('more'))
+            raise ShopeeResponseFormatError(operation, 'response')
+        if not isinstance(res.get('more'), bool):
+            raise ShopeeResponseFormatError(operation, 'more')
+        escrow_list = res.get('escrow_list')
+        if not isinstance(escrow_list, list) or any(not isinstance(item, dict) for item in escrow_list):
+            raise ShopeeResponseFormatError(operation, 'escrow_list')
+        if any(not isinstance(item.get('order_sn'), str) or not item['order_sn'].strip() for item in escrow_list):
+            raise ShopeeResponseFormatError(operation, 'order_sn')
+        return escrow_list, res['more']
 
     def get_escrow_detail_full(self, order_sn):
         """Fetch the full escrow detail for a Shopee order."""

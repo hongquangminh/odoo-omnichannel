@@ -35,12 +35,19 @@ class OrdersMixin:
         }
         if order_status:
             params['order_status'] = order_status
-        res = self._shopee_request('get_order_list', method='GET', params=params)
-        order_list = res.get('order_list') or []
-        order_sn_list = [x['order_sn'] for x in order_list if 'order_sn' in x]
-        next_cursor = res.get('next_cursor') or ''
-        more = bool(res.get('more'))
-        return order_sn_list, next_cursor, more
+        operation = 'get_order_list'
+        res = self._shopee_request(operation, method='GET', params=params, strict_envelope=True)
+        if not isinstance(res, dict):
+            raise ShopeeResponseFormatError(operation, 'response')
+        if not isinstance(res.get('more'), bool):
+            raise ShopeeResponseFormatError(operation, 'more')
+        order_list = res.get('order_list')
+        if not isinstance(order_list, list) or any(not isinstance(row, dict) for row in order_list):
+            raise ShopeeResponseFormatError(operation, 'order_list')
+        order_sn_list = [row.get('order_sn') for row in order_list]
+        if any(not isinstance(sn, str) or not sn.strip() for sn in order_sn_list):
+            raise ShopeeResponseFormatError(operation, 'order_sn')
+        return order_sn_list, res.get('next_cursor') or '', res['more']
 
     def sweep_order_sns_step(self, state, time_range_field='update_time', order_status=None):
         """Read the next part of a resumable order search."""

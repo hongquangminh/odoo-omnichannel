@@ -10,6 +10,7 @@ from odoo import fields
 from odoo.tests.common import BaseCase
 
 from .. import const, order_sweep
+from ..exceptions import ShopeeResponseFormatError
 from ..shopee_api import ShopeeAPIClient
 from .import_reliability_common import DAY, NOW, ImportCase, as_dt
 
@@ -59,6 +60,41 @@ class TestShopeeOrderAPI(BaseCase):
         self.assertEqual(sn_list, ['SN001', 'SN002'])
         self.assertEqual(next_cursor, 'cursor_page_2')
         self.assertTrue(more)
+
+    def test_fetch_order_list_accepts_a_valid_empty_page(self):
+        with patch.object(ShopeeAPIClient, '_shopee_request',
+                          return_value={'order_list': [], 'more': False, 'next_cursor': ''}):
+            self.assertEqual(self.client._fetch_order_list(1, 2), ([], '', False))
+
+    def test_fetch_order_list_rejects_malformed_pages(self):
+        valid = {'order_sn': 'TEST-SN'}
+        for page, field in (
+            ([], 'response'),
+            ({}, 'more'),
+            ({'order_list': []}, 'more'),
+            ({'order_list': [], 'more': None}, 'more'),
+            ({'order_list': [], 'more': 0}, 'more'),
+            ({'order_list': [], 'more': 'false'}, 'more'),
+            ({'more': False}, 'order_list'),
+            ({'order_list': None, 'more': False}, 'order_list'),
+            ({'order_list': {}, 'more': False}, 'order_list'),
+            ({'order_list': [valid, None], 'more': False}, 'order_list'),
+            ({'order_list': [valid, {}], 'more': False}, 'order_sn'),
+            ({'order_list': [valid, {'order_sn': ''}], 'more': False}, 'order_sn'),
+            ({'order_list': [valid, {'order_sn': 1}], 'more': False}, 'order_sn'),
+        ):
+            with self.subTest(page=page), \
+                    patch.object(ShopeeAPIClient, '_shopee_request', return_value=page), \
+                    self.assertRaises(ShopeeResponseFormatError) as caught:
+                self.client._fetch_order_list(1, 2)
+            self.assertEqual((caught.exception.operation, caught.exception.field), ('get_order_list', field))
+
+    @patch('requests.get')
+    def test_fetch_order_list_requires_the_response_envelope(self, mock_get):
+        mock_get.return_value.json.return_value = {'error': '', 'order_list': [], 'more': False}
+        with self.assertRaises(ShopeeResponseFormatError) as caught:
+            self.client._fetch_order_list(1, 2)
+        self.assertEqual(caught.exception.field, 'response')
 
     @patch('requests.get')
     def test_fetch_order_details_batching(self, mock_get):

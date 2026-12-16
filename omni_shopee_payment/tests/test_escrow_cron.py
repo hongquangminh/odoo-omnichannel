@@ -201,6 +201,22 @@ class TestEscrowCron(ShopeePaymentCase):
         self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 8, 15))
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_cursor_stops_before_a_slice_with_a_skipped_release(self):
+        """A skipped row holds the cursor at the previous slice while its valid neighbour is queued."""
+        self.shopee_store.write({'shopee_escrow_start_date': '2026-08-01', 'shop_tz': 'UTC'})
+        good = {'order_sn': 'GOOD', 'escrow_release_time': 1790916131}
+        for bad in ({'order_sn': 'NO-TIME'}, {'order_sn': 'BAD-TIME', 'escrow_release_time': 'bad'},
+                    {'escrow_release_time': 1790916131}):
+            with self.subTest(bad=bad):
+                self._jobs().unlink()
+                self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 8, 1)
+                with patch(LIST, autospec=True, side_effect=[([], False), ([bad, good], False)]):
+                    self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+                self.assertEqual(self._jobs().mapped('identity_key'), [f'shopee_escrow:{self.shopee_store.id}:GOOD'])
+                self.assertEqual(
+                    self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 8, 15))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_not_moved_on_error(self):
         """A failed first slice leaves the last successful cursor untouched."""
         before = self.shopee_store._shopee_escrow_sync_state().last_release_time

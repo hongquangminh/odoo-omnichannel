@@ -8,6 +8,7 @@ from unittest.mock import patch
 from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
@@ -41,8 +42,31 @@ class TestShopeeEscrowApi(BaseCase):
 
     @patch.object(ShopeeAPIClient, '_shopee_request')
     def test_get_escrow_list_empty(self, mock_request):
-        mock_request.return_value = {}
+        mock_request.return_value = {'escrow_list': [], 'more': False}
         self.assertEqual(self.client.get_escrow_list(1, 2), ([], False))
+
+    def test_get_escrow_list_rejects_malformed_pages(self):
+        valid = {'order_sn': 'TEST-SN', 'escrow_release_time': 1790916131}
+        for page, field in (
+            ([], 'response'),
+            ({}, 'more'),
+            ({'escrow_list': []}, 'more'),
+            ({'escrow_list': [], 'more': None}, 'more'),
+            ({'escrow_list': [], 'more': 0}, 'more'),
+            ({'escrow_list': [], 'more': 'false'}, 'more'),
+            ({'more': False}, 'escrow_list'),
+            ({'escrow_list': None, 'more': False}, 'escrow_list'),
+            ({'escrow_list': {}, 'more': False}, 'escrow_list'),
+            ({'escrow_list': [valid, None], 'more': False}, 'escrow_list'),
+            ({'escrow_list': [valid, {'escrow_release_time': 1790916131}], 'more': False}, 'order_sn'),
+            ({'escrow_list': [valid, {'order_sn': ''}], 'more': False}, 'order_sn'),
+            ({'escrow_list': [valid, {'order_sn': 1}], 'more': False}, 'order_sn'),
+        ):
+            with self.subTest(page=page), \
+                    patch.object(ShopeeAPIClient, '_shopee_request', return_value=page), \
+                    self.assertRaises(ShopeeResponseFormatError) as caught:
+                self.client.get_escrow_list(1, 2)
+            self.assertEqual((caught.exception.operation, caught.exception.field), ('get_escrow_list', field))
 
     @patch.object(ShopeeAPIClient, '_shopee_request')
     def test_get_escrow_detail_full(self, mock_request):
