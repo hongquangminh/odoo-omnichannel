@@ -4,6 +4,7 @@
 import logging
 
 from odoo import models
+from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -90,10 +91,20 @@ class SaleOrder(models.Model):
     def _omni_kit_missing_text(self, missing):
         return ", ".join(f"{product.display_name}: {quantity:g}" for _line, product, quantity in missing)
 
+    def _create_invoices(self, final=False, grouped=False):
+        # The base return module dispatches batches containing returns to this method one order at a time.
+        if len(self) == 1 and self._shopee_is_return():
+            blocker = self._omni_kit_credit_note_blocker()
+            if blocker:
+                raise UserError(blocker)
+        return super()._create_invoices(final=final, grouped=grouped)
+
     def _shopee_credit_note_blocker(self, manual=False):
-        blocker = super()._shopee_credit_note_blocker(manual)
-        if blocker or not self._shopee_goods_expected():
-            return blocker
+        return super()._shopee_credit_note_blocker(manual) or self._omni_kit_credit_note_blocker()
+
+    def _omni_kit_credit_note_blocker(self):
+        if not self._shopee_goods_expected():
+            return False
         for line in self.order_line.filtered(lambda item: not item.display_type):
             reason = line._omni_kit_recipe_hold_reason()
             if reason:

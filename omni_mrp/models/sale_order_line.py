@@ -58,14 +58,15 @@ class SaleOrderLine(models.Model):
         return super()._create_procurements(product_qty, procurement_uom, values)
 
     def _omni_kit_demand_snapshot(self):
-        """Return customer-bound kit component demand mapped by product_id -> (uom, qty)."""
+        """Snapshot customer-bound demand by product, including stocked units after the first recipe."""
         self.ensure_one()
         stored = (self.omni_kit_recipe or {}).get("components", {})
         uom_model = self.env["uom.uom"]
         demand = {}
+        # A stocked kit adds the parent product to the delta, which cannot match its component recipe.
         moves = self.move_ids.filtered(
             lambda m: m.state != "cancel"
-            and m.bom_line_id
+            and (m.bom_line_id or stored)
             and m.location_dest_id.usage == "customer"
             and not m.origin_returned_move_id
         )
@@ -82,7 +83,7 @@ class SaleOrderLine(models.Model):
         return {pid: (pair[0], pair[1]) for pid, pair in demand.items()}
 
     def _omni_kit_demand_delta(self, before):
-        """Return positive customer-bound component demand added since before."""
+        """Return positive customer-bound demand added since before."""
         delta = {}
         for pid, (uom, after_qty) in self._omni_kit_demand_snapshot().items():
             before_qty = 0.0

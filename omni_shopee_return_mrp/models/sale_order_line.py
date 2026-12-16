@@ -136,7 +136,7 @@ class SaleOrderLine(models.Model):
         if not origin._omni_kit_recipe_matches(origin._omni_kit_current_recipe(kit_qty=kit_qty)):
             return self.env._("The current kit recipe differs from the recorded recipe; reconcile the return manually.")
         if origin.move_ids.filtered(
-            lambda move: move.state == "done"
+            lambda move: move.state != "cancel"
             and move.location_id.usage == "customer"
             and move.sale_line_id == origin
         ):

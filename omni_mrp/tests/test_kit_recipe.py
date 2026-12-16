@@ -167,6 +167,27 @@ class TestKitRecipe(KitInventoryCase):
         self.assertEqual(len(line.move_ids), initial_move_count)
         self.assertTrue(line.omni_kit_recipe_mixed)
 
+    def test_stocked_unit_after_bom_archive_marks_mixed(self):
+        """Selling a stocked unit on the original kit line preserves and flags its recipe."""
+        component = self._storable("Archive Component")
+        kit = self._storable("Archive Kit")
+        bom = self._phantom_bom(kit, [(component, 1)])
+        self.set_qty(component, 1, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 1)
+        line = order.order_line
+        recipe = line.omni_kit_recipe
+        self.assertTrue(recipe)
+        self.assertFalse(line.omni_kit_recipe_mixed)
+
+        self._deliver_picking(order.picking_ids)
+        order._create_invoices().action_post()
+        bom.active = False
+        self.set_qty(kit, 1, self.stock_location, log=False)
+        line.product_uom_qty = 2
+        self.assertEqual(line.move_ids.filtered(lambda m: not m.bom_line_id).product_id, kit)
+        self.assertEqual(line.omni_kit_recipe, recipe)
+        self.assertTrue(line.omni_kit_recipe_mixed)
+
     def test_batch_rounding_snapshot(self):
         """Snapshot divides actual batch demand by kit qty instead of exploding 1 unit."""
         comp_b = self._storable("Batch B")

@@ -68,6 +68,26 @@ class TestKitReturnReceipt(KitReturnCase):
 
     # --- tests -----------------------------------------------------------------------------
 
+    def test_standard_invoice_waits_for_full_kit_receipt(self):
+        """Standard Sales invoicing waits for the last component even under ordered invoicing."""
+        self._set_invoice_policy(self.combo_a, "order")
+        origin, invoice = self.make_kit_origin()
+        order = self.make_kit_return(origin, 1, confirm=False)
+        order.write({
+            "omni_shopee_return_sn": "RET-STANDARD",
+            "omni_shopee_return_solution": "RETURN_AND_REFUND",
+        })
+        order.action_confirm()
+        self._receive(order, {self.comp_b: 1, self.comp_c: 1})
+        with self.assertRaisesRegex(UserError, "Kit components not received yet"):
+            order._create_invoices(final=True)
+        self.assertFalse(self._refunds(order))
+
+        self._receive(order, {self.comp_c: 1})
+        credit = order._create_invoices(final=True)
+        self.assertEqual(credit.move_type, "out_refund")
+        self.assertEqual(credit.omni_return_origin_invoice_id, invoice)
+
     def test_missing_component_blocks_both_policies(self):
         """Two kits returned, 2 B and 2 C back: no credit note, one activity, done when 2 C arrive."""
         for policy in POLICIES:
