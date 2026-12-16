@@ -1876,3 +1876,14 @@ msgstr "Escrow cần xem xét"
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "The creation time of Shopee order %s could not be verified."
 msgstr "Không xác minh được thời điểm tạo đơn Shopee %s."
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__no_order_checked_at
+msgid "No Order Checked At"
+msgstr "Lần kiểm tra thiếu đơn gần nhất"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Shopee Escrow Reopening Blocked"
+msgstr "Escrow Shopee đang bị chặn mở lại"

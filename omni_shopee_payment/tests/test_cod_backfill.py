@@ -79,7 +79,9 @@ class TestCodBackfill(ShopeePaymentCase):
     def test_migration_wiring(self):  # AC-SA3
         manifest = ast.literal_eval((MODULE / '__manifest__.py').read_text())
         self.assertNotIn('post_init_hook', manifest)
-        self.assertEqual(manifest['version'], '20.0.1.1.0')
+        version = tuple(int(part) for part in manifest['version'].split('.'))
+        migration_version = tuple(int(part) for part in MIGRATION.parent.name.split('.'))
+        self.assertGreaterEqual(version, migration_version)
         self.assertTrue(MIGRATION.is_file())
         self.assertFalse([path for path in MODULE.rglob('*.xml') if 'ir.cron' in path.read_text()
                           and 'payment_type' in path.read_text()], 'the backfill is not a cron')

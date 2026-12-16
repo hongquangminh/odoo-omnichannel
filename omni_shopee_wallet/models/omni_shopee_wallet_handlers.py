@@ -102,7 +102,7 @@ class OmniShopeeWalletTransaction(models.Model):
             if cutoff:
                 self._wait_or_review('no_escrow', self.env._('The escrow of order %s is not available yet.',
                                                              self.order_sn))
-            return  # the escrow is reopened when the order is imported
+            return  # reopened by the order-less escrow reopen cron stage
         elif escrow.state == 'skipped':
             self._to_review('escrow_review', self.env._(
                 'The escrow was marked as handled manually: check whether accounting already booked this amount '

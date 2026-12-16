@@ -1,18 +1,26 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name,import-error
 # pylint: disable=no-name-in-module,too-many-locals,no-member
-"""The hourly cron against real PostgreSQL concurrency: independent cursors, no sleep, no thread, no fake error."""
+"""Exercise wallet and escrow concurrency with independent PostgreSQL transactions."""
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from unittest.mock import patch
+from functools import partial
+from threading import Barrier, Event
+from unittest.mock import Mock, patch
 
 import psycopg2.errors
 
+from odoo import SUPERUSER_ID
+from odoo.exceptions import UserError
 from odoo.modules.registry import Registry
 from odoo.tests.common import get_db_name
 from odoo.tools import mute_logger
 
-from ..const import T_FSF
+from odoo.addons.queue_job.exception import RetryableJobError
+from odoo.addons.queue_job.job import Job
+
+from ..const import T_ESCROW_ADD, T_FSF
 from .common import ShopeeWalletCase
 from .test_wallet_job import CommittedCase, CommittedWallet
 
@@ -187,3 +195,487 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                 self.assertGreater(free_state.last_create_time, datetime(2026, 9, 2))   # read up to now
                 self.assertEqual(busy_state.last_create_time, datetime(2026, 9, 1))     # untouched
                 holder.cr.rollback()
+
+    @mute_logger('odoo.sql_db')
+    def test_escrow_reopen_yields_to_concurrent_suspense_booking(self):
+        sn = 'REOPEN-CONCURRENT-SUSPENSE'
+        with self.committed('RCS') as ids, self.cursor_env() as build_env:
+            wallet = CommittedWallet(build_env, 'RCS', 75, ids)
+            user = wallet.user('reopen')
+            _order, _invoice, escrow = wallet.order_flow(sn)
+            tx = wallet.tx(T_ESCROW_ADD, 100, sn)
+            build_env.cr.commit()
+            company = wallet.company_id
+            with self.cursor_env() as holder:
+                accounting = holder(context={'allowed_company_ids': [company]})
+                booking_tx = accounting['omni.shopee.wallet.transaction'].browse(tx.id)
+                booking_tx._process_one()
+                self.assertEqual(booking_tx.state, 'booked')
+                with self.cursor_env(user.id) as worker:
+                    worker = worker(context={'allowed_company_ids': [company]})
+                    candidate = worker['omni.shopee.escrow'].browse(escrow.id)
+                    candidate.store_id._shopee_escrow_reopen_no_order()
+                    self.assertEqual((candidate.state, candidate.no_order_checked_at), ('skipped', False))
+                    self.assertFalse(candidate.order_id)
+                holder.cr.commit()
+            with self.cursor_env(user.id) as worker:
+                worker = worker(context={'allowed_company_ids': [company]})
+                candidate = worker['omni.shopee.escrow'].browse(escrow.id)
+                candidate.store_id._shopee_escrow_reopen_no_order()
+                self.assertEqual((candidate.state, candidate.skip_reason), ('skipped', 'no_order'))
+                self.assertFalse(candidate.order_id)
+                self.assertIn(tx.transaction_id, candidate.review_reason)
+                self.assertEqual(len(candidate.activity_ids), 1)
+
+    def _order_lock(self, env, store_id, sn):
+        return env['omni.shopee.wallet.order.lock']._acquire(env['omni.store'].browse(store_id), sn)
+
+    def _assert_no_order_locks(self, env):
+        self.assertEqual(self.scalar(env, """
+            SELECT count(*) FROM pg_locks WHERE pid = pg_backend_pid() AND locktype IN ('advisory', 'tuple')
+        """, []), 0)
+
+    def _run_while_held(self, holder, worker, callback, limit=1.0):
+        """Measure without a PostgreSQL timeout and inspect the contender before releasing the holder."""
+        pid = self.scalar(worker, 'SELECT pg_backend_pid()', [])
+        start = Barrier(2, timeout=10)
+
+        def run():
+            start.wait()
+            return callback(worker)
+
+        with self.cursor_env() as observer, ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(run)
+            started = time.monotonic()
+            start.wait()
+            try:
+                result = future.result(timeout=limit)
+            except TimeoutError:
+                waiting = self.scalar(observer, 'SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s', [pid])
+                holder.cr.rollback()  # release the old implementation before joining the thread
+                raise AssertionError(f'Contender exceeded {limit}s while the holder was active ({waiting=}).') from None
+            elapsed = time.monotonic() - started
+            waiting = self.scalar(observer, 'SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s', [pid])
+            self.assertNotEqual(waiting, 'Lock')
+            self.assertLess(elapsed, limit)
+            return result
+
+    def _assert_returns_while_held(self, holder, callback, uid=SUPERUSER_ID):
+        # Odoo holds its registry lock in the main thread during test startup.
+        with self.cursor_env(uid) as worker:
+            result = self._run_while_held(holder, worker, callback)
+            worker.cr.commit()
+            return result
+
+    @mute_logger('odoo.sql_db')
+    def test_updated_row_and_first_insert_return_immediately_then_retry(self):
+        with self.committed('ROL') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROL', 76, ids)
+            build.cr.commit()
+            store_id = wallet.store.id
+            for exists in (True, False):
+                sn = f'REOPEN-LOCK-PRESENT-{exists}'
+                with self.subTest(exists=exists), self.cursor_env() as holder:
+                    if exists:
+                        self._order_lock(holder, store_id, sn)
+                        holder.cr.commit()
+                    acquired = self._order_lock(holder, store_id, sn)
+                    self.assertEqual(self._order_lock(holder, store_id, sn), acquired)
+
+                    def attempt(worker, order_sn=sn):
+                        with self.assertRaises(UserError):
+                            self._order_lock(worker, store_id, order_sn)
+                        self._assert_no_order_locks(worker)
+
+                    self._assert_returns_while_held(holder, attempt)
+                    holder.cr.commit()
+                    with self.cursor_env() as worker:
+                        self.assertEqual(self._order_lock(worker, store_id, sn).id, acquired.id)
+                        self.assertEqual(worker['omni.shopee.wallet.order.lock'].search_count([
+                            ('store_id', '=', store_id), ('order_sn', '=', sn),
+                        ]), 1)
+                        worker.cr.rollback()
+                        self._assert_no_order_locks(worker)
+
+    @mute_logger('odoo.sql_db')
+    def test_simultaneous_first_creators_have_one_winner(self):
+        with self.committed('ROC') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROC', 77, ids)
+            build.cr.commit()
+            for index in range(50):
+                sn = f'REOPEN-LOCK-CREATORS-{index}'
+                before_acquire = Barrier(3, timeout=10)
+                loser_finished = Event()
+
+                def acquire(env, order_sn, barrier, retrying):
+                    self.scalar(env, 'SELECT txid_current_snapshot()', [])
+                    barrier.wait()
+                    try:
+                        record = self._order_lock(env, wallet.store.id, order_sn)
+                    except (UserError, psycopg2.errors.SerializationFailure):
+                        retrying.set()
+                        return None
+                    self.assertTrue(retrying.wait(5), 'The other creator waited instead of retrying.')
+                    return record.id
+
+                with self.cursor_env() as first, self.cursor_env() as second, self.cursor_env() as observer:
+                    pids = [self.scalar(env, 'SELECT pg_backend_pid()', []) for env in (first, second)]
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        attempts = [pool.submit(acquire, env, sn, before_acquire, loser_finished)
+                                    for env in (first, second)]
+                        started = time.monotonic()
+                        before_acquire.wait()
+                        results = [future.result(timeout=5) for future in attempts]
+                    self.assertLess(time.monotonic() - started, 1.0)
+                    self.assertEqual(self.scalar(observer, """
+                        SELECT count(*) FROM pg_stat_activity WHERE pid = ANY(%s) AND wait_event_type = 'Lock'
+                    """, [pids]), 0)
+                    winners = [result for result in results if result]
+                    for env, result in zip((first, second), results):
+                        if result:
+                            env.cr.commit()
+                with self.cursor_env() as check:
+                    self.assertEqual(len(winners), 1)
+                    self.assertEqual(check['omni.shopee.wallet.order.lock'].search([
+                        ('store_id', '=', wallet.store.id), ('order_sn', '=', sn),
+                    ]).ids, winners)
+
+    @mute_logger('odoo.sql_db')
+    def test_stale_snapshot_retries_after_insert_or_update(self):
+        with self.committed('ROS') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROS', 78, ids)
+            build.cr.commit()
+            for exists in (True, False):
+                sn = f'REOPEN-LOCK-STALE-{exists}'
+                with self.subTest(exists=exists), self.cursor_env() as updater, self.cursor_env() as stale:
+                    if exists:
+                        self._order_lock(updater, wallet.store.id, sn)
+                        updater.cr.commit()
+                    stale.cr.execute("SET LOCAL lock_timeout = '2500ms'")
+                    self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                    record = self._order_lock(updater, wallet.store.id, sn)
+                    updater.cr.commit()
+                    with self.assertRaises(psycopg2.errors.SerializationFailure):
+                        self._order_lock(stale, wallet.store.id, sn)
+                    self.assertEqual(self.scalar(stale, 'SHOW lock_timeout', []), '2500ms')
+                    stale.cr.rollback()
+                    self._assert_no_order_locks(stale)
+                    self.assertEqual(self._order_lock(stale, wallet.store.id, sn).id, record.id)
+
+    @mute_logger('odoo.sql_db')
+    def test_reopen_yields_on_busy_order_lock_and_recovers_the_next_pass(self):
+        sn = 'REOPEN-BUSY-ORDER'
+        with self.committed('ROB') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROB', 79, ids)
+            user = wallet.user('reopen')
+            order, _invoice, candidate = wallet.order_flow(sn)
+            _other_order, _other_invoice, other = wallet.order_flow('REOPEN-FREE-ORDER')
+            build.cr.commit()
+
+            def reopen(worker):
+                worker = worker(context={'allowed_company_ids': [wallet.company_id]})
+                record = worker['omni.shopee.escrow'].browse(candidate.id)
+                record.store_id._shopee_escrow_reopen_no_order()
+                untouched = (record.state, record.order_id.id, record.no_order_checked_at)
+                recovered = worker['omni.shopee.escrow'].browse(other.id).state
+                return untouched, recovered
+
+            with self.cursor_env(user.id) as stale, self.cursor_env() as holder:
+                self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                self._order_lock(wallet.env, wallet.store.id, sn)
+                build.cr.commit()
+                holder.cr.rollback()
+                self._order_lock(holder, wallet.store.id, sn)
+                result = self._run_while_held(holder, stale, reopen)
+                self.assertEqual(result, (('skipped', False, False), 'ready'))
+                holder.cr.commit()
+                stale.cr.commit()
+            with self.cursor_env(user.id) as worker:
+                self.assertEqual(reopen(worker), (('ready', order.id, False), 'ready'))
+                worker.cr.commit()
+
+    @mute_logger('odoo.sql_db')
+    def test_settlement_cancellation_retries_while_wallet_holds_order(self):
+        sn = 'REOPEN-CANCEL-MATCHED'
+        with self.committed('ROX') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROX', 80, ids)
+            order, _invoice, escrow = wallet.order_flow(sn)
+            escrow.order_id = order
+            escrow._sync_state_after_apply()
+            escrow._try_post()
+            self.assertEqual(escrow.state, 'posted')
+            matched = wallet.tx(T_ESCROW_ADD, 100, sn)
+            matched._process_one()
+            self.assertEqual(matched.state, 'matched')
+            fee = wallet.tx(T_FSF, -10, sn)
+            manager = wallet.user('manager', groups='account.group_account_manager')
+            build.cr.commit()
+
+            def cancel(worker):
+                worker = worker(context={'allowed_company_ids': [wallet.company_id]})
+                record = worker['omni.shopee.escrow'].browse(escrow.id)
+                try:
+                    with worker.cr.savepoint():
+                        record.action_cancel_settlement('Concurrency test')
+                except UserError as error:
+                    self.assertIn('being processed', str(error))
+                    return record.state
+                return record.state
+
+            with self.cursor_env() as holder:
+                holder = holder(context={'allowed_company_ids': [wallet.company_id]})
+                processing = holder['omni.shopee.wallet.transaction'].browse(fee.id)
+                processing._process_one()
+                self.assertEqual(processing.state, 'booked')
+                self.assertEqual(self._assert_returns_while_held(holder, cancel, manager.id), 'posted')
+                holder.cr.commit()
+            with self.cursor_env(manager.id) as worker:
+                self.assertEqual(cancel(worker), 'to_review')
+                worker.cr.commit()
+            with self.cursor_env() as check:
+                self.assertEqual(check['omni.shopee.wallet.transaction'].browse(matched.id).state, 'new')
+                self.assertEqual(check['omni.shopee.wallet.booking'].search_count([
+                    ('wallet_tx_id', '=', fee.id),
+                ]), 1)
+                settlements = check['omni.shopee.escrow'].browse(escrow.id).settlement_log_ids
+                self.assertEqual(len(settlements), 1)
+                self.assertTrue(settlements.cancelled_at)
+
+    @mute_logger('odoo.sql_db')
+    def test_order_import_job_retries_and_links_fee_booked_while_order_was_absent(self):
+        sn = 'REOPEN-IMPORT-COD'
+        with self.committed('ROI') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROI', 81, ids)
+            fee = wallet.tx(T_FSF, -10, sn)
+            buyer = wallet.partner('buyer')
+            record = wallet.env['omni.input.record'].create({
+                'store_id': wallet.store.id, 'name': sn, 'raw_data': {}, 'update_required': False,
+            })
+            record.process()
+            uuid = record.job_uuid
+            ids['jobs'].append(uuid)
+            build.cr.commit()
+            adapter = Mock()
+            adapter.parse_order.return_value = {'id': sn}
+            order_vals = {'company_id': wallet.company_id, 'omni_store_id': wallet.store.id,
+                          'partner_id': buyer.id, 'omni_payment_type': 'cod'}
+
+            def import_order(worker):
+                job = Job.load(worker, uuid)
+                store_type = type(job.recordset)
+                with (patch.object(store_type, '_omni_get_adapter', return_value=adapter),
+                      patch.object(store_type, '_omni_prepare_order_vals', return_value=order_vals)):
+                    try:
+                        with worker.cr.savepoint():
+                            job.perform()
+                    except RetryableJobError as error:
+                        self.assertEqual(error.seconds, 30)
+                        self.assertFalse(worker['omni.input.record'].browse(record.id).order_id)
+                        self.assertFalse(worker['omni.external.mapping'].search([
+                            ('store_id', '=', wallet.store.id), ('code', '=', sn),
+                        ]))
+                        return None
+                order = worker['omni.input.record'].browse(record.id).order_id
+                self.assertEqual(order.omni_cod_status, 'failed_loss')
+                return order.id
+
+            with self.cursor_env() as holder:
+                holder = holder(context={'allowed_company_ids': [wallet.company_id]})
+                processing = holder['omni.shopee.wallet.transaction'].browse(fee.id)
+                processing._process_one()
+                self.assertEqual(processing.state, 'booked')
+                self.assertFalse(processing.order_id)
+                self.assertIsNone(self._assert_returns_while_held(holder, import_order))
+                holder.cr.commit()
+            with self.cursor_env() as worker:
+                order_id = import_order(worker)
+                self.assertTrue(order_id)
+                self.assertEqual(import_order(worker), order_id)
+                worker.cr.commit()
+            with self.cursor_env() as check:
+                self.assertEqual(check['omni.shopee.wallet.transaction'].browse(fee.id).order_id.id, order_id)
+                self.assertEqual(check['omni.shopee.wallet.booking'].search_count([
+                    ('wallet_tx_id', '=', fee.id),
+                ]), 1)
+
+    def _assert_order_busy(self, worker, store_id, sn):
+        with self.assertRaisesRegex(UserError, 'being processed'):
+            with worker.cr.savepoint(flush=False):
+                self._order_lock(worker, store_id, sn)
+
+    @mute_logger('odoo.sql_db')
+    def test_three_transactions_old_snapshot_never_waits_for_new_updater(self):
+        sn = 'REOPEN-LOCK-THREE'
+        with self.committed('ROT') as ids, self.cursor_env() as creator:
+            wallet = CommittedWallet(creator, 'ROT', 82, ids)
+            store_id = wallet.store.id
+            creator.cr.commit()
+            with self.cursor_env() as stale, self.cursor_env() as updater:
+                self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                record = self._order_lock(creator, store_id, sn)
+                creator.cr.commit()
+                updater.cr.rollback()  # ensure a snapshot newer than the creator's commit
+                self._order_lock(updater, store_id, sn)
+                self._run_while_held(updater, stale, lambda env: self._assert_order_busy(env, store_id, sn))
+                self._assert_no_order_locks(stale)
+                updater.cr.commit()
+                stale.cr.rollback()
+                self.assertEqual(self._order_lock(stale, store_id, sn).id, record.id)
+
+    @mute_logger('odoo.sql_db')
+    def test_order_lock_holder_and_snapshot_matrix(self):
+        with self.committed('ROM') as ids, self.cursor_env() as creator:
+            wallet = CommittedWallet(creator, 'ROM', 83, ids)
+            store_id = wallet.store.id
+            creator.cr.commit()
+            for state in ('insert', 'update', 'advisory', 'committed'):
+                for age in ('old', 'visible', 'fresh'):
+                    with self.subTest(state=state, age=age), self.cursor_env() as worker, self.cursor_env() as holder:
+                        sn = f'REOPEN-MATRIX-{state}-{age}'
+                        if age == 'old':
+                            self.scalar(worker, 'SELECT txid_current_snapshot()', [])
+                        if state != 'insert':
+                            self._order_lock(creator, store_id, sn)
+                            creator.cr.commit()
+                            holder.cr.rollback()
+                        if state in ('insert', 'update'):
+                            self._order_lock(holder, store_id, sn)
+                        elif state == 'advisory':
+                            self.assertTrue(self._hold_expected_advisory(holder, store_id, sn))
+                        if age == 'visible':
+                            # The row now exists, even if the holder has not committed the insert.
+                            self.scalar(worker, 'SELECT txid_current_snapshot()', [])
+                        if state != 'committed':
+                            attempt = partial(self._assert_order_busy, store_id=store_id, sn=sn)
+                            self._run_while_held(holder, worker, attempt)
+                        elif age == 'old':
+                            with self.assertRaises(psycopg2.errors.SerializationFailure):
+                                self._order_lock(worker, store_id, sn)
+                        else:
+                            self.assertTrue(self._order_lock(worker, store_id, sn))
+
+    def _hold_expected_advisory(self, env, store_id, sn):
+        return self.scalar(env, 'SELECT pg_try_advisory_xact_lock(hashtextextended(%s, 0))',
+                           [f'omni.shopee.wallet.order.lock:{store_id}:{sn}'])
+
+    @mute_logger('odoo.sql_db')
+    def test_lock_key_stays_stable_and_opposite_order_never_waits(self):
+        first, second = 'REOPEN-ORDER-A', 'REOPEN-ORDER-B'
+        with self.committed('ROK') as ids, self.cursor_env() as left, self.cursor_env() as right:
+            wallet = CommittedWallet(left, 'ROK', 84, ids)
+            store_id = wallet.store.id
+            left.cr.commit()
+            right.cr.rollback()
+            self._order_lock(left, store_id, first)
+            self.assertFalse(self._hold_expected_advisory(right, store_id, first))
+            self._order_lock(right, store_id, second)
+            self._run_while_held(right, left, lambda env: self._assert_order_busy(env, store_id, second))
+            self._run_while_held(left, right, lambda env: self._assert_order_busy(env, store_id, first))
+            left.cr.rollback()
+            right.cr.rollback()
+            self._assert_no_order_locks(left)
+            self._assert_no_order_locks(right)
+            with left.cr.savepoint(flush=False) as point:
+                self._order_lock(left, store_id, first)
+                point.rollback()
+            self._assert_no_order_locks(left)
+            self.assertTrue(self._order_lock(right, store_id, first))
+            right.cr.commit()
+            self._assert_no_order_locks(right)
+
+    @mute_logger('odoo.sql_db')
+    def test_legacy_writer_nowait_and_insert_timeout_restore_previous_setting(self):
+        sn = 'REOPEN-LEGACY-WRITER'
+        with self.committed('ROG') as ids, self.cursor_env() as creator:
+            wallet = CommittedWallet(creator, 'ROG', 85, ids)
+            store_id = wallet.store.id
+            creator.cr.commit()
+            with self.cursor_env() as stale, self.cursor_env() as updater:
+                stale.cr.execute("SET LOCAL lock_timeout = '2500ms'")
+                self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                record = self._order_lock(creator, store_id, sn)
+                creator.cr.commit()
+                updater.cr.rollback()
+                updater.cr.execute('UPDATE omni_shopee_wallet_order_lock SET touched_at = now() WHERE id = %s',
+                                   [record.id])
+                with self.cursor_env() as visible:
+                    self._run_while_held(updater, visible, lambda env: self._assert_order_busy(env, store_id, sn))
+
+                def timed_insert(env):
+                    # There is no caller savepoint to mask a failed restoration or aborted transaction.
+                    with self.assertRaisesRegex(UserError, 'being processed'):
+                        self._order_lock(env, store_id, sn)
+
+                started = time.monotonic()
+                self._run_while_held(updater, stale, timed_insert, limit=1.5)
+                self.assertGreaterEqual(time.monotonic() - started, 0.9)
+                self.assertEqual(self.scalar(stale, 'SHOW lock_timeout', []), '2500ms')
+                updater.cr.commit()
+                stale.cr.rollback()
+                stale.cr.execute("SET LOCAL lock_timeout = '2500ms'")
+                self.assertTrue(self._order_lock(stale, store_id, 'REOPEN-NEW-TIMEOUT'))
+                self.assertEqual(self.scalar(stale, 'SHOW lock_timeout', []), '2500ms')
+
+    @mute_logger('odoo.sql_db')
+    def test_suspense_booking_and_cancellation_leave_busy_order_untouched(self):
+        sn = 'REOPEN-SUSPENSE-POINTER'
+        with self.committed('ROP') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'ROP', 86, ids)
+            _order, _invoice, _escrow = wallet.order_flow(sn)
+            tx = wallet.tx(T_ESCROW_ADD, 100, sn)
+            manager = wallet.user('manager', groups='account.group_account_manager')
+            lock_id = self._order_lock(wallet.env, wallet.store.id, sn).id
+            build.cr.commit()
+
+            def check_busy(holder, operation, state, booking_id, pointer):
+                holder_lock = self._order_lock(holder, wallet.store.id, sn)
+
+                def contend(worker):
+                    worker = worker(context={'allowed_company_ids': [wallet.company_id]})
+                    candidate = worker['omni.shopee.wallet.transaction'].browse(tx.id)
+                    lock_state = worker['omni.shopee.wallet.order.lock'].browse(lock_id).read(
+                        ['suspense_tx_id', 'touched_at'])
+                    execute = worker.cr.execute
+                    writes = []
+
+                    def record_write(query, params=None, log_exceptions=True):
+                        sql = worker.cr.mogrify(query, params).lstrip().upper()
+                        if sql.startswith((b'INSERT ', b'UPDATE ', b'DELETE ')):
+                            writes.append(sql.split(maxsplit=1)[0])
+                        return execute(query, params, log_exceptions=log_exceptions)
+
+                    with patch.object(worker.cr, 'execute', side_effect=record_write):
+                        with self.assertRaisesRegex(UserError, 'being processed'):
+                            operation(candidate)
+                    self.assertEqual(writes, [])
+                    self.assertEqual((candidate.state, candidate.booking_id.id), (state, booking_id))
+                    self.assertFalse(candidate.booking_id.cancelled_at)
+                    self.assertEqual(lock_state[0]['suspense_tx_id'] and lock_state[0]['suspense_tx_id'][0], pointer)
+                    self.assertEqual(worker['omni.shopee.wallet.order.lock'].browse(lock_id).read(
+                        ['suspense_tx_id', 'touched_at']), lock_state)
+
+                self._assert_returns_while_held(holder, contend)
+                self.assertEqual(holder_lock.suspense_tx_id.id, pointer)
+                holder.cr.commit()
+
+            with self.cursor_env() as holder:
+                check_busy(holder, lambda record: record._handle_escrow(), 'new', False, False)
+            with self.cursor_env() as worker:
+                worker = worker(context={'allowed_company_ids': [wallet.company_id]})
+                booking_tx = worker['omni.shopee.wallet.transaction'].browse(tx.id)
+                booking_tx._handle_escrow()
+                booking_id = booking_tx.booking_id.id
+                self.assertTrue(booking_id)
+                self.assertEqual(worker['omni.shopee.wallet.order.lock'].browse(lock_id).suspense_tx_id, booking_tx)
+                worker.cr.commit()
+
+            with self.cursor_env() as holder:
+                check_busy(holder, lambda record: record.with_user(manager.id).action_cancel_booking('Retry'),
+                           'booked', booking_id, tx.id)
+            with self.cursor_env() as worker:
+                worker = worker(context={'allowed_company_ids': [wallet.company_id]})
+                cancelled = worker['omni.shopee.wallet.transaction'].browse(tx.id)
+                cancelled.with_user(manager.id).action_cancel_booking('Retry')
+                self.assertEqual(cancelled.state, 'to_review')
+                self.assertTrue(worker['omni.shopee.wallet.booking'].browse(booking_id).cancelled_at)
+                self.assertFalse(worker['omni.shopee.wallet.order.lock'].browse(lock_id).suspense_tx_id)

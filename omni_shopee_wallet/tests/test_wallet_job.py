@@ -6,8 +6,6 @@
 from contextlib import closing, contextmanager
 from unittest.mock import patch
 
-import psycopg2.errors
-
 from odoo import SUPERUSER_ID, api
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
@@ -375,8 +373,7 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
                 ids.update(tx=tx.id, store=wallet.store.id)
                 env.cr.commit()
             with self.cursor_env() as env_a, self.cursor_env() as env_b:
-                # A only locks the row (no UPDATE): B's INSERT ... ON CONFLICT DO NOTHING does not wait and
-                # reaches the NOWAIT branch.
+                # The existing row is rejected by the initial NOWAIT read.
                 env_a.cr.execute('SELECT id FROM omni_shopee_wallet_order_lock WHERE store_id = %s AND order_sn = %s '
                                  'FOR UPDATE', [ids['store'], sn])
                 job = Job.load(env_b, uuid)
@@ -406,10 +403,9 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
                     tx_a.with_company(tx_a.company_id)._process_one()
                     self.assertEqual((tx_a.state, tx_a.booking_id.kind, tx_a.suspense), ('booked', 'suspense', True))
                     self.assertFalse(tx_a.booking_id.cancelled_at)        # A holds the order lock, uncommitted
-                    env_b.cr.execute("SET LOCAL lock_timeout = '500ms'")
                     escrow_b = env_b['omni.shopee.escrow'].browse(ids['escrow'])
-                    with self.assertRaises(psycopg2.errors.LockNotAvailable):
-                        escrow_b._settlement_preflight(True)             # blocked at the lock INSERT, not stale
+                    with self.assertRaises(UserError):
+                        escrow_b._settlement_preflight(True)             # first creator holds the advisory lock
                     env_a.cr.commit()
                     env_b.cr.rollback()
                     escrow_b = env_b['omni.shopee.escrow'].browse(ids['escrow'])

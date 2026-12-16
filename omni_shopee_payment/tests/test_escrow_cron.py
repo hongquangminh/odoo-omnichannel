@@ -237,8 +237,8 @@ class TestEscrowCron(ShopeePaymentCase):
     def test_escrow_cron_runs_post_release_recheck(self):
         """The cron invokes the final post-release recovery stage."""
         Integration = type(self.shopee_store)
-        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog', '_shopee_return_credit_note_backlog',
-                  '_shopee_post_release_recheck')
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_reopen_no_order', '_shopee_escrow_backlog',
+                  '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
         mocks = [self.startPatcher(patch.object(Integration, name, autospec=True)) for name in stages]
         self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertTrue(mocks[-1].called)
@@ -291,7 +291,7 @@ class TestEscrowCron(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cron_stage_errors_are_isolated_and_transients_retry(self):
         """Each failed stage rolls back alone; transient stages retry on the next cron pass."""
-        stages = ('_shopee_escrow_discovery', '_shopee_escrow_backlog',
+        stages = ('_shopee_escrow_discovery', '_shopee_escrow_reopen_no_order', '_shopee_escrow_backlog',
                   '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck')
         store_type = type(self.shopee_store)
         for failed in stages:

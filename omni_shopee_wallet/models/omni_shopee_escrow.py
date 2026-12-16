@@ -14,6 +14,10 @@ class OmniShopeeEscrow(models.Model):
         of the order sits in the suspense account. The lock row is written even when nothing is refused, so a wallet
         handler deciding on the same order at the same time is serialized against this posting."""
         problem = super()._settlement_preflight(inbound)
+        return problem or self._shopee_reopen_blocker()
+
+    def _shopee_reopen_blocker(self):
+        problem = super()._shopee_reopen_blocker()
         if problem:
             return problem
         # Caller's own env: the lock is raw SQL on the caller's cursor and the booking search uses their rights.
