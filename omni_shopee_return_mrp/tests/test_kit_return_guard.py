@@ -305,6 +305,22 @@ class TestKitReturnGuard(KitReturnCase):
         late = self._draft_return(origin, "RET-LATE", qty=1)
         self._assert_manual_hold(late, "current kit recipe differs")
 
+    def test_assigned_native_return_holds_until_cancelled(self):
+        """A reserved warehouse receipt holds the Shopee return until cancellation."""
+        origin, _invoice = self.make_kit_origin()
+        native = origin.picking_ids._create_return()
+        for move in native.move_ids:
+            move.product_uom_qty = move.origin_returned_move_id.quantity
+        native.action_confirm()
+        native.action_assign()
+        self.assertEqual(set(native.move_ids.mapped("state")), {"assigned"})
+
+        order = self._draft_return(origin, "RET-NATIVE-OPEN")
+        self._assert_manual_hold(order, "outside Omnichannel")
+        native.action_cancel()
+        order.action_confirm()
+        self._assert_return_moves(order, {self.comp_b: 1, self.comp_c: 2})
+
     def test_native_return_holds_shopee_return(self):
         """A warehouse return already received holds the Shopee return for reconciliation."""
         for policy in ("order", "delivery"):
