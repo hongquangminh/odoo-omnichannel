@@ -11,7 +11,7 @@ from odoo.fields import Command
 from odoo.orm.utils import SUPERUSER_ID
 from odoo.tests.common import tagged
 
-from ..exceptions import RetryableJobError
+from ..exceptions import OmniError, RetryableJobError
 from .common import FakeOmniAdapter, OmniCase
 
 
@@ -445,6 +445,20 @@ class TestOmniOrderState(OmniCase):
         self.assertTrue(self.order._omni_set_status(state.code), self.order.omni_state_error)
         self.assertEqual(delivery.state, "done")
         self.assertEqual(receipt.state, open_state)
+
+    def test_order_line_rejects_nonpositive_quantity(self):
+        """Reject explicit zero and negative quantities in the normalized contract."""
+        for qty in (0, -1):
+            with self.subTest(qty=qty), self.assertRaises(OmniError):
+                self.store._omni_prepare_order_line_vals({"qty": qty}, {})
+
+    def test_order_line_defaults_absent_quantity(self):
+        """Missing and null quantities both represent one unit."""
+        self.store.fallback_product_id = self.product
+        for line in ({}, {"qty": None}):
+            with self.subTest(line=line):
+                vals = self.store._omni_prepare_order_line_vals(line, {})
+                self.assertEqual(vals["product_uom_qty"], 1.0)
 
     def test_full_successful_status_workflow(self):
         """Full execution of confirm, picking validation, invoice creation, and invoice posting."""

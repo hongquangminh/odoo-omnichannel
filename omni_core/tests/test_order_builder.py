@@ -103,19 +103,6 @@ class TestOmniOrderBuilder(OmniCase):
                 "company_id": cls.company.id,
             })
 
-    def test_order_line_rejects_nonpositive_quantity(self):
-        """Reject explicit zero and negative quantities in the normalized contract."""
-        for qty in (0, -1):
-            with self.subTest(qty=qty), self.assertRaises(OmniError):
-                self.store._omni_prepare_order_line_vals({"qty": qty}, {})
-
-    def test_order_line_defaults_absent_quantity(self):
-        """Missing and null quantities both represent one unit."""
-        for line in ({}, {"qty": None}):
-            with self.subTest(line=line):
-                vals = self.store._omni_prepare_order_line_vals(line, {})
-                self.assertEqual(vals["product_uom_qty"], 1.0)
-
     def test_sync_bots_create_carrier_with_only_expected_values(self):
         """Both configured identities can create a fixed carrier within the store company."""
         carrier_model = self.env["delivery.carrier"]
