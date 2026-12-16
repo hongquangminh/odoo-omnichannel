@@ -114,6 +114,11 @@ class TestWalletNormalizer(BaseCase):
         self.assertTrue(stored_mismatch(saved, {'amount': 100.0, 'current_balance': 1101.0}))
         self.assertFalse(stored_mismatch(saved, {'amount': 100.001, 'current_balance': 1100.001}))
 
+    def test_stored_mismatch_transaction_fee(self):
+        saved = {'amount': -50.0, 'current_balance': 50.0, 'transaction_fee': 2.0}
+        self.assertTrue(stored_mismatch(saved, dict(saved, transaction_fee=1.0)))
+        self.assertFalse(stored_mismatch(saved, dict(saved, transaction_fee=2.001)))
+
     def test_walk_chain_stored_mismatch_breaks_at_the_changed_item(self):
         items = [
             {'transaction_id': str(index), 'create_time': index, 'amount': 10.0, 'current_balance': 10.0 * (index + 1)}

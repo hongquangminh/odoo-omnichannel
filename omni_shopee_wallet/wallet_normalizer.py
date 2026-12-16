@@ -121,15 +121,16 @@ def dedupe_sorted(items):
 
 
 def stored_mismatch(saved, item):
-    """True when a stored transaction's amount or balance differs from its re-read values beyond epsilon."""
+    """Compare monetary values within epsilon. Gap approvals only snapshot the amount and balance."""
     return (abs(saved['amount'] - item['amount']) > CHAIN_EPSILON
-            or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON)
+            or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON
+            or ('transaction_fee' in saved and abs(saved['transaction_fee'] - item['transaction_fee']) > CHAIN_EPSILON))
 
 
 def walk_chain(previous_balance, items, accepted_refs=None, stored=None):
     """Split sorted items at the first unaccepted balance break or stored-value mismatch.
 
-    ``stored`` maps a transaction id to its stored ``{'amount', 'current_balance'}``. A stored transaction whose
+    ``stored`` maps a transaction id to its stored amount, balance and fee. A stored transaction whose
     re-read values changed (``stored_mismatch``) breaks the chain before any gap check: the immutable ledger is
     never silently extended past data Shopee has changed. An approval is consulted only where the chain is still
     broken: once the balances add up again the approval is not needed. Approvals are keyed by transaction id and

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import psycopg2.errors
 import requests
 
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import mute_logger
 
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -59,6 +59,21 @@ class TestWalletCron(WalletSyncCase):
         store._shopee_wallet_state().sudo().write({
             'opening_balance': 0.0, 'opening_set': True, 'last_create_time': '2026-09-01 00:00:00'})
         return store
+
+    def test_store_rejects_shared_wallet_liquidity(self):
+        second = self.second_store()
+        second.shopee_wallet_sync_enabled = False
+        journal = second.shopee_wallet_journal_id
+        journal.default_account_id = self.wallet.default_account_id
+        (journal.inbound_payment_method_line_ids | journal.outbound_payment_method_line_ids).write({
+            'payment_account_id': journal.default_account_id.id})
+        with self.assertRaisesRegex(ValidationError, 'dedicated liquidity account'):
+            second.shopee_wallet_sync_enabled = True
+
+    def test_journal_rejects_shared_wallet_liquidity(self):
+        journal = self.second_store().shopee_wallet_journal_id
+        with self.assertRaisesRegex(ValidationError, 'dedicated liquidity account'):
+            journal.default_account_id = self.wallet.default_account_id
 
     def active_stores(self):
         return self.cron_env().search([

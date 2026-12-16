@@ -9,6 +9,7 @@ import psycopg2
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.fields import Domain
 
 from ..const import WALLET_CURRENCY
 from ..wallet_normalizer import sequence_key
@@ -229,6 +230,23 @@ class OmniStoreWallet(models.Model):
                     'change, or set the wallet journal\'s incoming and outgoing payment accounts to its default '
                     'account, then cancel and repost those payments.', count=legacy, start=start))
         return problems
+
+    @api.constrains('company_id', 'shopee_wallet_sync_enabled', 'shopee_wallet_journal_id')
+    def _check_shopee_wallet_liquidity_account(self):
+        # sudo: a store hidden by record rules can still post to the same company account.
+        stores = self.sudo().with_context(active_test=False)
+        conflicts = []
+        for store in stores.filtered('shopee_wallet_sync_enabled'):
+            account = store.shopee_wallet_journal_id.default_account_id
+            if account:
+                conflicts.append([
+                    ('id', '!=', store.id), ('company_id', '=', store.company_id.id),
+                    ('shopee_wallet_journal_id.default_account_id', '=', account.id),
+                ])
+        if conflicts and stores.search_count(Domain('shopee_wallet_sync_enabled', '=', True)
+                                             & Domain.OR(conflicts), limit=1):
+            raise ValidationError(self.env._(
+                'Each wallet-synced store in a company must have a dedicated liquidity account.'))
 
     @api.constrains(
         'shopee_wallet_sync_enabled', 'shopee_wallet_start_date', 'shopee_wallet_suspense_account_id',
