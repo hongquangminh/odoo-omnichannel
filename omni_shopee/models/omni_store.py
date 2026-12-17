@@ -600,11 +600,15 @@ class OmniStore(models.Model):
             }
         return {}
 
+    def _shopee_webhook_job_store(self, _code):
+        # Order webhooks are unauthenticated and run as superuser in the store's company.
+        return self.with_user(SUPERUSER_ID)
+
     def _shopee_dispatch_webhook_event(self, code, payload_data):
-        """Queue the jobs for one push. Return False when handling is deferred (store paused or topic off).
+        """Queue the jobs for one push. Return False when handling is deferred.
 
         Any other outcome, including a deliberate ignore of an unusable payload, returns True. The durable inbox
-        keeps a deferred event so it can be dispatched once the store or topic is enabled again.
+        keeps a deferred event so it can be dispatched once the store, topic or job user is available.
         """
         self.ensure_one()
         if not self.is_active:
@@ -629,11 +633,11 @@ class OmniStore(models.Model):
             )
             return True
 
+        store_job = self._shopee_webhook_job_store(code)
+        if not store_job:
+            return False
         digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()
-        # Documented elevation: webhook runs unauthenticated from public HTTP, but must process orders
-        # under superuser inside store's company.
-        store_job = self.with_user(SUPERUSER_ID).with_company(self.company_id)
-        delayed = store_job.with_delay(
+        delayed = store_job.with_company(self.company_id).with_delay(
             channel='root.shopee',
             identity_key=f'shopee:{self.id}:{code}:{digest}',
             description=f'{self.name}: Shopee Webhook {topic}',

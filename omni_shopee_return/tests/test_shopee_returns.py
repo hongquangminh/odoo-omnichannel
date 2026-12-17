@@ -157,6 +157,7 @@ class TestShopeeReturns(ShopeeReturnCase):
                     self.validate_picking(picking)
                 self._create_order_mapping(origin, code)
                 returned = self.shopee_store._shopee_process_return('RETURN-' + code, detail={
+                    'return_sn': 'RETURN-' + code,
                     'order_sn': code, 'status': 'ACCEPTED', 'return_solution': 'RETURN_AND_REFUND',
                     'item': [{'item_id': 'location', 'model_id': 0, 'amount': 1}],
                 })
@@ -180,6 +181,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self._create_product_mapping(self.product, 'partial-0')
         self._create_order_mapping(origin, 'PARTIAL')
         returned = self.shopee_store._shopee_process_return('RETURN-PARTIAL', detail={
+            'return_sn': 'RETURN-PARTIAL',
             'order_sn': 'PARTIAL', 'status': 'ACCEPTED', 'return_solution': 'RETURN_AND_REFUND',
             'item': [{'item_id': 'partial', 'model_id': 0, 'amount': 2}],
         })
@@ -646,7 +648,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         origin = self._create_order({'partner_id': self.env.user.partner_id.id,
                                      'omni_store_id': self.shopee_store.id})
         self._create_order_mapping(origin, 'STABLE-ORIGIN')
-        detail = {'order_sn': 'STABLE-ORIGIN', 'status': 'ACCEPTED',
+        detail = {'return_sn': 'RET-A', 'order_sn': 'STABLE-ORIGIN', 'status': 'ACCEPTED',
                   'item': [{'item_id': 'unknown', 'amount': 1}]}
         self.shopee_store.with_context(lang='vi_VN')._shopee_process_return('RET-A', detail=detail)
         activity = origin.activity_ids
@@ -655,7 +657,8 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.env['res.lang'].with_context(lang='en_US').search([('code', '=', 'vi_VN')]).active = False
         self.shopee_store.with_context(lang='en_US')._shopee_process_return('RET-A', detail=detail)
         self.assertEqual(origin.activity_ids, activity)
-        self.shopee_store.with_context(lang='en_US')._shopee_process_return('RET-B', detail=detail)
+        self.shopee_store.with_context(lang='en_US')._shopee_process_return(
+            'RET-B', detail=dict(detail, return_sn='RET-B'))
         self.assertEqual(len(origin.activity_ids), 2)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
@@ -1096,6 +1099,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         pending = self.env['omni.shopee.order.skipped.return'].sudo()
         adapter = type(store.adapter)
         webhook_sn, old_sn, boundary_sn = 'B5-RET-WEBHOOK', 'B5-RET-OLD', 'B5-RET-AT'
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').user_id = self.cron_operator
         store._shopee_dispatch_webhook_event(29, {'return_sn': webhook_sn})
         with patch.object(adapter, 'get_return_list',
                           return_value=([{'return_sn': sn} for sn in (old_sn, boundary_sn)], False)):
@@ -1122,7 +1126,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         operator = new_test_user(
             self.env, login='return_wait_operator',
             groups='base.group_user,omni_core.group_omni_user,sales_team.group_sale_salesman')
-        detail = {'order_sn': 'QUEUED', 'status': 'ACCEPTED'}
+        detail = {'return_sn': 'RET_QUEUED', 'order_sn': 'QUEUED', 'status': 'ACCEPTED'}
         with patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_order_detail',
                    return_value={'order_status': 'READY_TO_SHIP'}):
             self.shopee_store.with_user(operator)._shopee_process_return('RET_QUEUED', detail=detail)
@@ -1140,7 +1144,7 @@ class TestShopeeReturns(ShopeeReturnCase):
                    return_value={'order_status': 'UNPAID'}), \
                 self.assertLogs('odoo.addons.omni_shopee_return.models.omni_store_return', 'INFO') as logs:
             self.shopee_store._shopee_process_return('RET_REJECTED', detail={
-                'order_sn': 'REJECTED', 'status': 'ACCEPTED'})
+                'return_sn': 'RET_REJECTED', 'order_sn': 'REJECTED', 'status': 'ACCEPTED'})
         self.assertIn('status_not_importable', ' '.join(logs.output))
         self.assertFalse(self._origin_import_jobs('REJECTED'))
         self.assertFalse(self.env['queue.job'].search([
@@ -1189,6 +1193,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(handlers[29], ('return_updates', 'Return Updates', '_shopee_process_return'))
         self.assertEqual(self.shopee_store._shopee_webhook_job_kwargs(29, {'return_sn': 'RET_123'}),
                          {'return_sn': 'RET_123'})
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').user_id = self.cron_operator
         response = self._return_webhook_response()
         self.assertEqual(response.status_code, 200)
         job = self.env['queue.job'].search([('method_name', '=', '_shopee_process_return')], limit=1)
@@ -1253,7 +1258,9 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(len(jobs.search([('id', 'not in', before.ids)])), 2)
 
     def test_inbox_code_29_deferred_when_return_topic_is_off(self):
-        """A return push stays in the inbox while the return topic is muted."""
+        """A return push waits for both an enabled topic and a regular cron user."""
+        cron = self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns')
+        cron.user_id = self.env.ref('base.user_root')
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()
         payload = {'return_sn': 'SYN-INBOX-RET-29'}
         inbox._accept(self.shopee_store, 29, payload, '{"return_sn":"SYN-INBOX-RET-29"}')
@@ -1262,6 +1269,11 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(inbox._dispatch_batch(), 1)
         self.assertEqual((event.state, event.payload), ('pending', payload))
         self.shopee_store.shopee_webhook_return = True
+        event.next_attempt_at = event.received_at
+        with mute_logger('odoo.addons.omni_core.models.omni_store'):
+            self.assertEqual(inbox._dispatch_batch(), 1)
+        self.assertEqual((event.state, event.payload), ('pending', payload))
+        cron.user_id = self.cron_operator
         event.next_attempt_at = event.received_at
         self.assertEqual(inbox._dispatch_batch(), 1)
         self.assertEqual(event.state, 'done')

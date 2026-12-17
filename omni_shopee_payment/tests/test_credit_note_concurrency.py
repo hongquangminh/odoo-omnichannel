@@ -76,7 +76,9 @@ class TestCreditNoteConcurrency(TransactionCase):
             try:
                 with self.cursor_env() as env_a, self.cursor_env() as env_b:
                     env_a['omni.shopee.escrow'].browse(escrow_id)._lock_row()
-                    origin = env_b['omni.shopee.escrow'].browse(escrow_id).order_id
+                    escrow = env_b['omni.shopee.escrow'].browse(escrow_id)
+                    origin = escrow.order_id
+                    origin._omni_create_mapping(origin.omni_store_id, escrow.order_sn)
                     origin.action_confirm()
                     origin.order_line.qty_delivered = 1
                     origin.invoice_ids.journal_id.default_account_id = origin.invoice_ids.invoice_line_ids.account_id
@@ -92,7 +94,7 @@ class TestCreditNoteConcurrency(TransactionCase):
                     returned._shopee_set_return_status('ACCEPTED')
                     returned.action_confirm()
                     origin.omni_store_id._shopee_update_return_order(
-                        returned, {}, 'REFUND_PAID', 'RETURN_AND_REFUND', 100)
+                        returned, {'order_sn': escrow.order_sn}, 'REFUND_PAID', 'RETURN_AND_REFUND', 100)
                     return_id = returned.id
                     env_b.cr.commit()
                 with self.cursor_env() as env:

@@ -58,12 +58,13 @@ class TestShopeeReturnAPI(BaseCase):
     def test_get_return_detail(self, mock_request):
         mock_request.return_value = {
             'return_sn': 'RET123',
+            'order_sn': 'ORDER123',
             'status': 'PROCESSING',
         }
 
         res = self.client.get_return_detail('RET123')
 
-        self.assertEqual(res, {'return_sn': 'RET123', 'status': 'PROCESSING'})
+        self.assertEqual(res, {'return_sn': 'RET123', 'order_sn': 'ORDER123', 'status': 'PROCESSING'})
         mock_request.assert_called_once_with(
             'get_return_detail',
             method='GET',

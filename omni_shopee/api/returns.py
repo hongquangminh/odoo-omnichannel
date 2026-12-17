@@ -5,8 +5,20 @@ from odoo.exceptions import UserError
 from odoo.tools import LazyTranslate
 
 from .. import const
+from ..exceptions import ShopeeResponseFormatError
 
 _lt = LazyTranslate(__name__, default_lang='en_US')
+
+
+def validate_return_detail(detail, return_sn):
+    """Check that a return detail identifies the requested return and its origin."""
+    if not isinstance(detail, dict):
+        raise ShopeeResponseFormatError('get_return_detail', 'response')
+    if not str(return_sn).strip() or detail.get('return_sn') != str(return_sn):
+        raise ShopeeResponseFormatError('get_return_detail', 'return_sn')
+    order_sn = detail.get('order_sn')
+    if not isinstance(order_sn, str) or not order_sn.strip():
+        raise ShopeeResponseFormatError('get_return_detail', 'order_sn')
 
 
 class ReturnsMixin:
@@ -33,4 +45,6 @@ class ReturnsMixin:
             raise UserError(self._translate(_lt(
                 'Shopee return_sn is required.'
             )))
-        return self._shopee_request('get_return_detail', method='GET', params={'return_sn': str(return_sn)})
+        detail = self._shopee_request('get_return_detail', method='GET', params={'return_sn': str(return_sn)})
+        validate_return_detail(detail, return_sn)
+        return detail
