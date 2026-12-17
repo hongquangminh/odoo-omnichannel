@@ -498,6 +498,7 @@ class OmniStore(models.Model):
         qty_by_loc = {}
         if not products:
             return qty_by_loc
+        store_locs.validate_disjoint_locations()
         for loc in store_locs:
             loc_qtys = products.with_context(location=loc.location_ids.ids).read([qty_field])
             qty_by_loc[loc.id] = {rec["id"]: float(rec[qty_field] or 0.0) for rec in loc_qtys}

@@ -75,14 +75,18 @@ lines AS (
            COALESCE(SUM(sol.omni_pnl_list_subtotal - sol.price_subtotal) FILTER (WHERE NOT is_discount), 0)
                 - COALESCE(SUM(sol.price_subtotal) FILTER (WHERE is_discount), 0) AS discount_amount
       FROM (
-        SELECT sol.order_id, sol.omni_pnl_list_subtotal, sol.price_subtotal,
-               (sol.product_id IS NOT DISTINCT FROM o.discount_product_id) AS is_discount
+        SELECT sol.order_id, sol.omni_pnl_list_subtotal, sol.price_subtotal, discount.is_discount
           FROM sale_order_line sol
           JOIN orders o ON o.order_id = sol.order_id
+          CROSS JOIN LATERAL (
+              SELECT sol.omni_tax_alloc_type IS NOT DISTINCT FROM 'voucher'
+                  OR COALESCE(RIGHT(sol.omni_external_id, 9) = '-discount', FALSE)
+                  OR sol.product_id IS NOT DISTINCT FROM o.discount_product_id AS is_discount
+          ) discount
          WHERE sol.display_type IS NULL AND NOT COALESCE(sol.is_delivery, FALSE)
            AND sol.product_id IS NOT NULL
            AND sol.omni_tax_alloc_type IS DISTINCT FROM 'price_difference'
-           AND (sol.product_id IS NOT DISTINCT FROM o.discount_product_id OR (
+           AND (discount.is_discount OR (
                 sol.product_id IS DISTINCT FROM o.positive_price_difference_product_id
                 AND sol.product_id IS DISTINCT FROM o.negative_price_difference_product_id
                 -- Imported goods have an external line ID even when mapped to the fallback product.

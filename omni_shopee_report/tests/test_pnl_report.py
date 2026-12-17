@@ -101,6 +101,34 @@ class TestPnlRevenueAndFees(PnlCase):
         self.assertEqual(after.gross_revenue, gross_before)
         self.assertEqual(after.net_profit, profit_before)
 
+    def test_voucher_discount_survives_discount_product_change(self):
+        voucher = self.env['product.product'].create({
+            'name': 'Shop voucher', 'type': 'service', 'taxes_id': [Command.clear()],
+        })
+        self.shopee_store.discount_product_id = voucher
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'warehouse_id': self.warehouse.id,
+            'omni_store_id': self.shopee_store.id, 'pricelist_id': self.company_pricelist.id,
+            'order_line': [
+                Command.create({
+                    'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                    'tax_ids': [Command.clear()], 'omni_external_id': 'REPORT-ITEM',
+                }),
+                Command.create({
+                    'product_id': voucher.id, 'product_uom_qty': 1, 'price_unit': -20,
+                    'tax_ids': [Command.clear()], 'omni_tax_alloc_type': 'voucher',
+                    'omni_tax_alloc_base': 100, 'omni_tax_alloc_ref': 'Shop voucher',
+                }),
+            ],
+        })
+        order.action_confirm()
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
+        self.shopee_store.discount_product_id = False
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
     def _included_vat(self):
         group = self.env['account.tax.group'].create({'name': 'Report VAT', 'company_id': self.company.id})
         return self.env['account.tax'].create({

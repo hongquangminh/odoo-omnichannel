@@ -2750,3 +2750,13 @@ msgstr "Số lượng bán"
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Unspecified"
 msgstr "Chưa xác định"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_location.py:0
+msgid ""
+"Stock locations must not overlap between external warehouses in the same "
+"store."
+msgstr ""
+"Các địa điểm kho không được chồng lấn giữa các kho ngoài trong cùng một cửa "
+"hàng."
