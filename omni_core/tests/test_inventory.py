@@ -3,7 +3,7 @@
 """Tests covering the inventory dispatcher, stock locations, and cron lifecycle."""
 from datetime import datetime, timedelta
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
@@ -256,6 +256,44 @@ class TestInventory(InventoryDispatchCase):
         """Verify omni.store.location respects multi-company isolation."""
         loc = self._create_store_location(self.store, "loc_iso", "Isolated Loc")
         self.assert_company_isolated(loc)
+
+    def _create_stock_shelf(self, name):
+        """Create an internal location under the fixture stock location."""
+        return self.env["stock.location"].create({
+            "name": name,
+            "usage": "internal",
+            "location_id": self.stock_location.id,
+            "company_id": self.company.id,
+        })
+
+    def test_store_location_rejects_duplicate_stock_location(self):
+        """Two external warehouses in one store cannot map to the same location."""
+        self.create_store_location(self.store, external_id="warehouse-a")
+        with self.assertRaises(ValidationError):
+            self.create_store_location(self.store, external_id="warehouse-b")
+
+    def test_store_location_rejects_child_after_parent(self):
+        """A second external warehouse cannot map to a child of the first."""
+        shelf = self._create_stock_shelf("Shelf A")
+        self.create_store_location(self.store, external_id="warehouse-a")
+        with self.assertRaises(ValidationError):
+            self.create_store_location(self.store, location=shelf, external_id="warehouse-b")
+
+    def test_store_location_rejects_parent_after_child(self):
+        """A second external warehouse cannot map to a parent of the first."""
+        shelf = self._create_stock_shelf("Shelf A")
+        self.create_store_location(self.store, location=shelf, external_id="warehouse-a")
+        with self.assertRaises(ValidationError):
+            self.create_store_location(self.store, external_id="warehouse-b")
+
+    def test_store_location_allows_sibling_stock_locations(self):
+        """Two external warehouses in one store can map to disjoint shelves."""
+        shelf_a = self._create_stock_shelf("Shelf A")
+        shelf_b = self._create_stock_shelf("Shelf B")
+        mapping_a = self.create_store_location(self.store, location=shelf_a, external_id="warehouse-a")
+        mapping_b = self.create_store_location(self.store, location=shelf_b, external_id="warehouse-b")
+        self.assertEqual(mapping_a.location_ids, shelf_a)
+        self.assertEqual(mapping_b.location_ids, shelf_b)
 
     # 10. Refused codes are removed and reported once
     def test_error_codes_refused_with_activity(self):

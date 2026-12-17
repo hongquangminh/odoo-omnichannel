@@ -2620,3 +2620,11 @@ msgstr ""
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_kanban
 msgid "total"
 msgstr ""
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_store_location.py:0
+msgid ""
+"Stock locations must not overlap between external warehouses in the same "
+"store."
+msgstr ""

@@ -1,7 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,duplicate-code
 """Omnichannel store location mapping model."""
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class OmniStoreLocation(models.Model):
@@ -48,3 +49,28 @@ class OmniStoreLocation(models.Model):
         "(store_id, external_location_id)",
         "External location ID must be unique per store.",
     )
+
+    @api.constrains("store_id", "location_ids")
+    def _check_location_overlap(self):
+        """Validate all mappings of each store affected by the change."""
+        # sudo: check overlap across all warehouse mappings of the store regardless of caller location rules.
+        for store in self.sudo().store_id:
+            store.location_ids.validate_disjoint_locations()
+
+    @api.private
+    def validate_disjoint_locations(self):
+        """Require the stock subtrees mapped by one store to be disjoint across warehouses."""
+        paths = sorted(
+            (location.parent_path, mapping.id)
+            for mapping in self.with_context(active_test=False)
+            for location in mapping.location_ids
+        )
+        root_path = root_mapping_id = None
+        for path, mapping_id in paths:
+            # A slash-terminated parent_path sorts before all paths in its subtree.
+            if root_path is None or not path.startswith(root_path):
+                root_path, root_mapping_id = path, mapping_id
+            elif mapping_id != root_mapping_id:
+                raise ValidationError(self.env._(
+                    "Stock locations must not overlap between external warehouses in the same store."
+                ))

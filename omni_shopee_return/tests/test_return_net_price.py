@@ -110,6 +110,28 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.assertEqual(refund.amount_tax, 8)
         self.assertEqual(refund.amount_total, 108)
 
+    def test_item_discount_survives_discount_product_change(self):
+        product = self._product('REFUND-ITEM', 'REFUND-ITEM')
+        origin = self._create_order({
+            'partner_id': self.partner.id, 'omni_store_id': self.shopee_store.id, 'pricelist_id': self.pricelist.id,
+            'order_line': [
+                Command.create({
+                    'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                    'tax_ids': [Command.clear()], 'omni_external_id': 'REFUND-ITEM',
+                }),
+                Command.create({
+                    'product_id': self.discount_product.id, 'product_uom_qty': 1, 'price_unit': -20,
+                    'tax_ids': [Command.clear()], 'omni_external_id': 'REFUND-ITEM-discount',
+                }),
+            ],
+        })
+        origin.action_confirm()
+        goods_line = origin.order_line.filtered(lambda line: line.product_id == product)
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
+        self.shopee_store.discount_product_id = False
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
         product = self._product('31243', '31243-0')
