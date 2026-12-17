@@ -16,8 +16,9 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 
 from odoo.addons.omni_shopee import const
+from odoo.addons.omni_shopee.api.returns import validate_return_detail
 from odoo.addons.omni_shopee.const import SHOPEE_RETURN_CREATABLE_STATUSES
-from odoo.addons.omni_shopee.exceptions import raise_transient_error
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError, raise_transient_error
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku
 
 _logger = logging.getLogger(__name__)
@@ -181,6 +182,9 @@ class OmniStore(models.Model):
 
     def _shopee_update_return_order(self, existing, detail, status, solution, refund_amount):
         """Update existing Return SO fields, status, and cancellation."""
+        origin = existing.omni_return_origin_id
+        if not origin or origin._omni_to_external(self) != detail['order_sn'].strip():
+            raise ShopeeResponseFormatError('get_return_detail', 'order_sn')
         old_status = existing.omni_shopee_return_status
         was_refund_paid = existing.omni_shopee_refund_paid
         write_vals = {
@@ -281,12 +285,12 @@ class OmniStore(models.Model):
             return None
 
         try:
-            detail = detail or self.adapter.get_return_detail(return_sn)
-            if not detail:
-                _logger.warning("Shopee: empty detail for return_sn %s", return_sn)
-                return None
+            if detail is None:
+                detail = self.adapter.get_return_detail(return_sn)
+            else:
+                validate_return_detail(detail, return_sn)
 
-            ordersn = (detail.get('order_sn') or detail.get('ordersn') or '').strip()
+            ordersn = detail['order_sn'].strip()
             status = detail.get('status')
             raw_solution = detail.get('return_solution')
             solution = self._shopee_normalize_return_solution(raw_solution)
@@ -537,6 +541,19 @@ class OmniStore(models.Model):
             return {'return_sn': payload.get('return_sn')}
         return super()._shopee_webhook_job_kwargs(code, payload)
 
+    def _shopee_webhook_job_store(self, _code):
+        if _code != 29:
+            return super()._shopee_webhook_job_store(_code)
+        cron_ref = 'omni_shopee_return.ir_cron_shopee_sync_returns'
+        cron = self.env.ref(cron_ref, raise_if_not_found=False)
+        # The public webhook needs elevated access only to read the scheduled action's user.
+        user = cron.sudo().user_id if cron else False
+        if not user:
+            _logger.error('Shopee return webhook deferred: assign a regular user_id to %s.', cron_ref)
+            return self.browse()
+        store = self.with_user(user)
+        return store if store._omni_cron_user_is_safe(cron_ref) else self.browse()
+
     def _shopee_webhook_topic_muted(self, code):
         self.ensure_one()
         return (code == 29 and not self.shopee_webhook_return) or super()._shopee_webhook_topic_muted(code)
@@ -620,6 +637,8 @@ class OmniStore(models.Model):
             raise_transient_error(self.env, self.env._(
                 'Shopee has not returned details for return request %s; try again later.', pending.return_sn),
                 seconds=600)
+        if detail['order_sn'].strip() != pending.order_sn:
+            raise ShopeeResponseFormatError('get_return_detail', 'order_sn')
         # one fetch: the processing and the outcome below read the same answer
         # A pending-return replay must not elevate the ordinary origin-import pipeline.
         if detail.get('status') == 'CANCELLED' or self.env['sale.order']._omni_from_external(

@@ -73,12 +73,12 @@ class TestShipCutoffReturns(ShipCutoffCase):
         fake.__name__ = '_omni_create_order_from_input'
         return patch.object(type(self.integration), '_omni_create_order_from_input', fake)
 
-    def return_detail(self, order_sn, **changes):
+    def return_detail(self, return_sn, order_sn, **changes):
         return patch.object(ShopeeAPIClient, 'get_return_detail',
-                            return_value=dict(RETURN, order_sn=order_sn, **changes))
+                            return_value=dict(RETURN, return_sn=return_sn, order_sn=order_sn, **changes))
 
     def process_return(self, return_sn, order_sn, origin_status='COMPLETED', origin_wait=0):
-        with self.return_detail(order_sn), patch.object(
+        with self.return_detail(return_sn, order_sn), patch.object(
                 ShopeeAPIClient, 'get_order_detail',
                 return_value={'order_status': origin_status, 'create_time': self.cut_ts - 86400}):
             return self.integration._shopee_process_return(return_sn, origin_wait=origin_wait)
@@ -166,7 +166,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
 
     def test_accountant_replay_missing_origin_does_not_enqueue_import(self):
         self.Pending._shopee_remember(self.integration, 'ORIG_NO_IMPORT', 'RET_NO_IMPORT')
-        with self.return_detail('ORIG_NO_IMPORT'), patch.object(
+        with self.return_detail('RET_NO_IMPORT', 'ORIG_NO_IMPORT'), patch.object(
                 ShopeeAPIClient, 'get_order_detail', return_value={'order_status': 'READY_TO_SHIP'}):
             self.pending('RET_NO_IMPORT').with_user(self.accountant).action_replay()
         self.assertPending('RET_NO_IMPORT', 'Original order')
@@ -192,7 +192,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
             self.perform(self.create_job('ORIG_LATE'))
         replay = self.replay_jobs('RET_LATE')
         self.assertEqual(len(replay), 1)
-        with self.return_detail('ORIG_LATE'):
+        with self.return_detail('RET_LATE', 'ORIG_LATE'):
             self.perform(replay)
             self.integration._shopee_process_return('RET_LATE')  # the cron meets it again: no second return
         self.assertDone('RET_LATE')
@@ -204,7 +204,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.process_return('RET_REC', 'ORIG_REC', origin_status='READY_TO_SHIP',
                             origin_wait=SHOPEE_RETURN_ORIGIN_MAX_WAITS)
         self.import_origin('ORIG_REC')
-        with self.return_detail('ORIG_REC'):
+        with self.return_detail('RET_REC', 'ORIG_REC'):
             self.perform(self.replay_jobs('RET_REC'))
         self.assertDone('RET_REC')
 
@@ -219,7 +219,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.import_origin('ORIG_CRON')
         replay = self.jobs('_shopee_replay_pending_return')
         self.assertEqual(len(replay), 1)
-        with self.return_detail('ORIG_CRON'):
+        with self.return_detail('RET_CRON', 'ORIG_CRON'):
             self.perform(replay)
         self.assertDone('RET_CRON')
 
@@ -232,7 +232,7 @@ class TestShipCutoffReturns(ShipCutoffCase):
         self.assertEqual(self.pending('RET_EMPTY').replay_result, 'pending')
         self.assertFalse(self.pending('RET_EMPTY').processed_at)
         self.assertFalse(self.return_orders('RET_EMPTY'))
-        with self.return_detail('ORIG_EMPTY'):
+        with self.return_detail('RET_EMPTY', 'ORIG_EMPTY'):
             self.perform(replay)  # the retry, once Shopee answers
         self.assertDone('RET_EMPTY')
 
@@ -240,12 +240,12 @@ class TestShipCutoffReturns(ShipCutoffCase):
     def test_unmatched_product_stays_pending_until_fixed(self):
         replay = self.remembered_and_imported('RET_NOMATCH', 'ORIG_NOMATCH')
         unknown_item = [{'item_id': 'item9', 'model_id': 'model9', 'amount': 1}]
-        with self.return_detail('ORIG_NOMATCH', item=unknown_item):
+        with self.return_detail('RET_NOMATCH', 'ORIG_NOMATCH', item=unknown_item):
             self.perform(replay)
         self.assertPending('RET_NOMATCH', 'match')
         self.assertFalse(self.return_orders('RET_NOMATCH'))
         self.map_product('item9-model9')  # accounting fixes the product mapping
-        with self.return_detail('ORIG_NOMATCH', item=unknown_item):
+        with self.return_detail('RET_NOMATCH', 'ORIG_NOMATCH', item=unknown_item):
             action = self.pending('RET_NOMATCH').with_user(self.accountant).action_replay()
         self.assertEqual(action['tag'], 'display_notification')
         self.assertEqual(action['params']['type'], 'success')
@@ -258,10 +258,10 @@ class TestShipCutoffReturns(ShipCutoffCase):
     @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_unknown_or_missing_status_stays_pending_until_fixed(self):
         replay = self.remembered_and_imported('RET_ODD', 'ORIG_ODD')
-        with self.return_detail('ORIG_ODD', status='JUDGING'):
+        with self.return_detail('RET_ODD', 'ORIG_ODD', status='JUDGING'):
             self.perform(replay)
         self.assertPending('RET_ODD', 'JUDGING')
-        with self.return_detail('ORIG_ODD', status=None):
+        with self.return_detail('RET_ODD', 'ORIG_ODD', status=None):
             pending_action = self.pending('RET_ODD').with_user(self.accountant).action_replay()
         self.assertEqual(pending_action['params']['type'], 'warning')
         self.assertIn(
@@ -269,13 +269,13 @@ class TestShipCutoffReturns(ShipCutoffCase):
             pending_action['params']['message'],
         )
         self.assertPending('RET_ODD', 'empty')
-        with self.return_detail('ORIG_ODD'):  # Shopee moved it on to ACCEPTED
+        with self.return_detail('RET_ODD', 'ORIG_ODD'):  # Shopee moved it on to ACCEPTED
             self.pending('RET_ODD').with_user(self.accountant).action_replay()
         self.assertDone('RET_ODD')
 
     def test_cancelled_request_without_return_order_is_closed(self):
         replay = self.remembered_and_imported('RET_CANCEL', 'ORIG_CANCEL')
-        with self.return_detail('ORIG_CANCEL', status='CANCELLED'):
+        with self.return_detail('RET_CANCEL', 'ORIG_CANCEL', status='CANCELLED'):
             self.perform(replay)
         pending = self.pending('RET_CANCEL')
         self.assertEqual(pending.replay_result, 'closed')
@@ -288,20 +288,21 @@ class TestShipCutoffReturns(ShipCutoffCase):
     def test_draft_return_after_a_confirmation_error_is_not_done(self):
         replay = self.remembered_and_imported('RET_DRAFT', 'ORIG_DRAFT')
         sale_order_cls = type(self.env['sale.order'])
-        with self.return_detail('ORIG_DRAFT'), patch.object(
+        with self.return_detail('RET_DRAFT', 'ORIG_DRAFT'), patch.object(
                 sale_order_cls, 'action_confirm', side_effect=UserError('Không đủ tồn kho')):
             self.perform(replay)
         return_order = self.return_orders('RET_DRAFT')
         self.assertEqual(return_order.state, 'draft')
         self.assertPending('RET_DRAFT', 'Shopee Return Confirmation Error')
         return_order.action_confirm()  # accounting confirms it by hand
-        with self.return_detail('ORIG_DRAFT'):
+        with self.return_detail('RET_DRAFT', 'ORIG_DRAFT'):
             self.pending('RET_DRAFT').with_user(self.accountant).action_replay()
         self.assertDone('RET_DRAFT')
 
     def test_replay_fetches_the_return_once(self):
         replay = self.remembered_and_imported('RET_ONCE', 'ORIG_ONCE')
-        answers = [dict(RETURN, order_sn='ORIG_ONCE', status='CANCELLED'), dict(RETURN, order_sn='ORIG_ONCE')]
+        detail = dict(RETURN, return_sn='RET_ONCE', order_sn='ORIG_ONCE')
+        answers = [dict(detail, status='CANCELLED'), detail]
         with patch.object(ShopeeAPIClient, 'get_return_detail', side_effect=answers) as fetch:
             self.perform(replay)
         self.assertEqual(fetch.call_count, 1)
@@ -312,13 +313,13 @@ class TestShipCutoffReturns(ShipCutoffCase):
     @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_cancelled_after_a_received_return_is_not_done(self):
         replay = self.remembered_and_imported('RET_LATE_CANCEL', 'ORIG_LATE_CANCEL')
-        with self.return_detail('ORIG_LATE_CANCEL'):
+        with self.return_detail('RET_LATE_CANCEL', 'ORIG_LATE_CANCEL'):
             return_order = self.integration._shopee_process_return('RET_LATE_CANCEL')  # the cron got it first
         self.assertEqual(return_order.state, 'sale')
         picking = return_order.picking_ids[:1]
         picking.move_ids.quantity = 1
         picking.button_validate()  # the goods are back in the warehouse
-        with self.return_detail('ORIG_LATE_CANCEL', status='CANCELLED') as fetch:
+        with self.return_detail('RET_LATE_CANCEL', 'ORIG_LATE_CANCEL', status='CANCELLED') as fetch:
             self.perform(replay)
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(return_order.state, 'sale')  # cannot be cancelled: its receipt is done

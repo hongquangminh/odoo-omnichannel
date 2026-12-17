@@ -563,6 +563,35 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_1))
         self.assertFalse(self.refunds(return_2))
 
+    def test_return_webhook_and_escrow_jobs_use_return_cron_user(self):
+        escrow, return_so, *_ = self._posted_before_late_return()
+        operator = new_test_user(
+            self.env, login='return_push_operator',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').user_id = operator
+        (return_so | return_so.omni_return_origin_id).user_id = operator
+        store = self.shopee_store.sudo()
+        return_sn = return_so.omni_shopee_return_sn
+        self.assertTrue(store._shopee_dispatch_webhook_event(29, {'return_sn': return_sn}))
+        queue = self.env['queue.job']
+        event = queue.search([('method_name', '=', '_shopee_process_return'),
+                              ('identity_key', '=like', f'shopee:{store.id}:29:%')])
+        self.assertEqual(len(event), 1)
+        detail = {'return_sn': return_sn, 'order_sn': escrow.order_sn, 'status': 'ACCEPTED',
+                  'return_solution': 'REFUND_ONLY', 'return_refund_type': 'RRAOC'}
+        evidence_key = f'shopee_escrow:{store.id}:{escrow.order_sn}'
+        self.assertFalse(queue.search([('identity_key', '=', evidence_key)]))
+        with patch.object(ShopeeAPIClient, 'get_return_detail', return_value=detail) as fetch:
+            Job.load(self.env, event.uuid).perform()
+        fetch.assert_called_once_with(return_sn)
+        evidence = queue.search([('identity_key', '=', evidence_key), ('method_name', '=', '_shopee_sync_escrow')])
+        self.assertEqual(len(evidence), 1)
+        for queued in (event, evidence):
+            with self.subTest(method=queued.method_name):
+                env = Job.load(self.env, queued.uuid).recordset.env
+                self.assertEqual((queued.user_id.id, env.uid, env.su), (operator.id, operator.id, False))
+
     def test_refund_evidence_job_keeps_enqueue_user_without_sudo(self):
         """F1: an elevated caller must not persist superuser privileges into the accounting job."""
         escrow, return_so, detail, snapshot = self._posted_before_late_return()
