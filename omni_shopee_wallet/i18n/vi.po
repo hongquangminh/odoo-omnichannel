@@ -1529,11 +1529,11 @@ msgstr "Không tìm thấy giao dịch đã tạo lệnh rút tiền %s."
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
 msgid ""
-"The wallet already has matched transactions or a booking history: the "
-"opening balance cannot be reset (booking history is kept as evidence)."
+"The opening balance cannot be reset because the wallet has matched or "
+"manually handled transactions or booking history."
 msgstr ""
-"Ví đã có giao dịch đã khớp hoặc lịch sử ghi sổ: không thể đặt lại số dư đầu "
-"kỳ (lịch sử ghi sổ được giữ làm bằng chứng)."
+"Không thể đặt lại số dư đầu kỳ vì ví đã có giao dịch đã khớp, giao dịch xử "
+"lý thủ công hoặc lịch sử ghi sổ."
 
 #. module: omni_shopee_wallet
 #. odoo-python

@@ -1801,8 +1801,8 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
 msgid ""
-"The wallet already has matched transactions or a booking history: the "
-"opening balance cannot be reset (booking history is kept as evidence)."
+"The opening balance cannot be reset because the wallet has matched or "
+"manually handled transactions or booking history."
 msgstr ""
 
 #. module: omni_shopee_wallet

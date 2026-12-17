@@ -98,6 +98,13 @@ class OmniStoreWalletSync(models.Model):
                 return False
             slice_from = slice_to
             step = min(step * 2, max_step)
+        if state.break_count or state.break_tx_ref:
+            # sudo: the sync state is read-only for users and the sync holds its lock.
+            state.sudo().write({
+                'break_count': 0, 'break_tx_ref': False, 'break_info': False,
+                'break_stored_mismatch': False, 'break_snapshot': False,
+                'break_unclassified': False, 'break_accepted_note': False,
+            })
         alerts = self.env['omni.shopee.wallet.alert']
         feedback = self.env._('The wallet sync read up to now.')
         alerts._resolve(state, ALERT_STALLED, feedback)
@@ -272,18 +279,17 @@ class OmniStoreWalletSync(models.Model):
         anchor = self._shopee_wallet_anchor(state, ledger[0]) if ledger else None
         anchors = self._shopee_wallet_accepted_anchors(ledger)
         good, broken, accepted = walk_chain(anchor, ledger, accepted_refs=anchors, stored=stored)
-        vals = {'break_accepted_note': False}
+        vals = {}
         if good and not state.opening_set:
             vals.update(opening_balance=good[0]['current_balance'] - good[0]['amount'], opening_set=True)
         good_vals = self._shopee_wallet_good_vals(good, stored, accepted, anchors)
         if good_vals:
             writer.create(good_vals)
         if broken is None:
-            vals.update(last_create_time=_dt(slice_to), break_count=0, break_tx_ref=False, break_info=False,
-                        break_stored_mismatch=False, break_snapshot=False)
+            vals['last_create_time'] = _dt(slice_to)
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
-        vals['break_unclassified'] = False  # this read classified the break (or cleared it)
+            vals.update(break_unclassified=False, break_accepted_note=False)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)
         if broken is None:

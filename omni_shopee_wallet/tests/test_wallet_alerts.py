@@ -7,7 +7,9 @@ from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
-from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, T_FSF
+from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
+
+from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, OVERLAP_SECONDS, T_FSF
 from .common import WalletSyncCase
 
 ALERT_LOGGER = 'odoo.addons.omni_shopee_wallet.models.omni_shopee_wallet_alert'
@@ -173,6 +175,27 @@ class TestWalletAlerts(WalletSyncCase):
         self.assertNotEqual(other, first)
         self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
         self.assertEqual(len(self.alerts(ALERT_BREAK)), 1)
+
+    def test_later_slice_break_alerts_after_three_failed_sync_runs(self):
+        self.set_store([self.accountant])
+        items = self.chain(0, [(10, T_FSF, -30), (OVERLAP_SECONDS + 20, T_FSF, -5)])
+        broken = items[1]
+        broken['current_balance'] += 3
+        self.assertTrue(self.sync_at(items[:1], self.start_ts + 60))
+        # Match the slice width to the overlap so each retry reads the good slice before the break.
+        second_slice_from = self.start_ts + OVERLAP_SECONDS
+        state = self.wallet_state
+        with patch.object(shopee_const, 'WALLET_LIST_MAX_WINDOW_DAYS', 1):
+            for run in range(1, 4):
+                with self.subTest(run=run):
+                    self.requests.clear()
+                    self.assertFalse(self.sync_at(items, broken['create_time'] + run))
+                    self.assertEqual(self.requests, [(self.start_ts, 1), (second_slice_from, 1)])
+                    self.assertEqual(state.break_tx_ref, str(broken['transaction_id']))
+                    self.assertEqual(state.last_create_time, self.utc(second_slice_from))
+                    activities = self.alerts(ALERT_BREAK)
+                    self.assertEqual((state.break_count, activities.user_id.ids),
+                                     (run, self.accountant.ids if run == 3 else []))
 
     def test_rerun_reassigns_the_same_activity_when_the_assignee_lost_the_company(self):
         self.set_store([self.accountant, self.manager])
