@@ -201,6 +201,10 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         existing = {check.date: check for check in checks_model.search([
             ('store_id', '=', store.id), ('date', '>=', date_from), ('date', '<=', date_to)])}
         opening = state.opening_balance
+        # A chain break can leave the local day containing the watermark only partly synchronized.
+        pending_from = None
+        if state.break_tx_ref:
+            pending_from = store._shopee_local_date(state.last_create_time or EPOCH)
         wallet_balance, journal_sum, timing, unprocessed, orphan_sum, pending_sum = opening, 0.0, 0.0, 0, 0, 0
         now = fields.Datetime.now()
         checks = self.browse()
@@ -216,6 +220,7 @@ class OmniShopeeWalletBalanceCheck(models.Model):
                 difference = (wallet_balance - opening) - journal_sum
                 residual = difference - timing
                 waiting = unprocessed + pending_sum
+                is_pending = waiting or (pending_from is not None and day >= pending_from)
                 vals = {
                     'currency_id': currency.id,
                     'wallet_balance': wallet_balance,
@@ -228,7 +233,7 @@ class OmniShopeeWalletBalanceCheck(models.Model):
                     'orphan_payment_count': orphan_sum,
                     'opening_gap': data['journal_before'] - opening,
                     # Pending first, whatever the difference; then ok / mismatch.
-                    'status': 'pending' if waiting else ('ok' if currency.is_zero(residual) else 'mismatch'),
+                    'status': 'pending' if is_pending else ('ok' if currency.is_zero(residual) else 'mismatch'),
                     'computed_at': now,
                 }
                 check = existing.get(day)

@@ -7,6 +7,7 @@ from itertools import permutations
 
 from odoo.tests.common import BaseCase
 
+from ..const import T_ADJ_CENTER
 from ..wallet_normalizer import (
     WalletFormatError,
     dedupe_sorted,
@@ -69,6 +70,21 @@ class TestWalletNormalizer(BaseCase):
             conflict = dict(first, **{field: first[field] + 1})
             for items in permutations((first, second, conflict)):
                 with self.subTest(field=field):
+                    with self.assertRaises(WalletFormatError) as caught:
+                        dedupe_sorted(items)
+                    self.assertEqual((caught.exception.field, caught.exception.kind), (field, 'duplicate_conflict'))
+
+    def test_duplicate_metadata_conflicts_are_rejected_in_both_orders(self):
+        raw = self._raw(order_sn='990101T0000001')
+        original = normalize_wallet_tx(raw)
+        for field, value in (
+            ('transaction_type', T_ADJ_CENTER),
+            ('order_sn', '990101T0000002'),
+            ('create_time', raw['create_time'] + 1),
+        ):
+            duplicate = normalize_wallet_tx(dict(raw, **{field: value}))
+            for order, items in enumerate(permutations((original, duplicate)), start=1):
+                with self.subTest(field=field, order=order):
                     with self.assertRaises(WalletFormatError) as caught:
                         dedupe_sorted(items)
                     self.assertEqual((caught.exception.field, caught.exception.kind), (field, 'duplicate_conflict'))

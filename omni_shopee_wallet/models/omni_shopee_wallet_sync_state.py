@@ -65,8 +65,7 @@ class OmniShopeeWalletSyncState(models.Model):
             raise AccessError(self.env._('Only accounting managers may perform this action.'))
 
     def action_reset_opening(self):
-        """Start the ledger again, only while nothing is matched or booked and no booking history exists
-        (bookings are kept as evidence and reference their transaction)."""
+        """Start the ledger again only before any matching, booking, or manual handling."""
         self.ensure_one()
         self._check_manager()
         self.check_access('read')
@@ -78,13 +77,14 @@ class OmniShopeeWalletSyncState(models.Model):
         # are complete, and only a count is read.
         transactions = self.env['omni.shopee.wallet.transaction'].sudo()
         if transactions.search_count([
-                ('store_id', '=', self.store_id.id), '|', ('state', 'in', ('matched', 'booked')),
-                ('booking_ids', '!=', False)]):
+                ('store_id', '=', self.store_id.id),
+                '|', '|', '|', ('state', 'in', ('matched', 'booked')), ('booking_ids', '!=', False),
+                ('skip_reason', '=', 'manual'), ('manual_move_id', '!=', False)], limit=1):
             raise UserError(self.env._(
-                'The wallet already has matched transactions or a booking history: the opening balance cannot be '
-                'reset (booking history is kept as evidence).'))
+                'The opening balance cannot be reset because the wallet has matched or manually handled '
+                'transactions or booking history.'))
         # sudo: the ledger and its checks are technical data users never delete by hand; the manager and company
-        # checks, the row lock and the "nothing booked" check are complete. The booking foreign key
+        # checks, the row lock and the transaction check are complete. The booking foreign key
         # (``ondelete='restrict'``) and ``_unlink_except_booked`` stay as the last barrier.
         transactions.search([('store_id', '=', self.store_id.id)]).unlink()
         self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()

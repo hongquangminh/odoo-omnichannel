@@ -2,7 +2,7 @@
 # pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods
 # pylint: disable=invalid-name,import-error,no-name-in-module
 """Daily wallet / journal balance check, the dirty-day worklist and its access rules (Task 8)."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 
 from odoo import fields
@@ -56,6 +56,22 @@ class TestWalletBalance(ShopeeWalletCase):
         plus._process_one()
         minus._process_one()
         self.assertEqual(self.check(OCT2).status, 'ok')
+
+    def test_days_beyond_chain_break_watermark_stay_pending(self):
+        self.init_opening(50)
+        self.wallet_state.write({
+            'last_create_time': datetime.combine(OCT2, time.min),
+            'break_count': 1,
+            'break_tx_ref': '990101BREAK01',
+        })
+        oct3 = OCT2 + timedelta(days=1)
+        checks = self.env['omni.shopee.wallet.balance.check']._recompute(self.shopee_store, OCT1, oct3)
+        checks = checks.sorted('date')
+
+        self.assertEqual(checks.mapped('date'), [OCT1, OCT2, oct3])
+        self.assertEqual(checks.mapped('opening_gap'), [-50, -50, -50])
+        self.assertEqual(checks.mapped('residual'), [0, 0, 0])
+        self.assertEqual(checks.mapped('status'), ['ok', 'pending', 'pending'])
 
     def test_mismatch_when_nothing_explains_it(self):
         self.init_opening(0)

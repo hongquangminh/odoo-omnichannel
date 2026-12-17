@@ -50,6 +50,31 @@ class TestWalletLifecycle(ShopeeWalletCase):
         with self.assertRaises(UserError):
             escrow.payment_id.action_draft()
 
+    def test_reset_opening_refuses_manually_booked_transaction(self):
+        tx = self.make_tx(T_ESCROW_ADD, 50, balance=50)
+        tx._to_review('no_escrow', 'Missing escrow')
+        move = self.env['account.move'].create({
+            'move_type': 'entry', 'journal_id': self.wallet.id, 'date': tx.local_date,
+            'line_ids': [
+                fields.Command.create({
+                    'account_id': self.wallet.default_account_id.id, 'balance': tx.amount, 'name': 'manual'}),
+                fields.Command.create({
+                    'account_id': self.adjust.id, 'balance': -tx.amount, 'name': 'manual'}),
+            ],
+        })
+        move.action_post()
+        tx.with_user(self.accountant).action_mark_manual('Booked in the wallet journal', move)
+        self.assertEqual((tx.state, tx.skip_reason, tx.manual_move_id), ('skipped', 'manual', move))
+        self.assertFalse(tx.booking_ids)
+
+        state = self.wallet_state
+        with self.assertRaises(UserError):
+            state.with_user(self.manager).action_reset_opening()
+
+        self.assertTrue(state.opening_set)
+        self.assertTrue(tx.exists())
+        self.assertEqual((tx.manual_move_id, move.state), (move, 'posted'))
+
     def test_reset_to_draft_cancel_and_reverse_refused(self):
         move = self.suspense_tx().booking_id.move_id
         with self.assertRaises(UserError):
