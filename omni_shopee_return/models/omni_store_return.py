@@ -11,7 +11,7 @@ from markupsafe import Markup
 from psycopg2 import IntegrityError
 import psycopg2.errors
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 
@@ -197,6 +197,8 @@ class OmniStore(models.Model):
             write_vals['omni_shopee_refund_amount'] = refund_amount
         existing.write(write_vals)
         existing._shopee_set_return_status(status)
+        if isinstance(detail.get('item'), list):
+            self._shopee_sync_return_quantities(existing, detail['item'])
         if status != 'CANCELLED':
             self._shopee_reprice_draft_return(existing)
 
@@ -225,6 +227,79 @@ class OmniStore(models.Model):
             self._shopee_check_refund_amount_mismatch(existing, refund_amount)
         self._shopee_after_return_sync(existing)
         return existing
+
+    def _shopee_match_return_item(self, lines, item):
+        code = build_product_code(item.get('item_id'), item.get('model_id'))
+        product = self.env['product.product']._omni_from_external(self, code, raise_error=False)
+        matches = lines.filtered(lambda line: line.product_id == product) if product else lines.browse()
+        if not matches:
+            sku = pick_sku(item)
+            if sku:
+                matches = lines.filtered(lambda line: line.product_id.default_code == sku)
+        return matches
+
+    def _shopee_return_item_quantities(self, origin_lines, items):
+        quantities = {}
+        for item in items:
+            if not isinstance(item, dict) or any(
+                item.get(key) and not isinstance(item[key], str)
+                for key in ('model_sku', 'variation_sku', 'item_sku')
+            ):
+                return None
+            amount = item.get('amount')
+            try:
+                qty = int(amount)
+                if qty != float(qty):
+                    return None
+            except (ValueError, TypeError, OverflowError):
+                return None
+            if qty <= 0 or isinstance(amount, bool) or (not isinstance(amount, str) and qty != amount):
+                return None
+            product = self._shopee_match_return_item(origin_lines, item).product_id
+            if len(product) != 1:
+                return None
+            quantities[product] = quantities.get(product, 0) + qty
+        return quantities
+
+    def _shopee_sync_return_quantities(self, order, items):
+        lines_by_product = order.order_line.filtered(lambda line: not line.display_type).grouped('product_id')
+        origin_lines = order.omni_return_origin_id.order_line.filtered(lambda line: not line.display_type)
+        quantities = self._shopee_return_item_quantities(origin_lines, items)
+        if any(len(lines.product_uom_id) != 1 for lines in lines_by_product.values()):
+            quantities = None
+        current = {product: -sum(lines.mapped('product_uom_qty')) for product, lines in lines_by_product.items()}
+        if quantities == current:
+            return
+
+        if order.state == 'draft':
+            if quantities is None or quantities.keys() != current.keys():
+                return
+            updates = []
+            for product, lines in lines_by_product.items():
+                if quantities[product] == current[product]:
+                    continue
+                origins = lines.omni_origin_line_id
+                spread = self._shopee_spread_return_qty(origins, quantities[product])
+                if len(spread) != len(lines):
+                    return
+                updates.extend(
+                    Command.update(line.id, {'product_uom_qty': -spread[line.omni_origin_line_id]})
+                    for line in lines if line.product_uom_qty != -spread[line.omni_origin_line_id]
+                )
+            # As on creation, the draft records the request and confirmation enforces the returnable limit.
+            order.write({'order_line': updates})
+            return
+
+        alert_key = f'shopee_return_quantity_mismatch:{order.omni_shopee_return_sn}'
+        if not self.env['mail.activity'].with_context(active_test=False).search_count([
+            ('res_model', '=', order._name), ('res_id', '=', order.id), ('omni_alert_key', '=', alert_key),
+        ]):
+            order.activity_schedule(
+                'mail.mail_activity_data_todo',
+                summary=self.env._('Review Shopee return quantities'),
+                user_id=order.user_id.id or self.env.user.id,
+                omni_alert_key=alert_key,
+            )
 
     def _shopee_after_return_sync(self, return_so):
         """Extension point after a Shopee return order was created or updated (no-op here)."""
@@ -337,26 +412,10 @@ class OmniStore(models.Model):
             items = detail.get('item') or detail.get('items') or []
             matched_lines = {}
             unmatched = []
+            origin_lines = origin.order_line.filtered(lambda line: not line.display_type)
 
             for item in items:
-                code = build_product_code(item.get('item_id'), item.get('model_id'))
-                product = self.env['product.product']._omni_from_external(self, code, raise_error=False)
-                matching_lines = self.env['sale.order.line']
-
-                if product:
-                    matching_lines = origin.order_line.filtered(
-                        lambda line, prod=product: not line.display_type and line.product_id == prod
-                    )
-
-                if not matching_lines:
-                    sku = pick_sku(item)
-                    if sku:
-                        matching_lines = origin.order_line.filtered(
-                            lambda line, code_sku=sku: (
-                                not line.display_type and line.product_id.default_code == code_sku
-                            )
-                        )
-
+                matching_lines = self._shopee_match_return_item(origin_lines, item)
                 quantity = int(item.get('amount') or 0)
                 if matching_lines and quantity > 0:
                     # shortcut: allocate same-product units in line order; match item prices for finer refunds.

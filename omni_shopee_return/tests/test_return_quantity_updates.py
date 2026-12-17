@@ -1,0 +1,66 @@
+# License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
+"""Regression tests for changed item quantities on Shopee return sync."""
+from odoo.tests import tagged
+
+from .common import ShopeeReturnCase
+
+
+@tagged("post_install", "-at_install")
+class TestReturnQuantityUpdates(ShopeeReturnCase):
+    """Reprocess an existing return after Shopee increases its item quantity."""
+
+    def _sync(self, quantity):
+        detail = {
+            "return_sn": "QTY-UPDATE-RETURN",
+            "order_sn": "QTY-UPDATE-ORIGIN",
+            "status": "ACCEPTED",
+            "return_solution": "RETURN_AND_REFUND",
+            "item": [{"item_id": 97, "model_id": 0, "amount": quantity}],
+        }
+        return self.shopee_store._shopee_process_return(  # pylint: disable=protected-access
+            "QTY-UPDATE-RETURN", detail=detail,
+        )
+
+    def _create_draft_return(self):
+        self.receive(2, 10)
+        origin, _invoice = self.make_origin([(20, 2)], invoice=False)
+        self._create_order_mapping(origin, "QTY-UPDATE-ORIGIN")
+        self._create_product_mapping(self.product, "97-0")
+        return_order = self._sync(1)
+        self.assertEqual(return_order.state, "draft")
+        self.assertEqual(return_order.order_line.omni_origin_line_id, origin.order_line)
+        self.assertEqual(return_order.order_line.product_uom_qty, -1)
+        return return_order
+
+    def test_draft_return_quantity_is_updated_on_resync(self):
+        """An updated payload increases the existing draft line to two returned units."""
+        return_order = self._create_draft_return()
+        line = return_order.order_line
+
+        self.assertEqual(self._sync(2), return_order)
+        self.assertEqual(return_order.order_line, line)
+        self.assertEqual(line.product_uom_qty, -2)
+
+    def test_confirmed_return_quantity_discrepancy_creates_one_activity(self):
+        """A confirmed line keeps its quantity and receives one alert across identical syncs."""
+        return_order = self._create_draft_return()
+        return_order.action_confirm()
+        self.assertEqual(return_order.state, "sale")
+        line = return_order.order_line
+        baseline_activities = return_order.activity_ids
+
+        self.assertEqual(self._sync(1), return_order)
+        self.assertEqual(return_order.activity_ids, baseline_activities)
+
+        self.assertEqual(self._sync(2), return_order)
+        self.assertEqual(return_order.order_line, line)
+        self.assertEqual(line.product_uom_qty, -1)
+        discrepancy = return_order.activity_ids - baseline_activities
+        self.assertEqual(len(discrepancy), 1)
+        activity_text = f"{discrepancy.summary or ''} {discrepancy.note or ''}".lower()
+        self.assertRegex(activity_text, r"\bquantit(?:y|ies)\b")
+
+        self.assertEqual(self._sync(2), return_order)
+        self.assertEqual(return_order.order_line, line)
+        self.assertEqual(line.product_uom_qty, -1)
+        self.assertEqual(return_order.activity_ids - baseline_activities, discrepancy)

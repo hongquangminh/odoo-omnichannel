@@ -9,7 +9,7 @@ from unittest.mock import patch
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 from .. import const
-from ..exceptions import ShopeeAPIError
+from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from ..shopee_api import ShopeeAPIClient
 
 
@@ -129,6 +129,23 @@ class TestShopeeProductSync(TransactionCase):
             self.assertEqual(mock_list.call_count, 2)
             mock_list.assert_any_call(offset=0, page_size=100, item_status_list=['NORMAL', 'UNLIST'])
             mock_list.assert_any_call(offset=2, page_size=100, item_status_list=['NORMAL', 'UNLIST'])
+
+    def test_get_product_template_ids_rejects_invalid_next_offset(self):
+        first_page = {'item': [{'item_id': 1}], 'has_next_page': True}
+        last_page = {'item': [], 'has_next_page': False}
+        cases = (
+            ('repeated', [{'next_offset': 0}]),
+            ('missing', [{}]),
+            ('null', [{'next_offset': None}]),
+            ('backward', [{'next_offset': 2}, {'next_offset': 1}]),
+            ('fractional', [{'next_offset': 1.5}]),
+        )
+        for case, offsets in cases:
+            pages = [first_page | offset_fields for offset_fields in offsets]
+            with self.subTest(case=case), patch.object(
+                ShopeeAPIClient, '_shopee_request', side_effect=[*pages, last_page],
+            ), self.assertRaises(ShopeeResponseFormatError):
+                self.adapter.get_product_template_ids()
 
     def test_06_get_product_template_ids_empty(self):
         """Verify get_product_template_ids handles empty item list gracefully."""

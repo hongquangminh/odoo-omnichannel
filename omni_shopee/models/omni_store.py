@@ -705,7 +705,8 @@ class OmniStore(models.Model):
         if not tracking_no:
             return
 
-        if order.omni_shopee_tracking_ref != tracking_no:
+        old_tracking = order.omni_shopee_tracking_ref
+        if old_tracking != tracking_no:
             order.omni_shopee_tracking_ref = tracking_no
 
         excluded_states = ('cancel',) if include_done else ('cancel', 'done')
@@ -713,7 +714,11 @@ class OmniStore(models.Model):
             lambda p: p.state not in excluded_states and p.picking_type_code == 'outgoing'
         )
         for picking in pickings:
-            if not picking.carrier_tracking_ref:
+            if not picking.carrier_tracking_ref or (
+                picking.state != 'done'
+                and old_tracking != tracking_no
+                and picking.carrier_tracking_ref == old_tracking
+            ):
                 picking.carrier_tracking_ref = tracking_no
                 picking.message_post(
                     body=Markup(self.env._(

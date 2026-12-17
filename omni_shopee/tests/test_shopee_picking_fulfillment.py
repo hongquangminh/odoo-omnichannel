@@ -64,6 +64,76 @@ class TestShopeePickingFulfillment(TransactionCase):
             self.assertTrue(res)
             self.assertEqual(self.picking.carrier_tracking_ref, 'SPX_REVERSE_123')
 
+    def test_tracking_webhook_replaces_automatic_tracking_and_invalidates_awb(self):
+        order_ref = self.order._omni_to_external(self.store)
+        self.assertEqual(self.picking.picking_type_code, 'outgoing')
+        self.assertNotIn(self.picking.state, ('done', 'cancel'))
+        self.store._shopee_process_tracking_webhook(order_ref, 'TRK-OLD')
+        self.assertEqual(self.order.omni_shopee_tracking_ref, 'TRK-OLD')
+        self.assertEqual(self.picking.carrier_tracking_ref, 'TRK-OLD')
+        attachment = self.env['ir.attachment'].create({
+            'name': 'awb-old.pdf',
+            'raw': b'%PDF-1.4 old label',
+            'res_model': 'stock.picking',
+            'res_id': self.picking.id,
+            'mimetype': 'application/pdf',
+            'company_id': self.picking.company_id.id,
+        })
+        self.picking.write({
+            'omni_shopee_awb_attachment_id': attachment.id,
+            'omni_shopee_label_status': 'stored',
+        })
+
+        self.store._shopee_process_tracking_webhook(order_ref, 'TRK-NEW')
+
+        self.assertEqual(self.order.omni_shopee_tracking_ref, 'TRK-NEW')
+        with self.subTest(field='carrier_tracking_ref'):
+            self.assertEqual(self.picking.carrier_tracking_ref, 'TRK-NEW')
+        with self.subTest(field='cached AWB'):
+            self.assertFalse(self.picking.omni_shopee_awb_attachment_id)
+            self.assertNotEqual(self.picking.omni_shopee_label_status, 'stored')
+
+    def test_tracking_webhook_preserves_manual_and_closed_delivery_tracking(self):
+        order_ref = self.order._omni_to_external(self.store)
+        product = self.env['product.product'].create({'name': 'Tracking test product', 'is_storable': True})
+        order_line = self.env['sale.order.line'].create({
+            'order_id': self.order.id,
+            'product_id': product.id,
+            'product_uom_qty': 2,
+        })
+        done_picking = self.picking.copy({'sale_id': self.order.id})
+        cancelled_picking = self.picking.copy({'sale_id': self.order.id})
+        for picking in done_picking | cancelled_picking:
+            self.env['stock.move'].create({
+                'picking_id': picking.id,
+                'company_id': picking.company_id.id,
+                'product_id': product.id,
+                'product_uom_qty': 1,
+                'uom_id': product.uom_id.id,
+                'location_id': picking.location_id.id,
+                'location_dest_id': picking.location_dest_id.id,
+                'sale_line_id': order_line.id,
+            })
+        self.store._shopee_process_tracking_webhook(order_ref, 'TRK-OLD')
+        self.assertEqual(self.order.picking_ids, self.picking | done_picking | cancelled_picking)
+        for picking in self.order.picking_ids:
+            self.assertEqual(picking.carrier_tracking_ref, 'TRK-OLD')
+
+        self.picking.carrier_tracking_ref = 'TRK-MANUAL'
+        done_picking.action_confirm()
+        done_picking.move_ids.write({'quantity': 1, 'picked': True})
+        done_picking.button_validate()
+        cancelled_picking.action_cancel()
+        self.assertEqual(done_picking.state, 'done')
+        self.assertEqual(cancelled_picking.state, 'cancel')
+
+        self.store._shopee_process_tracking_webhook(order_ref, 'TRK-NEW')
+
+        self.assertEqual(self.order.omni_shopee_tracking_ref, 'TRK-NEW')
+        self.assertEqual(self.picking.carrier_tracking_ref, 'TRK-MANUAL')
+        self.assertEqual(done_picking.carrier_tracking_ref, 'TRK-OLD')
+        self.assertEqual(cancelled_picking.carrier_tracking_ref, 'TRK-OLD')
+
     def test_shopee_export_tracking_invalid_order_count_raises_user_error(self):
         empty_pickings = self.env['stock.picking']
         with self.assertRaises(UserError):
