@@ -162,8 +162,8 @@ class OmniStore(models.Model):
 
     def _shopee_is_item_discount(self, discount, product_line):
         if discount.omni_external_id:
-            return bool(product_line.omni_external_id
-                        and discount.omni_external_id == f'{product_line.omni_external_id}-discount')
+            expected = f'{product_line.omni_external_id}-discount' if product_line.omni_external_id else None
+            return discount.omni_external_id in (expected, f'legacy-line-{product_line.id}-discount')
         return self._shopee_names_product(discount.name, product_line.product_id)
 
     @staticmethod

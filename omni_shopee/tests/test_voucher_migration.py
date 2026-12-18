@@ -112,7 +112,7 @@ class TestHistoricalVoucherMigration(TransactionCase):
                 }),
                 Command.create({
                     'product_id': product_b.id, 'product_uom_qty': 1, 'price_unit': 100,
-                    'sequence': 3,
+                    'omni_external_id': 'ORIG-B', 'sequence': 3,
                 }),
                 Command.create({
                     'product_id': discount.id, 'product_uom_qty': 1, 'price_unit': -5,
@@ -125,6 +125,7 @@ class TestHistoricalVoucherMigration(TransactionCase):
                 }),
             ],
         })
+        line_a = order.order_line.filtered(lambda ln: ln.product_id == product_a)
         disc_a = order.order_line.filtered(lambda ln: ln.price_unit == -20)
         disc_b = order.order_line.filtered(lambda ln: ln.price_unit == -5)
         shop_voucher = order.order_line.filtered(lambda ln: ln.price_unit == -10)
@@ -132,8 +133,18 @@ class TestHistoricalVoucherMigration(TransactionCase):
         self.env.flush_all()
         migration = _load_migration()
         migration.migrate(self.env.cr, '20.0.1.0.11')
-        order.order_line.invalidate_recordset(['omni_tax_alloc_type'])
+        order.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
 
         self.assertFalse(disc_a.omni_tax_alloc_type)
+        self.assertEqual(disc_a.omni_external_id, f'legacy-line-{line_a.id}-discount')
         self.assertFalse(disc_b.omni_tax_alloc_type)
+        self.assertEqual(disc_b.omni_external_id, 'ORIG-B-discount')
+        self.assertEqual(shop_voucher.omni_tax_alloc_type, 'voucher')
+        self.assertFalse(shop_voucher.omni_external_id)
+
+        # Idempotent on re-run.
+        migration.migrate(self.env.cr, '20.0.1.0.11')
+        order.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
+        self.assertEqual(disc_a.omni_external_id, f'legacy-line-{line_a.id}-discount')
+        self.assertEqual(disc_b.omni_external_id, 'ORIG-B-discount')
         self.assertEqual(shop_voucher.omni_tax_alloc_type, 'voucher')

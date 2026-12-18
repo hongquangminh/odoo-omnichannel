@@ -274,9 +274,16 @@ class TestReturnNetPrice(ShopeeReturnCase):
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         migration.migrate(self.env.cr, '20.0.1.0.11')
-        origin.order_line.invalidate_recordset(['omni_tax_alloc_type'])
+        origin.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
 
         self.assertFalse(legacy_disc.omni_tax_alloc_type)
+        self.assertEqual(legacy_disc.omni_external_id, f'legacy-line-{line_a.id}-discount')
         prices = self.shopee_store._shopee_return_net_unit_prices(origin)
         self.assertEqual(prices[line_a], 80)
         self.assertEqual(prices[line_b], 100)
+
+        # Changing discount_product_id later still preserves the legacy item discount attribution.
+        self.shopee_store.discount_product_id = False
+        prices_after = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(prices_after[line_a], 80)
+        self.assertEqual(prices_after[line_b], 100)

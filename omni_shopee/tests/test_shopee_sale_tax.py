@@ -770,9 +770,9 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             side_effect=lambda taxes: self.tax8 if taxes == ['EXT-8'] else self.env['account.tax'],
         ):
             order = self.build(
-                lines=[self.line('A', 200000)],
-                vouchers=[{**self.voucher(10000), 'name': 'External VAT Voucher', 'taxes': ['EXT-8']}],
-                total=190000,
+                lines=[self.line('A', 200 * 1000)],
+                vouchers=[{**self.voucher(10 * 1000), 'name': 'External VAT Voucher', 'taxes': ['EXT-8']}],
+                total=190 * 1000,
             )
         voucher = self.vouchers(order)
         self.assertEqual(len(voucher), 1)
