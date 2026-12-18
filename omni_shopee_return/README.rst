@@ -15,7 +15,10 @@ Configuration
 
 1. **Before enabling return synchronization**, create a regular cron user other
    than OdooBot / uid=1, with all three groups: ``omni_core.group_omni_user``,
-   ``sales_team.group_sale_salesman`` and ``account.group_account_user``.
+   ``sales_team.group_sale_salesman_all_leads`` (implies
+   ``sales_team.group_sale_salesman`` and avoids *Personal Order Lines*
+   ``AccessError`` on orders owned by other salesmen) and
+   ``account.group_account_user``.
    Allowed companies must include the companies of the stores. Ownership and
    sales team rules must allow processing all relevant original and return orders.
    Assign this user to ``user_id`` in Scheduled Actions:
