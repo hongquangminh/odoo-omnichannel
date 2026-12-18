@@ -1,6 +1,7 @@
 name: Ratchet Odoo test floors
 
 on:
+  # zizmor: ignore[dangerous-triggers] Only this repository's non-PR CI on main; the job checks that SHA is still the main tip before checkout.
   workflow_run:
     workflows: [CI]
     types: [completed]
