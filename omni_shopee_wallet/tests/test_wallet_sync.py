@@ -542,8 +542,8 @@ class TestWalletSyncStrict(WalletSyncCase):
 
     def test_overlap_re_read_with_conflicting_order_sn_breaks_sync(self):
         """Same transaction_id in a subsequent window with a different order_sn must break, not be accepted."""
-        first_now = self.start_ts + 3600
-        second_now = self.start_ts + 7200
+        first_now = self.start_ts + 60 * 60
+        second_now = self.start_ts + 2 * 60 * 60
         tx1 = self.raw_tx(T_ESCROW_ADD, 100, ts=self.start_ts + 10, balance=1100, order_sn='990101ORD_A')
         with self.serve([tx1]), patch(CLOCK, SimpleNamespace(time=lambda: first_now)):
             self.assertTrue(self.shopee_store._shopee_wallet_sync())
