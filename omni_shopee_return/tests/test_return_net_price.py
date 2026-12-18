@@ -1,7 +1,9 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,invalid-name,missing-function-docstring,duplicate-code
 """Net-price assertions for Shopee returns."""
+import importlib.util
 from datetime import date
+from pathlib import Path
 from unittest.mock import patch
 
 from odoo import fields
@@ -254,3 +256,27 @@ class TestReturnNetPrice(ShopeeReturnCase):
         prices = self.shopee_store._shopee_return_net_unit_prices(origin)
         self.assertEqual(list(prices), [p1_line])
         self.assertEqual(prices[p1_line], 90000)
+
+    def test_voucher_migration_preserves_legacy_item_discount_return_price(self):
+        product_a = self._product('LEG-A', '801-0')
+        product_b = self._product('LEG-B', '802-0')
+        origin = self._origin('MIG-LEG-2P', [(product_a, 1, 100, 20), (product_b, 1, 100, 0)], voucher=0)
+        line_a = origin.order_line.filtered(lambda line: line.product_id == product_a)
+        line_b = origin.order_line.filtered(lambda line: line.product_id == product_b)
+        legacy_disc = origin.order_line.filtered(lambda line: line.product_id == self.discount_product)
+
+        self.env.flush_all()
+        mig_path = (
+            Path(__file__).resolve().parents[2]
+            / 'omni_shopee' / 'migrations' / '20.0.1.0.12' / 'post-mark-historical-vouchers.py'
+        )
+        spec = importlib.util.spec_from_file_location('post_mark_historical_vouchers', mig_path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        migration.migrate(self.env.cr, '20.0.1.0.11')
+        origin.order_line.invalidate_recordset(['omni_tax_alloc_type'])
+
+        self.assertFalse(legacy_disc.omni_tax_alloc_type)
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(prices[line_a], 80)
+        self.assertEqual(prices[line_b], 100)
