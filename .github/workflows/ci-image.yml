@@ -1,0 +1,87 @@
+name: CI image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/ci/Dockerfile
+      - .github/workflows/ci-image.yml
+  pull_request:
+    paths:
+      - .github/ci/Dockerfile
+      - .github/workflows/ci-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_IMAGE: ghcr.io/hongquangminh/odoo-omnichannel-ci
+
+jobs:
+  build:
+    name: Build CI image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image without pushing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .github/ci
+          file: .github/ci/Dockerfile
+          push: false
+          load: false
+          provenance: false
+          sbom: false
+          tags: ${{ env.CI_IMAGE }}:sha-${{ github.sha }}
+
+  publish:
+    name: Publish CI image
+    needs: build
+    if: github.event_name != 'pull_request' && github.repository == 'hongquangminh/odoo-omnichannel'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish immutable and base tags
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .github/ci
+          file: .github/ci/Dockerfile
+          push: true
+          provenance: false
+          sbom: false
+          tags: |
+            ${{ env.CI_IMAGE }}:sha-${{ github.sha }}
+            ${{ env.CI_IMAGE }}:20.0-20261102
+          labels: |
+            org.opencontainers.image.source=https://github.com/hongquangminh/odoo-omnichannel
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=20.0-20261102

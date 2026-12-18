@@ -161,6 +161,27 @@ jobs:
           python3 .github/scripts/test_ci_shard_tags.py
           python3 .github/scripts/test_merge_odoo_logs.py
 
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Audit GitHub Actions workflows
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          annotations: true
+          collect: workflows
+          online-audits: false
+          persona: regular
+          version: "1.33.1"
+
   standalone:
     name: Tests (omni_core, standalone)
     needs: changes
@@ -391,7 +412,10 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" "${{ matrix.modules }}" "$OMNI_ALL_MODULES" 3 .github/ci_test_weights.json
+        env:
+          SHARD_PART: ${{ matrix.part }}
+          SHARD_MODULES: ${{ matrix.modules }}
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "$SHARD_PART" "$SHARD_MODULES" "$OMNI_ALL_MODULES" 3 .github/ci_test_weights.json
 
       - name: Upload Odoo log
         if: always()
@@ -427,7 +451,8 @@ jobs:
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/cross-${{ strategy.job-index }}.json
           CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "${{ matrix.modules }}" "$CROSS_MODULE_GATE" 3
+          SHARD_MODULES: ${{ matrix.modules }}
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "$SHARD_MODULES" "$CROSS_MODULE_GATE" 3
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
