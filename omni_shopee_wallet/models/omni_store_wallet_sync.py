@@ -85,18 +85,15 @@ class OmniStoreWalletSync(models.Model):
                 if step > shopee_const.WALLET_LIST_MIN_SLICE_SECONDS:
                     step = max(step // 2, shopee_const.WALLET_LIST_MIN_SLICE_SECONDS)
                     continue
-                # sudo: the sync state is read-only for users and the sync holds its lock.
-                state.sudo().write({'sync_incomplete': True})
+                self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_stalled(state, slice_from)
                 return False
             except (ShopeeResponseFormatError, WalletFormatError) as ex:
-                # sudo: the sync state is read-only for users and the sync holds its lock.
-                state.sudo().write({'sync_incomplete': True})
+                self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_format(state, slice_from, ex)
                 return False
             except (ShopeeAPIError, UserError) as ex:
-                # sudo: the sync state is read-only for users and the sync holds its lock.
-                state.sudo().write({'sync_incomplete': True})
+                self._shopee_wallet_mark_incomplete(state)
                 # Class name and operation only: str(ex) of a Shopee error carries the request id.
                 _logger.warning('Shopee store %s: wallet sync stopped at %s: %s in %s', self.id, slice_from,
                                 type(ex).__name__, getattr(ex, 'operation', LIST_OPERATION))
@@ -113,13 +110,25 @@ class OmniStoreWalletSync(models.Model):
                 'break_unclassified': False, 'break_accepted_note': False,
             })
             if previous_watermark:
-                self.env['omni.shopee.wallet.dirty.date']._mark(
-                    self, [self._shopee_local_date(previous_watermark)])
+                # sudo: insert-only technical worklist for this store's balance check.
+                self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                    'store_id': self.id, 'date': self._shopee_local_date(previous_watermark),
+                })
         alerts = self.env['omni.shopee.wallet.alert']
         feedback = self.env._('The wallet sync read up to now.')
         alerts._resolve(state, ALERT_STALLED, feedback)
         alerts._resolve(state, ALERT_FORMAT, feedback)
         return True
+
+    def _shopee_wallet_mark_incomplete(self, state):
+        """Record an incomplete sync and mark its watermark day dirty so balance checks turn pending."""
+        # sudo: the sync state is read-only for users and the sync holds its lock.
+        state.sudo().write({'sync_incomplete': True})
+        if state.last_create_time:
+            # sudo: insert-only technical worklist for this store's balance check.
+            self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                'store_id': self.id, 'date': self._shopee_local_date(state.last_create_time),
+            })
 
     def _shopee_wallet_alert_stalled(self, state, slice_from):
         _logger.warning('Shopee store %s: wallet sync stopped at %s: slice too dense', self.id, slice_from)
@@ -313,6 +322,11 @@ class OmniStoreWalletSync(models.Model):
         state.sudo().write(vals)
         if broken is None:
             return True
+        if state.last_create_time:
+            # sudo: insert-only technical worklist for this store's balance check.
+            self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                'store_id': self.id, 'date': self._shopee_local_date(state.last_create_time),
+            })
         _logger.warning('Shopee store %s: wallet balance chain broken at transaction %s (%s run(s))',
                         self.id, broken['transaction_id'], state.break_count)
         if state.break_count >= BREAK_ALERT_COUNT:
