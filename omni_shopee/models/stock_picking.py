@@ -61,6 +61,20 @@ class StockPicking(models.Model):
                 picking.carrier_tracking_ref = picking.sale_id.omni_shopee_tracking_ref
         return pickings
 
+    def write(self, vals):
+        """Invalidate cached Shopee labels when tracking changes."""
+        stale_labels = self.browse()
+        if 'carrier_tracking_ref' in vals:
+            tracking_ref = vals['carrier_tracking_ref'] or False
+            stale_labels = self.filtered(lambda p: (
+                (p.carrier_tracking_ref or False) != tracking_ref
+                and (p.omni_shopee_awb_attachment_id or p.omni_shopee_label_status != 'not available')
+            ))
+        result = super().write(vals)
+        if stale_labels:
+            stale_labels._shopee_clear_awb()
+        return result
+
     def action_shopee_ship_order(self):
         """Arrange shipment for this picking via Shopee export tracking."""
         self.ensure_one()
@@ -200,11 +214,16 @@ class StockPicking(models.Model):
     def action_shopee_regenerate_awb(self):
         """Delete cached AWB document and trigger fresh generation."""
         self.ensure_one()
-        if self.omni_shopee_awb_attachment_id:
-            self.omni_shopee_awb_attachment_id.unlink()
-        self.omni_shopee_awb_attachment_id = False
-        self.omni_shopee_label_status = 'not available'
+        self._shopee_clear_awb()
         return self.action_shopee_print_awb()
+
+    def _shopee_clear_awb(self):
+        attachments = self.omni_shopee_awb_attachment_id
+        self.write({
+            'omni_shopee_awb_attachment_id': False,
+            'omni_shopee_label_status': 'not available',
+        })
+        attachments.unlink()
 
 
 class StockMove(models.Model):

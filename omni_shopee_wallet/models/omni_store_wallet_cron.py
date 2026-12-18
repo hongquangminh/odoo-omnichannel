@@ -89,8 +89,27 @@ class OmniStoreWalletCron(models.Model):
         if pending_tx_ids:
             domain.append(('id', 'not in', list(pending_tx_ids)))
         transactions = self.env['omni.shopee.wallet.transaction']
-        for tx in transactions.search(domain, order='id', limit=BACKLOG_BATCH_LIMIT):
+        cursor_key = f'omni_shopee_wallet.backlog_last_tx_id.{self.id}'
+        # Read and write the technical cursor directly, in the same transaction as the jobs.
+        self.env.cr.execute('SELECT value FROM ir_config_parameter WHERE key = %s', (cursor_key,))
+        cursor_row = self.env.cr.fetchone()
+        raw_cursor = cursor_row[0] if cursor_row else ''
+        last_id = int(raw_cursor) if raw_cursor and raw_cursor.isdecimal() else 0
+        batch = transactions.search(domain + [('id', '>', last_id)], order='id', limit=BACKLOG_BATCH_LIMIT)
+        remaining = BACKLOG_BATCH_LIMIT - len(batch)
+        if last_id and remaining:
+            batch += transactions.search(domain + [('id', '<=', last_id)], order='id', limit=remaining)
+        for tx in batch:
             self._shopee_wallet_enqueue(tx, '_shopee_wallet_process', f'{tx_prefix}{tx.id}', 'Shopee wallet')
+        if batch:
+            self.env.cr.execute(
+                "INSERT INTO ir_config_parameter "
+                "(key, value, create_uid, write_uid, create_date, write_date) "
+                "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
+                "ON CONFLICT (key) DO UPDATE "
+                "SET value = EXCLUDED.value, write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
+                (cursor_key, str(batch[-1].id), self.env.uid, self.env.uid),
+            )
         rematch_prefix = f'shopee_wallet_rematch:{self.id}:'
         pending_rematch_ids = self._shopee_wallet_pending_tx_ids(rematch_prefix)
         rematch_txs = self._shopee_wallet_rematch_candidates()

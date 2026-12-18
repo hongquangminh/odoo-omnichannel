@@ -371,6 +371,28 @@ class TestWalletCron(WalletSyncCase):
             queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
             self.assertEqual(queued, txs)
 
+    def test_backlog_rotates_past_completed_jobs_for_waiting_transactions_and_wraps(self):
+        timestamp = int(time.time())
+        tx1 = self.make_tx(T_ESCROW_ADD, 1, ts=timestamp, order_sn='990101WAIT0001')
+        tx2 = self.make_tx(T_ESCROW_ADD, 2, ts=timestamp, order_sn='990101WAIT0002')
+        store = self.cron_store()
+        prefix = f'shopee_wallet_tx:{store.id}:'
+        finished = self.env['queue.job']
+
+        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 1):
+            for tx in (tx1, tx2):
+                store._shopee_wallet_backlog()
+                job = self.jobs(like=f'{prefix}%') - finished
+                self.assertEqual(job.mapped('identity_key'), [f'{prefix}{tx.id}'])
+                self.perform(job)
+                job.button_done()
+                self.assertEqual((job.state, tx.state), ('done', 'new'))
+                finished |= job
+
+            store._shopee_wallet_backlog()
+            job = self.jobs(like=f'{prefix}%') - finished
+            self.assertEqual(job.mapped('identity_key'), [f'{prefix}{tx1.id}'])
+
     # -- balance check actions -----------------------------------------------------------------------
     def test_balance_check_actions_open_the_right_records(self):
         self.init_opening(0)

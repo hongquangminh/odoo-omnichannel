@@ -5,7 +5,7 @@ from odoo.exceptions import UserError
 from odoo.tools import LazyTranslate
 
 from .. import const
-from ..exceptions import reraise_if_transient
+from ..exceptions import ShopeeResponseFormatError, reraise_if_transient
 from ..product_code import build_attribute_value_code, build_product_code, normalize_tiers
 from . import _logger
 from .images import ExternalImage
@@ -98,11 +98,11 @@ class CatalogMixin:
                     item_ids.append(str(item_id))
 
             has_next = bool(res.get('has_next_page'))
-            next_offset = res.get('next_offset')
-            if next_offset is not None and next_offset != offset:
+            if has_next:
+                next_offset = res.get('next_offset')
+                if isinstance(next_offset, bool) or not isinstance(next_offset, int) or next_offset <= offset:
+                    raise ShopeeResponseFormatError('get_item_list', 'next_offset')
                 offset = next_offset
-            else:
-                break
 
         return item_ids
 

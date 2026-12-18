@@ -1044,3 +1044,9 @@ msgid ""
 msgstr ""
 "Đã xử lý lại %(replayed)s yêu cầu hoàn; còn chờ %(unresolved)s; lỗi "
 "%(failed)s; bỏ qua %(skipped)s."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Review Shopee return quantities"
+msgstr "Kiểm tra lại số lượng trả hàng Shopee"
