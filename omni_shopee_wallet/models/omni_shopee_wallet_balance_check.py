@@ -56,7 +56,9 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         range_from = query_from or settings['start_date']
         company = settings['company']
         journal = store._shopee_payment_settings()['wallet_journal']
-        column = 'amount_currency' if (journal.currency_id and journal.currency_id != company.currency_id) else 'balance'
+        column = (
+            'amount_currency' if (journal.currency_id and journal.currency_id != company.currency_id) else 'balance'
+        )
         data = {}
         cr.execute("""
             SELECT DISTINCT ON (local_date) local_date, current_balance FROM omni_shopee_wallet_transaction
