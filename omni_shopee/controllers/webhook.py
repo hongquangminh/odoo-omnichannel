@@ -101,11 +101,11 @@ def _admit_authenticated_shop(store):
 class ShopeeWebhook(WebhookBaseController):
     """Controller handling Shopee Push Mechanism webhooks."""
 
-    def _get_missing_headers(self):
-        """Case-insensitive check for Authorization header."""
-        headers = request.httprequest.headers
-        has_auth = headers.get('Authorization') or headers.get('authorization')
-        return [] if has_auth else ['Authorization']
+    @staticmethod
+    def _get_authorization_header() -> str:
+        """Read and validate Authorization using Werkzeug's case-insensitive headers."""
+        signature = request.httprequest.headers.get('Authorization', '').strip()
+        return signature if signature.isascii() else ''
 
     def _get_raw_body(self) -> bytes:
         """Reuse raw bytes while keeping core's signature contract on every path."""
@@ -175,15 +175,8 @@ class ShopeeWebhook(WebhookBaseController):
         deadline = _admit_raw_request()
         if deadline is not None:
             return self._throttled(deadline)
-        if self._get_missing_headers():
-            return self._authentication_failure()
-
-        auth_header = (
-            request.httprequest.headers.get('Authorization')
-            or request.httprequest.headers.get('authorization')
-            or ''
-        ).strip()
-        if not auth_header or not auth_header.isascii():
+        auth_header = self._get_authorization_header()
+        if not auth_header:
             return self._authentication_failure()
 
         store = request.env['omni.store'].sudo().browse(store_id).exists()
@@ -267,15 +260,8 @@ class ShopeeWebhook(WebhookBaseController):
         if deadline is not None:
             return self._throttled(deadline)
 
-        if self._get_missing_headers():
-            return self._authentication_failure()
-
-        auth_header = (
-            request.httprequest.headers.get('Authorization')
-            or request.httprequest.headers.get('authorization')
-            or ''
-        ).strip()
-        if not auth_header or not auth_header.isascii():
+        auth_header = self._get_authorization_header()
+        if not auth_header:
             return self._authentication_failure()
 
         stores = request.env['omni.store'].sudo().search([('channel', '=', 'shopee')])

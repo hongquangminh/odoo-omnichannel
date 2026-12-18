@@ -11,6 +11,7 @@ import hmac
 import json
 from unittest.mock import Mock, patch
 
+from werkzeug.datastructures import EnvironHeaders
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
@@ -68,13 +69,17 @@ class TestShopeeWebhooks(TransactionCase):
         self.assertNotIn(99, handlers)
 
     def test_05_authorization_header_required(self):
-        """Check the header validation used by the real endpoints."""
-        from ..controllers.webhook import ShopeeWebhook
-        controller = ShopeeWebhook()
-        for headers, missing in [({}, ['Authorization']), ({'Authorization': 'signature'}, []),
-                                 ({'authorization': 'signature'}, [])]:
-            with self.subTest(headers=headers), self._mock_request(Mock(headers=headers)):
-                self.assertEqual(controller._get_missing_headers(), missing)
+        """Both routes read Authorization once, stripping whitespace and rejecting invalid headers."""
+        payload = '{"code":0,"data":{"verify_info":"Verification message"}}'
+        for path in ['/omni/shopee/webhook', f'/omni/shopee/webhook/{self.integration.id}']:
+            signature = self._generate_shopee_signature(
+                f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key)
+            for supplied, status in [(None, 401), ('', 401), (' ', 401), ('é', 401), (f' {signature} ', 200)]:
+                with self.subTest(path=path, status=status), patch.object(EnvironHeaders, 'get', autospec=True,
+                                                                          side_effect=EnvironHeaders.get) as get_header:
+                    self.assertEqual(self._call_webhook(path, payload, supplied).status_code, status)
+                    self.assertEqual(sum(call.args[1:2] in (('Authorization',), ('authorization',))
+                                         for call in get_header.call_args_list), 1)
 
     def test_06_signature_verification_valid(self):
         """Verify HMAC-SHA256 digital signature passes when correctly calculated."""

@@ -51,7 +51,7 @@ Hai đường dẫn Shopee (cấp store và cấp app) giới hạn body 1 MiB, 
 
 Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` và push key riêng cho từng môi trường: [hướng dẫn vận hành webhook / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
 
-Route app Shopee có hai ngưỡng Odoo độc lập, cùng mặc định 60 request/phút/worker cho mỗi database vì Shopee có thể gửi qua một dải IP chung. Đặt [ngưỡng theo IP](docs/DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66) thấp hơn ngưỡng tổng để giới hạn một IP trước khi hết hạn mức chung.
+Giới hạn tần suất hiện hành và cách cấu hình cho cả hai route Shopee được nêu trong [hướng dẫn triển khai webhook](docs/DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66-142).
 
 ## Đối soát ví Shopee (lát 3B)
 
