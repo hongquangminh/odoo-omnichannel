@@ -41,9 +41,7 @@ class OmniStoreWalletCron(models.Model):
             store = store.with_company(store.company_id)
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
-            if self.env.context.get('cron_id') and not self.env['ir.cron']._commit_progress(
-                1, remaining=len(stores) - idx
-            ):
+            if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None
 

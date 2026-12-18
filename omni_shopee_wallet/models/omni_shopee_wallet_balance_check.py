@@ -53,13 +53,10 @@ class OmniShopeeWalletBalanceCheck(models.Model):
             self.env[model].flush_model()
         cr = self.env.cr
         settings = store._shopee_wallet_settings()
-        start = settings['start_date']
-        range_from = query_from or start
+        range_from = query_from or settings['start_date']
         company = settings['company']
         journal = store._shopee_payment_settings()['wallet_journal']
-        account_id = journal.default_account_id.id
-        foreign = bool(journal.currency_id and journal.currency_id != company.currency_id)
-        column = 'amount_currency' if foreign else 'balance'
+        column = 'amount_currency' if (journal.currency_id and journal.currency_id != company.currency_id) else 'balance'
         data = {}
         cr.execute("""
             SELECT DISTINCT ON (local_date) local_date, current_balance FROM omni_shopee_wallet_transaction
@@ -79,13 +76,13 @@ class OmniShopeeWalletBalanceCheck(models.Model):
             SELECT date, sum({column}) FROM account_move_line
              WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date >= %s AND date <= %s
              GROUP BY date
-        """, [account_id, company.id, range_from, date_to])  # noqa: S608
+        """, [journal.default_account_id.id, company.id, range_from, date_to])  # noqa: S608
         data['journal'] = dict(cr.fetchall())
         if query_from is None:
             cr.execute(f"""
                 SELECT coalesce(sum({column}), 0) FROM account_move_line
                  WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date < %s
-            """, [account_id, company.id, start])  # noqa: S608
+            """, [journal.default_account_id.id, company.id, settings['start_date']])  # noqa: S608
             data['journal_before'] = cr.fetchone()[0]
         else:
             data['journal_before'] = None
@@ -192,12 +189,27 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         return {'type': 'ir.actions.act_window', 'name': self.env._('Payments without wallet transaction'),
                 'res_model': 'omni.shopee.escrow', 'view_mode': 'list,form', 'domain': [('id', 'in', orphan_ids)]}
 
+    @staticmethod
+    def _recompute_events(data, start, query_from):
+        """Bucket timing pairs and orphan escrow payments by day."""
+        wallet_events, journal_events = defaultdict(float), defaultdict(float)
+        min_payment_day = query_from or start
+        for _tx_id, amount, wallet_day, payment_day in data['pairs']:
+            if wallet_day and (query_from is None or wallet_day >= query_from):
+                wallet_events[wallet_day] += amount
+            if payment_day and payment_day >= min_payment_day:
+                journal_events[payment_day] += amount
+        orphans, orphans_pending = Counter(), Counter()
+        for payment_day, not_synced in data['orphans']:
+            (orphans_pending if not_synced else orphans)[payment_day] += 1
+        return wallet_events, journal_events, orphans, orphans_pending
+
     @api.model
     def _recompute(self, store, date_from, date_to):  # pylint: disable=too-many-locals
         """(Re)write every check from ``date_from`` to ``date_to``; running sums start at the start date."""
         state = store._shopee_wallet_state()  # company check first
         start = store._shopee_wallet_settings()['start_date']
-        if not state.opening_set or not start:
+        if not state.opening_set or not start or date_from > date_to:
             return self.browse()
         date_from = max(date_from, start)
         if date_from > date_to:
@@ -210,33 +222,21 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         query_from = date_from if prev_check else None
         data = self._collect(store, state, date_to, query_from=query_from)
         currency = store._shopee_wallet_currency()
-        wallet_events, journal_events = defaultdict(float), defaultdict(float)
-        for _tx_id, amount, wallet_day, payment_day in data['pairs']:
-            if wallet_day and (query_from is None or wallet_day >= query_from):
-                wallet_events[wallet_day] += amount
-            if payment_day and payment_day >= (query_from or start):
-                journal_events[payment_day] += amount
-        orphans, orphans_pending = Counter(), Counter()
-        for payment_day, not_synced in data['orphans']:
-            (orphans_pending if not_synced else orphans)[payment_day] += 1
+        wallet_events, journal_events, orphans, orphans_pending = self._recompute_events(data, start, query_from)
         existing = {check.date: check for check in checks_model.search([
             ('store_id', '=', store.id), ('date', '>=', date_from), ('date', '<=', date_to)])}
         opening = state.opening_balance
         opening_gap = prev_check.opening_gap if prev_check else (data['journal_before'] - opening)
         # A failed or broken sync can leave the watermark day and any later days only partly synchronized.
-        pending_from = None
-        if state.break_tx_ref or state.sync_incomplete:
-            pending_from = store._shopee_local_date(state.last_create_time or EPOCH)
-        if prev_check:
-            wallet_balance = prev_check.wallet_balance
-            journal_sum = prev_check.journal_movement
-            timing = prev_check.timing_amount
-            waiting_sum = prev_check.unprocessed_count
-            orphan_sum = prev_check.orphan_payment_count
-            day = date_from
-        else:
-            wallet_balance, journal_sum, timing, waiting_sum, orphan_sum = opening, 0.0, 0.0, 0, 0
-            day = start
+        pending_from = (
+            store._shopee_local_date(state.last_create_time or EPOCH)
+            if (state.break_tx_ref or state.sync_incomplete) else None
+        )
+        wallet_balance, journal_sum, timing, waiting_sum, orphan_sum, day = (
+            (prev_check.wallet_balance, prev_check.journal_movement, prev_check.timing_amount,
+             prev_check.unprocessed_count, prev_check.orphan_payment_count, date_from)
+            if prev_check else (opening, 0.0, 0.0, 0, 0, start)
+        )
         now = fields.Datetime.now()
         checks = self.browse()
         while day <= date_to:

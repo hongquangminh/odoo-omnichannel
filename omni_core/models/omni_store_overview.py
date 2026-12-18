@@ -87,35 +87,17 @@ class OmniStore(models.Model):
 
     def _omni_dashboard_metrics(self, domain, period_format, start_dt, store_ids):
         """Aggregate confirmed orders in SQL/_read_group without loading every order into Python."""
-        company = self.env.company
-        currency = company.currency_id
+        currency = self.env.company.currency_id
         sale_order = self.env["sale.order"]
         daily_rows = sale_order._read_group(
             domain, ["omni_store_id", "currency_id", "date_order:day"], ["amount_total:sum", "__count"],
         )
         if not daily_rows:
-            return {
-                "kpis": {
-                    "total_revenue": 0.0, "order_count": 0, "avg_order_value": 0.0,
-                    "median_order_value": 0.0, "repeat_purchase_rate": 0.0,
-                },
-                "sales_over_time": [],
-                "value_distribution": [],
-                "top_products": [],
-                "store_breakdown": [],
-                "customer_breakdown": {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0},
-                "top_regions": [],
-                "top_customers": [],
-            }
-
-        has_foreign = any(order_currency and order_currency != currency for _, order_currency, _, _, _ in daily_rows)
-        if has_foreign:
+            return self._omni_dashboard_empty_metrics()
+        if any(order_currency and order_currency != currency for _, order_currency, _, _, _ in daily_rows):
             return self._omni_dashboard_metrics_foreign(domain, period_format, start_dt, store_ids)
 
-        periods = Counter()
-        store_totals = {}
-        total_orders = 0
-        total_rev_raw = 0.0
+        periods, store_totals, total_orders, total_rev_raw = Counter(), {}, 0, 0.0
         for store, _order_currency, day_dt, amount_sum, count in daily_rows:
             amt = amount_sum or 0.0
             total_orders += count
@@ -127,9 +109,43 @@ class OmniStore(models.Model):
 
         total_revenue = currency.round(total_rev_raw)
         query = sale_order._search(domain)
-        from_clause, where_clause = query.from_clause, query.where_clause
+        overall_median, value_distribution = self._omni_dashboard_sql_distribution(query)
+        repeat_rate, customer_breakdown = self._omni_dashboard_sql_customers(query, start_dt, store_ids)
+        return {
+            "kpis": {
+                "total_revenue": total_revenue,
+                "order_count": total_orders,
+                "avg_order_value": total_revenue / total_orders if total_orders else 0.0,
+                "median_order_value": overall_median,
+                "repeat_purchase_rate": repeat_rate,
+            },
+            "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
+            "value_distribution": value_distribution,
+            "top_products": self._omni_dashboard_top_products(domain, has_foreign=False),
+            "store_breakdown": self._omni_dashboard_sql_store_breakdown(query, store_totals, currency),
+            "customer_breakdown": customer_breakdown,
+            "top_regions": self._omni_dashboard_top_regions(domain, total_orders),
+            "top_customers": self._omni_dashboard_sql_top_customers(query, total_revenue, currency),
+        }
 
-        # Overall median and nearest-rank terciles in SQL (matches statistics.median and bisect_right).
+    @staticmethod
+    def _omni_dashboard_empty_metrics():
+        return {
+            "kpis": {
+                "total_revenue": 0.0, "order_count": 0, "avg_order_value": 0.0,
+                "median_order_value": 0.0, "repeat_purchase_rate": 0.0,
+            },
+            "sales_over_time": [],
+            "value_distribution": [],
+            "top_products": [],
+            "store_breakdown": [],
+            "customer_breakdown": {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0},
+            "top_regions": [],
+            "top_customers": [],
+        }
+
+    def _omni_dashboard_sql_distribution(self, query):
+        """Compute overall median and nearest-rank terciles in SQL."""
         self.env.cr.execute(SQL(
             """
             WITH base AS (
@@ -158,21 +174,20 @@ class OmniStore(models.Model):
               CROSS JOIN cutoffs c
              GROUP BY s.cnt, s.med
             """,
-            from_clause=from_clause, where_clause=where_clause,
+            from_clause=query.from_clause, where_clause=query.where_clause,
         ))
         dist_row = self.env.cr.fetchone()
-        overall_median = float(dist_row[1] or 0.0) if dist_row else 0.0
-        if dist_row and dist_row[0]:
-            low_cnt, med_cnt = int(dist_row[2]), int(dist_row[3])
-            value_distribution = [
-                {"label": self.env._("Low"), "count": low_cnt},
-                {"label": self.env._("Medium"), "count": med_cnt - low_cnt},
-                {"label": self.env._("High"), "count": int(dist_row[0]) - med_cnt},
-            ]
-        else:
-            value_distribution = []
+        if not dist_row or not dist_row[0]:
+            return 0.0, []
+        low_cnt, med_cnt = int(dist_row[2]), int(dist_row[3])
+        return float(dist_row[1] or 0.0), [
+            {"label": self.env._("Low"), "count": low_cnt},
+            {"label": self.env._("Medium"), "count": med_cnt - low_cnt},
+            {"label": self.env._("High"), "count": int(dist_row[0]) - med_cnt},
+        ]
 
-        # Per-store median in SQL.
+    def _omni_dashboard_sql_store_breakdown(self, query, store_totals, currency):
+        """Compute per-store medians in SQL and combine with pre-aggregated store totals."""
         self.env.cr.execute(SQL(
             """
             SELECT sale_order.omni_store_id,
@@ -181,10 +196,10 @@ class OmniStore(models.Model):
              WHERE %(where_clause)s
              GROUP BY sale_order.omni_store_id
             """,
-            from_clause=from_clause, where_clause=where_clause,
+            from_clause=query.from_clause, where_clause=query.where_clause,
         ))
         store_medians = {row[0]: float(row[1] or 0.0) for row in self.env.cr.fetchall()}
-        store_breakdown = sorted(
+        return sorted(
             [
                 {
                     "store_id": store.id,
@@ -199,12 +214,12 @@ class OmniStore(models.Model):
             key=lambda row: (-row["revenue"], -row["orders"], row["store_name"], row["store_id"]),
         )
 
-        # Customer repeat rate and new vs returning breakdown in SQL.
-        prior_domain = [
-            ("company_id", "=", company.id), ("state", "in", ("sale", "done")),
+    def _omni_dashboard_sql_customers(self, query, start_dt, store_ids):
+        """Compute repeat purchase rate and new vs returning customer counts in SQL."""
+        prior_query = self.env["sale.order"]._search([
+            ("company_id", "=", self.env.company.id), ("state", "in", ("sale", "done")),
             ("omni_store_id", "in", store_ids), ("date_order", "<", start_dt),
-        ]
-        prior_query = sale_order._search(prior_domain)
+        ])
         self.env.cr.execute(SQL(
             """
             WITH period_customers AS (
@@ -225,25 +240,25 @@ class OmniStore(models.Model):
               FROM period_customers pc
               LEFT JOIN prior_customers pr ON pr.partner_id = pc.partner_id
             """,
-            from_clause=from_clause, where_clause=where_clause,
+            from_clause=query.from_clause, where_clause=query.where_clause,
             prior_from=prior_query.from_clause, prior_where=prior_query.where_clause,
         ))
-        cust_row = self.env.cr.fetchone() or (0, 0, 0, 0)
-        total_cust, repeat_cust, non_null_cust, returning_cust = (int(v or 0) for v in cust_row)
-        repeat_rate = round(100 * repeat_cust / total_cust, 1) if total_cust else 0.0
-        new_cust = non_null_cust - returning_cust
-        customer_breakdown = (
-            {
-                "new_count": new_cust,
-                "returning_count": returning_cust,
-                "new_pct": round(100 * new_cust / non_null_cust, 1),
-                "returning_pct": round(100 * returning_cust / non_null_cust, 1),
-            }
-            if non_null_cust
-            else {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0}
+        total_cust, repeat_cust, non_null_cust, returning_cust = (
+            int(v or 0) for v in (self.env.cr.fetchone() or (0, 0, 0, 0))
         )
+        repeat_rate = round(100 * repeat_cust / total_cust, 1) if total_cust else 0.0
+        if not non_null_cust:
+            return repeat_rate, {"new_count": 0, "returning_count": 0, "new_pct": 0.0, "returning_pct": 0.0}
+        new_cust = non_null_cust - returning_cust
+        return repeat_rate, {
+            "new_count": new_cust,
+            "returning_count": returning_cust,
+            "new_pct": round(100 * new_cust / non_null_cust, 1),
+            "returning_pct": round(100 * returning_cust / non_null_cust, 1),
+        }
 
-        # Top 10 customers in SQL.
+    def _omni_dashboard_sql_top_customers(self, query, total_revenue, currency):
+        """Return up to 10 customers ranked by revenue in SQL."""
         self.env.cr.execute(SQL(
             """
             SELECT sale_order.partner_id,
@@ -257,9 +272,9 @@ class OmniStore(models.Model):
              ORDER BY revenue DESC, order_count DESC, partner_name ASC, sale_order.partner_id ASC
              LIMIT 10
             """,
-            from_clause=from_clause, where_clause=where_clause,
+            from_clause=query.from_clause, where_clause=query.where_clause,
         ))
-        top_customers = [
+        return [
             {
                 "partner_id": pid,
                 "name": name,
@@ -270,23 +285,6 @@ class OmniStore(models.Model):
             }
             for pid, name, cnt, rev in self.env.cr.fetchall()
         ]
-
-        return {
-            "kpis": {
-                "total_revenue": total_revenue,
-                "order_count": total_orders,
-                "avg_order_value": total_revenue / total_orders if total_orders else 0.0,
-                "median_order_value": overall_median,
-                "repeat_purchase_rate": repeat_rate,
-            },
-            "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
-            "value_distribution": value_distribution,
-            "top_products": self._omni_dashboard_top_products(domain, has_foreign=False),
-            "store_breakdown": store_breakdown,
-            "customer_breakdown": customer_breakdown,
-            "top_regions": self._omni_dashboard_top_regions(domain, total_orders),
-            "top_customers": top_customers,
-        }
 
     def _omni_dashboard_metrics_foreign(self, domain, period_format, start_dt, store_ids):
         """Fallback path when foreign-currency orders require per-order-date currency conversion."""
@@ -356,21 +354,20 @@ class OmniStore(models.Model):
 
     def _omni_dashboard_top_products(self, domain, has_foreign=False):
         """Return up to 10 products ranked by company-currency revenue on confirmed orders."""
-        company = self.env.company
-        currency = company.currency_id
+        currency = self.env.company.currency_id
         line_domain = [
             ("order_id", "any", domain), ("display_type", "=", False),
             ("product_id", "!=", False), ("is_delivery", "=", False),
         ]
         by_product = {}
         if has_foreign:
-            rows = self.env["sale.order.line"]._read_group(
+            for product, order, qty, price in self.env["sale.order.line"]._read_group(
                 line_domain, ["product_id", "order_id"], ["product_uom_qty:sum", "price_total:sum"],
-            )
-            for product, order, qty, price in rows:
-                rev = price
-                if order.currency_id != currency:
-                    rev = order.currency_id._convert(rev, currency, company, order.date_order.date())
+            ):
+                rev = (
+                    order.currency_id._convert(price, currency, self.env.company, order.date_order.date())
+                    if order.currency_id != currency else price
+                )
                 entry = by_product.setdefault(
                     product.id,
                     {"name": product.name, "reference": product.default_code or "", "units": 0.0, "revenue": 0.0},
@@ -378,10 +375,9 @@ class OmniStore(models.Model):
                 entry["units"] += qty
                 entry["revenue"] += rev
         else:
-            rows = self.env["sale.order.line"]._read_group(
+            for product, qty, price in self.env["sale.order.line"]._read_group(
                 line_domain, ["product_id"], ["product_uom_qty:sum", "price_total:sum"],
-            )
-            for product, qty, price in rows:
+            ):
                 by_product[product.id] = {
                     "name": product.name, "reference": product.default_code or "",
                     "units": qty, "revenue": price,

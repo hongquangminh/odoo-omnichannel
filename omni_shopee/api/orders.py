@@ -270,18 +270,8 @@ class OrdersMixin:
 
     def _has_unchanged_input_record(self, order_sn, order_status):
         """Return True if an input record already exists for ``order_sn`` with the same status."""
-        env = self._bound_env()
-        store_id = getattr(self.store, 'id', False)
-        if not env or not store_id or not order_sn:
-            return False
-        existing = env['omni.input.record'].search([
-            ('store_id', '=', store_id),
-            ('name', '=', str(order_sn)),
-        ], limit=1)
-        if not existing:
-            return False
-        old_status = (existing._to_dict() or {}).get('order_status')
-        return not order_status or order_status == old_status
+        checker = getattr(self.store, 'shopee_has_unchanged_input_record', None)
+        return bool(checker and order_sn and checker(order_sn, order_status))
 
     def order_data_from_detail(self, detail, t0, *, skipped_rows=None):
         """Prepare an order for import from its detail and escrow data."""

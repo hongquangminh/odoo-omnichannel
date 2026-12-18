@@ -317,9 +317,7 @@ class OmniStorePayment(models.Model):
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
-            if self.env.context.get('cron_id') and not self.env['ir.cron']._commit_progress(
-                1, remaining=len(stores) - idx
-            ):
+            if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None
 
@@ -339,6 +337,29 @@ class OmniStorePayment(models.Model):
         middle = (time_from + time_to) // 2
         return self._shopee_escrow_list_window(time_from, middle) + self._shopee_escrow_list_window(middle, time_to)
 
+    def _shopee_posted_escrow_sns_to_skip(self, order_sns):
+        """Return posted escrow order_sns that have no uncredited confirmed return awaiting evidence."""
+        if not order_sns:
+            return set()
+        # sudo: skip re-enqueueing already-posted escrows that have no uncredited return awaiting evidence.
+        posted_escrows = self.env['omni.shopee.escrow'].sudo().search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_sn', 'in', order_sns),
+        ])
+        if not posted_escrows:
+            return set()
+        posted_order_ids = [e.order_id.id for e in posted_escrows if e.order_id]
+        uncredited_origin_ids = set(self.env['sale.order'].search([
+            ('omni_is_return', '=', True),
+            ('omni_shopee_return_sn', '!=', False),
+            ('state', '=', 'sale'),
+            ('omni_return_origin_id', 'in', posted_order_ids),
+            ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
+        ]).mapped('omni_return_origin_id').ids) if posted_order_ids else set()
+        return {
+            e.order_sn for e in posted_escrows
+            if not e.order_id or e.order_id.id not in uncredited_origin_ids
+        }
+
     def _shopee_enqueue_escrows(self, items):
         """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
         self.ensure_one()
@@ -351,25 +372,7 @@ class OmniStorePayment(models.Model):
         if unknown_count:
             _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
         complete = not unknown_count
-        # sudo: skip re-enqueueing already-posted escrows that have no uncredited return awaiting evidence.
-        posted_escrows = self.env['omni.shopee.escrow'].sudo().search([
-            ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_sn', 'in', order_sns),
-        ]) if order_sns else self.env['omni.shopee.escrow']
-        if posted_escrows:
-            posted_order_ids = [e.order_id.id for e in posted_escrows if e.order_id]
-            uncredited_origin_ids = set(self.env['sale.order'].search([
-                ('omni_is_return', '=', True),
-                ('omni_shopee_return_sn', '!=', False),
-                ('state', '=', 'sale'),
-                ('omni_return_origin_id', 'in', posted_order_ids),
-                ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
-            ]).mapped('omni_return_origin_id').ids) if posted_order_ids else set()
-            skip_posted_sns = {
-                e.order_sn for e in posted_escrows
-                if not e.order_id or e.order_id.id not in uncredited_origin_ids
-            }
-        else:
-            skip_posted_sns = set()
+        skip_posted_sns = self._shopee_posted_escrow_sns_to_skip(order_sns)
         for item in items:
             order_sn = item.get('order_sn')
             if not order_sn:

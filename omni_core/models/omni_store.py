@@ -361,6 +361,13 @@ class OmniStore(models.Model):
         if activities:
             activities.action_feedback(feedback=feedback)
 
+    @api.model
+    def _omni_cron_commit_progress(self, processed=1, *, remaining=0):
+        """Commit cron progress when invoked by ir.cron; no-op on direct test calls."""
+        if not self.env.context.get("cron_id"):
+            return True
+        return bool(self.env["ir.cron"]._commit_progress(processed, remaining=remaining))
+
     @api.private
     def _omni_adapter_settings(self) -> dict:
         self.ensure_one()
