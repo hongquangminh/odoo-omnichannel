@@ -36,6 +36,13 @@ class OmniStoreInvoice(models.Model):
         'account.tax', 'omni_store_shopee_invoice_tax_rel', string='Input VAT taxes')
     shopee_invoice_tolerance = fields.Float(string='Invoice Rounding Tolerance (VND)', default=10.0)
 
+    @api.constrains('shopee_invoice_tolerance')
+    def _check_shopee_invoice_tolerance(self):
+        for store in self:
+            if not 0.0 <= store.shopee_invoice_tolerance <= 1000.0:
+                raise ValidationError(self.env._(
+                    'Invoice rounding tolerance must be between 0 and 1,000 VND.'))
+
     @api.private
     def _shopee_invoice_settings(self):
         """Read invoice settings for accountants who cannot read store records."""

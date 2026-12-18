@@ -284,7 +284,10 @@ PARTIAL_INDEXES = (
 
 
 class OmniShopeePnlReport(models.Model):
-    """Profit and loss, in company currency and without VAT, one row per sold order of a Shopee store."""
+    """Profit and loss in company currency, one row per sold order of a Shopee store.
+
+    Revenue is without VAT; marketplace fees come from Shopee escrow (VAT-inclusive as deducted by Shopee).
+    """
 
     _name = 'omni.shopee.pnl.report'
     _description = 'Shopee Profit and Loss'
@@ -334,7 +337,9 @@ class OmniShopeePnlReport(models.Model):
     fee_return_shipping = fields.Monetary(string='Return Shipping Fee', readonly=True)
     fee_other = fields.Monetary(string='Other Fees', readonly=True)
     fee_adjustment = fields.Monetary(string='Shopee Adjustments', readonly=True)
-    total_fees = fields.Monetary(readonly=True)
+    total_fees = fields.Monetary(
+        readonly=True,
+        help='Total marketplace fees from Shopee escrow (VAT-inclusive as deducted by Shopee).')
     wallet_fsf = fields.Monetary(string='Failed Delivery Fee (FSF)', readonly=True)
     wallet_compensation = fields.Monetary(
         string='Compensation and Adjustments', readonly=True,
