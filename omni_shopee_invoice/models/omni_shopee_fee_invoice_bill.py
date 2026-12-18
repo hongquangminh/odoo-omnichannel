@@ -42,6 +42,23 @@ class ShopeeFeeInvoiceBill(models.Model):
             problems.append(self.env._(
                 'The following fee types are booked on their own account and cannot be settled: %(types)s.',
                 types=', '.join(own)))
+        vendor = store._shopee_payment_settings()['vendor_partner']
+        bill_ref = self._bill_ref()
+        if vendor and bill_ref:
+            dup_domain = [
+                ('move_type', '=', 'in_invoice'),
+                ('partner_id', '=', vendor.id),
+                ('company_id', '=', self.company_id.id),
+                ('ref', '=', bill_ref),
+                ('state', '!=', 'cancel'),
+            ]
+            if self.bill_id:
+                dup_domain.append(('id', '!=', self.bill_id.id))
+            existing_bill = self.env['account.move'].search(dup_domain, limit=1)
+            if existing_bill:
+                problems.append(self.env._(
+                    'Vendor bill %(bill)s already exists with reference %(ref)s.',
+                    bill=existing_bill.name or existing_bill.id, ref=bill_ref))
         return problems
 
     def _bill_vals(self):

@@ -633,7 +633,7 @@ class TestReceiveOrdersPagination(OmniCase):
             with self.assertRaises(psycopg2.errors.SerializationFailure):
                 self.store._omni_receive_orders_start()
 
-    def test_partially_fetched_run_superseded_stamps_sync_date_and_preserves_resume_date(self):
+    def test_partially_fetched_run_superseded_preserves_sync_and_resume_dates(self):
         initial_resume = datetime(2027, 10, 1, 0, 0, 0)
         self.store.last_receive_orders_datetime = initial_resume
         self.store.last_order_sync_datetime = False
@@ -650,15 +650,32 @@ class TestReceiveOrdersPagination(OmniCase):
         self.assertEqual(run.state, "stopped")
         self.assertEqual(run.stop_reason, "superseded")
         self.assertTrue(bool(run.ended_at))
-        self.assertTrue(
+        self.assertFalse(
             bool(self.store.last_order_sync_datetime),
-            "Superseding a run must stamp last_order_sync_datetime on the store",
+            "Superseding a run must not stamp last_order_sync_datetime on the store",
         )
         self.assertEqual(
             self.store.last_receive_orders_datetime,
             initial_resume,
             "Superseding a run must preserve the store resume date",
         )
+
+    def test_gc_stopped_import_runs_removes_only_old_stopped_runs(self):
+        old_dt = fields.Datetime.now() - timedelta(days=45)
+        recent_dt = fields.Datetime.now() - timedelta(days=5)
+        old_stopped = self.env["omni.import.run"].sudo().create({
+            "store_id": self.store.id, "state": "stopped", "stop_reason": "superseded", "ended_at": old_dt,
+        })
+        recent_stopped = self.env["omni.import.run"].sudo().create({
+            "store_id": self.store.id, "state": "stopped", "stop_reason": "superseded", "ended_at": recent_dt,
+        })
+        old_done = self.env["omni.import.run"].sudo().create({
+            "store_id": self.store.id, "state": "done", "ended_at": old_dt,
+        })
+        self.env["omni.import.run"]._gc_stopped_import_runs()
+        self.assertFalse(old_stopped.exists())
+        self.assertTrue(recent_stopped.exists())
+        self.assertTrue(old_done.exists())
 
     def test_multipage_run_stamps_sync_date_only_at_finish(self):
         self.store.last_order_sync_datetime = False

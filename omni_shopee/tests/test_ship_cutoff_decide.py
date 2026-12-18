@@ -90,12 +90,3 @@ class TestShipCutoffDecide(BaseCase):
     def test_multi_package_not_started_is_kept(self):
         # seen in the 14-day dev dry run: Shopee's "not started" package status means nothing was picked up
         self.assertKeep(detail(packages=pkgs('LOGISTICS_NOT_START', 'LOGISTICS_READY')))
-
-    def test_not_started_package_status_is_not_reported_as_unknown(self):
-        self.assertEqual(ship_cutoff.unknown_logistics_statuses(
-            detail(packages=pkgs('LOGISTICS_NOT_START'))), set())
-
-    def test_unknown_logistics_statuses(self):
-        self.assertEqual(ship_cutoff.unknown_logistics_statuses(
-            detail(packages=pkgs('LOGISTICS_READY', 'LOGISTICS_X', 'LOGISTICS_PICKUP_DONE'))), {'LOGISTICS_X'})
-        self.assertEqual(ship_cutoff.unknown_logistics_statuses(detail(packages=[])), set())

@@ -260,6 +260,20 @@ class TestOmniMapping(OmniCase):
         self.assertIn("another external listing", msg)
         self.assertNotIn("Shopee", msg)
 
+    def test_orphaned_mapping_rebinds_to_new_record(self):
+        """When the target record of an external mapping was deleted, re-mapping the code rebinds res_id."""
+        old_partner = self.env["res.partner"].create({"name": "Deleted Buyer"})
+        mapping = old_partner._omni_create_mapping(self.store, code="ORPHAN_BUYER_01", name="Deleted Buyer")
+        old_id = old_partner.id
+        old_partner.unlink()
+        self.assertFalse(self.env["res.partner"].browse(old_id).exists())
+
+        new_partner = self.env["res.partner"].create({"name": "Recreated Buyer"})
+        rebound = new_partner._omni_create_mapping(self.store, code="ORPHAN_BUYER_01", name="Recreated Buyer")
+        self.assertEqual(rebound.id, mapping.id)
+        self.assertEqual(rebound.res_id, new_partner.id)
+        self.assertEqual(rebound.name, "Recreated Buyer")
+
     def test_07_concurrent_mapping_race_converts_to_retryable_job_error(self):
         """Two concurrent transactions creating the same external code on same store raise UniqueViolation,
         which is converted to RetryableJobError inside a job, or OmniError outside a job."""

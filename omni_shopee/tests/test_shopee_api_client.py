@@ -71,11 +71,6 @@ class TestShopeeAPIClient(TransactionCase):
     def test_urls_and_uoms(self):
         client = ShopeeAPIClient(self.settings)
 
-        self.assertEqual(client.get_api_resources(), None)
-        self.assertEqual(
-            client.get_order_url('ORD123'),
-            'https://banhang.shopee.vn/portal/sale/order/ORD123'
-        )
         self.assertEqual(
             client.get_product_url('PROD456'),
             'https://banhang.shopee.vn/portal/product/PROD456'

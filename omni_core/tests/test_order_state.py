@@ -392,6 +392,49 @@ class TestOmniOrderState(OmniCase):
         self.assertFalse(self.order.omni_state_error)
         self.assertEqual(self.order.state, "draft")
 
+    def test_clearing_state_error_closes_alert_and_allows_fresh_alert(self):
+        """Successful retry closes the order-status alert so a subsequent failure creates a new activity."""
+        state = self._create_state("RETRY_ALERT_STATE", confirm_order=True)
+        alert_key = f"order-status-{self.order.id}"
+        with patch.object(
+            type(self.env["sale.order"]),
+            "_omni_step_confirm_order",
+            side_effect=UserError("First failure"),
+        ):
+            self.assertFalse(self.order._omni_set_status(state.code, None))
+        first_act = self.env["mail.activity"].search([
+            ("res_model", "=", "omni.store"),
+            ("res_id", "=", self.store.id),
+            ("omni_alert_key", "=", alert_key),
+        ])
+        self.assertEqual(len(first_act), 1)
+        self.assertIn("First failure", first_act.note)
+
+        # Retry succeeds -> clears omni_state_error and closes the activity.
+        self.assertTrue(self.order.action_omni_retry_status())
+        self.assertFalse(self.order.omni_state_error)
+        self.assertFalse(self.env["mail.activity"].search([
+            ("res_model", "=", "omni.store"),
+            ("res_id", "=", self.store.id),
+            ("omni_alert_key", "=", alert_key),
+        ]))
+
+        # A later failure on the same order creates a new activity with the new error note.
+        state2 = self._create_state("RETRY_ALERT_STATE_2", validate_picking=True)
+        with patch.object(
+            type(self.env["sale.order"]),
+            "_omni_step_validate_picking",
+            side_effect=UserError("Second failure"),
+        ):
+            self.assertFalse(self.order._omni_set_status(state2.code, None))
+        second_act = self.env["mail.activity"].search([
+            ("res_model", "=", "omni.store"),
+            ("res_id", "=", self.store.id),
+            ("omni_alert_key", "=", alert_key),
+        ])
+        self.assertEqual(len(second_act), 1)
+        self.assertIn("Second failure", second_act.note)
+
     def test_cancel_status_when_picking_done_does_not_cancel_and_alerts(self):
         """When any picking is in done state, a cancellation status does not cancel and alerts instead."""
         self.order.action_confirm()

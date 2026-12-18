@@ -183,7 +183,3 @@ class TransportMixin:
             return self._shopee_request_once(
                 operation, method, params, body, is_file, **request_kwargs,
             )
-
-    def get_api_resources(self):
-        """Return the supported Shopee API operation mappings."""
-        return None

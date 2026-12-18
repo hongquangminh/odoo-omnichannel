@@ -124,21 +124,27 @@ class OmniMappingMixin(models.AbstractModel):
             ("res_model", "=", self._name),
             ("code", "=", code_str),
         ], limit=1)
+        rebind_orphan = False
         if existing_by_code and existing_by_code.res_id != self.id:
-            msg = self.env._(
-                "External code %(code)s on store %(store)s is already mapped to another record, "
-                "cannot map to %(record)s.",
-                code=code_str,
-                store=store.name,
-                record=getattr(self, "display_name", self.name),
-            )
-            raise OmniError(msg)
+            # sudo: check target record existence across record rules so restricted rows are not treated as deleted.
+            if self.env[self._name].sudo().browse(existing_by_code.res_id).exists():
+                msg = self.env._(
+                    "External code %(code)s on store %(store)s is already mapped to another record, "
+                    "cannot map to %(record)s.",
+                    code=code_str,
+                    store=store.name,
+                    record=getattr(self, "display_name", self.name),
+                )
+                raise OmniError(msg)
+            rebind_orphan = True
 
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
                 if existing_by_code:
                     write_vals = {}
+                    if rebind_orphan:
+                        write_vals["res_id"] = self.id
                     if name_str and existing_by_code.name != name_str:
                         write_vals["name"] = name_str
                     if ref_str != existing_by_code.reference:

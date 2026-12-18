@@ -380,6 +380,18 @@ class OmniStore(models.Model):
             return update_time
         return False
 
+    def shopee_has_unchanged_input_record(self, order_sn, order_status):
+        """Return True if this store already has an input record for ``order_sn`` with the same status."""
+        self.ensure_one()
+        existing = self.env['omni.input.record'].search([
+            ('store_id', '=', self.id),
+            ('name', '=', str(order_sn)),
+        ], limit=1)
+        if not existing:
+            return False
+        old_status = (existing._to_dict() or {}).get('order_status')
+        return not order_status or order_status == old_status
+
     def _omni_create_input_record(self, order: dict):
         """Override to update existing input records and apply status transitions on polling."""
         self.ensure_one()

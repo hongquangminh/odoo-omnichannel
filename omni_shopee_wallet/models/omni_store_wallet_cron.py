@@ -37,10 +37,12 @@ class OmniStoreWalletCron(models.Model):
             return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_wallet_sync_enabled', '=', True)])
-        for store in stores:
+        for idx, store in enumerate(stores, 1):
             store = store.with_company(store.company_id)
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
+            if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
+                break
         return None
 
     def _shopee_wallet_run_stage(self, stage):

@@ -17,6 +17,8 @@ from .xml_parser import classify_fee_line
 _lt = LazyTranslate(__name__)
 
 MAX_BYTES = 20 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_ROWS = 500_000
 _AMOUNT = re.compile(r'-?\d{1,3}(?:,\d{3})+|-?\d+')
 _META = {'customer name': 'customer_name', 'serial': 'series', 'no': 'number', 'invoice end period': 'period_end'}
 _COLUMNS = {'no.': 'seq', 'order no.': 'order_sn', 'description': 'description',
@@ -95,6 +97,8 @@ def _read_sheet(sheet):
     sheet.reset_dimensions()
     meta, columns, rows, total, width = {}, None, [], None, 0
     for number, cells in enumerate(sheet.iter_rows(values_only=True), start=1):
+        if number > MAX_ROWS:
+            raise ItemisedError(_lt('The itemised billing file exceeds the maximum allowed row count.'))
         if columns is None:
             keys = [_key(cell) for cell in cells]
             if 'order no.' in keys and 'amount incl. vat' in keys:
@@ -135,6 +139,13 @@ def read_itemised_billing(content: bytes) -> dict:
     """
     if len(content) > MAX_BYTES:
         raise ItemisedError(_lt('The itemised billing file is too large (maximum 20 MB).'))
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            uncompressed = sum(info.file_size for info in archive.infolist())
+    except (zipfile.BadZipFile, OSError):
+        raise ItemisedError(_lt('The itemised billing file is not a valid Excel .xlsx file.')) from None
+    if uncompressed > MAX_UNCOMPRESSED_BYTES:
+        raise ItemisedError(_lt('The itemised billing file is too large when uncompressed (maximum 200 MB).'))
     try:
         workbook = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError):

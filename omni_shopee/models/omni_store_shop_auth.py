@@ -214,8 +214,3 @@ class OmniStore(models.Model):
         self.channel_account_id._shopee_authorization_client()
         action = self.env['ir.actions.actions']._for_xml_id('omni_shopee.action_omni_shopee_paste_token')
         return dict(action, context={'default_store_id': self.id, 'default_shopee_shop_id': self.shopee_shop_id})
-
-    def get_store_lang_code(self):
-        """Return the configured store language code."""
-        self.ensure_one()
-        return self._omni_get_lang().code

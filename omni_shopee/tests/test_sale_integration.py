@@ -49,13 +49,8 @@ class TestSaleIntegrationShopee(TransactionCase):
         shop_lang = self.integration._omni_get_lang()
         self.assertTrue(shop_lang.active)
 
-        # 2. get_store_lang_code returns code without raising UserError
-        lang_code = self.integration.get_store_lang_code()
-        self.assertEqual(lang_code, shop_lang.code)
-
-        # 3. When lang_id is explicitly set
+        # 2. When lang_id is explicitly set
         en_lang = self.env['res.lang'].search([('code', '=', 'en_US')], limit=1)
         if en_lang:
             self.integration.lang_id = en_lang
             self.assertEqual(self.integration._omni_get_lang(), en_lang)
-            self.assertEqual(self.integration.get_store_lang_code(), 'en_US')
