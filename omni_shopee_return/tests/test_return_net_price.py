@@ -257,14 +257,7 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.assertEqual(list(prices), [p1_line])
         self.assertEqual(prices[p1_line], 90000)
 
-    def test_voucher_migration_preserves_legacy_item_discount_return_price(self):
-        product_a = self._product('LEG-A', '801-0')
-        product_b = self._product('LEG-B', '802-0')
-        origin = self._origin('MIG-LEG-2P', [(product_a, 1, 100, 20), (product_b, 1, 100, 0)], voucher=0)
-        line_a = origin.order_line.filtered(lambda line: line.product_id == product_a)
-        line_b = origin.order_line.filtered(lambda line: line.product_id == product_b)
-        legacy_disc = origin.order_line.filtered(lambda line: line.product_id == self.discount_product)
-
+    def _migrate_discounts(self, origin):
         self.env.flush_all()
         mig_path = (
             Path(__file__).resolve().parents[2]
@@ -275,6 +268,31 @@ class TestReturnNetPrice(ShopeeReturnCase):
         spec.loader.exec_module(migration)
         migration.migrate(self.env.cr, '20.0.1.0.11')
         origin.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
+
+    def test_migration_keeps_order_voucher_when_its_name_contains_the_last_item(self):
+        product_a = self._product('VCH-A', '811-0')
+        product_b = self._product('VCH-B', '812-0')
+        origin = self._origin('MIG-VCH-2P', [(product_a, 1, 100, 0), (product_b, 1, 100, 0)], voucher=20)
+        first, last, voucher = origin.order_line
+        last.write({'name': 'Voucher', 'omni_external_id': '812-0'})
+        voucher.name = 'Shopee Seller Voucher'
+        self._migrate_discounts(origin)
+
+        self.assertFalse(voucher.omni_external_id)
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
+        self.shopee_store.discount_product_id = False
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual((prices[first], prices[last]), (90, 90))
+
+    def test_voucher_migration_preserves_legacy_item_discount_return_price(self):
+        product_a = self._product('LEG-A', '801-0')
+        product_b = self._product('LEG-B', '802-0')
+        origin = self._origin('MIG-LEG-2P', [(product_a, 1, 100, 20), (product_b, 1, 100, 0)], voucher=0)
+        line_a = origin.order_line.filtered(lambda line: line.product_id == product_a)
+        line_b = origin.order_line.filtered(lambda line: line.product_id == product_b)
+        legacy_disc = origin.order_line.filtered(lambda line: line.product_id == self.discount_product)
+
+        self._migrate_discounts(origin)
 
         self.assertFalse(legacy_disc.omni_tax_alloc_type)
         self.assertEqual(legacy_disc.omni_external_id, f'legacy-line-{line_a.id}-discount')

@@ -9,16 +9,18 @@ _BATCH_SIZE = 500
 
 
 def _is_legacy_item_discount(line, product_line):
-    """Return True when a legacy discount line names the preceding product line."""
-    name = line.name or ''
-    if not name:
-        return False
+    """Match the item reference in the old importer description, even after a product header."""
+    description = (line.name or '').strip().rsplit('\n', 1)[-1]
     product = product_line.product_id
-    return bool(
-        (product.display_name and product.display_name in name)
-        or (product.default_code and f'[{product.default_code}]' in name)
-        or (product_line.name and product_line.name in name)
-    )
+    if product.default_code and f'[{product.default_code}]' in description:
+        return True
+    # The legacy importer used "Discount for %s". The newer, localized format uses a colon.
+    # A bare substring such as "Voucher" inside "Shopee Seller Voucher" proves nothing.
+    if description.startswith('Discount for '):
+        item = description.removeprefix('Discount for ')
+    else:
+        item = description.partition(': ')[2]
+    return bool(item and item in (product.display_name, product_line.name))
 
 
 def _is_candidate_voucher_line(line, discount_product, excluded_products):
