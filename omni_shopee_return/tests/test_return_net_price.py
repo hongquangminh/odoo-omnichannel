@@ -284,6 +284,23 @@ class TestReturnNetPrice(ShopeeReturnCase):
         prices = self.shopee_store._shopee_return_net_unit_prices(origin)
         self.assertEqual((prices[first], prices[last]), (90, 90))
 
+    def test_migration_preserves_multiline_item_discounts_without_skus(self):
+        product_a = self._product('MUG', '821-0')
+        product_b = self._product('CUP', '822-0')
+        product_a.write({'name': 'Mug\nSet', 'default_code': False})
+        product_b.default_code = False
+        origin = self._origin('MIG-MULTILINE', [(product_a, 1, 100, 20), (product_b, 1, 100, 10)], voucher=0)
+        first, discount_a, last, discount_b = origin.order_line
+        last.name = 'Cup\nSet'
+        discount_b.name = f'Discount: {last.name}'
+        self._migrate_discounts(origin)
+
+        self.assertEqual(discount_a.omni_external_id, f'legacy-line-{first.id}-discount')
+        self.assertEqual(discount_b.omni_external_id, f'legacy-line-{last.id}-discount')
+        self.shopee_store.discount_product_id = False
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual((prices[first], prices[last]), (80, 90))
+
     def test_voucher_migration_preserves_legacy_item_discount_return_price(self):
         product_a = self._product('LEG-A', '801-0')
         product_b = self._product('LEG-B', '802-0')

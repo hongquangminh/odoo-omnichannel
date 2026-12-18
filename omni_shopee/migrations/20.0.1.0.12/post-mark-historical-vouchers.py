@@ -2,7 +2,7 @@
 """Backfill omni_tax_alloc_type='voucher' on historical Shopee order voucher lines."""
 import logging
 
-from odoo import SUPERUSER_ID, api
+from odoo import api
 
 _logger = logging.getLogger(__name__)
 _BATCH_SIZE = 500
@@ -10,31 +10,27 @@ _BATCH_SIZE = 500
 
 def _is_legacy_item_discount(line, product_line):
     """Match the item reference in the old importer description, even after a product header."""
-    description = (line.name or '').strip().rsplit('\n', 1)[-1]
+    description = line.name or ''
     product = product_line.product_id
     if product.default_code and f'[{product.default_code}]' in description:
         return True
-    # The legacy importer used "Discount for %s". The newer, localized format uses a colon.
-    # A bare substring such as "Voucher" inside "Shopee Seller Voucher" proves nothing.
-    if description.startswith('Discount for '):
-        item = description.removeprefix('Discount for ')
-    else:
-        item = description.partition(': ')[2]
-    return bool(item and item in (product.display_name, product_line.name))
+    # Match the whole item, including embedded newlines. A voucher can contain part of its name.
+    for item in (product.display_name, product_line.name):
+        if not item:
+            continue
+        legacy = f'Discount for {item}'
+        if description == legacy or description.endswith((f'\n{legacy}', f': {item}')):
+            return True
+    return False
 
 
 def _is_candidate_voucher_line(line, discount_product, excluded_products):
     """Return True when ``line`` matches the unsplit historical voucher criteria."""
-    return bool(
-        not line.omni_tax_alloc_type
-        and not line.omni_external_id
-        and not line.is_delivery
-        and line.product_uom_qty > 0
-        and line.price_unit < 0
-        and discount_product
-        and line.product_id == discount_product
-        and line.product_id not in excluded_products
-    )
+    if not discount_product or discount_product in excluded_products:
+        return False
+    if line.product_id != discount_product or line.product_uom_qty <= 0 or line.price_unit >= 0:
+        return False
+    return not (line.omni_tax_alloc_type or line.omni_external_id or line.is_delivery)
 
 
 def _classify_order_discounts(order):
@@ -110,7 +106,7 @@ def migrate(cr, version):
     if not order_ids:
         _logger.info('Shopee historical voucher migration: vouchers=0, item_discounts=0')
         return
-    env = api.Environment(cr, SUPERUSER_ID, {})
+    env = api.Environment(cr, api.SUPERUSER_ID, {})
     marked_vouchers = 0
     marked_items = 0
     for start in range(0, len(order_ids), _BATCH_SIZE):
