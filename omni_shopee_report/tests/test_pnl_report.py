@@ -129,6 +129,32 @@ class TestPnlRevenueAndFees(PnlCase):
         row = self.row(order)
         self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
 
+    def test_voucher_imported_without_multi_tax_survives_discount_product_change(self):
+        voucher = self.env['product.product'].create({
+            'name': 'Shop voucher off', 'type': 'service', 'taxes_id': [Command.clear()],
+        })
+        self.shopee_store.write({'shopee_multi_tax': False, 'discount_product_id': voucher.id})
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'warehouse_id': self.warehouse.id,
+            'omni_store_id': self.shopee_store.id, 'pricelist_id': self.company_pricelist.id,
+            'order_line': [Command.create({
+                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                'tax_ids': [Command.clear()], 'omni_external_id': 'REPORT-MULTI-OFF',
+            })],
+        })
+        disc_vals = self.shopee_store._omni_create_order_discount_line_vals(
+            order, {'discounts': [{'amount': 20.0, 'name': 'Shop voucher'}]}, [],
+        )
+        self.assertEqual(disc_vals[0].get('omni_tax_alloc_type'), 'voucher')
+        order.write({'order_line': [Command.create({**disc_vals[0], 'tax_ids': [Command.clear()]})]})
+        order.action_confirm()
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
+        self.shopee_store.discount_product_id = False
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
     def _included_vat(self):
         group = self.env['account.tax.group'].create({'name': 'Report VAT', 'company_id': self.company.id})
         return self.env['account.tax'].create({

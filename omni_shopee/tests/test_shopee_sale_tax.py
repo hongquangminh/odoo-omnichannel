@@ -565,7 +565,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(order.order_line.tax_ids, self.tax8)
         voucher = order.order_line.filtered(lambda ln: ln.product_id == self.discount)
         self.assertEqual(len(voucher), 1)
-        self.assertFalse(voucher.omni_tax_alloc_type)
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
 
     # --------------------------------------------------------------------- voucher split
 

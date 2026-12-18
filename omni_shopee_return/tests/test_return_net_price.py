@@ -132,6 +132,29 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.shopee_store.discount_product_id = False
         self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
 
+    def test_voucher_imported_without_multi_tax_survives_discount_product_change(self):
+        self.shopee_store.shopee_multi_tax = False
+        product = self._product('VOUCHER-ITEM', 'VOUCHER-ITEM')
+        origin = self._create_order({
+            'partner_id': self.partner.id, 'omni_store_id': self.shopee_store.id, 'pricelist_id': self.pricelist.id,
+            'order_line': [Command.create({
+                'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                'tax_ids': [Command.clear()], 'omni_external_id': 'VOUCHER-ITEM',
+            })],
+        })
+        disc_vals = self.shopee_store._omni_create_order_discount_line_vals(
+            origin, {'discounts': [{'amount': 20.0, 'name': 'Shop voucher'}]}, [],
+        )
+        self.assertEqual(len(disc_vals), 1)
+        self.assertEqual(disc_vals[0].get('omni_tax_alloc_type'), 'voucher')
+        origin.write({'order_line': [Command.create({**disc_vals[0], 'tax_ids': [Command.clear()]})]})
+        origin.action_confirm()
+        goods_line = origin.order_line.filtered(lambda line: line.product_id == product)
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
+        self.shopee_store.discount_product_id = False
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
         product = self._product('31243', '31243-0')

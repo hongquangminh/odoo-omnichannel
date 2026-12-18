@@ -248,7 +248,8 @@ class ShopeeWebhook(WebhookBaseController):
                 response.headers['Retry-After'] = str(retry_after)
                 return response
         else:
-            store._shopee_dispatch_webhook_event(code, data)
+            if store._shopee_dispatch_webhook_event(code, data) is False:
+                return self._json_response({'error': 'Webhook dispatch deferred'}, status=503)
         return self._json_response({'code': 0, 'message': 'Success'}, status=200)
 
     @route([

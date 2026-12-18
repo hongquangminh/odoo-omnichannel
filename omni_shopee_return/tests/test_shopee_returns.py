@@ -1221,6 +1221,7 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def test_inbox_to_return_enqueues_two_jobs_across_replay(self):
         """One acknowledged TO_RETURN event creates exactly its two jobs."""
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').sudo().user_id = self.cron_operator
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()
         payload = {'ordersn': 'SYN-INBOX-RETURN', 'status': 'TO_RETURN', 'update_time': 1780000010}
         canonical = '{"ordersn":"SYN-INBOX-RETURN","status":"TO_RETURN","update_time":1780000010}'
@@ -1239,6 +1240,7 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def test_inbox_to_return_deferred_when_status_topic_is_off(self):
         """A deferred TO_RETURN event keeps its payload and queues neither job until the topic is back."""
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').sudo().user_id = self.cron_operator
         inbox = self.env['omni.shopee.webhook.inbox'].sudo()
         payload = {'ordersn': 'SYN-INBOX-DEFER-RET', 'status': 'TO_RETURN', 'update_time': 1780000011}
         canonical = '{"ordersn":"SYN-INBOX-DEFER-RET","status":"TO_RETURN","update_time":1780000011}'
@@ -1280,6 +1282,7 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def test_t21_to_return_reconcile(self):
         """T21: Code 3 TO_RETURN enqueues reconcile job and handles debounce."""
+        self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns').sudo().user_id = self.cron_operator
         self.env['queue.job'].search([('method_name', '=', '_shopee_sync_returns')]).unlink()
 
         self.shopee_store._shopee_dispatch_webhook_event(3, {'status': 'TO_RETURN'})

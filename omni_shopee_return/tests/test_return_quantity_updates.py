@@ -64,3 +64,43 @@ class TestReturnQuantityUpdates(ShopeeReturnCase):
         self.assertEqual(return_order.order_line, line)
         self.assertEqual(line.product_uom_qty, -1)
         self.assertEqual(return_order.activity_ids - baseline_activities, discrepancy)
+
+    def test_multi_line_product_draft_return_quantity_reduction_and_increase(self):
+        """Reducing qty from 2 to 1 on a 2-line product removes the extra draft line before confirmation."""
+        self.receive(2, 10)
+        origin, _invoice = self.make_origin([(20, 1), (20, 1)], invoice=False)
+        self._create_order_mapping(origin, "QTY-UPDATE-ORIGIN")
+        self._create_product_mapping(self.product, "97-0")
+
+        return_order = self._sync(2)
+        self.assertEqual(return_order.state, "draft")
+        self.assertEqual(len(return_order.order_line), 2)
+        self.assertEqual(sum(return_order.order_line.mapped("product_uom_qty")), -2)
+
+        # Shopee reduces returned quantity from 2 to 1: extra line is dropped so receipt is 1, not 2.
+        self.assertEqual(self._sync(1), return_order)
+        self.assertEqual(len(return_order.order_line), 1)
+        self.assertEqual(return_order.order_line.product_uom_qty, -1)
+
+        # Increasing back to 2 reallocates across both origin lines.
+        self.assertEqual(self._sync(2), return_order)
+        self.assertEqual(len(return_order.order_line), 2)
+        self.assertEqual(sum(return_order.order_line.mapped("product_uom_qty")), -2)
+
+        # Reduce again to 1, confirm, and verify incoming picking requests 1 unit.
+        self.assertEqual(self._sync(1), return_order)
+        return_order.action_confirm()
+        self.assertEqual(sum(return_order.picking_ids.move_ids.mapped("product_uom_qty")), 1)
+
+    def test_draft_return_unresolvable_quantity_change_creates_activity(self):
+        """If a draft return cannot be safely updated in place, schedule a deduplicated review activity."""
+        return_order = self._create_draft_return()
+        baseline_activities = return_order.activity_ids
+
+        self.assertEqual(self._sync("invalid"), return_order)
+        self.assertEqual(return_order.order_line.product_uom_qty, -1)
+        discrepancy = return_order.activity_ids - baseline_activities
+        self.assertEqual(len(discrepancy), 1)
+
+        self.assertEqual(self._sync("invalid"), return_order)
+        self.assertEqual(return_order.activity_ids - baseline_activities, discrepancy)
