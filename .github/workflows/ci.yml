@@ -97,7 +97,7 @@ jobs:
             printf '%s\n' "$matrix"
             echo "EOF_MATRIX"
             echo "shard_matrix<<EOF_MATRIX"
-            python3 .github/scripts/ci_shard_tags.py expand --parts 3 <<<"$matrix"
+            python3 .github/scripts/ci_shard_tags.py expand --parts 4 <<<"$matrix"
             echo "EOF_MATRIX"
           } >> "$GITHUB_OUTPUT"
 
@@ -256,7 +256,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['0', '1']
+        part: ['0', '1', '2']
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -298,7 +298,7 @@ jobs:
           path: odoo-omnichannel
 
       - name: Run Odoo tests
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_shopee "$OMNI_ALL_MODULES"
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_shopee "$OMNI_ALL_MODULES" 3
 
       - name: Upload Odoo log
         if: always()
@@ -330,7 +330,7 @@ jobs:
         if: always()
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/shopee.json
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_shopee
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_shopee false 3
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -393,7 +393,7 @@ jobs:
         env:
           SHARD_PART: ${{ matrix.part }}
           SHARD_MODULES: ${{ matrix.modules }}
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "$SHARD_PART" "$SHARD_MODULES" "$OMNI_ALL_MODULES" 3 .github/ci_test_weights.json
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "$SHARD_PART" "$SHARD_MODULES" "$OMNI_ALL_MODULES" 4 .github/ci_test_weights.json
 
       - name: Upload Odoo log
         if: always()
@@ -456,7 +456,7 @@ jobs:
           while IFS="$(printf '\t')" read -r key modules gate; do
             export ODOO_TEST_COUNTS_OUTPUT="/tmp/cross-${index}.json"
             if ! bash .github/scripts/verify_sharded_logs.sh \
-              "shard-logs-${key}" "/tmp/odoo-${key}.log" "$modules" "$gate" 3; then
+              "shard-logs-${key}" "/tmp/odoo-${key}.log" "$modules" "$gate" 4; then
               status=1
             fi
             index=$((index + 1))
