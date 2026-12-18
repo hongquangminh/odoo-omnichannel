@@ -22,7 +22,7 @@ tags="$(python3 "$root/.github/scripts/ci_shard_tags.py" "${tag_args[@]}")"
 
 exec odoo \
   --db_host=postgres --db_user=odoo -d "omni_test_${part}" \
-  --addons-path="/usr/lib/python3/dist-packages/odoo/addons,${GITHUB_WORKSPACE}/oca-queue,${root}" \
+  --addons-path="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,${root}" \
   -i "$install" \
   --test-enable --test-tags "$tags" \
   --without-demo=True --stop-after-init \
