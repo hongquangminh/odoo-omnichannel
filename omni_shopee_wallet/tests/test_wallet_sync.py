@@ -98,6 +98,25 @@ class TestWalletSync(WalletSyncCase):
             'balance 990.0 and fee 0.0.'))
         self.assertTrue(state.break_stored_mismatch)  # the re-read mismatch, not a plain balance break
 
+    def test_overlap_re_read_with_conflicting_order_sn_breaks_sync(self):
+        """Same transaction_id in a subsequent window with a different order_sn must break, not be accepted."""
+        first_now = self.start_ts + 3600
+        second_now = self.start_ts + 7200
+        tx1 = self.raw_tx(T_ESCROW_ADD, 100, ts=self.start_ts + 10, balance=1100, order_sn='990101ORD_A')
+        with self.serve([tx1]), patch(CLOCK, SimpleNamespace(time=lambda: first_now)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(self.ledger().order_sn, '990101ORD_A')
+
+        # Second window returns the exact same transaction_id and amounts, but a different order_sn.
+        conflicting = dict(tx1, order_sn='990101ORD_B')
+        with self.serve([conflicting]), patch(CLOCK, SimpleNamespace(time=lambda: second_now)):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        state = self.wallet_state
+        self.assertTrue(state.break_stored_mismatch)
+        self.assertTrue(state.sync_incomplete)
+        self.assertEqual(state.break_tx_ref, str(tx1['transaction_id']))
+        self.assertEqual(self.ledger().order_sn, '990101ORD_A')
+
     def test_a_changed_amount_or_balance_is_a_mismatch_in_either_direction(self):
         # Every case differs from the stored amount -30 / balance 970 by +-20 in one field only (the other
         # stays equal), so each sign and each field must be caught on its own, not only through the sum.

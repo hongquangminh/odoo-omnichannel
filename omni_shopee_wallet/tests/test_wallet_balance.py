@@ -73,6 +73,37 @@ class TestWalletBalance(ShopeeWalletCase):
         self.assertEqual(checks.mapped('residual'), [0, 0, 0])
         self.assertEqual(checks.mapped('status'), ['ok', 'pending', 'pending'])
 
+    def test_failed_sync_marks_lagging_days_pending_and_recovery_clears_them(self):
+        """A failed sync without a chain break keeps lagging days pending, and recovery clears them all."""
+        from odoo.addons.omni_shopee.exceptions import ShopeeAPIError  # pylint: disable=import-outside-toplevel
+        self.init_opening(0)
+        today = self.shopee_store._shopee_local_date(fields.Datetime.now())
+        lag_start = today - timedelta(days=3)
+        self.shopee_store.shopee_wallet_start_date = lag_start
+        self.wallet_state.sudo().write({
+            'last_create_time': datetime.combine(lag_start, time(2, 0)),
+        })
+        # Sync fails with an API error (no chain break): all lagging days must report pending, not ok.
+        with patch.object(type(self.shopee_store), '_shopee_wallet_list_window',
+                          side_effect=ShopeeAPIError('temporary outage', operation='get_wallet_transaction_list')):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertTrue(self.wallet_state.sync_incomplete)
+        self.assertFalse(self.wallet_state.break_tx_ref)
+
+        Check = self.env['omni.shopee.wallet.balance.check']
+        Check._recompute(self.shopee_store, lag_start, today)
+        checks = Check.search([('store_id', '=', self.shopee_store.id), ('date', '>=', lag_start)]).sorted('date')
+        self.assertEqual(len(checks), 4)
+        self.assertEqual(checks.mapped('status'), ['pending'] * 4)
+
+        # Sync recovers with no new transactions: recompute must clear even older pending days (> yesterday).
+        with patch.object(type(self.shopee_store), '_shopee_wallet_list_window', return_value=[]):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertFalse(self.wallet_state.sync_incomplete)
+        self.shopee_store._shopee_wallet_recompute()
+        checks = Check.search([('store_id', '=', self.shopee_store.id), ('date', '>=', lag_start)]).sorted('date')
+        self.assertEqual(checks.mapped('status'), ['ok'] * 4)
+
     def test_mismatch_when_nothing_explains_it(self):
         self.init_opening(0)
         self.manual_entry(OCT2, 50)

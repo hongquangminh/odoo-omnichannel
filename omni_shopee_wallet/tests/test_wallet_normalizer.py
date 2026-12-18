@@ -154,6 +154,24 @@ class TestWalletNormalizer(BaseCase):
         good, broken, accepted = walk_chain(0.0, items, stored={'2': {'amount': 10.0, 'current_balance': 30.0}})
         self.assertEqual((len(good), broken, accepted), (4, None, {}))
 
+    def test_walk_chain_stored_business_field_conflict_breaks(self):
+        base = {
+            'transaction_id': '2', 'create_time': 2, 'amount': 10.0, 'current_balance': 30.0,
+            'transaction_fee': 0.0, 'transaction_type': 'ESCROW_VERIFIED_ADD', 'order_sn': '990101ORD1',
+            'status': 'COMPLETED', 'withdrawal_id': '',
+        }
+        for field, changed_value in (
+            ('order_sn', '990101ORD2'),
+            ('transaction_type', 'ADJUSTMENT_CENTER_ADD'),
+            ('create_time', 99),
+            ('status', 'FAILED'),
+            ('withdrawal_id', 'WD999'),
+        ):
+            with self.subTest(field=field):
+                incoming = dict(base, **{field: changed_value})
+                good, broken, accepted = walk_chain(20.0, [incoming], stored={'2': dict(base)})
+                self.assertEqual((good, broken['transaction_id'], accepted), ([], '2', {}))
+
     def test_extract_order_sn(self):
         first = '990101T0000001'
         second = '990101T0000002'

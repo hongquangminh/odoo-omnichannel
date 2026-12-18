@@ -159,7 +159,14 @@ class OmniStoreWalletCron(models.Model):
         self._shopee_wallet_state()  # the company check, before anything is read with sudo
         # sudo: the worklist is insert-only technical data; always filtered by this store.
         marks = self.env['omni.shopee.wallet.dirty.date'].sudo().search([('store_id', '=', self.id)])
+        # sudo: daily checks are computed technical data; always filtered by this store.
+        oldest_pending = self.env['omni.shopee.wallet.balance.check'].sudo().search([
+            ('store_id', '=', self.id), ('status', '=', 'pending'),
+        ], order='date asc', limit=1)
         today = self._shopee_local_date(fields.Datetime.now())
-        first = min([today - timedelta(days=1), *marks.mapped('date')])
+        candidates = [today - timedelta(days=1), *marks.mapped('date')]
+        if oldest_pending:
+            candidates.append(oldest_pending.date)
+        first = min(candidates)
         self.env['omni.shopee.wallet.balance.check']._recompute(self, first, today)
         marks.unlink()

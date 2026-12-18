@@ -201,9 +201,9 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         existing = {check.date: check for check in checks_model.search([
             ('store_id', '=', store.id), ('date', '>=', date_from), ('date', '<=', date_to)])}
         opening = state.opening_balance
-        # A chain break can leave the local day containing the watermark only partly synchronized.
+        # A failed or broken sync can leave the watermark day and any later days only partly synchronized.
         pending_from = None
-        if state.break_tx_ref:
+        if state.break_tx_ref or state.sync_incomplete:
             pending_from = store._shopee_local_date(state.last_create_time or EPOCH)
         wallet_balance, journal_sum, timing, unprocessed, orphan_sum, pending_sum = opening, 0.0, 0.0, 0, 0, 0
         now = fields.Datetime.now()
