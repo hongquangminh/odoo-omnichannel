@@ -46,7 +46,9 @@ Required deployment checklist
 
 4. **Before enabling escrow or return synchronization, assign a dedicated
    regular cron user other than OdooBot / uid=1.** Assign all three groups:
-   ``omni_core.group_omni_user``, ``sales_team.group_sale_salesman`` and
+   ``omni_core.group_omni_user``, ``sales_team.group_sale_salesman_all_leads``
+   (implies ``sales_team.group_sale_salesman`` and avoids *Personal Order Lines*
+   ``AccessError`` on orders owned by other salesmen) and
    ``account.group_account_user``. Allowed companies must contain every company
    whose stores need processing. Ownership and sales team rules must let the
    user read and process all relevant original and return orders, not only their
