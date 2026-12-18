@@ -130,6 +130,24 @@ class ResPartner(models.Model):
             if state_rec:
                 vals["state_id"] = state_rec.id
 
+        if parent_partner:
+            existing_child = self.search([
+                ("parent_id", "=", parent_partner.id),
+                ("company_id", "=", store.company_id.id),
+                ("type", "=", contact_type or "contact"),
+                ("name", "=", name),
+                ("phone", "=", vals.get("phone", False)),
+                ("email", "=", vals.get("email", False)),
+                ("street", "=", vals.get("street", False)),
+                ("street2", "=", vals.get("street2", False)),
+                ("city", "=", vals.get("city", False)),
+                ("zip", "=", vals.get("zip", False)),
+                ("country_id", "=", vals.get("country_id", False)),
+                ("state_id", "=", vals.get("state_id", False)),
+            ], limit=1)
+            if existing_child:
+                return existing_child
+
         partner = self._omni_create_import_partner(store, vals)
         if buyer_code:
             partner._omni_create_mapping(store, code=buyer_code, name=partner.name)

@@ -75,7 +75,8 @@ class TestOmniInvoiceDate(OmniCase):
 
         self.assertEqual(self.order._omni_invoice_date_source(), "order_date")
         invoice_vals = self.order._prepare_invoice()
-        expected = fields.Date.context_today(self.order, self.order.date_order)
+        tz_order = self.order.with_context(tz=self.store.shop_tz or "UTC")
+        expected = fields.Date.context_today(tz_order, self.order.date_order)
         self.assertEqual(invoice_vals["invoice_date"], expected)
 
     def test_invoice_creation_date_uses_today(self):
@@ -101,8 +102,16 @@ class TestOmniInvoiceDate(OmniCase):
         self.assertFalse(self.order.omni_state_ids)
         self.assertEqual(self.order._omni_invoice_date_source(), "order_date")
         invoice_vals = self.order._prepare_invoice()
-        expected = fields.Date.context_today(self.order, self.order.date_order)
+        tz_order = self.order.with_context(tz=self.store.shop_tz or "UTC")
+        expected = fields.Date.context_today(tz_order, self.order.date_order)
         self.assertEqual(invoice_vals["invoice_date"], expected)
+
+    def test_invoice_date_uses_store_shop_tz_across_midnight_boundary(self):
+        """An order at 18:00 UTC in Asia/Ho_Chi_Minh (01:00 next day) gets the next local day even with UTC user."""
+        self.store.write({"shop_tz": "Asia/Ho_Chi_Minh"})
+        self.order.write({"date_order": fields.Datetime.to_datetime("2026-05-31 18:00:00")})
+        invoice_vals = self.order.with_context(tz="UTC")._prepare_invoice()
+        self.assertEqual(invoice_vals["invoice_date"], fields.Date.to_date("2026-06-01"))
 
     def test_earlier_statuses_of_the_pipeline_do_not_hide_the_invoice_status(self):
         """Earlier statuses without invoicing do not mask the status that creates the invoice."""

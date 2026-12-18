@@ -49,8 +49,14 @@ class OmniStore(models.Model):
 
     @api.depends("import_run_ids")
     def _compute_import_run_count(self):
+        if not self.ids:
+            self.import_run_count = 0
+            return
+        counts = dict(self.env["omni.import.run"]._read_group(
+            [("store_id", "in", self.ids)], ["store_id"], ["__count"],
+        ))
         for store in self:
-            store.import_run_count = len(store.import_run_ids)
+            store.import_run_count = counts.get(store, 0)
 
     def action_view_import_runs(self):
         """Open the list/form view of import runs for this store."""

@@ -11,6 +11,7 @@ from odoo.exceptions import UserError
 _logger = logging.getLogger(__name__)
 
 IMPORT_RUN_MAX_HOURS = 6  # A single import run should not exceed 6 hours to prevent runaway jobs or stale lockups.
+IMPORT_RUN_RETENTION_DAYS = 30  # Keep stopped import runs for 30 days before autovacuum removes them.
 
 
 class OmniImportRun(models.Model):
@@ -224,8 +225,21 @@ class OmniImportRun(models.Model):
         if orders_seen is not None:
             vals["orders_seen"] = orders_seen
         res = self.sudo().write(vals)
-        store._omni_write_checkpoint({"last_order_sync_datetime": now})
         return res
+
+    @api.autovacuum
+    def _gc_stopped_import_runs(self):
+        """Remove stopped import runs older than the retention window."""
+        cutoff = fields.Datetime.now() - timedelta(days=IMPORT_RUN_RETENTION_DAYS)
+        # sudo: autovacuum runs as technical cleanup across all companies.
+        stale = self.sudo().search([
+            ("state", "=", "stopped"),
+            "|",
+            ("ended_at", "<", cutoff),
+            "&", ("ended_at", "=", False), ("write_date", "<", cutoff),
+        ])
+        if stale:
+            stale.unlink()
 
     @api.private
     def _omni_import_run_finish(self, adapter, newest_change=None, orders_seen=None):

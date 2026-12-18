@@ -65,12 +65,14 @@ class SaleOrderState(models.Model):
     def _prepare_invoice(self):
         """Prepare invoice dictionary with resolved date and journal for omnichannel orders."""
         invoice_vals = super()._prepare_invoice()
-        if self.sudo().omni_store_id:
+        store = self.sudo().omni_store_id
+        if store:
             source = self._omni_invoice_date_source()
+            tz_self = self.with_context(tz=store.shop_tz or "UTC")
             if source == "invoice_creation_date":
-                invoice_vals["invoice_date"] = fields.Date.context_today(self)
+                invoice_vals["invoice_date"] = fields.Date.context_today(tz_self)
             else:
-                invoice_vals["invoice_date"] = fields.Date.context_today(self, self.date_order)
+                invoice_vals["invoice_date"] = fields.Date.context_today(tz_self, self.date_order)
             journal = self._omni_invoice_journal()
             if journal:
                 invoice_vals["journal_id"] = journal.id
@@ -115,10 +117,13 @@ class SaleOrderState(models.Model):
             return False, False
 
         if channel_res:
+            had_error = bool(self.omni_state_error)
             self.write({
                 "omni_status_applied_code": code,
                 "omni_state_error": False,
             })
+            if had_error and self.omni_store_id:
+                self.omni_store_id._omni_close_alert(f"order-status-{self.id}")
             self._omni_after_status_applied(code)
             return True, True
 
@@ -193,10 +198,13 @@ class SaleOrderState(models.Model):
         if not self._omni_execute_workflow_steps():
             return False
 
+        had_error = bool(self.omni_state_error)
         self.write({
             "omni_status_applied_code": code,
             "omni_state_error": False,
         })
+        if had_error and self.omni_store_id:
+            self.omni_store_id._omni_close_alert(f"order-status-{self.id}")
         self._omni_after_status_applied(code)
         return True
 

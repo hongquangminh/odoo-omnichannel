@@ -295,3 +295,21 @@ class TestOmniPartner(OmniCase):
             with self.assertRaises(OmniError) as cm:
                 self.store._omni_create_order_from_input(record)
             self.assertNotIsInstance(cm.exception, RetryableJobError)
+
+    def test_08_identical_delivery_address_reuses_child_contact_and_changed_creates_new(self):
+        """Repeated orders to the same shipping address reuse the delivery child; a new address creates a new child."""
+        parent = self.env["res.partner"].create({"name": "Repeat Buyer", "company_id": self.company.id})
+        addr_a = {"name": "Recipient A", "phone": "0901234567", "street": "10 Main St", "city": "Hanoi"}
+        addr_b = {"name": "Recipient A", "phone": "0901234567", "street": "20 Other St", "city": "Hanoi"}
+        first = self.env["res.partner"]._omni_find_or_create_partner(
+            self.store, addr_a, parent_partner=parent, contact_type="delivery",
+        )
+        second = self.env["res.partner"]._omni_find_or_create_partner(
+            self.store, addr_a, parent_partner=parent, contact_type="delivery",
+        )
+        third = self.env["res.partner"]._omni_find_or_create_partner(
+            self.store, addr_b, parent_partner=parent, contact_type="delivery",
+        )
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, third)
+        self.assertEqual(third.parent_id, parent)
