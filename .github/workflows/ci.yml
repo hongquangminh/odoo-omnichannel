@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  OMNI_ALL_MODULES: omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
+
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -84,7 +87,9 @@ jobs:
             args+=("$baseline")
           fi
           matrix="$(python3 .github/scripts/check_odoo_log.py --matrix "${args[@]}")"
+          matrix="$(python3 .github/scripts/ci_shard_tags.py annotate <<<"$matrix")"
           echo "test_matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "shard_matrix=$(python3 .github/scripts/ci_shard_tags.py expand <<<"$matrix")" >> "$GITHUB_OUTPUT"
 
   lint:
     name: lint
@@ -144,12 +149,18 @@ jobs:
           python3 .github/scripts/test_check_odoo_log.py
           python3 .github/scripts/test_ratchet_test_floors.py
           python3 .github/scripts/test_check_cross_module_tests.py
+          python3 .github/scripts/test_ci_shard_tags.py
+          python3 .github/scripts/test_merge_odoo_logs.py
 
-  standalone:
-    name: Tests (omni_core, standalone)
+  standalone-shards:
+    name: Tests (omni_core, standalone, part ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['0', '1']
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -167,6 +178,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+        command: >
+          postgres
+          -c fsync=off
+          -c synchronous_commit=off
+          -c full_page_writes=off
+          -c shared_buffers=256MB
+          -c work_mem=16MB
+          -c maintenance_work_mem=128MB
+          -c max_wal_size=2GB
+          -c checkpoint_timeout=30min
+          -c wal_buffers=16MB
     steps:
       - name: Checkout repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -186,20 +208,39 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: |
-          odoo --db_host=postgres --db_user=odoo -d omni_test \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core \
-            --test-enable --test-tags /omni_core --without-demo=True --stop-after-init \
-            --workers=0 --logfile=/tmp/odoo.log
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_core omni_core
+
+      - name: Upload Odoo log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: odoo-log-standalone-${{ matrix.part }}
+          path: /tmp/odoo.log
+          if-no-files-found: error
+          retention-days: 1
+
+  standalone:
+    name: Tests (omni_core, standalone)
+    needs: [changes, standalone-shards]
+    if: always() && needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download shard logs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: odoo-log-standalone-*
+          path: shard-logs
 
       - name: Inspect and verify Odoo test log
         if: always()
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/standalone.json
-        run: |
-          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
-          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_core
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_core
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -210,11 +251,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  omni_shopee:
-    name: Tests (omni_shopee, all)
+  omni_shopee-shards:
+    name: Tests (omni_shopee, part ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['0', '1']
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -232,6 +277,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+        command: >
+          postgres
+          -c fsync=off
+          -c synchronous_commit=off
+          -c full_page_writes=off
+          -c shared_buffers=256MB
+          -c work_mem=16MB
+          -c maintenance_work_mem=128MB
+          -c max_wal_size=2GB
+          -c checkpoint_timeout=30min
+          -c wal_buffers=16MB
     steps:
       - name: Checkout repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -251,20 +307,39 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: |
-          odoo --db_host=postgres --db_user=odoo -d omni_test \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report \
-            --test-enable --test-tags /omni_shopee --without-demo=True --stop-after-init \
-            --workers=0 --logfile=/tmp/odoo.log
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_shopee "$OMNI_ALL_MODULES"
+
+      - name: Upload Odoo log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: odoo-log-shopee-${{ matrix.part }}
+          path: /tmp/odoo.log
+          if-no-files-found: error
+          retention-days: 1
+
+  omni_shopee:
+    name: Tests (omni_shopee, all)
+    needs: [changes, omni_shopee-shards]
+    if: always() && needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download shard logs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: odoo-log-shopee-*
+          path: shard-logs
 
       - name: Inspect and verify Odoo test log
         if: always()
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/shopee.json
-        run: |
-          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
-          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_shopee
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_shopee
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -275,16 +350,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  cross-module-tests:
-    name: Cross-module tests (${{ matrix.group }})
+  cross-module-shards:
+    name: Cross-module tests (${{ matrix.group }}, part ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
-    runs-on: ubuntu-latest
+      matrix: ${{ fromJSON(needs.changes.outputs.shard_matrix) }}
     env:
-      TEST_MODULES: ${{ matrix.modules }}
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
       image: odoo:20.0-20261102
@@ -301,6 +375,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+        command: >
+          postgres
+          -c fsync=off
+          -c synchronous_commit=off
+          -c full_page_writes=off
+          -c shared_buffers=256MB
+          -c work_mem=16MB
+          -c maintenance_work_mem=128MB
+          -c max_wal_size=2GB
+          -c checkpoint_timeout=30min
+          -c wal_buffers=16MB
     steps:
       - name: Checkout repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -320,30 +405,43 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: |
-          tags="/$(printf '%s' "$TEST_MODULES" | sed 's|,|,/|g')"
-          odoo --db_host=postgres --db_user=odoo -d omni_test \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report \
-            --test-enable --test-tags "$tags" \
-            --without-demo=True --stop-after-init \
-            --workers=0 --logfile=/tmp/odoo.log
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" "${{ matrix.modules }}" "$OMNI_ALL_MODULES"
+
+      - name: Upload Odoo log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: odoo-log-${{ matrix.key }}-${{ matrix.part }}
+          path: /tmp/odoo.log
+          if-no-files-found: error
+          retention-days: 1
+
+  cross-module-tests:
+    name: Cross-module tests (${{ matrix.group }})
+    needs: [changes, cross-module-shards]
+    if: always() && needs.changes.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download shard logs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: odoo-log-${{ matrix.key }}-*
+          path: shard-logs
 
       - name: Inspect and verify Odoo test log
         if: always()
-        shell: bash
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/cross-${{ strategy.job-index }}.json
           CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
-        run: |
-          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
-          IFS=, read -r -a modules <<< "$TEST_MODULES"
-          status=0
-          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log "${modules[@]}" || status=1
-          if [ "$CROSS_MODULE_GATE" = "true" ]; then
-            python3 odoo-omnichannel/.github/scripts/check_cross_module_tests.py /tmp/odoo.log || status=1
-          fi
-          exit "$status"
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "${{ matrix.modules }}" "$CROSS_MODULE_GATE"
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -394,6 +492,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+        command: >
+          postgres
+          -c fsync=off
+          -c synchronous_commit=off
+          -c full_page_writes=off
+          -c shared_buffers=256MB
+          -c work_mem=16MB
+          -c maintenance_work_mem=128MB
+          -c max_wal_size=2GB
+          -c checkpoint_timeout=30min
+          -c wal_buffers=16MB
     steps:
       - name: Checkout current modules
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

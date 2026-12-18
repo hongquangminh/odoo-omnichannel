@@ -1,0 +1,32 @@
+#!/bin/bash
+# Download is done by the caller. This merges the two shard logs and runs the
+# same log gates as the single job used to run. A missing log fails the job.
+set -euo pipefail
+
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo "Usage: $0 <log dir> <merged log> <modules> [cross]" >&2
+  exit 2
+fi
+
+log_dir="$1"
+merged="$2"
+modules="$3"
+cross="${4:-false}"
+status=0
+
+logs=()
+while IFS= read -r line; do
+  logs+=("$line")
+done < <(find "$log_dir" -name odoo.log | sort)
+if [ "${#logs[@]}" -ne 2 ]; then
+  echo "Expected 2 Odoo logs in ${log_dir}, found ${#logs[@]}" >&2
+  exit 1
+fi
+
+python3 .github/scripts/merge_odoo_logs.py "$merged" "${logs[@]}"
+# shellcheck disable=SC2086
+python3 .github/scripts/check_odoo_log.py "$merged" ${modules//,/ } || status=1
+if [ "$cross" = true ]; then
+  python3 .github/scripts/check_cross_module_tests.py "$merged" || status=1
+fi
+exit "$status"
