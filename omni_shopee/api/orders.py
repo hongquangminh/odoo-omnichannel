@@ -255,15 +255,6 @@ class OrdersMixin:
         details = self._fetch_order_details([str(order_sn)])
         return details[0] if details else {}
 
-    def get_order_url(self, external_order_id):
-        """Return the seller portal link for a Shopee order."""
-        portal = const.SELLER_PORTAL_URLS.get('VN', 'https://banhang.shopee.vn')
-        return f'{portal}/portal/sale/order/{external_order_id}'
-
-    def get_sale_order_statuses(self):
-        """Return the Shopee statuses used for order import."""
-        return list(const.SHOPEE_ORDER_STATUSES)
-
     def run_end_datetime(self):
         """Return the end of the active import window."""
         if self._run_end is None:
@@ -277,12 +268,34 @@ class OrdersMixin:
         """Return whether the active window is held for review."""
         return self._run_held
 
+    def _has_unchanged_input_record(self, order_sn, order_status):
+        """Return True if an input record already exists for ``order_sn`` with the same status."""
+        env = self._bound_env()
+        store_id = getattr(self.store, 'id', False)
+        if not env or not store_id or not order_sn:
+            return False
+        existing = env['omni.input.record'].search([
+            ('store_id', '=', store_id),
+            ('name', '=', str(order_sn)),
+        ], limit=1)
+        if not existing:
+            return False
+        old_status = (existing._to_dict() or {}).get('order_status')
+        return not order_status or order_status == old_status
+
     def order_data_from_detail(self, detail, t0, *, skipped_rows=None):
         """Prepare an order for import from its detail and escrow data."""
         sn = detail.get('order_sn')
         cutoff = getattr(self.store, 'orders_cut_off_datetime', False)
-        if not cutoff or not self.store._shopee_cutover_gate(  # pylint: disable=protected-access
-                detail, sn, rows=skipped_rows, log_skip=False):
+        if (
+            not self._has_unchanged_input_record(sn, detail.get('order_status'))
+            and (
+                not cutoff
+                or not self.store._shopee_cutover_gate(  # pylint: disable=protected-access
+                    detail, sn, rows=skipped_rows, log_skip=False
+                )
+            )
+        ):
             self._attach_order_escrow(detail, sn)
         update_ts = detail.get('update_time') or t0 or int(time.time())
         create_ts = creation_epoch(detail) if cutoff else detail.get('create_time')

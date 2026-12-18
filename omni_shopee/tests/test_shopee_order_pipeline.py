@@ -221,11 +221,11 @@ class TestShopeeOrderPipeline(TransactionCase):
             'omni_store_id': self.integration.id,
             'omni_shopee_fulfillment_type': 'fbm',
         })
-        self.assertEqual(order.shopee_fulfillment_type, 'fbm')
-        self.assertFalse(order.shopee_tracking_ref)
+        self.assertEqual(order.omni_shopee_fulfillment_type, 'fbm')
+        self.assertFalse(order.omni_shopee_tracking_ref)
 
         order._apply_values_from_external({'shopee_fulfillment_type': 'fbs'})
-        self.assertEqual(order.shopee_fulfillment_type, 'fbs')
+        self.assertEqual(order.omni_shopee_fulfillment_type, 'fbs')
 
     def test_fallback_product_warnings_scope_to_single_order_build(self):
         """F3: When Order A's first line falls back and second line raises, warnings do not leak

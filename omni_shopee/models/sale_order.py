@@ -102,24 +102,6 @@ class SaleOrder(models.Model):
             return tax
         return self.env['account.tax']
 
-    @property
-    def shopee_fulfillment_type(self):
-        """Compatibility property for Shopee fulfillment type."""
-        return self.omni_shopee_fulfillment_type
-
-    @shopee_fulfillment_type.setter
-    def shopee_fulfillment_type(self, value):
-        self.omni_shopee_fulfillment_type = value
-
-    @property
-    def shopee_tracking_ref(self):
-        """Compatibility property for Shopee tracking ref."""
-        return self.omni_shopee_tracking_ref
-
-    @shopee_tracking_ref.setter
-    def shopee_tracking_ref(self, value):
-        self.omni_shopee_tracking_ref = value
-
     def _omni_handle_channel_status(self, code: str) -> bool | None:
         """Handle Shopee-specific order statuses (IN_CANCEL, CANCELLED)."""
         self.ensure_one()

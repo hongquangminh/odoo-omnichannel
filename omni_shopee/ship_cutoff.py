@@ -10,9 +10,6 @@ from . import const
 Decision = namedtuple('Decision', 'keep reason state')
 KEEP = Decision(True, False, False)
 
-_KNOWN_PACKAGE_STATUSES = frozenset(
-    const.PACKAGE_NOT_PICKED_STATUSES + const.PACKAGE_CANCELLED_STATUSES + const.PACKAGE_PICKED_STATUSES
-)
 _NOT_SHIPPED_PACKAGE_STATUSES = frozenset(const.PACKAGE_NOT_PICKED_STATUSES + const.PACKAGE_CANCELLED_STATUSES)
 
 
@@ -61,8 +58,3 @@ def decide(detail, cutoff_ts):
     if not pickup_ts and detail.get('order_status') in const.SHIPPED_ORDER_STATUSES:
         return Decision(False, 'unknown_ship_time', 'pending_review')  # rule 3
     return KEEP  # rule 4
-
-
-def unknown_logistics_statuses(detail):
-    """Package logistics statuses never observed so far (reported by the dry run)."""
-    return {p.get('logistics_status') for p in detail.get('package_list') or []} - _KNOWN_PACKAGE_STATUSES

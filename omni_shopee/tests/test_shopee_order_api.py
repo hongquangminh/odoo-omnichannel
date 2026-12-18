@@ -32,15 +32,6 @@ class TestShopeeOrderAPI(BaseCase):
         }
         self.client = ShopeeAPIClient(self.settings)
 
-    def test_get_sale_order_statuses_format(self):
-        statuses = self.client.get_sale_order_statuses()
-        self.assertIsInstance(statuses, list)
-        self.assertEqual(len(statuses), len(const.SHOPEE_ORDER_STATUSES))
-        for st in statuses:
-            self.assertIn('id', st)
-            self.assertIn('name', st)
-            self.assertEqual(st.get('external_reference'), False)
-
     @patch('requests.get')
     def test_fetch_order_list_pagination(self, mock_get):
         mock_resp = Mock()

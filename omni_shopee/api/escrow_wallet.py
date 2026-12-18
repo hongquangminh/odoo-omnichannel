@@ -6,6 +6,9 @@ from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError, reraise_if_t
 from . import _logger
 
 
+ESCROW_NOT_READY_CODES = frozenset({'error_not_found'})
+
+
 class FinanceMixin:
     """Shopee escrow and wallet queries."""
 
@@ -14,7 +17,18 @@ class FinanceMixin:
             return self.get_escrow_detail_full(order_sn)
         except ShopeeAPIError as ex:
             reraise_if_transient(self._bound_env(), ex)
-            _logger.info('Shopee escrow for order %s not available: %s', order_sn, ex)
+            code = getattr(ex, 'base_code', None) or getattr(ex, 'code', None)
+            if code in ESCROW_NOT_READY_CODES:
+                _logger.info('Shopee escrow for order %s not available: %s', order_sn, ex)
+                return {}
+            _logger.warning('Shopee escrow for order %s failed (%s): %s', order_sn, code, ex)
+            store = getattr(self, 'store', None)
+            if store and hasattr(store, '_omni_alert'):
+                store._omni_alert(  # pylint: disable=protected-access
+                    summary=f'Shopee escrow fetch failed: {store.name}',
+                    note=f'get_escrow_detail failed for order {order_sn} ({code or type(ex).__name__}): {ex}',
+                    key=f'shopee-escrow-error-{store.id}',
+                )
             return {}
 
     def _attach_order_escrow(self, detail, order_sn):
