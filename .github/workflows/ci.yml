@@ -25,6 +25,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.detect.outputs.docs_only }}
       test_matrix: ${{ steps.plan.outputs.test_matrix }}
+      shard_matrix: ${{ steps.plan.outputs.shard_matrix }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -88,8 +89,16 @@ jobs:
           fi
           matrix="$(python3 .github/scripts/check_odoo_log.py --matrix "${args[@]}")"
           matrix="$(python3 .github/scripts/ci_shard_tags.py annotate <<<"$matrix")"
-          echo "test_matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "shard_matrix=$(python3 .github/scripts/ci_shard_tags.py expand <<<"$matrix")" >> "$GITHUB_OUTPUT"
+          # Job outputs only expose names declared above. A one-line echo also
+          # drops anything after a newline, so write both JSON values whole.
+          {
+            echo "test_matrix<<EOF_MATRIX"
+            printf '%s\n' "$matrix"
+            echo "EOF_MATRIX"
+            echo "shard_matrix<<EOF_MATRIX"
+            python3 .github/scripts/ci_shard_tags.py expand <<<"$matrix"
+            echo "EOF_MATRIX"
+          } >> "$GITHUB_OUTPUT"
 
   lint:
     name: lint
