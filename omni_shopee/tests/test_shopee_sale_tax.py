@@ -565,7 +565,7 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(order.order_line.tax_ids, self.tax8)
         voucher = order.order_line.filtered(lambda ln: ln.product_id == self.discount)
         self.assertEqual(len(voucher), 1)
-        self.assertFalse(voucher.omni_tax_alloc_type)
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
 
     # --------------------------------------------------------------------- voucher split
 
@@ -761,6 +761,33 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(sum(voucher.mapped('price_unit')), -10000)
         self.assertEqual({ln.tax_ids: -ln.price_unit for ln in voucher}, {self.tax8: 6667, self.kct: 3333})
         self.assertEqual(order.amount_total, 290000)
+
+    def test_retax_preserves_external_tax_voucher_rate_and_name(self):
+        store_cls = type(self.integration)
+        with patch.object(
+            store_cls,
+            'try_get_odoo_tax',
+            side_effect=lambda taxes: self.tax8 if taxes == ['EXT-8'] else self.env['account.tax'],
+        ):
+            order = self.build(
+                lines=[self.line('A', 200 * 1000)],
+                vouchers=[{**self.voucher(10 * 1000), 'name': 'External VAT Voucher', 'taxes': ['EXT-8']}],
+                total=190 * 1000,
+            )
+        voucher = self.vouchers(order)
+        self.assertEqual(len(voucher), 1)
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
+        self.assertFalse(voucher.omni_tax_alloc_ref)
+        self.assertEqual(voucher.tax_ids, self.tax8)
+        self.assertEqual(voucher.name, 'External VAT Voucher')
+
+        self.set_map_tax(self.cat8, self.tax10i)
+        order._shopee_retax(date.today())
+
+        self.assertEqual(self.goods(order, 'A').tax_ids, self.tax10i)
+        self.assertEqual(voucher.tax_ids, self.tax8)
+        self.assertEqual(voucher.name, 'External VAT Voucher')
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
 
     def test_retax_delivery_lines_follow_the_goods_tax_groups_after_confirmation(self):
         order = self.build(

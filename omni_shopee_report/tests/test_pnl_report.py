@@ -1,7 +1,9 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,invalid-name,import-error,no-name-in-module,missing-function-docstring
 """Profit and loss report: AC-FIN-01 (revenue and fees), AC-FIN-02 (returns), AC-FIN-03 (COGS), access, volume."""
+import importlib.util
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 from lxml.etree import fromstring
@@ -128,6 +130,78 @@ class TestPnlRevenueAndFees(PnlCase):
         self.shopee_store.discount_product_id = False
         row = self.row(order)
         self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
+    def test_voucher_imported_without_multi_tax_survives_discount_product_change(self):
+        voucher = self.env['product.product'].create({
+            'name': 'Shop voucher off', 'type': 'service', 'taxes_id': [Command.clear()],
+        })
+        self.shopee_store.write({'shopee_multi_tax': False, 'discount_product_id': voucher.id})
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'warehouse_id': self.warehouse.id,
+            'omni_store_id': self.shopee_store.id, 'pricelist_id': self.company_pricelist.id,
+            'order_line': [Command.create({
+                'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                'tax_ids': [Command.clear()], 'omni_external_id': 'REPORT-MULTI-OFF',
+            })],
+        })
+        disc_vals = self.shopee_store._omni_create_order_discount_line_vals(
+            order, {'discounts': [{'amount': 20.0, 'name': 'Shop voucher'}]}, [],
+        )
+        self.assertEqual(disc_vals[0].get('omni_tax_alloc_type'), 'voucher')
+        order.write({'order_line': [Command.create({**disc_vals[0], 'tax_ids': [Command.clear()]})]})
+        order.action_confirm()
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
+        self.shopee_store.discount_product_id = False
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (100, 20, 80))
+
+    def test_legacy_item_discount_survives_discount_product_change_after_migration(self):
+        discount = self.env['product.product'].create({
+            'name': 'Legacy item discount', 'type': 'service', 'taxes_id': [Command.clear()],
+        })
+        other_product = self.env['product.product'].create({
+            'name': 'Legacy item B', 'type': 'consu', 'taxes_id': [Command.clear()],
+        })
+        self.shopee_store.discount_product_id = discount
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id, 'warehouse_id': self.warehouse.id,
+            'omni_store_id': self.shopee_store.id, 'pricelist_id': self.company_pricelist.id,
+            'order_line': [
+                Command.create({
+                    'product_id': self.product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                    'tax_ids': [Command.clear()], 'sequence': 1,
+                }),
+                Command.create({
+                    'product_id': discount.id, 'product_uom_qty': 1, 'price_unit': -20,
+                    'name': f'Shopee Discount Product\nDiscount for {self.product.display_name}',
+                    'tax_ids': [Command.clear()], 'sequence': 2,
+                }),
+                Command.create({
+                    'product_id': other_product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                    'tax_ids': [Command.clear()], 'sequence': 3,
+                }),
+            ],
+        })
+        order.action_confirm()
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (200, 20, 180))
+
+        self.env.flush_all()
+        mig_path = (
+            Path(__file__).resolve().parents[2]
+            / 'omni_shopee' / 'migrations' / '20.0.1.0.12' / 'post-mark-historical-vouchers.py'
+        )
+        spec = importlib.util.spec_from_file_location('post_mark_historical_vouchers', mig_path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        migration.migrate(self.env.cr, '20.0.1.0.11')
+        order.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
+
+        self.shopee_store.discount_product_id = False
+        row = self.row(order)
+        self.assertEqual((row.gross_revenue, row.seller_discount, row.net_revenue), (200, 20, 180))
 
     def _included_vat(self):
         group = self.env['account.tax.group'].create({'name': 'Report VAT', 'company_id': self.company.id})

@@ -349,7 +349,10 @@ class SaleOrder(models.Model):
     def _shopee_resplit_vouchers(self, store, *, allow_retax_write=False):
         """Rebuild the order-level voucher lines on the tax groups the goods have now."""
         self.ensure_one()
-        vouchers = self.order_line.filtered(lambda ln: ln.omni_tax_alloc_type == 'voucher')
+        # Only re-split vouchers created via tax-group allocation; external-tax and non-split vouchers carry no ref.
+        vouchers = self.order_line.filtered(
+            lambda ln: ln.omni_tax_alloc_type == 'voucher' and ln.omni_tax_alloc_ref
+        )
         if not vouchers:
             return
         bases = self._shopee_goods_tax_bases(net_of_vouchers=False)

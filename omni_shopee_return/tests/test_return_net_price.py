@@ -1,7 +1,9 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,invalid-name,missing-function-docstring,duplicate-code
 """Net-price assertions for Shopee returns."""
+import importlib.util
 from datetime import date
+from pathlib import Path
 from unittest.mock import patch
 
 from odoo import fields
@@ -132,6 +134,29 @@ class TestReturnNetPrice(ShopeeReturnCase):
         self.shopee_store.discount_product_id = False
         self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
 
+    def test_voucher_imported_without_multi_tax_survives_discount_product_change(self):
+        self.shopee_store.shopee_multi_tax = False
+        product = self._product('VOUCHER-ITEM', 'VOUCHER-ITEM')
+        origin = self._create_order({
+            'partner_id': self.partner.id, 'omni_store_id': self.shopee_store.id, 'pricelist_id': self.pricelist.id,
+            'order_line': [Command.create({
+                'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100,
+                'tax_ids': [Command.clear()], 'omni_external_id': 'VOUCHER-ITEM',
+            })],
+        })
+        disc_vals = self.shopee_store._omni_create_order_discount_line_vals(
+            origin, {'discounts': [{'amount': 20.0, 'name': 'Shop voucher'}]}, [],
+        )
+        self.assertEqual(len(disc_vals), 1)
+        self.assertEqual(disc_vals[0].get('omni_tax_alloc_type'), 'voucher')
+        origin.write({'order_line': [Command.create({**disc_vals[0], 'tax_ids': [Command.clear()]})]})
+        origin.action_confirm()
+        goods_line = origin.order_line.filtered(lambda line: line.product_id == product)
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
+        self.shopee_store.discount_product_id = False
+        self.assertEqual(self.shopee_store._shopee_return_net_unit_prices(origin)[goods_line], 80)
+
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
         product = self._product('31243', '31243-0')
@@ -231,3 +256,69 @@ class TestReturnNetPrice(ShopeeReturnCase):
         prices = self.shopee_store._shopee_return_net_unit_prices(origin)
         self.assertEqual(list(prices), [p1_line])
         self.assertEqual(prices[p1_line], 90000)
+
+    def _migrate_discounts(self, origin):
+        self.env.flush_all()
+        mig_path = (
+            Path(__file__).resolve().parents[2]
+            / 'omni_shopee' / 'migrations' / '20.0.1.0.12' / 'post-mark-historical-vouchers.py'
+        )
+        spec = importlib.util.spec_from_file_location('post_mark_historical_vouchers', mig_path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        migration.migrate(self.env.cr, '20.0.1.0.11')
+        origin.order_line.invalidate_recordset(['omni_tax_alloc_type', 'omni_external_id'])
+
+    def test_migration_keeps_order_voucher_when_its_name_contains_the_last_item(self):
+        product_a = self._product('VCH-A', '811-0')
+        product_b = self._product('VCH-B', '812-0')
+        origin = self._origin('MIG-VCH-2P', [(product_a, 1, 100, 0), (product_b, 1, 100, 0)], voucher=20)
+        first, last, voucher = origin.order_line
+        last.write({'name': 'Voucher', 'omni_external_id': '812-0'})
+        voucher.name = 'Shopee Seller Voucher'
+        self._migrate_discounts(origin)
+
+        self.assertFalse(voucher.omni_external_id)
+        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
+        self.shopee_store.discount_product_id = False
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual((prices[first], prices[last]), (90, 90))
+
+    def test_migration_preserves_multiline_item_discounts_without_skus(self):
+        product_a = self._product('MUG', '821-0')
+        product_b = self._product('CUP', '822-0')
+        product_a.write({'name': 'Mug\nSet', 'default_code': False})
+        product_b.default_code = False
+        origin = self._origin('MIG-MULTILINE', [(product_a, 1, 100, 20), (product_b, 1, 100, 10)], voucher=0)
+        first, discount_a, last, discount_b = origin.order_line
+        last.name = 'Cup\nSet'
+        discount_b.name = f'Discount: {last.name}'
+        self._migrate_discounts(origin)
+
+        self.assertEqual(discount_a.omni_external_id, f'legacy-line-{first.id}-discount')
+        self.assertEqual(discount_b.omni_external_id, f'legacy-line-{last.id}-discount')
+        self.shopee_store.discount_product_id = False
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual((prices[first], prices[last]), (80, 90))
+
+    def test_voucher_migration_preserves_legacy_item_discount_return_price(self):
+        product_a = self._product('LEG-A', '801-0')
+        product_b = self._product('LEG-B', '802-0')
+        origin = self._origin('MIG-LEG-2P', [(product_a, 1, 100, 20), (product_b, 1, 100, 0)], voucher=0)
+        line_a = origin.order_line.filtered(lambda line: line.product_id == product_a)
+        line_b = origin.order_line.filtered(lambda line: line.product_id == product_b)
+        legacy_disc = origin.order_line.filtered(lambda line: line.product_id == self.discount_product)
+
+        self._migrate_discounts(origin)
+
+        self.assertFalse(legacy_disc.omni_tax_alloc_type)
+        self.assertEqual(legacy_disc.omni_external_id, f'legacy-line-{line_a.id}-discount')
+        prices = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(prices[line_a], 80)
+        self.assertEqual(prices[line_b], 100)
+
+        # Changing discount_product_id later still preserves the legacy item discount attribution.
+        self.shopee_store.discount_product_id = False
+        prices_after = self.shopee_store._shopee_return_net_unit_prices(origin)
+        self.assertEqual(prices_after[line_a], 80)
+        self.assertEqual(prices_after[line_b], 100)

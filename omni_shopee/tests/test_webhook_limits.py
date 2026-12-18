@@ -370,3 +370,21 @@ class TestWebhookBodyLimits(HttpCase):
                 })
                 self.assertEqual(response.status_code, 401)
         self.assertEqual(self.env['queue.job'].search_count([]), jobs_before)
+
+    def test_deferred_dispatch_with_inbox_off_returns_503(self):
+        """When webhook inbox is disabled and dispatch defers (returns False), respond 503 so Shopee retries."""
+        payload = json.dumps({
+            'code': 3, 'shop_id': '990011',
+            'data': {'ordersn': 'SN_DEFERRED_503', 'status': 'TO_RETURN'},
+        })
+        url = f'{self.base_url()}/omni/shopee/webhook/{self.store.id}'
+        sign = self._sign(url, payload, 'PUSH_KEY_SECURITY_TEST_456')
+
+        with patch.object(type(self.env['omni.shopee.webhook.inbox']), '_enabled', return_value=False), \
+                patch.object(type(self.store), '_shopee_dispatch_webhook_event', return_value=False):
+            res = self.url_open(
+                f'/omni/shopee/webhook/{self.store.id}',
+                data=payload,
+                headers={'Authorization': sign, 'Content-Type': 'application/json'},
+            )
+        self.assertEqual(res.status_code, 503)

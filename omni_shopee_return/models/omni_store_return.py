@@ -162,8 +162,8 @@ class OmniStore(models.Model):
 
     def _shopee_is_item_discount(self, discount, product_line):
         if discount.omni_external_id:
-            return bool(product_line.omni_external_id
-                        and discount.omni_external_id == f'{product_line.omni_external_id}-discount')
+            expected = f'{product_line.omni_external_id}-discount' if product_line.omni_external_id else None
+            return discount.omni_external_id in (expected, f'legacy-line-{product_line.id}-discount')
         return self._shopee_names_product(discount.name, product_line.product_id)
 
     @staticmethod
@@ -263,7 +263,8 @@ class OmniStore(models.Model):
 
     def _shopee_sync_return_quantities(self, order, items):
         lines_by_product = order.order_line.filtered(lambda line: not line.display_type).grouped('product_id')
-        origin_lines = order.omni_return_origin_id.order_line.filtered(lambda line: not line.display_type)
+        origin = order.omni_return_origin_id
+        origin_lines = origin.order_line.filtered(lambda line: not line.display_type)
         quantities = self._shopee_return_item_quantities(origin_lines, items)
         if any(len(lines.product_uom_id) != 1 for lines in lines_by_product.values()):
             quantities = None
@@ -271,24 +272,14 @@ class OmniStore(models.Model):
         if quantities == current:
             return
 
-        if order.state == 'draft':
-            if quantities is None or quantities.keys() != current.keys():
+        if order.state == 'draft' and quantities is not None and quantities.keys() == current.keys():
+            updates = self._shopee_draft_return_qty_commands(
+                origin, origin_lines, lines_by_product, quantities, current,
+            )
+            if updates is not None:
+                # As on creation, the draft records the request and confirmation enforces the returnable limit.
+                order.write({'order_line': updates})
                 return
-            updates = []
-            for product, lines in lines_by_product.items():
-                if quantities[product] == current[product]:
-                    continue
-                origins = lines.omni_origin_line_id
-                spread = self._shopee_spread_return_qty(origins, quantities[product])
-                if len(spread) != len(lines):
-                    return
-                updates.extend(
-                    Command.update(line.id, {'product_uom_qty': -spread[line.omni_origin_line_id]})
-                    for line in lines if line.product_uom_qty != -spread[line.omni_origin_line_id]
-                )
-            # As on creation, the draft records the request and confirmation enforces the returnable limit.
-            order.write({'order_line': updates})
-            return
 
         alert_key = f'shopee_return_quantity_mismatch:{order.omni_shopee_return_sn}'
         if not self.env['mail.activity'].with_context(active_test=False).search_count([
@@ -300,6 +291,45 @@ class OmniStore(models.Model):
                 user_id=order.user_id.id or self.env.user.id,
                 omni_alert_key=alert_key,
             )
+
+    def _shopee_draft_return_qty_commands(self, origin, origin_lines, lines_by_product, quantities, current):
+        updates = []
+        net_prices = None
+        for product, lines in lines_by_product.items():
+            if quantities[product] == current[product]:
+                continue
+            by_origin = {}
+            for line in lines:
+                if not line.omni_origin_line_id or line.omni_origin_line_id in by_origin:
+                    return None
+                by_origin[line.omni_origin_line_id] = line
+            origins = origin_lines.filtered(lambda line, prod=product: line.product_id == prod)
+            if not origins or len(origins.product_uom_id) != 1:
+                return None
+            spread = self._shopee_spread_return_qty(origins, quantities[product])
+            if sum(spread.values()) != quantities[product]:
+                return None
+            for origin_line, line in by_origin.items():
+                target_qty = spread.get(origin_line, 0)
+                if target_qty <= 0:
+                    updates.append(Command.delete(line.id))
+                elif line.product_uom_qty != -target_qty:
+                    updates.append(Command.update(line.id, {'product_uom_qty': -target_qty}))
+            for origin_line, target_qty in spread.items():
+                if origin_line in by_origin:
+                    continue
+                if net_prices is None:
+                    net_prices = self._shopee_return_net_unit_prices(origin)
+                updates.append(Command.create({
+                    'omni_origin_line_id': origin_line.id,
+                    'product_id': origin_line.product_id.id,
+                    'product_uom_id': origin_line.product_uom_id.id,
+                    'product_uom_qty': -target_qty,
+                    'price_unit': net_prices.get(origin_line, origin_line.price_unit),
+                    'discount': 0.0 if origin_line in net_prices else origin_line.discount,
+                    'tax_ids': [Command.set(origin_line.tax_ids.ids)],
+                }))
+        return updates
 
     def _shopee_after_return_sync(self, return_so):
         """Extension point after a Shopee return order was created or updated (no-op here)."""
@@ -602,9 +632,7 @@ class OmniStore(models.Model):
             return {'return_sn': payload.get('return_sn')}
         return super()._shopee_webhook_job_kwargs(code, payload)
 
-    def _shopee_webhook_job_store(self, _code):
-        if _code != 29:
-            return super()._shopee_webhook_job_store(_code)
+    def _shopee_return_cron_store(self):
         cron_ref = 'omni_shopee_return.ir_cron_shopee_sync_returns'
         cron = self.env.ref(cron_ref, raise_if_not_found=False)
         # The public webhook needs elevated access only to read the scheduled action's user.
@@ -614,6 +642,11 @@ class OmniStore(models.Model):
             return self.browse()
         store = self.with_user(user)
         return store if store._omni_cron_user_is_safe(cron_ref) else self.browse()
+
+    def _shopee_webhook_job_store(self, _code):
+        if _code != 29:
+            return super()._shopee_webhook_job_store(_code)
+        return self._shopee_return_cron_store()
 
     def _shopee_webhook_topic_muted(self, code):
         self.ensure_one()
@@ -626,10 +659,13 @@ class OmniStore(models.Model):
             return False
         if self.is_active and str(code) == '3' and isinstance(payload_data, dict) \
                 and payload_data.get('status') == 'TO_RETURN':
+            return_store = self._shopee_return_cron_store()
+            if not return_store:
+                return False
             identity_key = f'shopee_return_sync:{self.id}'
             if self.env.context.get('shopee_webhook_inbox'):
                 identity_key = f"shopee_return_recon:{self.id}:{payload_data.get('ordersn') or ''}"
-            self.with_company(self.company_id).with_delay(
+            return_store.with_company(self.company_id).with_delay(
                 identity_key=identity_key,
                 description=f'{self.name}: Shopee Return reconcile (TO_RETURN)',
                 channel='root.shopee',

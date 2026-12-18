@@ -199,22 +199,24 @@ class OmniStore(models.Model):
 
     def _omni_create_order_discount_line_vals(self, order, data, lines_vals):
         result = super()._omni_create_order_discount_line_vals(order, data, lines_vals)
-        if self.channel != 'shopee' or not self.shopee_multi_tax or not result:
+        if self.channel != 'shopee' or not result:
             return result
         bases = self._shopee_tax_group_bases(
             (self._shopee_vals_tax_ids(cmd[2]), cmd[2]['price_unit'] * cmd[2].get('product_uom_qty', 1.0))
             for cmd in lines_vals
-        )
-        if not bases:
-            return result
-        discounts = [d for d in data.get('discounts') or [] if float(d.get('amount') or 0.0) > 0]
+        ) if self.shopee_multi_tax else {}
         split = []
-        for disc, vals in zip(discounts, result):
-            if disc.get('taxes') and self.try_get_odoo_tax(disc['taxes']):
-                split.append(vals)  # the channel names the tax of this voucher: keep it as it is
-            else:
-                split.extend(self._shopee_split_discount_vals(order, vals, bases))
-        return split
+        if bases:
+            discounts = [d for d in data.get('discounts') or [] if float(d.get('amount') or 0.0) > 0]
+            for disc, vals in zip(discounts, result):
+                if disc.get('taxes') and self.try_get_odoo_tax(disc['taxes']):
+                    split.append(vals)  # the channel names the tax of this voucher: keep it as it is
+                else:
+                    split.extend(self._shopee_split_discount_vals(order, vals, bases))
+        else:
+            split = result
+        # Mark every Shopee discount line as a voucher so historical returns/P&L survive discount_product_id changes.
+        return [dict(vals, omni_tax_alloc_type='voucher') for vals in split]
 
     # ------------------------------------------------------------------ rounding difference
 

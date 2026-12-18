@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import new_test_user
+from odoo.tools import mute_logger
 
 from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
 from odoo.addons.queue_job.exception import RetryableJobError
@@ -591,6 +592,39 @@ class TestReturnRefundSettled(ShopeePaymentCase):
             with self.subTest(method=queued.method_name):
                 env = Job.load(self.env, queued.uuid).recordset.env
                 self.assertEqual((queued.user_id.id, env.uid, env.su), (operator.id, operator.id, False))
+
+    def test_to_return_webhook_code_3_uses_return_cron_user_and_defers_without_it(self):
+        """F1: TO_RETURN push code 3 must queue _shopee_sync_returns under the return cron user, never uid=1."""
+        operator = new_test_user(
+            self.env, login='sp_code3_return_user',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
+        cron = self.env.ref('omni_shopee_return.ir_cron_shopee_sync_returns')
+        cron.sudo().user_id = operator
+        self.shopee_store.write({'is_active': True, 'shopee_webhook_order_status': True})
+
+        ok = self.shopee_store.sudo()._shopee_dispatch_webhook_event(
+            3, {'ordersn': 'TO-RET-USER-1', 'status': 'TO_RETURN'},
+        )
+        self.assertTrue(ok)
+        queued = self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_return_sync:{self.shopee_store.id}'),
+            ('method_name', '=', '_shopee_sync_returns'),
+        ])
+        self.assertEqual(len(queued), 1)
+        env = Job.load(self.env, queued.uuid).recordset.env
+        self.assertEqual((queued.user_id.id, env.uid, env.su), (operator.id, operator.id, False))
+
+        # With an unsafe superuser on the return cron, dispatch must defer and never enqueue _shopee_sync_returns.
+        cron.sudo().user_id = self.env.ref('base.user_root')
+        with mute_logger('odoo.addons.omni_core.models.omni_store'):
+            deferred = self.shopee_store.with_context(shopee_webhook_inbox=True).sudo()._shopee_dispatch_webhook_event(
+                3, {'ordersn': 'TO-RET-USER-2', 'status': 'TO_RETURN'},
+            )
+        self.assertFalse(deferred)
+        self.assertFalse(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_return_recon:{self.shopee_store.id}:TO-RET-USER-2'),
+        ]))
 
     def test_refund_evidence_job_keeps_enqueue_user_without_sudo(self):
         """F1: an elevated caller must not persist superuser privileges into the accounting job."""
