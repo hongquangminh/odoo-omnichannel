@@ -103,10 +103,11 @@ class OmniStoreWalletCron(models.Model):
             self._shopee_wallet_enqueue(tx, '_shopee_wallet_process', f'{tx_prefix}{tx.id}', 'Shopee wallet')
         if batch:
             self.env.cr.execute(
-                "INSERT INTO ir_config_parameter (key, value, create_uid, write_uid, create_date, write_date) "
+                "INSERT INTO ir_config_parameter "
+                "(key, value, create_uid, write_uid, create_date, write_date) "
                 "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
-                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "
-                "write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
+                "ON CONFLICT (key) DO UPDATE "
+                "SET value = EXCLUDED.value, write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
                 (cursor_key, str(batch[-1].id), self.env.uid, self.env.uid),
             )
         rematch_prefix = f'shopee_wallet_rematch:{self.id}:'
