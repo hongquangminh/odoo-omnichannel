@@ -303,7 +303,7 @@ class OmniStorePayment(models.Model):
             return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_escrow_sync_enabled', '=', True)])
-        for store in stores:
+        for idx, store in enumerate(stores, 1):
             store = store.with_company(store.company_id)
             missing = store._shopee_payment_config_missing()
             if missing:
@@ -317,6 +317,10 @@ class OmniStorePayment(models.Model):
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
+            if self.env.context.get('cron_id') and not self.env['ir.cron']._commit_progress(
+                1, remaining=len(stores) - idx
+            ):
+                break
         return None
 
     def _shopee_escrow_list_window(self, time_from, time_to):
@@ -347,13 +351,32 @@ class OmniStorePayment(models.Model):
         if unknown_count:
             _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
         complete = not unknown_count
+        # sudo: skip re-enqueueing already-posted escrows that have no uncredited return awaiting evidence.
+        posted_escrows = self.env['omni.shopee.escrow'].sudo().search([
+            ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_sn', 'in', order_sns),
+        ]) if order_sns else self.env['omni.shopee.escrow']
+        if posted_escrows:
+            posted_order_ids = [e.order_id.id for e in posted_escrows if e.order_id]
+            uncredited_origin_ids = set(self.env['sale.order'].search([
+                ('omni_is_return', '=', True),
+                ('omni_shopee_return_sn', '!=', False),
+                ('state', '=', 'sale'),
+                ('omni_return_origin_id', 'in', posted_order_ids),
+                ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
+            ]).mapped('omni_return_origin_id').ids) if posted_order_ids else set()
+            skip_posted_sns = {
+                e.order_sn for e in posted_escrows
+                if not e.order_id or e.order_id.id not in uncredited_origin_ids
+            }
+        else:
+            skip_posted_sns = set()
         for item in items:
             order_sn = item.get('order_sn')
             if not order_sn:
                 _logger.warning('Shopee store %s: escrow item skipped, missing order_sn', self.id)
                 complete = False
                 continue
-            if reasons.get(order_sn):
+            if reasons.get(order_sn) or order_sn in skip_posted_sns:
                 continue
             raw_time = item.get('escrow_release_time')
             try:
@@ -608,17 +631,37 @@ class OmniStorePayment(models.Model):
         self._shopee_enqueue_refund_evidence(returns - settled)
 
     def _shopee_enqueue_refund_evidence(self, returns):
-        """Refresh old posted escrows while their accepted returns await refund evidence."""
+        """Refresh old posted escrows at most once per day while their non-CLOSED accepted returns await evidence."""
         self.ensure_one()
         origins = returns.filtered(
-            lambda order: order.state == 'sale' and order.omni_shopee_return_sn).omni_return_origin_id
+            lambda order: (
+                order.state == 'sale'
+                and order.omni_shopee_return_sn
+                and order.omni_shopee_return_status != 'CLOSED'
+            )
+        ).omni_return_origin_id
+        if not origins:
+            return
         # sudo: evidence lookup of posted escrows; Billing may lack escrow read ACL for enqueue.
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
+        if not escrows:
+            return
+        recent_cutoff = fields.Datetime.now() - timedelta(hours=24)
+        keys = [f'shopee_escrow:{self.id}:{escrow.order_sn}' for escrow in escrows]
+        # sudo: check recent completed escrow refresh jobs so we poll at most once per day per order.
+        recently_done_keys = {row['identity_key'] for row in self.env['queue.job'].sudo().search_read([
+            ('identity_key', 'in', keys),
+            ('state', '=', 'done'),
+            ('date_done', '>=', recent_cutoff),
+        ], ['identity_key'])}
         for escrow in escrows:
+            identity_key = f'shopee_escrow:{self.id}:{escrow.order_sn}'
+            if identity_key in recently_done_keys:
+                continue
             # The whole sync may post accounting documents: retain the enqueue user without sudo.
             self.sudo(False).with_company(self.company_id).with_delay(
-                identity_key=f'shopee_escrow:{self.id}:{escrow.order_sn}',
+                identity_key=identity_key,
                 description=f'{self.name}: Shopee refund evidence {escrow.order_sn}',
                 channel='root.shopee',
             )._shopee_sync_escrow(escrow.order_sn)
