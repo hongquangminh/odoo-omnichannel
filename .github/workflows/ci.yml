@@ -13,8 +13,6 @@ permissions:
   packages: read
 
 env:
-  # Immutable image published by run 50239268454 from e45a0acc. Not a floating tag.
-  CI_IMAGE: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
   OMNI_ALL_MODULES: omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
 
 concurrency:
@@ -110,7 +108,9 @@ jobs:
     # ~196 import-error plus ~60 false invalid-name/missing-function-docstring
     # findings on a clean tree instead of the 10.00/10 it reports here.
     container:
-      image: ${{ env.CI_IMAGE }}
+      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # env is not available on container.image, so the digest is written out here.
+      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -186,7 +186,9 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: ${{ env.CI_IMAGE }}
+      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # env is not available on container.image, so the digest is written out here.
+      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -258,7 +260,9 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: ${{ env.CI_IMAGE }}
+      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # env is not available on container.image, so the digest is written out here.
+      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -348,7 +352,9 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: ${{ env.CI_IMAGE }}
+      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # env is not available on container.image, so the digest is written out here.
+      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -485,7 +491,9 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     container:
-      image: ${{ env.CI_IMAGE }}
+      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # env is not available on container.image, so the digest is written out here.
+      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
