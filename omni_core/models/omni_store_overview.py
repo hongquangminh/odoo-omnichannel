@@ -88,44 +88,54 @@ class OmniStore(models.Model):
     def _omni_dashboard_metrics(self, domain, period_format, start_dt, store_ids):
         """Aggregate confirmed orders in SQL/_read_group without loading every order into Python."""
         currency = self.env.company.currency_id
-        sale_order = self.env["sale.order"]
-        daily_rows = sale_order._read_group(
+        daily_rows = self.env["sale.order"]._read_group(
             domain, ["omni_store_id", "currency_id", "date_order:day"], ["amount_total:sum", "__count"],
         )
         if not daily_rows:
             return self._omni_dashboard_empty_metrics()
-        if any(order_currency and order_currency != currency for _, order_currency, _, _, _ in daily_rows):
+        if any(row[1] and row[1] != currency for row in daily_rows):
             return self._omni_dashboard_metrics_foreign(domain, period_format, start_dt, store_ids)
 
-        periods, store_totals, total_orders, total_rev_raw = Counter(), {}, 0, 0.0
-        for store, _order_currency, day_dt, amount_sum, count in daily_rows:
-            amt = amount_sum or 0.0
-            total_orders += count
-            total_rev_raw += amt
-            periods[day_dt.strftime(period_format)] += amt
-            entry = store_totals.setdefault(store, {"orders": 0, "revenue": 0.0})
-            entry["orders"] += count
-            entry["revenue"] += amt
-
-        total_revenue = currency.round(total_rev_raw)
-        query = sale_order._search(domain)
+        summary = self._omni_dashboard_aggregate_daily(daily_rows, period_format, currency)
+        query = self.env["sale.order"]._search(domain)
         overall_median, value_distribution = self._omni_dashboard_sql_distribution(query)
         repeat_rate, customer_breakdown = self._omni_dashboard_sql_customers(query, start_dt, store_ids)
         return {
             "kpis": {
-                "total_revenue": total_revenue,
-                "order_count": total_orders,
-                "avg_order_value": total_revenue / total_orders if total_orders else 0.0,
+                "total_revenue": summary["total_revenue"],
+                "order_count": summary["total_orders"],
+                "avg_order_value": (
+                    summary["total_revenue"] / summary["total_orders"] if summary["total_orders"] else 0.0
+                ),
                 "median_order_value": overall_median,
                 "repeat_purchase_rate": repeat_rate,
             },
-            "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
+            "sales_over_time": summary["sales_over_time"],
             "value_distribution": value_distribution,
             "top_products": self._omni_dashboard_top_products(domain, has_foreign=False),
-            "store_breakdown": self._omni_dashboard_sql_store_breakdown(query, store_totals, currency),
+            "store_breakdown": self._omni_dashboard_sql_store_breakdown(query, summary["store_totals"], currency),
             "customer_breakdown": customer_breakdown,
-            "top_regions": self._omni_dashboard_top_regions(domain, total_orders),
-            "top_customers": self._omni_dashboard_sql_top_customers(query, total_revenue, currency),
+            "top_regions": self._omni_dashboard_top_regions(domain, summary["total_orders"]),
+            "top_customers": self._omni_dashboard_sql_top_customers(query, summary["total_revenue"], currency),
+        }
+
+    @staticmethod
+    def _omni_dashboard_aggregate_daily(daily_rows, period_format, currency):
+        """Roll up daily _read_group tuples into period series, store totals, and headline totals."""
+        periods, store_totals, total_orders, total_rev = Counter(), {}, 0, 0.0
+        for store, _order_currency, day_dt, amount_sum, count in daily_rows:
+            amt = amount_sum or 0.0
+            total_orders += count
+            total_rev += amt
+            periods[day_dt.strftime(period_format)] += amt
+            entry = store_totals.setdefault(store, {"orders": 0, "revenue": 0.0})
+            entry["orders"] += count
+            entry["revenue"] += amt
+        return {
+            "total_orders": total_orders,
+            "total_revenue": currency.round(total_rev),
+            "store_totals": store_totals,
+            "sales_over_time": [{"label": key, "amount": currency.round(periods[key])} for key in sorted(periods)],
         }
 
     @staticmethod
