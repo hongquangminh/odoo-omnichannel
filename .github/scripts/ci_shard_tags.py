@@ -1,4 +1,4 @@
-"""Build disjoint Odoo --test-tags values so two jobs cover every imported test file once."""
+"""Build disjoint Odoo --test-tags values so N jobs cover every imported test file once."""
 import argparse
 import ast
 import json
@@ -34,17 +34,37 @@ def imported_test_files(root, module):
     return files
 
 
-def pack_files(files):
-    """Split files into two bins by size so each job gets about half the source."""
-    ordered = sorted(files, key=lambda path: (-path.stat().st_size, path.as_posix()))
-    bins = {0: [], 1: []}
-    weight = {0: 0, 1: 0}
+def load_weights(path):
+    """Return ``{relative path: seconds}`` from the measured-duration file."""
+    data = json.loads(Path(path).read_text())
+    seconds = data.get('seconds', data)
+    return {key: float(value) for key, value in seconds.items()}
+
+
+def file_weight(root, path, weights):
+    """Seconds from the weight table, else 1s when a table is in use, else file size."""
+    if not weights:
+        return float(path.stat().st_size)
+    relative = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    return float(weights.get(relative, 1.0))
+
+
+def pack_files(files, parts=2, weights=None, root=None):
+    """Put the heaviest remaining file into the lightest bin."""
+    if parts < 2:
+        raise ValueError('parts must be at least 2')
+    ordered = sorted(
+        files,
+        key=lambda path: (-file_weight(root, path, weights), path.as_posix()),
+    )
+    bins = {index: [] for index in range(parts)}
+    totals = {index: 0.0 for index in range(parts)}
     for path in ordered:
-        part = 0 if weight[0] <= weight[1] else 1
+        part = min(totals, key=lambda index: (totals[index], index))
         bins[part].append(path)
-        weight[part] += path.stat().st_size
-    if files and (not bins[0] or not bins[1]):
-        raise ValueError('not enough test files to split across two jobs')
+        totals[part] += file_weight(root, path, weights)
+    if files and any(not bins[index] for index in range(parts)):
+        raise ValueError(f'not enough test files to split across {parts} jobs')
     return bins
 
 
@@ -53,20 +73,23 @@ def odoo_file_tag(root, path):
     return f'/{relative}'
 
 
-def shard_tags(root, modules, part):
-    """Return the --test-tags string for ``part`` (0 excludes part 1, 1 lists its files)."""
+def shard_tags(root, modules, part, parts=2, weights=None):
+    """Return --test-tags for ``part``. Part 0 is the module tags minus every other part."""
+    if part < 0 or part >= parts:
+        raise ValueError(f'part must be in 0..{parts - 1}, got {part}')
     modules = [module for module in modules if module]
     files = []
     for module in modules:
         files.extend(imported_test_files(root, module))
-    bins = pack_files(files)
+    bins = pack_files(files, parts=parts, weights=weights, root=root)
     if part == 0:
+        held = []
+        for index in range(1, parts):
+            held.extend(bins[index])
         terms = [f'/{module}' for module in modules]
-        terms.extend(f'-{odoo_file_tag(root, path)}' for path in sorted(bins[1], key=lambda item: item.as_posix()))
-    elif part == 1:
-        terms = [odoo_file_tag(root, path) for path in sorted(bins[1], key=lambda item: item.as_posix())]
+        terms.extend(f'-{odoo_file_tag(root, path)}' for path in sorted(held, key=lambda item: item.as_posix()))
     else:
-        raise ValueError(f'part must be 0 or 1, got {part}')
+        terms = [odoo_file_tag(root, path) for path in sorted(bins[part], key=lambda item: item.as_posix())]
     for term in terms:
         if not TAG_RE.match(term):
             raise ValueError(f'invalid Odoo test tag {term}')
@@ -83,10 +106,12 @@ def annotate_matrix(matrix):
     return annotated
 
 
-def expand_matrix(matrix):
+def expand_matrix(matrix, parts=2):
+    if parts < 2:
+        raise ValueError('parts must be at least 2')
     expanded = {'include': []}
     for item in matrix['include']:
-        for part in (0, 1):
+        for part in range(parts):
             copied = dict(item)
             copied['part'] = str(part)
             expanded['include'].append(copied)
@@ -100,15 +125,24 @@ def main(argv):
     tags.add_argument('--root', required=True)
     tags.add_argument('--modules', required=True)
     tags.add_argument('--part', type=int, required=True)
+    tags.add_argument('--parts', type=int, default=2)
+    tags.add_argument('--weights', default='')
     sub.add_parser('annotate')
-    sub.add_parser('expand')
+    expand = sub.add_parser('expand')
+    expand.add_argument('--parts', type=int, default=2)
     args = parser.parse_args(argv)
     try:
         if args.command == 'tags':
-            print(shard_tags(args.root, args.modules.split(','), args.part))
+            weights = load_weights(args.weights) if args.weights else None
+            print(shard_tags(
+                args.root, args.modules.split(','), args.part, parts=args.parts, weights=weights,
+            ))
             return 0
         matrix = json.load(sys.stdin)
-        result = annotate_matrix(matrix) if args.command == 'annotate' else expand_matrix(matrix)
+        if args.command == 'annotate':
+            result = annotate_matrix(matrix)
+        else:
+            result = expand_matrix(matrix, parts=args.parts)
         print(json.dumps(result, separators=(',', ':')))
         return 0
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:

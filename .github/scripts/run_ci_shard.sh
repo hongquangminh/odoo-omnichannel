@@ -1,18 +1,24 @@
 #!/bin/bash
-# Run one disjoint half of a module set. Part 0 and part 1 together match the
-# previous single --test-tags /module list; neither half is a coverage sample.
+# Run one disjoint part of a module set. The parts together match the previous
+# single --test-tags /module list; none of them is a coverage sample.
 set -euo pipefail
 
-if [ "$#" -ne 3 ]; then
-  echo "Usage: $0 <part> <modules> <install>" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 5 ]; then
+  echo "Usage: $0 <part> <modules> <install> [parts] [weights]" >&2
   exit 2
 fi
 
 part="$1"
 modules="$2"
 install="$3"
+parts="${4:-2}"
+weights="${5:-}"
 root="${GITHUB_WORKSPACE}/odoo-omnichannel"
-tags="$(python3 "$root/.github/scripts/ci_shard_tags.py" tags --root "$root" --modules "$modules" --part "$part")"
+tag_args=(tags --root "$root" --modules "$modules" --part "$part" --parts "$parts")
+if [ -n "$weights" ]; then
+  tag_args+=(--weights "$root/$weights")
+fi
+tags="$(python3 "$root/.github/scripts/ci_shard_tags.py" "${tag_args[@]}")"
 
 exec odoo \
   --db_host=postgres --db_user=odoo -d "omni_test_${part}" \

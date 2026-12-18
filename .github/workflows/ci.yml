@@ -96,7 +96,7 @@ jobs:
             printf '%s\n' "$matrix"
             echo "EOF_MATRIX"
             echo "shard_matrix<<EOF_MATRIX"
-            python3 .github/scripts/ci_shard_tags.py expand <<<"$matrix"
+            python3 .github/scripts/ci_shard_tags.py expand --parts 3 <<<"$matrix"
             echo "EOF_MATRIX"
           } >> "$GITHUB_OUTPUT"
 
@@ -161,15 +161,11 @@ jobs:
           python3 .github/scripts/test_ci_shard_tags.py
           python3 .github/scripts/test_merge_odoo_logs.py
 
-  standalone-shards:
-    name: Tests (omni_core, standalone, part ${{ matrix.part }})
+  standalone:
+    name: Tests (omni_core, standalone)
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ['0', '1']
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
@@ -217,39 +213,20 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_core omni_core
-
-      - name: Upload Odoo log
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: odoo-log-standalone-${{ matrix.part }}
-          path: /tmp/odoo.log
-          if-no-files-found: error
-          retention-days: 1
-
-  standalone:
-    name: Tests (omni_core, standalone)
-    needs: [changes, standalone-shards]
-    if: always() && needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Download shard logs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: odoo-log-standalone-*
-          path: shard-logs
+        run: |
+          odoo --db_host=postgres --db_user=odoo -d omni_test \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
+            -i omni_core \
+            --test-enable --test-tags /omni_core --without-demo=True --stop-after-init \
+            --workers=0 --logfile=/tmp/odoo.log
 
       - name: Inspect and verify Odoo test log
         if: always()
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/standalone.json
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_core
+        run: |
+          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
+          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_core
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -414,7 +391,7 @@ jobs:
         run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" "${{ matrix.modules }}" "$OMNI_ALL_MODULES"
+        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" "${{ matrix.modules }}" "$OMNI_ALL_MODULES" 3 .github/ci_test_weights.json
 
       - name: Upload Odoo log
         if: always()
@@ -450,7 +427,7 @@ jobs:
         env:
           ODOO_TEST_COUNTS_OUTPUT: /tmp/cross-${{ strategy.job-index }}.json
           CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "${{ matrix.modules }}" "$CROSS_MODULE_GATE"
+        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "${{ matrix.modules }}" "$CROSS_MODULE_GATE" 3
 
       - name: Upload verified test counts
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

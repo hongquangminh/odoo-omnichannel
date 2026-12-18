@@ -94,6 +94,78 @@ class TestShardTags(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn('not enough test files', result.stderr)
 
+    def test_weighted_three_parts_cover_each_file_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_module(root, 'alpha', {
+                'test_a': 1, 'test_b': 1, 'test_c': 1, 'test_d': 1, 'test_e': 1, 'test_f': 1,
+            })
+            weights = root / 'weights.json'
+            weights.write_text(json.dumps({'seconds': {
+                'alpha/tests/test_a.py': 50,
+                'alpha/tests/test_b.py': 40,
+                'alpha/tests/test_c.py': 30,
+                'alpha/tests/test_d.py': 10,
+                'alpha/tests/test_e.py': 5,
+            }}))
+            specs = []
+            for part in (0, 1, 2):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), 'tags', '--root', str(root), '--modules', 'alpha',
+                     '--part', str(part), '--parts', '3', '--weights', str(weights)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                specs.append(result.stdout.strip())
+            named = []
+            for spec in specs[1:]:
+                named.extend(term.rsplit('/', 1)[-1][:-3] for term in spec.split(','))
+            excluded = [
+                term[len('-/alpha/tests/'):-3]
+                for term in specs[0].split(',') if term.startswith('-/')
+            ]
+            self.assertEqual(sorted(excluded), sorted(named))
+            self.assertEqual(set(named), {'test_b', 'test_c', 'test_d', 'test_e', 'test_f'})
+            self.assertNotIn('test_a', named)
+            self.assertIn('/alpha/tests/test_b.py', specs[1])
+            self.assertIn('/alpha/tests/test_e.py', specs[1])
+            self.assertIn('/alpha/tests/test_c.py', specs[2])
+
+    def test_expand_honours_part_count(self):
+        matrix = {'include': [{'group': 'Core', 'key': 'core', 'modules': 'omni_core'}]}
+        expanded = subprocess.run(
+            [sys.executable, str(SCRIPT), 'expand', '--parts', '3'],
+            input=json.dumps(matrix), capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(expanded.returncode, 0, expanded.stderr)
+        parts = [item['part'] for item in json.loads(expanded.stdout)['include']]
+        self.assertEqual(parts, ['0', '1', '2'])
+
+    def test_measured_cross_groups_stay_balanced(self):
+        from ci_shard_tags import file_weight, imported_test_files, load_weights, pack_files
+        weights = load_weights(REPO / '.github' / 'ci_test_weights.json')
+        groups = (
+            ['omni_core', 'omni_mrp', 'omni_shopee_payment', 'omni_shopee_return', 'omni_shopee_return_mrp'],
+            ['omni_shopee_invoice', 'omni_shopee_report', 'omni_shopee_wallet'],
+        )
+        for modules in groups:
+            with self.subTest(modules=modules):
+                files = []
+                for module in modules:
+                    files.extend(imported_test_files(REPO, module))
+                bins = pack_files(files, parts=3, weights=weights, root=REPO)
+                seen = []
+                totals = []
+                for index in range(3):
+                    self.assertTrue(bins[index])
+                    seen.extend(bins[index])
+                    totals.append(sum(file_weight(REPO, path, weights) for path in bins[index]))
+                self.assertEqual(len(seen), len(set(seen)))
+                self.assertEqual(set(seen), set(files))
+                self.assertLessEqual(max(totals), 145)
+                self.assertGreaterEqual(min(totals), 90)
+                self.assertLessEqual(max(totals) - min(totals), 25)
+
 
 if __name__ == '__main__':
     sys.path.insert(0, str(SCRIPT.parent))
