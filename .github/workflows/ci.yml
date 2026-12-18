@@ -10,8 +10,11 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 env:
+  # Immutable image published by run 50239268454 from e45a0acc. Not a floating tag.
+  CI_IMAGE: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
   OMNI_ALL_MODULES: omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
 
 concurrency:
@@ -107,16 +110,12 @@ jobs:
     # ~196 import-error plus ~60 false invalid-name/missing-function-docstring
     # findings on a clean tree instead of the 10.00/10 it reports here.
     container:
-      image: odoo:20.0-20261102
+      image: ${{ env.CI_IMAGE }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
     steps:
-      - name: Install Git
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git
-          # The runner owns the workspace, while lint runs as root in the container.
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -133,9 +132,6 @@ jobs:
           python3 .github/scripts/check_orm_loop_search.py --baseline .garden/baseline.json
           python3 .github/scripts/test_check_sudo_explained.py
           python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json
-
-      - name: Install lint dependencies
-        run: pip3 install --break-system-packages flake8==7.5.0 pylint==4.0.10 pylint-odoo==10.0.12
 
       - name: Run flake8
         run: flake8 .
@@ -190,7 +186,10 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: odoo:20.0-20261102
+      image: ${{ env.CI_IMAGE }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
     services:
       postgres:
@@ -222,21 +221,10 @@ jobs:
           persist-credentials: false
           path: odoo-omnichannel
 
-      - name: Checkout OCA queue
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: OCA/queue
-          ref: 8ef39564c5
-          path: oca-queue
-
-      - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib==3.13.7
-
       - name: Run Odoo tests
         run: |
           odoo --db_host=postgres --db_user=odoo -d omni_test \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
             -i omni_core \
             --test-enable --test-tags /omni_core --without-demo=True --stop-after-init \
             --workers=0 --logfile=/tmp/odoo.log
@@ -270,7 +258,10 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: odoo:20.0-20261102
+      image: ${{ env.CI_IMAGE }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
     services:
       postgres:
@@ -301,17 +292,6 @@ jobs:
         with:
           persist-credentials: false
           path: odoo-omnichannel
-
-      - name: Checkout OCA queue
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: OCA/queue
-          ref: 8ef39564c5
-          path: oca-queue
-
-      - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib==3.13.7
 
       - name: Run Odoo tests
         run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_shopee "$OMNI_ALL_MODULES"
@@ -368,7 +348,10 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      image: odoo:20.0-20261102
+      image: ${{ env.CI_IMAGE }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
     services:
       postgres:
@@ -400,17 +383,6 @@ jobs:
           persist-credentials: false
           path: odoo-omnichannel
 
-      - name: Checkout OCA queue
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: OCA/queue
-          ref: 8ef39564c5
-          path: oca-queue
-
-      - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib==3.13.7
-
       - name: Run Odoo tests
         env:
           SHARD_PART: ${{ matrix.part }}
@@ -426,13 +398,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  cross-module-tests:
-    name: Cross-module tests (${{ matrix.group }})
+  other-modules:
+    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
     needs: [changes, cross-module-shards]
     if: always() && needs.changes.outputs.docs_only != 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -440,48 +409,75 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download shard logs
+      - name: Download core shard logs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: odoo-log-${{ matrix.key }}-*
-          path: shard-logs
+          pattern: odoo-log-core-*
+          path: shard-logs-core
 
-      - name: Inspect and verify Odoo test log
-        if: always()
-        env:
-          ODOO_TEST_COUNTS_OUTPUT: /tmp/cross-${{ strategy.job-index }}.json
-          CROSS_MODULE_GATE: ${{ matrix.cross_module_gate }}
-          SHARD_MODULES: ${{ matrix.modules }}
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log "$SHARD_MODULES" "$CROSS_MODULE_GATE" 3
-
-      - name: Upload verified test counts
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Download finance shard logs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: test-counts-cross-${{ strategy.job-index }}
-          path: /tmp/cross-${{ strategy.job-index }}.json
-          if-no-files-found: error
-          retention-days: 1
+          pattern: odoo-log-finance-*
+          path: shard-logs-finance
 
-  other-modules:
-    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
-    needs: [changes, cross-module-tests]
-    if: always() && needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require both test groups to pass
+      - name: Inspect and verify both cross-module groups
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
-          TEST_RESULT: ${{ needs.cross-module-tests.result }}
+          SHARDS_RESULT: ${{ needs.cross-module-shards.result }}
+          TEST_MATRIX: ${{ needs.changes.outputs.test_matrix }}
         run: |
+          set -euo pipefail
           {
             echo '### Cross-module test groups'
             echo '| Check | Result |'
             echo '| --- | --- |'
             echo "| Documentation detection | $CHANGES_RESULT |"
-            echo "| Combined result of both groups | $TEST_RESULT |"
+            echo "| Cross-module shards | $SHARDS_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
-          test "$CHANGES_RESULT" = success && test "$TEST_RESULT" = success
+          status=0
+          if [ "$CHANGES_RESULT" != success ] || [ "$SHARDS_RESULT" != success ]; then
+            status=1
+          fi
+          python3 - <<'PY' > /tmp/groups.tsv
+          import json, os
+          matrix = json.loads(os.environ["TEST_MATRIX"])
+          for item in matrix["include"]:
+              gate = "true" if item.get("cross_module_gate") == "true" else "false"
+              print(f"{item['key']}\t{item['modules']}\t{gate}")
+          PY
+          index=0
+          while IFS="$(printf '\t')" read -r key modules gate; do
+            export ODOO_TEST_COUNTS_OUTPUT="/tmp/cross-${index}.json"
+            if ! bash .github/scripts/verify_sharded_logs.sh \
+              "shard-logs-${key}" "/tmp/odoo-${key}.log" "$modules" "$gate" 3; then
+              status=1
+            fi
+            index=$((index + 1))
+          done < /tmp/groups.tsv
+          if [ "$index" -ne 2 ]; then
+            echo "Expected 2 cross-module groups, verified ${index}" >&2
+            status=1
+          fi
+          exit "$status"
+
+      - name: Upload verified core-group counts
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-counts-cross-0
+          path: /tmp/cross-0.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload verified finance-group counts
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-counts-cross-1
+          path: /tmp/cross-1.json
+          if-no-files-found: error
+          retention-days: 1
 
   inventory-upgrade:
     name: Upgrade (legacy inventory jobs)
@@ -489,7 +485,10 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     container:
-      image: odoo:20.0-20261102
+      image: ${{ env.CI_IMAGE }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
     services:
       postgres:
@@ -535,21 +534,10 @@ jobs:
           ref: e5886cd5a09724349134e4026f3b88a38f6c77e7
           path: pre-cod
 
-      - name: Checkout OCA queue
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          repository: OCA/queue
-          ref: 8ef39564c5
-          path: oca-queue
-
-      - name: Install test dependencies
-        run: pip3 install --break-system-packages openupgradelib==3.13.7
-
       - name: Install, queue legacy jobs, and upgrade the same database
         run: |
-          old="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/legacy"
-          new="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
+          old="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/legacy"
+          new="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
           db="--db_host=postgres --db_user=odoo -d omni_upgrade"
           odoo $db --addons-path="$old" -i omni_core --without-demo=True --stop-after-init --no-http
           odoo shell $db --addons-path="$old" --no-http < odoo-omnichannel/.github/scripts/seed_inventory_upgrade.py
@@ -558,8 +546,8 @@ jobs:
 
       - name: Upgrade payment and wallet from the version before COD-01 with old data
         run: |
-          old="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/pre-cod"
-          new="/usr/lib/python3/dist-packages/odoo/addons,$GITHUB_WORKSPACE/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
+          old="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/pre-cod"
+          new="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
           db="--db_host=postgres --db_user=odoo -d omni_upgrade_cod"
           mods=omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_shopee_wallet
           odoo $db --addons-path="$old" -i $mods --without-demo=True --stop-after-init --no-http
