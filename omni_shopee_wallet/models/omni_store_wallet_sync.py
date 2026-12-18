@@ -14,7 +14,7 @@ from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFor
 
 from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, BREAK_ALERT_COUNT, OVERLAP_SECONDS, PRE_START_SECONDS
 from ..wallet_normalizer import (
-    WalletFormatError, dedupe_sorted, normalize_wallet_tx, sequence_key, stored_mismatch, walk_chain,
+    WalletFormatError, dedupe_sorted, extract_order_sn, normalize_wallet_tx, sequence_key, stored_mismatch, walk_chain,
 )
 
 _logger = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ class OmniStoreWalletSync(models.Model):
             window_from = max(pre_start_from, _ts(state.last_create_time) - OVERLAP_SECONDS)
         else:
             window_from = max(start_ts, _ts(state.last_create_time) - OVERLAP_SECONDS)
+        previous_watermark = state.last_create_time
         now = int(time.time())
         step = shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * 86400
         max_step = step
@@ -84,12 +85,15 @@ class OmniStoreWalletSync(models.Model):
                 if step > shopee_const.WALLET_LIST_MIN_SLICE_SECONDS:
                     step = max(step // 2, shopee_const.WALLET_LIST_MIN_SLICE_SECONDS)
                     continue
+                self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_stalled(state, slice_from)
                 return False
             except (ShopeeResponseFormatError, WalletFormatError) as ex:
+                self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_format(state, slice_from, ex)
                 return False
             except (ShopeeAPIError, UserError) as ex:
+                self._shopee_wallet_mark_incomplete(state)
                 # Class name and operation only: str(ex) of a Shopee error carries the request id.
                 _logger.warning('Shopee store %s: wallet sync stopped at %s: %s in %s', self.id, slice_from,
                                 type(ex).__name__, getattr(ex, 'operation', LIST_OPERATION))
@@ -98,18 +102,33 @@ class OmniStoreWalletSync(models.Model):
                 return False
             slice_from = slice_to
             step = min(step * 2, max_step)
-        if state.break_count or state.break_tx_ref:
+        if state.sync_incomplete or state.break_count or state.break_tx_ref:
             # sudo: the sync state is read-only for users and the sync holds its lock.
             state.sudo().write({
-                'break_count': 0, 'break_tx_ref': False, 'break_info': False,
+                'sync_incomplete': False, 'break_count': 0, 'break_tx_ref': False, 'break_info': False,
                 'break_stored_mismatch': False, 'break_snapshot': False,
                 'break_unclassified': False, 'break_accepted_note': False,
             })
+            if previous_watermark:
+                # sudo: insert-only technical worklist for this store's balance check.
+                self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                    'store_id': self.id, 'date': self._shopee_local_date(previous_watermark),
+                })
         alerts = self.env['omni.shopee.wallet.alert']
         feedback = self.env._('The wallet sync read up to now.')
         alerts._resolve(state, ALERT_STALLED, feedback)
         alerts._resolve(state, ALERT_FORMAT, feedback)
         return True
+
+    def _shopee_wallet_mark_incomplete(self, state):
+        """Record an incomplete sync and mark its watermark day dirty so balance checks turn pending."""
+        # sudo: the sync state is read-only for users and the sync holds its lock.
+        state.sudo().write({'sync_incomplete': True})
+        if state.last_create_time:
+            # sudo: insert-only technical worklist for this store's balance check.
+            self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                'store_id': self.id, 'date': self._shopee_local_date(state.last_create_time),
+            })
 
     def _shopee_wallet_alert_stalled(self, state, slice_from):
         _logger.warning('Shopee store %s: wallet sync stopped at %s: slice too dense', self.id, slice_from)
@@ -267,8 +286,17 @@ class OmniStoreWalletSync(models.Model):
         """
         stored = {
             record.transaction_id: {
-                'amount': record.amount, 'current_balance': record.current_balance,
+                'amount': record.amount,
+                'current_balance': record.current_balance,
                 'transaction_fee': record.transaction_fee,
+                'transaction_type': record.transaction_type or '',
+                'order_sn': record.order_sn or '',
+                'create_time': _ts(record.create_time) if record.create_time else None,
+                'status': record.status or '',
+                'withdrawal_id': record.withdrawal_id or '',
+                'extracted_order_sn': (
+                    extract_order_sn(record.reason, record.description) if not record.order_sn else ''
+                ),
             }
             for record in self._shopee_wallet_stored(items)
         }
@@ -289,11 +317,16 @@ class OmniStoreWalletSync(models.Model):
             vals['last_create_time'] = _dt(slice_to)
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
-            vals.update(break_unclassified=False, break_accepted_note=False)
+            vals.update(sync_incomplete=True, break_unclassified=False, break_accepted_note=False)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)
         if broken is None:
             return True
+        if state.last_create_time:
+            # sudo: insert-only technical worklist for this store's balance check.
+            self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                'store_id': self.id, 'date': self._shopee_local_date(state.last_create_time),
+            })
         _logger.warning('Shopee store %s: wallet balance chain broken at transaction %s (%s run(s))',
                         self.id, broken['transaction_id'], state.break_count)
         if state.break_count >= BREAK_ALERT_COUNT:

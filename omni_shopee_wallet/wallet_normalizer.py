@@ -126,10 +126,19 @@ def dedupe_sorted(items):
 
 
 def stored_mismatch(saved, item):
-    """Compare monetary values within epsilon. Gap approvals only snapshot the amount and balance."""
-    return (abs(saved['amount'] - item['amount']) > CHAIN_EPSILON
+    """Compare monetary and business identity fields. Gap approvals only snapshot amount and balance."""
+    if (abs(saved['amount'] - item['amount']) > CHAIN_EPSILON
             or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON
-            or ('transaction_fee' in saved and abs(saved['transaction_fee'] - item['transaction_fee']) > CHAIN_EPSILON))
+            or ('transaction_fee' in saved
+                and abs(saved['transaction_fee'] - item['transaction_fee']) > CHAIN_EPSILON)):
+        return True
+    for field in ('transaction_type', 'order_sn', 'create_time', 'status', 'withdrawal_id'):
+        if field in saved and saved[field] != item[field]:
+            return True
+    if 'extracted_order_sn' in saved and not item['order_sn']:
+        if saved['extracted_order_sn'] != extract_order_sn(item.get('reason'), item.get('description')):
+            return True
+    return False
 
 
 def walk_chain(previous_balance, items, accepted_refs=None, stored=None):

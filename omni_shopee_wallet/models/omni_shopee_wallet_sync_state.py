@@ -23,6 +23,7 @@ class OmniShopeeWalletSyncState(models.Model):
     # Stored so accountants, who cannot read stores, still see and search the label; the id tells twins apart.
     store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
     last_create_time = fields.Datetime(string='Synchronized Up To', readonly=True)
+    sync_incomplete = fields.Boolean(readonly=True)
     opening_balance = fields.Float(string='Opening Wallet Balance', readonly=True)
     opening_set = fields.Boolean(string='Opening Balance Set', readonly=True)
     break_count = fields.Integer(string='Consecutive Chain Breaks', readonly=True)
@@ -90,8 +91,8 @@ class OmniShopeeWalletSyncState(models.Model):
         self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
         self.env['omni.shopee.wallet.accepted.gap'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
         self.sudo().write({
-            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'break_count': 0,
-            'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
+            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'sync_incomplete': False,
+            'break_count': 0, 'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
             'break_unclassified': False, 'break_snapshot': False, 'break_accepted_note': False})
         self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))
         return True
