@@ -74,17 +74,18 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         """, [store.id, range_from, date_to])
         data['unprocessed'] = dict(cr.fetchall())
         # An account may be shared by several companies: only this company's lines count.
-        cr.execute(f"""
-            SELECT date, sum({column}) FROM account_move_line
+        col = SQL.identifier(column)
+        cr.execute(SQL("""
+            SELECT date, sum(%s) FROM account_move_line
              WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date >= %s AND date <= %s
              GROUP BY date
-        """, [journal.default_account_id.id, company.id, range_from, date_to])  # noqa: S608
+        """, col, journal.default_account_id.id, company.id, range_from, date_to))
         data['journal'] = dict(cr.fetchall())
         if query_from is None:
-            cr.execute(f"""
-                SELECT coalesce(sum({column}), 0) FROM account_move_line
+            cr.execute(SQL("""
+                SELECT coalesce(sum(%s), 0) FROM account_move_line
                  WHERE account_id = %s AND company_id = %s AND parent_state = 'posted' AND date < %s
-            """, [journal.default_account_id.id, company.id, settings['start_date']])  # noqa: S608
+            """, col, journal.default_account_id.id, company.id, settings['start_date']))
             data['journal_before'] = cr.fetchone()[0]
         else:
             data['journal_before'] = None

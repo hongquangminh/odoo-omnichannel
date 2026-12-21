@@ -46,6 +46,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: no-cr-execute-fstring
+        name: Check no f-string in cr.execute()
+        entry: python3 .github/scripts/check_sql_fstring.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: conventional-commit
         name: Check Conventional Commit title
         entry: python3 .github/scripts/check_commit_msg.py
