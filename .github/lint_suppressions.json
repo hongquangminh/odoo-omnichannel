@@ -215,6 +215,7 @@
     "omni_shopee_return/models/omni_shopee_order_skipped_return.py": {"abstract-method": 1, "missing-class-docstring": 1, "no-member": 1, "protected-access": 1},
     "omni_shopee_return/models/omni_store_overview.py": {"abstract-method": 1, "missing-function-docstring": 1, "no-member": 1},
     "omni_shopee_return/models/omni_store_return.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "import-error": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1, "too-many-branches": 1, "too-many-locals": 1, "too-many-return-statements": 1, "too-many-statements": 1},
+    "omni_shopee_return/models/omni_store_return_pricing.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "import-error": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1, "too-many-branches": 1, "too-many-locals": 1, "too-many-return-statements": 1},
     "omni_shopee_return/models/omni_store_return_webhook.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "import-error": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1, "too-many-return-statements": 1},
     "omni_shopee_return/models/res_company.py": {"abstract-method": 1, "no-member": 1},
     "omni_shopee_return/models/sale_order_line_return.py": {"abstract-method": 1, "no-member": 1, "protected-access": 1},
