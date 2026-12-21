@@ -40,6 +40,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: no-legacy-odoo-gettext
+        name: Check no legacy from odoo import _
+        entry: python3 .github/scripts/check_odoo20_gettext.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: conventional-commit
         name: Check Conventional Commit title
         entry: python3 .github/scripts/check_commit_msg.py

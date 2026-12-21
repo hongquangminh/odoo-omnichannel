@@ -6,7 +6,7 @@
 """Ship cut-off at go-live (spec 9.1)."""
 from datetime import timezone
 
-from odoo import api, fields, models, _
+from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .. import ship_cutoff
@@ -29,7 +29,7 @@ class OmniStore(models.Model):
     def _check_shopee_ship_cutoff_alone(self):
         for rec in self:
             if rec.channel == 'shopee' and rec.shopee_ship_cutoff_datetime and rec.orders_cut_off_datetime:
-                raise ValidationError(_(
+                raise ValidationError(self.env._(
                     'Store "%s": do not set both "Skip Orders Handed to Carrier Before" and the order creation '
                     'date cutoff; the shipping cutoff replaces the creation date cutoff.') % rec.name)
 
@@ -55,7 +55,7 @@ class OmniStore(models.Model):
                 and rec.import_enabled
                 and rec._shopee_before_ship_cutoff()
             ):
-                raise ValidationError(_(
+                raise ValidationError(self.env._(
                     'Store "%(store)s": order import cannot be enabled before the shipping cutoff (%(cutoff)s '
                     'UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
         return records
@@ -70,7 +70,7 @@ class OmniStore(models.Model):
                     and rec.import_enabled
                     and rec._shopee_before_ship_cutoff()
                 ):
-                    raise ValidationError(_(
+                    raise ValidationError(self.env._(
                         'Store "%(store)s": order import cannot be enabled before the shipping cutoff (%(cutoff)s'
                         ' UTC).', store=rec.name, cutoff=rec.shopee_ship_cutoff_datetime))
         return result
@@ -85,7 +85,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         self.sudo(False).check_access('read')
         if self._shopee_before_ship_cutoff():
-            raise UserError(_(
+            raise UserError(self.env._(
                 'Store "%(store)s": the shipping cutoff (%(cutoff)s UTC) has not been reached; no orders will be '
                 'imported.',
                 store=self.name, cutoff=self.shopee_ship_cutoff_datetime))
@@ -93,7 +93,7 @@ class OmniStore(models.Model):
     def _shopee_cutoff_ts(self, cutoff=None):
         cutoff = fields.Datetime.to_datetime(cutoff or self.shopee_ship_cutoff_datetime)
         if not cutoff:
-            raise UserError(_('No shipping cutoff is set for timestamp conversion.'))
+            raise UserError(self.env._('No shipping cutoff is set for timestamp conversion.'))
         return int(cutoff.replace(tzinfo=timezone.utc).timestamp())
 
     @api.private
