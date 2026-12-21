@@ -5,6 +5,7 @@ import psycopg2
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import SQL
 
 from ..const import ALERT_BREAK
 
@@ -53,8 +54,11 @@ class OmniShopeeWalletSyncState(models.Model):
         self.ensure_one()
         try:
             with self.env.cr.savepoint(flush=False):
-                self.env.cr.execute(
-                    f'SELECT id FROM {self._table} WHERE id = %s FOR UPDATE NOWAIT', [self.id])  # noqa: S608
+                self.env.cr.execute(SQL(
+                    'SELECT id FROM %s WHERE id = %s FOR UPDATE NOWAIT',
+                    SQL.identifier(self._table),
+                    self.id,
+                ))
         except psycopg2.errors.LockNotAvailable:  # pylint: disable=no-member
             return False
         self.invalidate_recordset()
