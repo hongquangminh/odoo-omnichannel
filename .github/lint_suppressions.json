@@ -175,6 +175,7 @@
     "omni_shopee_payment/models/account_move.py": {"abstract-method": 1, "no-member": 1, "protected-access": 1},
     "omni_shopee_payment/models/omni_shopee_escrow.py": {"abstract-method": 1, "import-error": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1, "too-many-branches": 1, "too-many-locals": 1, "too-many-return-statements": 1},
     "omni_shopee_payment/models/omni_shopee_escrow_line.py": {"abstract-method": 1, "protected-access": 1},
+    "omni_shopee_payment/models/omni_shopee_escrow_posting.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "protected-access": 1, "too-many-branches": 1, "too-many-locals": 1, "too-many-return-statements": 1},
     "omni_shopee_payment/models/omni_shopee_escrow_settlement.py": {"abstract-method": 1},
     "omni_shopee_payment/models/omni_shopee_escrow_sync_state.py": {"abstract-method": 1},
     "omni_shopee_payment/models/omni_store_overview.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "missing-function-docstring": 1, "no-member": 1},
