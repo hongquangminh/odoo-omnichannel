@@ -214,209 +214,245 @@ class OmniStore(models.Model):
                 _logger.info("Shopee return %s: status %s is not creatable, skipping", return_sn, status)
                 return None
 
-            origin = self.env['sale.order']._omni_from_external(self, ordersn, raise_error=False)
+            origin = self._shopee_resolve_return_origin(return_sn, ordersn, origin_wait)
             if not origin:
-                if self._shopee_hold_return_for_skipped_origin(return_sn, ordersn):
-                    return None
-                order_data = self.adapter.get_order_detail(ordersn)
-                outcome, _record, reason = self._omni_import_order_if_eligible(
-                    ordersn, order_data.get('order_status'), order_detail=order_data)
-                if reason in ('before_cutover', 'unknown_create_time'):
-                    self._shopee_hold_return_for_skipped_origin(return_sn, ordersn)
-                if outcome in ('existing', 'queued'):
-                    self._shopee_wait_for_return_origin(return_sn, ordersn, origin_wait)
-                else:
-                    _logger.info("Shopee return origin import rejected: %s", reason)
-                return None
-
-            if origin.state == 'cancel':
-                _logger.info(
-                    "Shopee return %s: origin order %s is cancelled, skipping return creation", return_sn, origin.name
-                )
                 return None
 
             items = detail.get('item') or detail.get('items') or []
-            matched_lines = {}
-            unmatched = []
-            origin_lines = origin.order_line.filtered(lambda line: not line.display_type)
-
-            for item in items:
-                matching_lines = self._shopee_match_return_item(origin_lines, item)
-                quantity = int(item.get('amount') or 0)
-                if matching_lines and quantity > 0:
-                    # shortcut: allocate same-product units in line order; match item prices for finer refunds.
-                    spread = self._shopee_spread_return_qty(matching_lines, quantity, matched_lines)
-                    for line, qty in spread.items():
-                        matched_lines[line] = matched_lines.get(line, 0) + qty
-                else:
-                    unmatched.append(item)
-
+            matched_lines, unmatched = self._shopee_match_return_items(return_sn, origin, items)
             if not matched_lines:
-                summary = self.env._('Shopee Cancellation/Return Mismatch: %s', return_sn)
-                alert_key = f'shopee_return_mismatch:{return_sn}'
-                existing_activity = self.env['mail.activity'].with_context(active_test=False).search_count([
-                    ('res_model', '=', origin._name),
-                    ('res_id', '=', origin.id),
-                    ('omni_alert_key', '=', alert_key),
-                ])
-                if not existing_activity:
-                    origin.message_post(
-                        body=Markup(self.env._(
-                            '⚠️ <b>WARNING FROM SHOPEE:</b> Received a return request (Code: <code>%s</code>), '
-                            'but none of its items match the order details.'
-                        )) % return_sn,
-                        message_type='notification',
-                        subtype_xmlid='mail.mt_comment',
-                    )
-                    origin.activity_schedule(
-                        'mail.mail_activity_data_todo',
-                        summary=summary,
-                        note=self.env._('Check Shopee return request with unmatched items: %s', return_sn),
-                        user_id=origin.user_id.id or self.env.user.id,
-                        omni_alert_key=alert_key,
-                    )
                 return None
 
-            reason_sudo = self._shopee_get_return_reason(detail)
-            net_prices = self._shopee_return_net_unit_prices(origin)
-            vals = {
-                'omni_is_return': True,
-                'omni_return_origin_id': origin.id,
-                'company_id': origin.company_id.id,
-                'partner_id': origin.partner_id.id,
-                'partner_shipping_id': origin.partner_shipping_id.id,
-                'partner_invoice_id': origin.partner_invoice_id.id,
-                'currency_id': origin.currency_id.id,
-                'pricelist_id': origin.pricelist_id.id,
-                'warehouse_id': origin.warehouse_id.id,
-                'team_id': origin.team_id.id,
-                'user_id': origin.user_id.id,
-                'omni_return_reason_id': reason_sudo.id if reason_sudo else False,
-                'omni_shopee_return_dest_location_id': self.shopee_return_dest_location_id.id or False,
-                'omni_shopee_return_sn': str(return_sn),
-                'omni_shopee_return_solution': solution,
-                'omni_shopee_refund_amount': refund_amount if refund_amount is not None else 0.0,
-                **self._shopee_return_tracking_vals(detail),
-                'omni_store_id': False,
-                'order_line': [
-                    (0, 0, {
-                        'omni_origin_line_id': line.id,
-                        'product_id': line.product_id.id,
-                        'product_uom_id': line.product_uom_id.id,
-                        'product_uom_qty': -qty,
-                        'price_unit': net_prices.get(line, line.price_unit),
-                        'discount': 0.0 if line in net_prices else line.discount,
-                        'tax_ids': [(6, 0, line.tax_ids.ids)],
-                    })
-                    for line, qty in matched_lines.items()
-                ],
-            }
-            try:
-                with self.env.cr.savepoint():
-                    return_so = self.env['sale.order'].create(vals)
-                    return_so._shopee_set_return_status(status)
-            except (IntegrityError, ValidationError) as ex:
-                existing = self.env['sale.order'].search([
-                    ('omni_shopee_return_sn', '=', str(return_sn)),
-                    ('company_id', '=', self.company_id.id),
-                ], limit=1)
-                if existing:
-                    _logger.info("Shopee return %s: concurrent creation detected, recovered via savepoint", return_sn)
-                    return self._shopee_update_return_order(existing, detail, status, solution, refund_amount)
-                if isinstance(ex, IntegrityError):
-                    raise_transient_error(
-                        self.env,
-                        self.env._(
-                            'Shopee return request %s: concurrent order creation detected; will retry in a new '
-                            'transaction.', return_sn,
-                        ),
-                        seconds=10,
-                    )
-                raise
+            return_so, created = self._shopee_create_return_order(return_sn, origin, detail, matched_lines)
+            if not created:
+                return return_so
 
-            text_reason = detail.get('text_reason') or detail.get('reason') or ''
-            tracking_number = (
-                detail.get('tracking_number')
-                or (detail.get('return_shipment') or {}).get('tracking_number')
-                or ''
-            )
-            chatter_body = Markup(self.env._(
-                'Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• Reason: '
-                '%(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected refund: %(amount)s '
-                '%(currency)s'
-            )) % {
-                'sn': return_sn,
-                'reason': text_reason or self.env._('None'),
-                'tracking': tracking_number or self.env._('None'),
-                'amount': refund_amount if refund_amount is not None else 0.0,
-                'currency': return_so.currency_id.name,
-            }
-            return_so.message_post(body=chatter_body)
-            origin.message_post(
-                body=Markup(self.env._(
-                    'Created return order <a href=# data-oe-model=sale.order data-oe-id=%(id)d>%(name)s</a> for '
-                    'the Shopee return request (Code: <code>%(sn)s</code>).'
-                )) % {'id': return_so.id, 'name': return_so.name, 'sn': return_sn}
-            )
-            if status in SHOPEE_RETURN_FINAL_STATUSES:
-                self._shopee_check_refund_amount_mismatch(return_so, refund_amount)
-
-            auto_confirm = False
-            skip_reason = ""
-
-            if self.shopee_auto_confirm_returns:
-                if solution != 'RETURN_AND_REFUND':
-                    skip_reason = self.env._('The REFUND_ONLY solution does not create stock transfers and '
-                                             'requires manual handling.')
-                elif status in SHOPEE_RETURN_FINAL_STATUSES:
-                    skip_reason = self.env._(
-                        'Status %s is a terminal Shopee status; keeping the order in draft.', status,
-                    )
-                elif status not in ('ACCEPTED', 'PROCESSING'):
-                    skip_reason = self.env._('Status %s is not eligible for automatic confirmation.', status)
-                elif unmatched:
-                    skip_reason = self.env._('Some return request items are unmatched.')
-                else:
-                    return_lines = return_so.order_line.filtered(
-                        lambda line: not line.display_type and line.product_id.type != 'service'
-                    )
-                    try:
-                        return_lines._omni_validate_return_quantity_limit()
-                        auto_confirm = True
-                    except ValidationError as e:
-                        skip_reason = self.env._('Return quantity validation failed: %s', str(e))
-            else:
-                skip_reason = self.env._('Automatic return order confirmation is disabled in the integration '
-                                         'settings.')
-
-            if auto_confirm:
-                try:
-                    with self.env.cr.savepoint():
-                        return_so.action_confirm()
-                except Exception as ex:  # pylint: disable=broad-exception-caught
-                    self._omni_reraise_if_transient(ex)
-                    _logger.warning("Shopee return auto-confirm failed; kept in draft (%s).", type(ex).__name__)
-                    error = str(ex) if isinstance(ex, UserError) else type(ex).__name__
-                    return_so._omni_auto_confirm_failed_activity(return_sn, error)
-            else:
-                if unmatched:
-                    note = self.env._('Draft return order needs review (some items are unmatched): %s', skip_reason)
-                else:
-                    note = self.env._('Draft return order needs manual handling: %s', skip_reason)
-
-                return_so.activity_schedule(
-                    'mail.mail_activity_data_todo',
-                    summary=self.env._('Process Shopee Return: %s', return_sn),
-                    note=note,
-                    user_id=return_so.user_id.id or self.env.user.id
-                )
-
+            self._shopee_finalize_return_order(return_so, return_sn, detail, unmatched)
             self._shopee_after_return_sync(return_so)
             return return_so
 
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             raise
+
+    def _shopee_resolve_return_origin(self, return_sn, ordersn, origin_wait):
+        """Return phase lookup: resolve the original order of a Shopee return.
+
+        Returns ``None`` when the return must be skipped or held until the origin order exists."""
+        origin = self.env['sale.order']._omni_from_external(self, ordersn, raise_error=False)
+        if not origin:
+            if self._shopee_hold_return_for_skipped_origin(return_sn, ordersn):
+                return None
+            order_data = self.adapter.get_order_detail(ordersn)
+            outcome, _record, reason = self._omni_import_order_if_eligible(
+                ordersn, order_data.get('order_status'), order_detail=order_data)
+            if reason in ('before_cutover', 'unknown_create_time'):
+                self._shopee_hold_return_for_skipped_origin(return_sn, ordersn)
+            if outcome in ('existing', 'queued'):
+                self._shopee_wait_for_return_origin(return_sn, ordersn, origin_wait)
+            else:
+                _logger.info("Shopee return origin import rejected: %s", reason)
+            return None
+
+        if origin.state == 'cancel':
+            _logger.info(
+                "Shopee return %s: origin order %s is cancelled, skipping return creation", return_sn, origin.name
+            )
+            return None
+        return origin
+
+    def _shopee_match_return_items(self, return_sn, origin, items):
+        """Return phase matching: allocate the requested items on the origin order lines.
+
+        Posts a warning on the origin order when none of the items match; returns
+        ``(matched_lines, unmatched)``."""
+        matched_lines = {}
+        unmatched = []
+        origin_lines = origin.order_line.filtered(lambda line: not line.display_type)
+
+        for item in items:
+            matching_lines = self._shopee_match_return_item(origin_lines, item)
+            quantity = int(item.get('amount') or 0)
+            if matching_lines and quantity > 0:
+                # shortcut: allocate same-product units in line order; match item prices for finer refunds.
+                spread = self._shopee_spread_return_qty(matching_lines, quantity, matched_lines)
+                for line, qty in spread.items():
+                    matched_lines[line] = matched_lines.get(line, 0) + qty
+            else:
+                unmatched.append(item)
+
+        if not matched_lines:
+            summary = self.env._('Shopee Cancellation/Return Mismatch: %s', return_sn)
+            alert_key = f'shopee_return_mismatch:{return_sn}'
+            existing_activity = self.env['mail.activity'].with_context(active_test=False).search_count([
+                ('res_model', '=', origin._name),
+                ('res_id', '=', origin.id),
+                ('omni_alert_key', '=', alert_key),
+            ])
+            if not existing_activity:
+                origin.message_post(
+                    body=Markup(self.env._(
+                        '⚠️ <b>WARNING FROM SHOPEE:</b> Received a return request (Code: <code>%s</code>), '
+                        'but none of its items match the order details.'
+                    )) % return_sn,
+                    message_type='notification',
+                    subtype_xmlid='mail.mt_comment',
+                )
+                origin.activity_schedule(
+                    'mail.mail_activity_data_todo',
+                    summary=summary,
+                    note=self.env._('Check Shopee return request with unmatched items: %s', return_sn),
+                    user_id=origin.user_id.id or self.env.user.id,
+                    omni_alert_key=alert_key,
+                )
+        return matched_lines, unmatched
+
+    def _shopee_create_return_order(self, return_sn, origin, detail, matched_lines):
+        """Return phase creation: build and create the return order from the matched lines.
+
+        Returns ``(return_so, created)``; ``created`` is ``False`` when a concurrently created return order was
+        recovered and updated instead."""
+        status = detail.get('status')
+        solution = self._shopee_normalize_return_solution(detail.get('return_solution'))
+        refund_amount = self._shopee_normalize_refund_amount(detail.get('refund_amount'))
+        reason_sudo = self._shopee_get_return_reason(detail)
+        net_prices = self._shopee_return_net_unit_prices(origin)
+        vals = {
+            'omni_is_return': True,
+            'omni_return_origin_id': origin.id,
+            'company_id': origin.company_id.id,
+            'partner_id': origin.partner_id.id,
+            'partner_shipping_id': origin.partner_shipping_id.id,
+            'partner_invoice_id': origin.partner_invoice_id.id,
+            'currency_id': origin.currency_id.id,
+            'pricelist_id': origin.pricelist_id.id,
+            'warehouse_id': origin.warehouse_id.id,
+            'team_id': origin.team_id.id,
+            'user_id': origin.user_id.id,
+            'omni_return_reason_id': reason_sudo.id if reason_sudo else False,
+            'omni_shopee_return_dest_location_id': self.shopee_return_dest_location_id.id or False,
+            'omni_shopee_return_sn': str(return_sn),
+            'omni_shopee_return_solution': solution,
+            'omni_shopee_refund_amount': refund_amount if refund_amount is not None else 0.0,
+            **self._shopee_return_tracking_vals(detail),
+            'omni_store_id': False,
+            'order_line': [
+                (0, 0, {
+                    'omni_origin_line_id': line.id,
+                    'product_id': line.product_id.id,
+                    'product_uom_id': line.product_uom_id.id,
+                    'product_uom_qty': -qty,
+                    'price_unit': net_prices.get(line, line.price_unit),
+                    'discount': 0.0 if line in net_prices else line.discount,
+                    'tax_ids': [(6, 0, line.tax_ids.ids)],
+                })
+                for line, qty in matched_lines.items()
+            ],
+        }
+        try:
+            with self.env.cr.savepoint():
+                return_so = self.env['sale.order'].create(vals)
+                return_so._shopee_set_return_status(status)
+        except (IntegrityError, ValidationError) as ex:
+            existing = self.env['sale.order'].search([
+                ('omni_shopee_return_sn', '=', str(return_sn)),
+                ('company_id', '=', self.company_id.id),
+            ], limit=1)
+            if existing:
+                _logger.info("Shopee return %s: concurrent creation detected, recovered via savepoint", return_sn)
+                return self._shopee_update_return_order(existing, detail, status, solution, refund_amount), False
+            if isinstance(ex, IntegrityError):
+                raise_transient_error(
+                    self.env,
+                    self.env._(
+                        'Shopee return request %s: concurrent order creation detected; will retry in a new '
+                        'transaction.', return_sn,
+                    ),
+                    seconds=10,
+                )
+            raise
+
+        text_reason = detail.get('text_reason') or detail.get('reason') or ''
+        tracking_number = (
+            detail.get('tracking_number')
+            or (detail.get('return_shipment') or {}).get('tracking_number')
+            or ''
+        )
+        chatter_body = Markup(self.env._(
+            'Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• Reason: '
+            '%(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected refund: %(amount)s '
+            '%(currency)s'
+        )) % {
+            'sn': return_sn,
+            'reason': text_reason or self.env._('None'),
+            'tracking': tracking_number or self.env._('None'),
+            'amount': refund_amount if refund_amount is not None else 0.0,
+            'currency': return_so.currency_id.name,
+        }
+        return_so.message_post(body=chatter_body)
+        origin.message_post(
+            body=Markup(self.env._(
+                'Created return order <a href=# data-oe-model=sale.order data-oe-id=%(id)d>%(name)s</a> for '
+                'the Shopee return request (Code: <code>%(sn)s</code>).'
+            )) % {'id': return_so.id, 'name': return_so.name, 'sn': return_sn}
+        )
+        if status in SHOPEE_RETURN_FINAL_STATUSES:
+            self._shopee_check_refund_amount_mismatch(return_so, refund_amount)
+        return return_so, True
+
+    def _shopee_finalize_return_order(self, return_so, return_sn, detail, unmatched):
+        """Return phase finalization: auto-confirm when eligible, otherwise schedule the manual handling activity."""
+        status = detail.get('status')
+        solution = self._shopee_normalize_return_solution(detail.get('return_solution'))
+        auto_confirm = False
+        skip_reason = ""
+
+        if self.shopee_auto_confirm_returns:
+            if solution != 'RETURN_AND_REFUND':
+                skip_reason = self.env._('The REFUND_ONLY solution does not create stock transfers and '
+                                         'requires manual handling.')
+            elif status in SHOPEE_RETURN_FINAL_STATUSES:
+                skip_reason = self.env._(
+                    'Status %s is a terminal Shopee status; keeping the order in draft.', status,
+                )
+            elif status not in ('ACCEPTED', 'PROCESSING'):
+                skip_reason = self.env._('Status %s is not eligible for automatic confirmation.', status)
+            elif unmatched:
+                skip_reason = self.env._('Some return request items are unmatched.')
+            else:
+                return_lines = return_so.order_line.filtered(
+                    lambda line: not line.display_type and line.product_id.type != 'service'
+                )
+                try:
+                    return_lines._omni_validate_return_quantity_limit()
+                    auto_confirm = True
+                except ValidationError as e:
+                    skip_reason = self.env._('Return quantity validation failed: %s', str(e))
+        else:
+            skip_reason = self.env._('Automatic return order confirmation is disabled in the integration '
+                                     'settings.')
+
+        if auto_confirm:
+            try:
+                with self.env.cr.savepoint():
+                    return_so.action_confirm()
+            except Exception as ex:  # pylint: disable=broad-exception-caught
+                self._omni_reraise_if_transient(ex)
+                _logger.warning("Shopee return auto-confirm failed; kept in draft (%s).", type(ex).__name__)
+                error = str(ex) if isinstance(ex, UserError) else type(ex).__name__
+                return_so._omni_auto_confirm_failed_activity(return_sn, error)
+        else:
+            if unmatched:
+                note = self.env._('Draft return order needs review (some items are unmatched): %s', skip_reason)
+            else:
+                note = self.env._('Draft return order needs manual handling: %s', skip_reason)
+
+            return_so.activity_schedule(
+                'mail.mail_activity_data_todo',
+                summary=self.env._('Process Shopee Return: %s', return_sn),
+                note=note,
+                user_id=return_so.user_id.id or self.env.user.id
+            )
 
     @api.model
     def _cron_shopee_sync_returns(self, hours_back=168):
