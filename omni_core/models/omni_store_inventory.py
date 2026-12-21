@@ -353,23 +353,34 @@ class OmniStore(models.Model):
         self.check_access('write')
         adapter = self._omni_get_adapter()
         locations_data = adapter.get_locations()
-        created_locations = self.env["omni.store.location"]
-        for item in locations_data or []:
-            loc_id = str(item.get("id") or item.get("external_location_id") or "")
+        location_model = self.env["omni.store.location"]
+        items = [
+            (str(item.get("id") or item.get("external_location_id") or ""), item)
+            for item in (locations_data or [])
+        ]
+        loc_ids = [loc_id for loc_id, _ in items if loc_id]
+        existing_by_ext = {}
+        if loc_ids:
+            for loc in location_model.search([
+                ("store_id", "=", self.id),
+                ("external_location_id", "in", loc_ids),
+            ]):
+                existing_by_ext.setdefault(loc.external_location_id, loc)
+        created_locations = location_model
+        for loc_id, item in items:
             if not loc_id:
                 continue
             loc_name = str(item.get("name") or loc_id)
-            existing = self.env["omni.store.location"].search([
-                ("store_id", "=", self.id),
-                ("external_location_id", "=", loc_id),
-            ], limit=1)
+            existing = existing_by_ext.get(loc_id)
             if existing:
                 existing.write({"name": loc_name})
                 created_locations |= existing
             else:
-                created_locations |= self.env["omni.store.location"].create({
+                new_loc = location_model.create({
                     "store_id": self.id,
                     "external_location_id": loc_id,
                     "name": loc_name,
                 })
+                existing_by_ext[loc_id] = new_loc
+                created_locations |= new_loc
         return created_locations

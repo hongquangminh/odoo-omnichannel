@@ -13,10 +13,12 @@ class ResCompany(models.Model):
     def _omni_ensure_return_sequences(self):
         sequences = self.env["ir.sequence"]
         # Installation initializes every existing company; normal company creation passes only its new records.
-        for company in self or self.search([]):  # pylint: disable=no-search-all
-            if not sequences.search_count([
-                ("code", "=", "omni.sale.return"), ("company_id", "=", company.id),
-            ]):
+        companies = self or self.search([])  # pylint: disable=no-search-all
+        existing_company_ids = set(sequences.search([
+            ("code", "=", "omni.sale.return"), ("company_id", "in", companies.ids),
+        ]).mapped("company_id").ids)
+        for company in companies:
+            if company.id not in existing_company_ids:
                 sequences.create({
                     "name": "Return Orders", "code": "omni.sale.return", "prefix": "RT/%(year)s/",
                     "padding": 5, "company_id": company.id,

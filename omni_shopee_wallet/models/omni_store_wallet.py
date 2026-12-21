@@ -265,9 +265,11 @@ class OmniStoreWallet(models.Model):
             new_start = fields.Date.to_date(vals['shopee_wallet_start_date'])
             # Omnichannel managers may lack access to the sync state: read only whether the opening is set.
             states = self.env['omni.shopee.wallet.sync.state'].sudo()
+            opened_store_ids = set(states.search([
+                ('store_id', 'in', self.ids), ('opening_set', '=', True),
+            ]).mapped('store_id').ids)
             for store in self:
-                state = states.search([('store_id', '=', store.id)], limit=1)
-                if state.opening_set and new_start != store.shopee_wallet_start_date:
+                if store.id in opened_store_ids and new_start != store.shopee_wallet_start_date:
                     raise UserError(self.env._(
                         'The wallet opening balance has been set from %s: reset the opening balance before '
                         'changing the start date.', store.shopee_wallet_start_date))

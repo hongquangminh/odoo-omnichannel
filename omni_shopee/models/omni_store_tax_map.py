@@ -56,12 +56,18 @@ class OmniStoreShopeeTaxMap(models.Model):
         for rec in self:
             if rec.date_from and rec.date_to and rec.date_from > rec.date_to:
                 raise ValidationError(self.env._('Valid From must not be later than Valid To.'))
-            others = self.search([
-                ('store_id', '=', rec.store_id.id),
-                ('categ_id', '=', rec.categ_id.id),
-                ('id', '!=', rec.id),
-            ])
-            if any(rec._overlaps(other) for other in others):
+        if not self:
+            return
+        candidates = self.search([
+            ('store_id', 'in', self.store_id.ids),
+            ('categ_id', 'in', self.categ_id.ids),
+        ])
+        by_key = {}
+        for other in candidates:
+            by_key.setdefault((other.store_id.id, other.categ_id.id), []).append(other)
+        for rec in self:
+            others = by_key.get((rec.store_id.id, rec.categ_id.id), ())
+            if any(other.id != rec.id and rec._overlaps(other) for other in others):
                 raise ValidationError(self.env._(
                     'Category %(categ)s already has a VAT map whose dates overlap this one.',
                     categ=rec.categ_id.display_name,
