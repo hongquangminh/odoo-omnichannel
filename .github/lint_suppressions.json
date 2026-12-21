@@ -67,6 +67,7 @@
     "omni_shopee/models/omni_store_shop_auth.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "import-error": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1},
     "omni_shopee/models/omni_store_tax.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "protected-access": 1},
     "omni_shopee/models/omni_store_tax_map.py": {"abstract-method": 1, "protected-access": 1},
+    "omni_shopee/models/omni_store_webhook.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "no-name-in-module": 1, "protected-access": 1, "too-many-return-statements": 1},
     "omni_shopee/models/sale_order.py": {"abstract-method": 1, "no-member": 1, "protected-access": 1},
     "omni_shopee/models/stock_picking.py": {"abstract-method": 1, "no-member": 1, "protected-access": 1},
     "omni_shopee/order_parser.py": {"missing-function-docstring": 1, "too-many-locals": 1},
