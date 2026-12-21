@@ -195,20 +195,37 @@ class OmniStore(models.Model):
         if not company:
             return created_codes
 
+        missing = [
+            (field, code) for field, code in _DEFAULT_PRODUCT_CODES.items()
+            if not vals.get(field, defaults.get(field))
+        ]
+        if not missing:
+            return created_codes
+
         stores = self.sudo().with_company(company)
         products = self.env["product.product"].sudo().with_company(company).with_context(active_test=True)
         tax = company.sudo().with_company(company).account_sale_tax_id
-        for field, code in _DEFAULT_PRODUCT_CODES.items():
-            if vals.get(field, defaults.get(field)):
-                continue
-            source = stores.search([
-                ("company_id", "=", company.id),
-                ("state", "=", "active"),
-                (field, "any", [("active", "=", True), ("company_id", "in", [company.id, False])]),
-            ], order="id", limit=1)
-            product = source[field]
+        active_stores = stores.search([
+            ("company_id", "=", company.id),
+            ("state", "=", "active"),
+        ], order="id")
+        products_by_code = {}
+        for prod in products.search([
+            ("company_id", "=", company.id),
+            ("default_code", "in", [code for _, code in missing]),
+        ]):
+            products_by_code.setdefault(prod.default_code, prod)
+        valid_companies = {company.id, False}
+        for field, code in missing:
+            product = next(
+                (
+                    s[field] for s in active_stores
+                    if s[field] and s[field].active and s[field].company_id.id in valid_companies
+                ),
+                products.browse(),
+            )
             if not product:
-                product = products.search([("company_id", "=", company.id), ("default_code", "=", code)], limit=1)
+                product = products_by_code.get(code) or products.browse()
             if not product:
                 try:
                     with self.env.cr.savepoint():
