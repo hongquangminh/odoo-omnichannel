@@ -134,7 +134,6 @@ class OmniStore(models.Model):
         """
         if 'shopee.shop' not in self.env:
             return
-        candidates = []
         for store in self:
             if store.channel != 'shopee' or store.state != 'active' or not store.shopee_shop_id:
                 continue
@@ -144,16 +143,10 @@ class OmniStore(models.Model):
                 # The standard connector uses an Integer identifier, so a
                 # non-numeric value cannot refer to one of its shops.
                 continue
-            candidates.append((store, shop_identifier))
-        if not candidates:
-            return
-        # sudo: see docstring — company rules / missing Enterprise ACLs must not hide a conflict.
-        active_shop_ids = set(self.env['shopee.shop'].sudo().search([
-            ('shop_identifier', 'in', [shop_id for _, shop_id in candidates]),
-            ('active', '=', True),
-        ]).mapped('shop_identifier'))
-        for store, shop_identifier in candidates:
-            if shop_identifier in active_shop_ids:
+            # sudo: see docstring — company rules / missing Enterprise ACLs must not hide a conflict.
+            if self.env['shopee.shop'].sudo().search_count([
+                ('shop_identifier', '=', shop_identifier), ('active', '=', True),
+            ], limit=1):
                 raise UserError(self.env._(
                     'Cannot activate Shopee synchronization: shop %(shop_id)s is already synchronized '
                     'by sale_shopee. Archive the shop in sale_shopee before activating omni_shopee.',

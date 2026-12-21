@@ -202,25 +202,23 @@ class OmniStore(models.Model):
         if not missing:
             return created_codes
 
-        stores = self.sudo().with_company(company)
         products = self.env["product.product"].sudo().with_company(company).with_context(active_test=True)
         tax = company.sudo().with_company(company).account_sale_tax_id
-        active_stores = stores.search([
+        active_stores = self.sudo().with_company(company).search([
             ("company_id", "=", company.id),
             ("state", "=", "active"),
         ], order="id")
-        products_by_code = {}
-        for prod in products.search([
-            ("company_id", "=", company.id),
-            ("default_code", "in", [code for _, code in missing]),
-        ]):
-            products_by_code.setdefault(prod.default_code, prod)
-        valid_companies = {company.id, False}
+        products_by_code = {
+            prod.default_code: prod for prod in products.search([
+                ("company_id", "=", company.id),
+                ("default_code", "in", [code for _, code in missing]),
+            ])
+        }
         for field, code in missing:
             product = next(
                 (
                     s[field] for s in active_stores
-                    if s[field] and s[field].active and s[field].company_id.id in valid_companies
+                    if s[field] and s[field].active and s[field].company_id.id in (company.id, False)
                 ),
                 products.browse(),
             )
