@@ -162,10 +162,12 @@ class OmniStore(models.Model):
     @api.depends('channel_account_id.name')
     def _compute_channel_account_display_name(self):
         for store in self:
+            # sudo: non-manager store users lack read access to omni.channel.account; expose only its name.
             store.channel_account_display_name = store.sudo().channel_account_id.name or ''
 
     @api.constrains('channel_account_id', 'channel', 'company_id')
     def _check_channel_account(self):
+        # sudo: read channel_account_id across ACLs to enforce channel/company consistency.
         for store in self.sudo():
             account = store.channel_account_id
             if account and (account.channel != store.channel or account.company_id != store.company_id):
@@ -202,8 +204,11 @@ class OmniStore(models.Model):
         if not missing:
             return created_codes
 
+        # sudo: provision company-scoped default service products/taxes even if store manager lacks product/tax ACLs.
         products = self.env["product.product"].sudo().with_company(company).with_context(active_test=True)
+        # sudo: read company's default sale tax scoped via with_company(company).
         tax = company.sudo().with_company(company).account_sale_tax_id
+        # sudo: inspect active stores in the same company to reuse existing default products.
         active_stores = self.sudo().with_company(company).search([
             ("company_id", "=", company.id),
             ("state", "=", "active"),
@@ -252,6 +257,7 @@ class OmniStore(models.Model):
 
     def _omni_alert_default_products(self, codes):
         self.ensure_one()
+        # sudo: read company's default sale tax for the onboarding alert note, scoped to self.company_id.
         tax = self.company_id.sudo().with_company(self.company_id).account_sale_tax_id
         if tax:
             note = self.env._(
@@ -348,6 +354,7 @@ class OmniStore(models.Model):
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
+                # sudo: background sync/store setup may lack mail.activity write access on omni.store.
                 act = self.sudo().activity_schedule(
                     act_type_xmlid="mail.mail_activity_data_warning",
                     summary=summary,
@@ -403,6 +410,7 @@ class OmniStore(models.Model):
             raise AccessError(
                 self.env._("Cannot modify non-checkpoint field(s): %s", ", ".join(sorted(disallowed)))
             )
+        # sudo: technical write limited to allowlisted checkpoint fields after caller validation.
         return self.sudo().write(vals)
 
     @api.model
@@ -411,6 +419,7 @@ class OmniStore(models.Model):
         """Allow the built-in sync user and the configured Shopee service account."""
         if self.env.uid == self.env.ref("omni_core.user_omni_sync").id:
             return True
+        # sudo: read system parameter omni_core.shopee_sync_user_id (admin-only ir.config_parameter).
         shopee_uid = self.env["ir.config_parameter"].sudo().get_int("omni_core.shopee_sync_user_id")
         return shopee_uid == self.env.uid
 
@@ -516,6 +525,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         if model != "product.product" or not reference or not str(reference).strip():
             return
+        # sudo: check all mappings on this store regardless of record rules to prevent duplicate SKU binding.
         if self.env["omni.external.mapping"].sudo().search_count([
             ("store_id", "=", self.id),
             ("res_model", "=", model),

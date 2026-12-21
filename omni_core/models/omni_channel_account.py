@@ -68,6 +68,7 @@ class OmniChannelAccount(models.Model):
 
     @api.constrains('channel', 'company_id')
     def _check_linked_stores(self):
+        # sudo: validate all linked stores across company rules so channel/company mismatches cannot hide.
         self.sudo().store_ids._check_channel_account()
 
     def _get_partner_key(self):
@@ -92,6 +93,7 @@ class OmniChannelAccount(models.Model):
 
     def write(self, vals):
         self.check_access('write')
+        # sudo: inspect all linked active stores regardless of record rules before allowing archival.
         if 'active' in vals and not vals['active'] and self.sudo().store_ids.filtered_domain([
             ('state', '=', 'active'),
         ]):

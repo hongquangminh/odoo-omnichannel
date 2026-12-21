@@ -78,6 +78,7 @@ class OmniStore(models.Model):
                 if not store.inventory_cron_id:
                     store._omni_create_inventory_cron(active=bool(inventory_export_enabled))
                 else:
+                    # sudo: ir.cron is admin-only; toggle the store's owned inventory cron after store write access.
                     store.inventory_cron_id.sudo().write({"active": bool(inventory_export_enabled)})
             if inventory_export_enabled:
                 # Re-enabling export only schedules a full sync; the dispatcher does the sending.
@@ -85,12 +86,14 @@ class OmniStore(models.Model):
         if "name" in vals:
             for store in self:
                 if store.inventory_cron_id:
+                    # sudo: ir.cron is admin-only; keep the store's owned cron name in sync.
                     store.inventory_cron_id.sudo().write({
                         "name": store._omni_get_inventory_cron_name()
                     })
         return res
 
     def unlink(self):
+        # sudo: ir.cron is admin-only; remove the store's owned inventory cron on store deletion.
         crons = self.mapped("inventory_cron_id").sudo()
         res = super().unlink()
         crons.unlink()
@@ -108,6 +111,7 @@ class OmniStore(models.Model):
 
     def _omni_create_inventory_cron(self, active=False):
         self.ensure_one()
+        # sudo: ir.cron is admin-only; create the store's owned inventory export cron.
         cron = self.env["ir.cron"].sudo().create({
             "name": self._omni_get_inventory_cron_name(),
             "model_id": self.env["ir.model"]._get_id("omni.store"),
