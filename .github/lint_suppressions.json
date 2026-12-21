@@ -12,6 +12,7 @@
     "omni_core/models/omni_order_state.py": {"abstract-method": 1, "duplicate-code": 1},
     "omni_core/models/omni_store.py": {"abstract-method": 1, "no-member": 1, "protected-access": 1},
     "omni_core/models/omni_store_inventory.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "protected-access": 1, "too-many-locals": 1},
+    "omni_core/models/omni_store_inventory_dispatch.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "protected-access": 1, "too-many-locals": 1},
     "omni_core/models/omni_store_location.py": {"abstract-method": 1, "duplicate-code": 1},
     "omni_core/models/omni_store_order.py": {"abstract-method": 1, "consider-merging-classes-inherited": 1, "no-member": 1, "protected-access": 1, "too-many-branches": 1, "too-many-locals": 1, "too-many-statements": 1},
     "omni_core/models/omni_store_overview.py": {"abstract-method": 1, "protected-access": 1},
@@ -287,7 +288,7 @@
   },
   "broad_exception_caught": {
     "omni_core/models/omni_inventory_change.py": 1,
-    "omni_core/models/omni_store_inventory.py": 1,
+    "omni_core/models/omni_store_inventory_dispatch.py": 1,
     "omni_core/models/sale_order_state.py": 2,
     "omni_core/tests/common.py": 1,
     "omni_core/tests/test_input_record.py": 2,
