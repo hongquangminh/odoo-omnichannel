@@ -51,25 +51,49 @@ class OmniStore(models.Model):
         attr_model = self.env['product.attribute']
         val_model = self.env['product.attribute.value']
 
+        # Pass 1: resolve mapped attributes and batch-lookup unmapped ones by name.
+        parsed_tiers = []
+        unmapped_attr_names = []
         for tier in tier_variations:
             tier_name = (tier.get('name') or '').strip()
             if not tier_name:
                 continue
             attr_code = build_attribute_code(tier_name)
             attribute = attr_model._omni_from_external(self, attr_code)
+            parsed_tiers.append((tier_name, attr_code, attribute, tier.get('options') or []))
             if not attribute:
-                attribute = attr_model.search([
-                    ('name', '=ilike', escape_like_value(tier_name)),
-                    ('create_variant', '!=', 'no_variant'),
-                ], limit=1)
+                unmapped_attr_names.append(tier_name)
+
+        attrs_by_name = {}
+        if unmapped_attr_names:
+            unique_attr_names = list(dict.fromkeys(unmapped_attr_names))
+            name_domain = ['|'] * (len(unique_attr_names) - 1) + [
+                ('name', '=ilike', escape_like_value(name)) for name in unique_attr_names
+            ]
+            for attr in attr_model.search([('create_variant', '!=', 'no_variant'), *name_domain]):
+                attrs_by_name.setdefault((attr.name or '').casefold(), attr)
+
+        resolved_tiers = []
+        mapped_attr_codes = set()
+        for tier_name, attr_code, attribute, options in parsed_tiers:
+            if not attribute:
+                key = tier_name.casefold()
+                attribute = attrs_by_name.get(key)
                 if not attribute:
                     attribute = self._shopee_catalog_env()['product.attribute'].create({
                         'name': tier_name,
                         'create_variant': 'always',
                     })
-                attribute._omni_create_mapping(self, attr_code, name=tier_name)
+                    attrs_by_name[key] = attribute
+                if attr_code not in mapped_attr_codes:
+                    attribute._omni_create_mapping(self, attr_code, name=tier_name)
+                    mapped_attr_codes.add(attr_code)
+            resolved_tiers.append((tier_name, attribute, options))
 
-            options = tier.get('options') or []
+        # Pass 2: resolve mapped attribute values and batch-lookup unmapped ones.
+        unmapped_opts = []
+        seen_val_codes = set()
+        for tier_name, attribute, options in resolved_tiers:
             for option in options:
                 opt_name = (
                     option.get('option') if isinstance(option, dict) else option or ''
@@ -77,19 +101,31 @@ class OmniStore(models.Model):
                 if not opt_name:
                     continue
                 val_code = build_attribute_value_code(tier_name, opt_name)
-                val = val_model._omni_from_external(self, val_code)
-                if val:
+                if val_code in seen_val_codes or val_model._omni_from_external(self, val_code):
                     continue
-                val = val_model.search([
-                    ('attribute_id', '=', attribute.id),
-                    ('name', '=ilike', escape_like_value(opt_name)),
-                ], limit=1)
-                if not val:
-                    val = self._shopee_catalog_env()['product.attribute.value'].create({
-                        'attribute_id': attribute.id,
-                        'name': opt_name,
-                    })
-                val._omni_create_mapping(self, val_code, name=opt_name)
+                seen_val_codes.add(val_code)
+                unmapped_opts.append((attribute, opt_name, val_code))
+
+        vals_by_key = {}
+        if unmapped_opts:
+            attr_ids = list({attr.id for attr, _, _ in unmapped_opts})
+            opt_names = list(dict.fromkeys(opt_name for _, opt_name, _ in unmapped_opts))
+            val_domain = ['|'] * (len(opt_names) - 1) + [
+                ('name', '=ilike', escape_like_value(name)) for name in opt_names
+            ]
+            for val in val_model.search([('attribute_id', 'in', attr_ids), *val_domain]):
+                vals_by_key.setdefault((val.attribute_id.id, (val.name or '').casefold()), val)
+
+        for attribute, opt_name, val_code in unmapped_opts:
+            key = (attribute.id, opt_name.casefold())
+            val = vals_by_key.get(key)
+            if not val:
+                val = self._shopee_catalog_env()['product.attribute.value'].create({
+                    'attribute_id': attribute.id,
+                    'name': opt_name,
+                })
+                vals_by_key[key] = val
+            val._omni_create_mapping(self, val_code, name=opt_name)
 
     def _shopee_can_extend_attributes(self, template):
         """Protect active variants mapped by any store from Odoo variant regeneration."""
@@ -424,6 +460,21 @@ class OmniStore(models.Model):
                 )
         return tmpl_mapping, item_ext_variants
 
+    def _shopee_existing_target_mappings(self, template_code, target_code):
+        """Return existing (template, variant) mappings when target_code is already mapped."""
+        if not target_code or not self.env['product.product']._omni_from_external(self, target_code):
+            return None
+        mappings = self.env['omni.external.mapping'].search([
+            ('store_id', '=', self.id),
+            ('code', 'in', [template_code, target_code]),
+        ])
+        tmpl_mapping = mappings.filtered(
+            lambda m: m.res_model == 'product.template' and m.code == template_code
+        )[:1]
+        if not tmpl_mapping:
+            return None
+        return tmpl_mapping, mappings.filtered(lambda m: m.code == target_code)
+
     def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
@@ -446,21 +497,11 @@ class OmniStore(models.Model):
             self._shopee_lock_product_creation(template_code)
 
             # If target_code is given and already mapped by another concurrent transaction, return early
-            if target_code:
-                p = self.env['product.product']._omni_from_external(self, target_code)
-                if p:
-                    tmpl_mapping = self.env['omni.external.mapping'].search([
-                        ('store_id', '=', self.id),
-                        ('res_model', '=', 'product.template'),
-                        ('code', '=', template_code),
-                    ], limit=1)
-                    if tmpl_mapping:
-                        ext_templates |= tmpl_mapping
-                        ext_variants |= self.env['omni.external.mapping'].search([
-                            ('store_id', '=', self.id),
-                            ('code', '=', target_code),
-                        ])
-                        continue
+            existing_mappings = self._shopee_existing_target_mappings(template_code, target_code)
+            if existing_mappings:
+                ext_templates |= existing_mappings[0]
+                ext_variants |= existing_mappings[1]
+                continue
 
             self.env.cr.flush()
             try:
