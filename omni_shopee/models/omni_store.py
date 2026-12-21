@@ -11,7 +11,7 @@ import psycopg2.errors
 import requests
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import UserError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
@@ -88,46 +88,6 @@ class OmniStore(models.Model):
               'provide tax. Must be a percentage-based sales tax included in the price. Leave empty to keep lines '
               'tax-free as before.'),
     )
-
-    def _shopee_vat_tax_error(self, tax, allow_zero=False):
-        """Return why ``tax`` cannot be used on this store's Shopee lines, or False when it can.
-
-        ``allow_zero`` accepts a 0% tax (0%, KCT, KKKNT) without the tax-included flag or a tax account.
-        """
-        self.ensure_one()
-        zero_ok = allow_zero and tax.amount_type == 'percent' and not tax.amount
-        if tax.type_tax_use != 'sale':
-            return self.env._('Tax %(tax)s must be a sales tax.', tax=tax.display_name)
-        if tax.amount_type != 'percent':
-            return self.env._('Tax %(tax)s must be percentage-based.', tax=tax.display_name)
-        if not tax.price_include and not zero_ok:
-            return self.env._(
-                'Tax %(tax)s must be included in the price: Shopee prices include tax.',
-                tax=tax.display_name,
-            )
-        if self.company_id and tax.company_id != self.company_id:
-            return self.env._(
-                'Tax %(tax)s does not belong to company %(co)s.',
-                tax=tax.display_name,
-                co=self.company_id.name,
-            )
-        if not zero_ok and any(
-            ln.repartition_type == 'tax' and not ln.account_id
-            for ln in tax.invoice_repartition_line_ids | tax.refund_repartition_line_ids
-        ):
-            return self.env._(
-                'Tax %(tax)s is missing a tax account on an invoice or refund repartition line: duplicate the'
-                ' verified 8%% tax instead of creating a new one.',
-                tax=tax.display_name,
-            )
-        return False
-
-    @api.constrains('shopee_sale_tax_id', 'company_id')
-    def _check_shopee_sale_tax(self):
-        for rec in self:
-            tax = rec.shopee_sale_tax_id
-            if tax and (msg := rec._shopee_vat_tax_error(tax)):
-                raise ValidationError(msg)
 
     @property
     def adapter(self):
@@ -558,50 +518,6 @@ class OmniStore(models.Model):
             tokens.write(dict.fromkeys(('access_token', 'refresh_token', 'token_expire_datetime'), False))
             stores.write({'shopee_auth_expire_datetime': False})
         return result
-
-    def try_get_odoo_tax(self, external_tax_ids):
-        """Hook for mapping external tax IDs to Odoo account.tax records."""
-        del external_tax_ids
-        return False
-
-    def get_taxes_from_external_list(self, product, external_tax_ids):
-        """Resolve Odoo account.tax for product given external tax IDs."""
-        self.ensure_one()
-        del product
-        if self.channel == 'shopee':
-            if not external_tax_ids and self.shopee_sale_tax_id:
-                if not self.shopee_sale_tax_id.company_id or self.shopee_sale_tax_id.company_id == self.company_id:
-                    return self.shopee_sale_tax_id
-            if external_tax_ids:
-                odoo_tax = self.try_get_odoo_tax(external_tax_ids)
-                if odoo_tax:
-                    return odoo_tax
-            return self.env['account.tax']
-        if external_tax_ids:
-            odoo_tax = self.try_get_odoo_tax(external_tax_ids)
-            if odoo_tax:
-                return odoo_tax
-        return self.env['account.tax']
-
-    def _omni_line_taxes(self, line: dict, data: dict, product=None):
-        """Shopee line taxes resolution hook: uses shopee_sale_tax_id if no external taxes."""
-        self.ensure_one()
-        if self.channel == 'shopee':
-            if product is None:
-                product = self._omni_get_line_product(line)
-            external_tax_ids = line.get('taxes') or []
-            if self.shopee_multi_tax:
-                return self._shopee_resolve_line_tax(product, external_tax_ids, self._shopee_tax_date())[0]
-            return self.get_taxes_from_external_list(product, external_tax_ids)
-        return super()._omni_line_taxes(line, data, product=product)
-
-    def _omni_discount_taxes(self, disc: dict, data: dict):
-        """Shopee discount taxes hook: uses shopee_sale_tax_id (same company) when set."""
-        self.ensure_one()
-        if self.channel == 'shopee':
-            external_tax_ids = disc.get('taxes') or []
-            return self.get_taxes_from_external_list(self.discount_product_id, external_tax_ids)
-        return super()._omni_discount_taxes(disc, data)
 
     def _omni_post_create_order(self, order, data: dict) -> None:
         """Post order creation hook: sync FBS tracking when created in SHIPPED or COMPLETED."""
