@@ -13,7 +13,7 @@ import uuid
 
 import psycopg2.errors
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError
 from odoo.addons.queue_job.exception import RetryableJobError
 
@@ -33,7 +33,7 @@ def _epoch(ts):
 
 def _check_manager(env):
     if not env.su and not env.user.has_group('omni_core.group_omni_manager'):
-        raise AccessError(_('Only integration administrators may recover dense windows.'))
+        raise AccessError(env._('Only integration administrators may recover dense windows.'))
 
 
 class OmniShopeeImportHold(models.Model):
@@ -123,7 +123,7 @@ class OmniShopeeImportHold(models.Model):
         if error:
             store._shopee_notify(
                 const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY,
-                _(
+                self.env._(
                     'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
                     'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
                     'still run). Automatic recovery could not start (%(error)s): open "Recover Dense Windows" on '
@@ -136,7 +136,7 @@ class OmniShopeeImportHold(models.Model):
         else:
             store._shopee_notify(
                 const.HOLD_ACTIVITY_TYPE, const.HOLD_ACTIVITY_SUMMARY,
-                _(
+                self.env._(
                     'Order import %(run)s encountered %(count)s windows with over 100 orders of the same status '
                     'in 1-2 seconds. The import checkpoint is held and scheduled imports are paused (webhooks '
                     'still run). Recovery started automatically: once completeness is proven, the checkpoint is '
@@ -203,7 +203,7 @@ class OmniShopeeImportHold(models.Model):
             'state': 'open',
             'method': False,
             'resolved_at': False,
-            'blocking_reason': _(
+            'blocking_reason': self.env._(
                 '"Shop First Order Date" or the API limit changed after this line was resolved; run recovery '
                 'again.'
             ),
@@ -568,9 +568,11 @@ class OmniShopeeImportHoldLine(models.Model):
                     continue        # already processed in this pass: only the source flag changes
             detail = details.get(sn)
             if detail is None:
-                outcome, update_time, message = 'missing_detail', 0, _('Shopee did not return details after two calls')
+                outcome, update_time, message = (
+                    'missing_detail', 0, self.env._('Shopee did not return details after two calls')
+                )
             elif not detail.get('update_time'):
-                outcome, update_time, message = 'error', 0, _(
+                outcome, update_time, message = 'error', 0, self.env._(
                     'Detail is missing update_time: cannot determine whether the order belongs to the window'
                 )
             else:
@@ -626,7 +628,7 @@ class OmniShopeeImportHoldLine(models.Model):
                 if not kept:
                     skipped = self._shopee_has_skipped_order(store, sn)
                     return ('skipped_9_1', False) if skipped else (
-                        'error', _('Filtered but no skipped-order record exists'))
+                        'error', self.env._('Filtered but no skipped-order record exists'))
                 store._omni_create_input_record(order_data)
         except (
             psycopg2.errors.SerializationFailure,
@@ -644,10 +646,10 @@ class OmniShopeeImportHoldLine(models.Model):
             ('name', '=', sn),
         ], limit=1)
         if not record:
-            return 'error', _('Cannot find the input file after import')
+            return 'error', self.env._('Cannot find the input file after import')
         stored = record._to_dict().get('order_status')
         if stored != detail.get('order_status'):
-            return 'error', _(
+            return 'error', self.env._(
                 'The input file still has status %(old)s; Shopee has %(new)s',
                 old=stored,
                 new=detail.get('order_status'),
@@ -662,35 +664,40 @@ class OmniShopeeImportHoldLine(models.Model):
         reasons = []
         l_date, floor = line.pin_orders_since, line.pin_history_floor
         if not l_date:
-            reasons.append(_('"Shop First Order Date" is not set.'))
+            reasons.append(self.env._('"Shop First Order Date" is not set.'))
         if not floor or (l_date and floor > l_date):
-            reasons.append(_("There is no evidence that Shopee returns complete history from the shop's first "
-                             'order date.'))
+            reasons.append(self.env._(
+                "There is no evidence that Shopee returns complete history from the shop's first "
+                'order date.'
+            ))
         if line.history_error:
-            reasons.append(_('Incomplete history scan: %s') % line.history_error)
+            reasons.append(self.env._('Incomplete history scan: %s') % line.history_error)
         if line.cursor_error:
-            reasons.append(_('Secondary source (cursor) error: %s; click "Continue" to scan again.') %
+            reasons.append(self.env._('Secondary source (cursor) error: %s; click "Continue" to scan again.') %
                            line.cursor_error)
         if line.recovery_scan_state:
-            reasons.append(_('The history scan is incomplete; click "Continue" to retry the stopped window.'))
+            reasons.append(self.env._('The history scan is incomplete; click "Continue" to retry the stopped window.'))
         if (l_date, floor) != line._shopee_scope():
-            reasons.append(_('Settings changed after this recovery attempt started; click "Continue" to start a '
-                             'new attempt.'))
+            reasons.append(self.env._(
+                'Settings changed after this recovery attempt started; click "Continue" to start a '
+                'new attempt.'
+            ))
         current = line._shopee_current_candidates()
         if current.filtered(lambda c: not c.outcome):
-            reasons.append(_('Some candidates are not classified yet.'))
+            reasons.append(self.env._('Some candidates are not classified yet.'))
         bad = current.filtered(lambda c: c.outcome in BLOCKING_OUTCOMES)
         if bad:
-            reasons.append(_('Could not process: %s') % ', '.join(
+            reasons.append(self.env._('Could not process: %s') % ', '.join(
                 f'{c.order_sn} ({c.outcome}{": " + c.message if c.message else ""})' for c in bad[:20]
             ))
         orphans = current.filtered(lambda c: c.outcome in MEMBER_OUTCOMES and not c.from_history)
         if orphans:
-            reasons.append(_('Orders in the window found only via the secondary source, contradicting the history'
-                             ' scan: %s')
-                           % ', '.join(orphans[:20].mapped('order_sn')))
+            reasons.append(self.env._(
+                'Orders in the window found only via the secondary source, contradicting the history'
+                ' scan: %s'
+            ) % ', '.join(orphans[:20].mapped('order_sn')))
         members = current.filtered(lambda c: c.outcome in MEMBER_OUTCOMES)
-        summary = _(
+        summary = self.env._(
             '%(members)s orders in the window, %(not_member)s outside the window, %(newer)s changed after the run',
             members=len(members),
             not_member=line.count_not_member + len(current.filtered(lambda c: c.outcome == 'not_member')),
@@ -704,7 +711,7 @@ class OmniShopeeImportHoldLine(models.Model):
             })
             line.store_id._shopee_notify(
                 const.HOLD_TECH_ACTIVITY_TYPE, const.HOLD_TECH_ACTIVITY_SUMMARY,
-                _(
+                self.env._(
                     'Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open "Recover Dense '
                     'Windows" for details.',
                     lo=line.lo,

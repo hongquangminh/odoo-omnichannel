@@ -10,7 +10,7 @@ import logging
 
 import psycopg2.errors
 
-from odoo import api, fields, models, _
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.queue_job.exception import RetryableJobError
@@ -94,7 +94,7 @@ class OmniShopeeOrderSkipped(models.Model):
 
     def write(self, vals):
         if not self.env.su:
-            raise AccessError(_('The skipped-order list cannot be edited directly.'))
+            raise AccessError(self.env._('The skipped-order list cannot be edited directly.'))
         return super().write(vals)
 
     @api.private
@@ -162,14 +162,14 @@ class OmniShopeeOrderSkipped(models.Model):
         """Operational actions: Omni User or Omni Manager."""
         if not (self.env.user.has_group('omni_core.group_omni_user')
                 or self.env.user.has_group('omni_core.group_omni_manager')):
-            raise AccessError(_('Only Omni users or administrators may perform this action.'))
+            raise AccessError(self.env._('Only Omni users or administrators may perform this action.'))
         self.sudo(False).check_access('read')
 
     def _shopee_check_accountant(self):
         """Accounting decisions: Accountant or Omni Manager."""
         if not (self.env.user.has_group(ACCOUNTANT_GROUP)
                 or self.env.user.has_group('omni_core.group_omni_manager')):
-            raise AccessError(_('Only accountants or administrators may perform this action.'))
+            raise AccessError(self.env._('Only accountants or administrators may perform this action.'))
         self.sudo(False).check_access('read')
 
     def action_open_confirm_wizard(self):
@@ -196,17 +196,20 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_accountant()
         evidence = (evidence or '').strip()
         if not evidence:
-            raise UserError(_('Enter review evidence (for example, a delivery or revenue document number from the'
-                              ' legacy system).'))
+            raise UserError(self.env._(
+                'Enter review evidence (for example, a delivery or revenue document number from the'
+                ' legacy system).'
+            ))
         wrong = self.filtered(lambda r: r.state not in REOPEN_STATES)
         if wrong:
-            raise UserError(_('Only orders awaiting review or automatically assigned to the legacy system can be '
-                              'confirmed: %s')
-                            % ', '.join(wrong.mapped('order_sn')))
+            raise UserError(self.env._(
+                'Only orders awaiting review or automatically assigned to the legacy system can be '
+                'confirmed: %s'
+            ) % ', '.join(wrong.mapped('order_sn')))
         self.sudo().write({'state': 'confirmed_legacy', 'legacy_confirmed_by': self.env.uid,
                            'legacy_confirmed_at': fields.Datetime.now(), 'legacy_evidence': evidence})
         for rec in self.sudo():
-            rec.message_post(body=_('Confirmed as belonging to the legacy system. Evidence: %s') % evidence,
+            rec.message_post(body=self.env._('Confirmed as belonging to the legacy system. Evidence: %s') % evidence,
                              author_id=self.env.user.partner_id.id)
 
     def _shopee_unconfirm_legacy(self, reason):
@@ -214,15 +217,15 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_accountant()
         reason = (reason or '').strip()
         if not reason:
-            raise UserError(_('Enter a reason for undoing the confirmation.'))
+            raise UserError(self.env._('Enter a reason for undoing the confirmation.'))
         wrong = self.filtered(lambda r: r.state != 'confirmed_legacy')
         if wrong:
-            raise UserError(_('Only orders confirmed as belonging to the legacy system can be unconfirmed: %s')
+            raise UserError(self.env._('Only orders confirmed as belonging to the legacy system can be unconfirmed: %s')
                             % ', '.join(wrong.mapped('order_sn')))
         self.sudo().write({'state': 'pending_review', 'legacy_confirmed_by': False, 'legacy_confirmed_at': False,
                            'legacy_evidence': False})
         for rec in self.sudo():
-            rec.message_post(body=_('Legacy-system confirmation undone. Reason: %s') % reason,
+            rec.message_post(body=self.env._('Legacy-system confirmation undone. Reason: %s') % reason,
                              author_id=self.env.user.partner_id.id)
 
     def action_import_order(self):
@@ -230,9 +233,10 @@ class OmniShopeeOrderSkipped(models.Model):
         self._shopee_check_operational()
         locked = self.filtered(lambda r: r.state == 'confirmed_legacy')
         if locked:
-            raise UserError(_('Order %s was confirmed by an accountant as belonging to the legacy system; undo '
-                              'the confirmation before importing.')
-                            % ', '.join(locked.mapped('order_sn')))
+            raise UserError(self.env._(
+                'Order %s was confirmed by an accountant as belonging to the legacy system; undo '
+                'the confirmation before importing.'
+            ) % ', '.join(locked.mapped('order_sn')))
         for rec in self.filtered(lambda r: r.state in REOPEN_STATES):
             rec._shopee_request_import(user=self.env.user)
             rec.sudo(False)._shopee_fetch_order()
@@ -248,7 +252,7 @@ class OmniShopeeOrderSkipped(models.Model):
             with self.env.cr.savepoint():
                 input_record = self.store_id.sudo(False)._omni_import_order(self.order_sn)
             if not input_record:
-                error = _('Shopee did not return data for order %s.') % self.order_sn
+                error = self.env._('Shopee did not return data for order %s.') % self.order_sn
         except (
             RetryableJobError,
             psycopg2.errors.SerializationFailure,
@@ -352,9 +356,9 @@ class OmniShopeeOrderSkipped(models.Model):
             _logger.info('Shopee "%s": skipped row of order %s written concurrently, retrying',
                          store.name, order_sn)
             if self.env.context.get('job_uuid'):
-                raise RetryableJobError(_(
+                raise RetryableJobError(self.env._(
                     'Shopee order %s was just added to the skipped-order list by another task; try again later.',
                     order_sn))
-            raise UserError(_(
+            raise UserError(self.env._(
                 'Shopee order %s was just added to the skipped-order list by another task; try again later.', order_sn))
         return self._shopee_record_skip(store, order_sn, detail, decision, row=row)

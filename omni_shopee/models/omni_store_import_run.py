@@ -12,7 +12,7 @@ import uuid
 
 from markupsafe import Markup
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import html2plaintext
 
@@ -89,7 +89,7 @@ class OmniStore(models.Model):
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
             ('activity_type_id', '=', activity_type.id),
-        ]).action_feedback(feedback=_('Resolved automatically.'))
+        ]).action_feedback(feedback=self.env._('Resolved automatically.'))
 
     def action_shopee_open_holds(self):
         self.ensure_one()
@@ -128,7 +128,7 @@ class OmniStore(models.Model):
         """The sweep state of the page, or UserError if the page is not the one the current run expects."""
         self.ensure_one()
         if page_token is None:
-            raise UserError(_(
+            raise UserError(self.env._(
                 'Store "%s": skipping an import page without a run identifier (job created before the upgrade). '
                 'Click "Import Orders Now" on the store or wait for the scheduled action.',
                 self.name,
@@ -136,14 +136,14 @@ class OmniStore(models.Model):
         try:
             kind, value = order_sweep.decode(page_token)
         except order_sweep.LegacyTokenError:
-            raise UserError(_(
+            raise UserError(self.env._(
                 'Store "%(store)s": skipping a legacy import page (%(token)s).',
                 store=self.name,
                 token=page_token,
             )) from None
         run_id, seq = (value, 1) if kind == 'start' else (value.run_id, value.seq)
         if run_id != self.shopee_import_run_id or seq != self.shopee_import_run_seq:
-            raise UserError(_(
+            raise UserError(self.env._(
                 'Store "%(store)s": skipping a stale or completed run page (run %(run)s, page %(seq)s).',
                 store=self.name,
                 run=run_id,
@@ -220,14 +220,16 @@ class OmniStore(models.Model):
         self.check_access('read')
         if self.channel == 'shopee':
             if self._shopee_import_held():
-                raise UserError(_(
+                raise UserError(self.env._(
                     'Store "%s": order import is held at a dense window. Open "Recover Dense Windows" to resolve '
                     'it first.',
                     self.name,
                 ))
             if self._omni_receive_orders_run_in_progress():
-                raise UserError(_('Store "%s": an order import is already running in the background; wait for it '
-                                  'to finish.', self.name))
+                raise UserError(self.env._(
+                    'Store "%s": an order import is already running in the background; wait for it '
+                    'to finish.', self.name
+                ))
         return super().action_omni_import_orders_now()
 
     def _omni_import_resume_after(self, run, adapter) -> datetime | None:
