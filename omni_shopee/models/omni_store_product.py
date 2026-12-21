@@ -158,6 +158,272 @@ class OmniStore(models.Model):
             return template.with_env(self.sudo(False).env)
         return catalog['product.template'].create(vals)
 
+    def _shopee_fetch_product_for_import(self, adapter, template_code):
+        """Fetch product payload from Shopee, validate variant SKUs, and provision attributes."""
+        try:
+            template_data, variants_list, _boms, external_images = adapter.get_product_for_import(
+                template_code
+            )
+        except Exception as fetch_ex:
+            if isinstance(fetch_ex, RetryableJobError):
+                raise fetch_ex
+            self._omni_reraise_if_transient(fetch_ex)
+            reraise_if_transient(self.env, fetch_ex)
+            raise
+
+        # 1. Validate model SKUs before provisioning attributes
+        if variants_list:
+            for var in variants_list:
+                var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
+                if not var_sku:
+                    raise ValidationError(
+                        self.env._('missing the external reference for model %s', var.get('id'))
+                    )
+
+        # 2. Provision attributes
+        tiers = template_data.get('_shopee_tier_variations') or template_data.get('tier_variation')
+        if tiers:
+            self._shopee_ensure_variant_attributes(tiers)
+
+        return template_data, variants_list, external_images
+
+    def _shopee_sync_variant_import(self, template_code, template_data, variants_list, template):
+        """Create or update a multi-variant template and its variants from Shopee data."""
+        template_model = self.env['product.template']
+        product_model = self.env['product.product']
+        value_model = self.env['product.attribute.value']
+        tmpl_sku = (template_data.get('sku') or template_data.get('external_reference') or '').strip()
+        variant_details = {}
+        mapped_variants = {}
+        resolved_variants = {}
+        for var in variants_list:
+            var_id = str(var['id'])
+            code = var_id if var_id.startswith(f'{template_code}-') else build_product_code(
+                template_code, var_id,
+            )
+            sku = (var.get('sku') or var.get('external_reference') or '').strip()
+            values = value_model.union(
+                value_model._omni_from_external(self, val_code)
+                for val_code in var.get('_attribute_value_ids', [])
+            )
+            variant_details[code] = (var_id, sku, values, var)
+            mapped = product_model._omni_from_external(self, code)
+            if mapped:
+                mapped_variants[code] = mapped
+            matched = mapped or self._omni_find_product_lookup(code, sku)
+            if matched:
+                resolved_variants[code] = matched
+                if not template:
+                    template = matched.product_tmpl_id
+
+        shared_variants = {
+            code: product for code, product in resolved_variants.items()
+            if product.product_tmpl_id != template
+        }
+        attribute_commands = self._shopee_import_attribute_commands(
+            template, variant_details, shared_variants,
+        )
+        reuse_shared_only = False
+        if template and attribute_commands and not self._shopee_can_extend_attributes(template):
+            # Provision only the models that cannot use an existing stock product.
+            shared_variants = resolved_variants
+            reuse_shared_only = len(shared_variants) == len(variant_details)
+            if not reuse_shared_only:
+                template = template_model
+            attribute_commands = self._shopee_import_attribute_commands(
+                template, variant_details, shared_variants,
+            )
+
+        pre_existing_variant_ids = set(template.product_variant_ids.ids)
+        if not template:
+            tmpl_vals = {
+                'name': template_data.get('name') or '',
+                'list_price': float(template_data.get('price') or 0.0),
+                'weight': float(template_data.get('weight') or 0.0),
+                'description_sale': template_data.get('description') or False,
+                'is_storable': True,
+                'attribute_line_ids': attribute_commands,
+            }
+            if self.company_id:
+                tmpl_vals['company_id'] = self.company_id.id
+            if self.shopee_default_categ_id:
+                tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
+            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
+        elif not reuse_shared_only:
+            write_vals = {
+                'weight': float(template_data.get('weight') or template.weight or 0.0),
+            }
+            if attribute_commands:
+                write_vals['attribute_line_ids'] = attribute_commands
+            if template_data.get('name'):
+                write_vals['name'] = template_data['name']
+            if template_data.get('price'):
+                write_vals['list_price'] = float(template_data['price'])
+            self._shopee_catalog_records(template).write(write_vals)
+
+        variant_map = {}
+        for code, (var_id, sku, expected_values, var) in variant_details.items():
+            matched = shared_variants.get(code)
+            if not matched:
+                matched = mapped_variants.get(code)
+                if not matched or matched not in template.product_variant_ids:
+                    matched = template.product_variant_ids.filtered(lambda p: p.default_code == sku)
+                    if len(matched) != 1:
+                        matched = template.product_variant_ids.filtered(
+                            lambda p: p.product_template_attribute_value_ids.product_attribute_value_id
+                            == expected_values
+                        )[:1]
+                if matched:
+                    model_price = float(var.get('price') or 0.0)
+                    self._shopee_catalog_records(matched).write({
+                        'default_code': sku,
+                        'omni_variant_extra_price': model_price - template.list_price,
+                        'weight': float(var.get('weight') or template_data.get('weight') or 0.0),
+                    })
+            if matched:
+                variant_map[var_id] = matched
+                variant_map[code] = matched
+
+        # Shopee can omit combinations generated by Odoo's Cartesian product.
+        unused_variants = template.product_variant_ids.filtered(
+            lambda p: p not in variant_map.values() and p.id not in pre_existing_variant_ids
+        )
+        if unused_variants:
+            self._shopee_catalog_records(unused_variants).unlink()
+
+        return template, variant_details, variant_map, shared_variants, reuse_shared_only
+
+    def _shopee_sync_simple_import(self, template_code, template_data, tmpl_sku, template):
+        """Create or update a single-variant (simple) product from Shopee data."""
+        simple_product = self.env['product.product']
+        if not template and tmpl_sku:
+            simple_product = self._omni_find_product_lookup(f"{template_code}-0", tmpl_sku)
+            if simple_product:
+                template = simple_product.product_tmpl_id
+        if not template:
+            tmpl_vals = {
+                'name': template_data.get('name') or '',
+                'default_code': tmpl_sku or False,
+                'list_price': float(template_data.get('price') or 0.0),
+                'weight': float(template_data.get('weight') or 0.0),
+                'description_sale': template_data.get('description') or False,
+                'is_storable': True,
+            }
+            if self.company_id:
+                tmpl_vals['company_id'] = self.company_id.id
+            if self.shopee_default_categ_id:
+                tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
+            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
+        else:
+            if not simple_product:
+                simple_product = self.env['product.product']._omni_from_external(
+                    self, f"{template_code}-0",
+                ) & template.product_variant_ids
+            if not simple_product and tmpl_sku:
+                sku_matches = template.product_variant_ids.filtered(
+                    lambda p: p.default_code == tmpl_sku
+                )
+                if len(sku_matches) == 1:
+                    simple_product = sku_matches
+            simple_product = simple_product or template.product_variant_id
+            if tmpl_sku and simple_product and not simple_product.default_code:
+                self._shopee_catalog_records(simple_product).default_code = tmpl_sku
+            write_vals = {
+                'weight': float(template_data.get('weight') or template.weight or 0.0),
+            }
+            if template_data.get('name'):
+                write_vals['name'] = template_data['name']
+            if template_data.get('price'):
+                write_vals['list_price'] = float(template_data['price'])
+            self._shopee_catalog_records(template).write(write_vals)
+            if simple_product:
+                self._shopee_catalog_records(simple_product).write({
+                    'weight': float(template_data.get('weight') or template.weight or 0.0),
+                })
+        return template, simple_product
+
+    def _shopee_download_import_image(self, adapter, src, kind, target_id):
+        """Download an image from Shopee, re-raising transient/DB errors and returning base64 or False."""
+        try:
+            img_b64 = adapter.get_image_data(src)
+        except RetryableJobError:
+            raise
+        except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
+            raise
+        except Exception as img_err:  # pylint: disable=broad-exception-caught
+            if isinstance(img_err, RetryableJobError):
+                raise img_err
+            self._omni_reraise_if_transient(img_err)
+            reraise_if_transient(self.env, img_err)
+            _logger.info(
+                'Shopee "%s": image not downloadable for %s %s',
+                self.name, kind, target_id,
+            )
+            return False
+        if not img_b64:
+            return False
+        return img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
+
+    def _shopee_apply_import_images(self, adapter, template, external_images, image_ctx):
+        """Download and attach cover images for imported template and variants."""
+        template_code = image_ctx['template_code']
+        variant_map = image_ctx['variant_map']
+        shared_variants = image_ctx['shared_variants']
+        reuse_shared_only = image_ctx['reuse_shared_only']
+        for img in external_images or []:
+            if img.ttype == ProductType.PRODUCT_TEMPLATE:
+                if reuse_shared_only or not (img.is_cover and not template.image_1920):
+                    continue
+                b64_str = self._shopee_download_import_image(adapter, img.src, 'template', template_code)
+                if b64_str:
+                    self._shopee_catalog_records(template).image_1920 = b64_str
+            elif img.ttype == ProductType.PRODUCT_PRODUCT:
+                v_id = str(getattr(img, 'variant_code', ''))
+                p = variant_map.get(v_id)
+                if p and p not in shared_variants.values() and not p.image_variant_1920:
+                    b64_str = self._shopee_download_import_image(adapter, img.src, 'variant', v_id)
+                    if b64_str:
+                        self._shopee_catalog_records(p).image_variant_1920 = b64_str
+
+    def _shopee_create_import_mappings(self, template_code, template, variant_info):
+        """Create external mappings for the imported template and its variants."""
+        variants_list, variant_details, variant_map, simple_product = variant_info
+        tmpl_sku = (
+            template.default_code
+            or (template.product_variant_id and template.product_variant_id.default_code)
+            or False
+        )
+        tmpl_mapping = template._omni_create_mapping(
+            self,
+            code=template_code,
+            name=template.name,
+            reference=tmpl_sku,
+        )
+        item_ext_variants = self.env['omni.external.mapping']
+        if variants_list:
+            for v_code in variant_details:
+                p = variant_map.get(v_code)
+                if p:
+                    item_ext_variants |= p._omni_create_mapping(
+                        self,
+                        code=v_code,
+                        name=p.display_name,
+                        reference=p.default_code,
+                        parent=tmpl_mapping,
+                    )
+        else:
+            v_code = f"{template_code}-0"
+            simple_prod = simple_product or template.product_variant_id or template.product_variant_ids[:1]
+            if simple_prod:
+                item_ext_variants |= simple_prod._omni_create_mapping(
+                    self,
+                    code=v_code,
+                    name=simple_prod.display_name,
+                    reference=simple_prod.default_code,
+                    parent=tmpl_mapping,
+                )
+        return tmpl_mapping, item_ext_variants
+
     def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
@@ -199,283 +465,51 @@ class OmniStore(models.Model):
             self.env.cr.flush()
             try:
                 with self.env.cr.savepoint():
-                    try:
-                        template_data, variants_list, _boms, external_images = adapter.get_product_for_import(
-                            template_code
-                        )
-                    except Exception as fetch_ex:
-                        if isinstance(fetch_ex, RetryableJobError):
-                            raise fetch_ex
-                        self._omni_reraise_if_transient(fetch_ex)
-                        reraise_if_transient(self.env, fetch_ex)
-                        raise
-
+                    template_data, variants_list, external_images = self._shopee_fetch_product_for_import(
+                        adapter, template_code,
+                    )
                     tmpl_sku = (
                         template_data.get('sku') or template_data.get('external_reference') or ''
                     ).strip()
 
-                    # 1. Validate model SKUs before provisioning attributes
-                    if variants_list:
-                        for var in variants_list:
-                            var_sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                            if not var_sku:
-                                raise ValidationError(
-                                    self.env._('missing the external reference for model %s', var.get('id'))
-                                )
-
-                    # 2. Provision attributes
-                    tiers = template_data.get('_shopee_tier_variations') or template_data.get('tier_variation')
-                    if tiers:
-                        self._shopee_ensure_variant_attributes(tiers)
-
                     # 3. Find or create the template and resolve variants before binding codes.
-                    template_model = self.env['product.template']
-                    product_model = self.env['product.product']
-                    mapped_template = template = template_model._omni_from_external(self, template_code)
-                    simple_product = product_model
+                    mapped_template = template = self.env['product.template']._omni_from_external(
+                        self, template_code,
+                    )
+                    simple_product = self.env['product.product']
+                    variant_details = {}
                     variant_map = {}
                     shared_variants = {}
                     reuse_shared_only = False
                     if variants_list:
-                        value_model = self.env['product.attribute.value']
-                        variant_details = {}
-                        mapped_variants = {}
-                        resolved_variants = {}
-                        for var in variants_list:
-                            var_id = str(var['id'])
-                            code = var_id if var_id.startswith(f'{template_code}-') else build_product_code(
-                                template_code, var_id,
-                            )
-                            sku = (var.get('sku') or var.get('external_reference') or '').strip()
-                            values = value_model.union(
-                                value_model._omni_from_external(self, val_code)
-                                for val_code in var.get('_attribute_value_ids', [])
-                            )
-                            variant_details[code] = (var_id, sku, values, var)
-                            mapped = product_model._omni_from_external(self, code)
-                            if mapped:
-                                mapped_variants[code] = mapped
-                            matched = mapped or self._omni_find_product_lookup(code, sku)
-                            if matched:
-                                resolved_variants[code] = matched
-                                if not template:
-                                    template = matched.product_tmpl_id
-
-                        shared_variants = {
-                            code: product for code, product in resolved_variants.items()
-                            if product.product_tmpl_id != template
-                        }
-                        attribute_commands = self._shopee_import_attribute_commands(
-                            template, variant_details, shared_variants,
+                        (
+                            template, variant_details, variant_map, shared_variants, reuse_shared_only,
+                        ) = self._shopee_sync_variant_import(
+                            template_code, template_data, variants_list, template,
                         )
-                        if template and attribute_commands and not self._shopee_can_extend_attributes(template):
-                            # Provision only the models that cannot use an existing stock product.
-                            shared_variants = resolved_variants
-                            reuse_shared_only = len(shared_variants) == len(variant_details)
-                            if not reuse_shared_only:
-                                template = template_model
-                            attribute_commands = self._shopee_import_attribute_commands(
-                                template, variant_details, shared_variants,
-                            )
-
-                        pre_existing_variant_ids = set(template.product_variant_ids.ids)
-                        if not template:
-                            tmpl_vals = {
-                                'name': template_data.get('name') or '',
-                                'list_price': float(template_data.get('price') or 0.0),
-                                'weight': float(template_data.get('weight') or 0.0),
-                                'description_sale': template_data.get('description') or False,
-                                'is_storable': True,
-                                'attribute_line_ids': attribute_commands,
-                            }
-                            if self.company_id:
-                                tmpl_vals['company_id'] = self.company_id.id
-                            if self.shopee_default_categ_id:
-                                tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
-                            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
-                        elif not reuse_shared_only:
-                            write_vals = {
-                                'weight': float(template_data.get('weight') or template.weight or 0.0),
-                            }
-                            if attribute_commands:
-                                write_vals['attribute_line_ids'] = attribute_commands
-                            if template_data.get('name'):
-                                write_vals['name'] = template_data['name']
-                            if template_data.get('price'):
-                                write_vals['list_price'] = float(template_data['price'])
-                            self._shopee_catalog_records(template).write(write_vals)
-
-                        for code, (var_id, sku, expected_values, var) in variant_details.items():
-                            matched = shared_variants.get(code)
-                            if not matched:
-                                matched = mapped_variants.get(code)
-                                if not matched or matched not in template.product_variant_ids:
-                                    matched = template.product_variant_ids.filtered(lambda p: p.default_code == sku)
-                                    if len(matched) != 1:
-                                        matched = template.product_variant_ids.filtered(
-                                            lambda p: p.product_template_attribute_value_ids.product_attribute_value_id
-                                            == expected_values
-                                        )[:1]
-                                if matched:
-                                    model_price = float(var.get('price') or 0.0)
-                                    self._shopee_catalog_records(matched).write({
-                                        'default_code': sku,
-                                        'omni_variant_extra_price': model_price - template.list_price,
-                                        'weight': float(var.get('weight') or template_data.get('weight') or 0.0),
-                                    })
-                            if matched:
-                                variant_map[var_id] = matched
-                                variant_map[code] = matched
-
-                        # Shopee can omit combinations generated by Odoo's Cartesian product.
-                        unused_variants = template.product_variant_ids.filtered(
-                            lambda p: p not in variant_map.values() and p.id not in pre_existing_variant_ids
-                        )
-                        if unused_variants:
-                            self._shopee_catalog_records(unused_variants).unlink()
-
                     else:
-                        if not template and tmpl_sku:
-                            simple_product = self._omni_find_product_lookup(f"{template_code}-0", tmpl_sku)
-                            if simple_product:
-                                template = simple_product.product_tmpl_id
-                        if not template:
-                            tmpl_vals = {
-                                'name': template_data.get('name') or '',
-                                'default_code': tmpl_sku or False,
-                                'list_price': float(template_data.get('price') or 0.0),
-                                'weight': float(template_data.get('weight') or 0.0),
-                                'description_sale': template_data.get('description') or False,
-                                'is_storable': True,
-                            }
-                            if self.company_id:
-                                tmpl_vals['company_id'] = self.company_id.id
-                            if self.shopee_default_categ_id:
-                                tmpl_vals['categ_id'] = self.shopee_default_categ_id.id
-                            template = self._shopee_create_import_template(tmpl_vals, tmpl_sku or template_code)
-                        else:
-                            if not simple_product:
-                                simple_product = self.env['product.product']._omni_from_external(
-                                    self, f"{template_code}-0",
-                                ) & template.product_variant_ids
-                            if not simple_product and tmpl_sku:
-                                sku_matches = template.product_variant_ids.filtered(
-                                    lambda p: p.default_code == tmpl_sku
-                                )
-                                if len(sku_matches) == 1:
-                                    simple_product = sku_matches
-                            simple_product = simple_product or template.product_variant_id
-                            if tmpl_sku and simple_product and not simple_product.default_code:
-                                self._shopee_catalog_records(simple_product).default_code = tmpl_sku
-                            write_vals = {
-                                'weight': float(template_data.get('weight') or template.weight or 0.0),
-                            }
-                            if template_data.get('name'):
-                                write_vals['name'] = template_data['name']
-                            if template_data.get('price'):
-                                write_vals['list_price'] = float(template_data['price'])
-                            self._shopee_catalog_records(template).write(write_vals)
-                            if simple_product:
-                                self._shopee_catalog_records(simple_product).write({
-                                    'weight': float(template_data.get('weight') or template.weight or 0.0),
-                                })
+                        template, simple_product = self._shopee_sync_simple_import(
+                            template_code, template_data, tmpl_sku, template,
+                        )
 
                     # 4. Images: template cover & variant cover images
-                    for img in external_images or []:
-                        if img.ttype == ProductType.PRODUCT_TEMPLATE:
-                            if reuse_shared_only or not (img.is_cover and not template.image_1920):
-                                continue
-                            try:
-                                img_b64 = adapter.get_image_data(img.src)
-                            except RetryableJobError:
-                                raise
-                            except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
-                                raise
-                            except Exception as img_err:  # pylint: disable=broad-exception-caught
-                                if isinstance(img_err, RetryableJobError):
-                                    raise img_err
-                                self._omni_reraise_if_transient(img_err)
-                                reraise_if_transient(self.env, img_err)
-                                _logger.info(
-                                    'Shopee "%s": image not downloadable for template %s',
-                                    self.name, template_code,
-                                )
-                                img_b64 = False
-
-                            if img_b64:
-                                b64_str = (
-                                    img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
-                                )
-                                self._shopee_catalog_records(template).image_1920 = b64_str
-
-                        elif img.ttype == ProductType.PRODUCT_PRODUCT:
-                            v_id = str(getattr(img, 'variant_code', ''))
-                            p = variant_map.get(v_id)
-                            if p and p not in shared_variants.values() and not p.image_variant_1920:
-                                try:
-                                    img_b64 = adapter.get_image_data(img.src)
-                                except RetryableJobError:
-                                    raise
-                                except (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable):
-                                    raise
-                                except Exception as img_err:  # pylint: disable=broad-exception-caught
-                                    if isinstance(img_err, RetryableJobError):
-                                        raise img_err
-                                    self._omni_reraise_if_transient(img_err)
-                                    reraise_if_transient(self.env, img_err)
-                                    _logger.info(
-                                        'Shopee "%s": image not downloadable for variant %s',
-                                        self.name, v_id,
-                                    )
-                                    img_b64 = False
-
-                                if img_b64:
-                                    b64_str = (
-                                        img_b64.decode('ascii') if isinstance(img_b64, bytes) else str(img_b64)
-                                    )
-                                    self._shopee_catalog_records(p).image_variant_1920 = b64_str
+                    self._shopee_apply_import_images(adapter, template, external_images, {
+                        'template_code': template_code,
+                        'variant_map': variant_map,
+                        'shared_variants': shared_variants,
+                        'reuse_shared_only': reuse_shared_only,
+                    })
 
                     # Keep the listing parent when new models need a supplemental template.
                     template = mapped_template or template
-                    # 5. Template mapping
-                    tmpl_sku = (
-                        template.default_code
-                        or (template.product_variant_id and template.product_variant_id.default_code)
-                        or False
-                    )
-                    tmpl_mapping = template._omni_create_mapping(
-                        self,
-                        code=template_code,
-                        name=template.name,
-                        reference=tmpl_sku,
+                    # 5 & 6. Template and variant mappings
+                    tmpl_mapping, item_ext_variants = self._shopee_create_import_mappings(
+                        template_code,
+                        template,
+                        (variants_list, variant_details, variant_map, simple_product),
                     )
                     ext_templates |= tmpl_mapping
-
-                    # 6. Variant mappings
-                    if variants_list:
-                        for v_code in variant_details:
-                            p = variant_map.get(v_code)
-                            if p:
-                                v_mapping = p._omni_create_mapping(
-                                    self,
-                                    code=v_code,
-                                    name=p.display_name,
-                                    reference=p.default_code,
-                                    parent=tmpl_mapping,
-                                )
-                                ext_variants |= v_mapping
-                    else:
-                        v_code = f"{template_code}-0"
-                        simple_prod = simple_product or template.product_variant_id or template.product_variant_ids[:1]
-                        if simple_prod:
-                            v_mapping = simple_prod._omni_create_mapping(
-                                self,
-                                code=v_code,
-                                name=simple_prod.display_name,
-                                reference=simple_prod.default_code,
-                                parent=tmpl_mapping,
-                            )
-                            ext_variants |= v_mapping
+                    ext_variants |= item_ext_variants
 
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 if isinstance(ex, RetryableJobError):
