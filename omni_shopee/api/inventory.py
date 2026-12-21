@@ -32,6 +32,51 @@ def _stock_result_entries(entries):
             yield model_id, entry
 
 
+def _classify_stock_update_response(response, model_codes):
+    """Map update_stock response entries to (codes, status, reason) tuples per model."""
+    if not isinstance(response, dict):
+        response = {}
+    failure_entries = response.get('failure_list', response.get('failure_stock'))
+    failed_models = {}
+    unattributed_failure = bool(failure_entries) and not isinstance(failure_entries, list)
+    for fail_entry in (failure_entries if isinstance(failure_entries, list) else []):
+        f_mid = _stock_model_id(
+            fail_entry.get('model_id') if isinstance(fail_entry, dict) else None,
+        )
+        if f_mid is None or f_mid not in model_codes:
+            unattributed_failure = True
+            continue
+        f_reason = (
+            fail_entry.get('failed_reason')
+            or fail_entry.get('failure_reason')
+            or ''
+        )
+        if isinstance(f_reason, str) and _is_promotion_rejection(f_reason):
+            status, reason = 'refused', 'promotion_reserved_stock'
+        else:
+            status, reason = 'failed', 'stock_update_failed'
+        current = failed_models.get(f_mid)
+        if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
+            failed_models[f_mid] = (status, reason)
+    confirmed_models = {
+        model_id for model_id, _ in _stock_result_entries(
+            response.get('success_list', response.get('success_stock')),
+        )
+    }
+    results = []
+    for m_id, codes in model_codes.items():
+        if unattributed_failure:
+            status, reason = 'failed', 'stock_update_failed'
+        elif m_id in failed_models:
+            status, reason = failed_models[m_id]
+        elif m_id in confirmed_models:
+            status, reason = 'delivered', ''
+        else:
+            status, reason = 'failed', 'stock_update_unconfirmed'
+        results.append((codes, status, reason))
+    return results
+
+
 class InventoryMixin:
     """Shopee warehouse mapping and inventory export."""
 
@@ -76,19 +121,8 @@ class InventoryMixin:
             'name': 'Shopee Default Warehouse',
         }]
 
-    # pylint: disable-next=too-many-locals,too-many-branches,too-many-statements
-    def iter_export_inventory(self, inventory: dict) -> Iterator[list[tuple[str, str, str]]]:
-        """Push stock one request at a time and yield the final outcome of finished codes.
-
-        Every step sends at most one update_stock request and then yields the codes whose
-        every part is answered. Locally refused codes are yielded first without a request.
-        A transient error fails the codes still pending and ends the generator, never raising;
-        the generator then returns True so the caller can rest the shop, otherwise it returns False.
-        """
-        _logger.info('Shopee "%s": iter_export_inventory() for %d items', self._store_name, len(inventory))
-        if not inventory:
-            return False
-
+    def _prepare_inventory_export(self, inventory):
+        """Validate external codes and group stock entries by Shopee item_id."""
         items_data = defaultdict(list)
         ordered_codes = []
         local_results = []
@@ -107,14 +141,14 @@ class InventoryMixin:
 
             stock_list = []
             for item_data in data_list:
-                raw_qty = item_data.get('qty', 0.0) or 0.0
                 stock_entry = {
                     'model_id': model_id,
-                    'normal_stock': max(0, int(raw_qty)),
+                    'normal_stock': max(0, int(item_data.get('qty', 0.0) or 0.0)),
                 }
-                ext_loc_id = item_data.get('external_location_id')
-                if ext_loc_id and str(ext_loc_id) != const.DEFAULT_LOCATION_ID:
-                    stock_entry['location_id'] = str(ext_loc_id)
+                if item_data.get('external_location_id') and str(
+                    item_data['external_location_id']
+                ) != const.DEFAULT_LOCATION_ID:
+                    stock_entry['location_id'] = str(item_data['external_location_id'])
                 stock_list.append(stock_entry)
 
             if not stock_list:
@@ -124,6 +158,44 @@ class InventoryMixin:
             code_parts[external_code] = len(stock_list)
             items_data[item_id].extend((entry, external_code) for entry in stock_list)
 
+        return items_data, ordered_codes, local_results, code_parts
+
+    def _classify_stock_update_error(self, item_id, ex):
+        """Log a ShopeeAPIError from update_stock and return (should_stop, status, reason)."""
+        if _is_promotion_rejection(ex.error_message):
+            req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
+            _logger.warning(
+                'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
+                self._store_name, item_id, ex.error_code, req_info,
+            )
+            return False, 'refused', 'promotion_reserved_stock'
+        if is_transient_error(ex):
+            _logger.warning(
+                'Shopee "%s": inventory export stopped on item %s: %s',
+                self._store_name, item_id, type(ex).__name__,
+            )
+            return True, 'failed', type(ex).__name__
+        reason = str(ex)
+        _logger.error(
+            'Shopee "%s": failed to update stock for item %s: %s',
+            self._store_name, item_id, reason,
+        )
+        return False, 'failed', reason
+
+    # pylint: disable-next=too-many-locals
+    def iter_export_inventory(self, inventory: dict) -> Iterator[list[tuple[str, str, str]]]:
+        """Push stock one request at a time and yield the final outcome of finished codes.
+
+        Every step sends at most one update_stock request and then yields the codes whose
+        every part is answered. Locally refused codes are yielded first without a request.
+        A transient error fails the codes still pending and ends the generator, never raising;
+        the generator then returns True so the caller can rest the shop, otherwise it returns False.
+        """
+        _logger.info('Shopee "%s": iter_export_inventory() for %d items', self._store_name, len(inventory))
+        if not inventory:
+            return False
+
+        items_data, ordered_codes, local_results, code_parts = self._prepare_inventory_export(inventory)
         if local_results:
             yield local_results
         if not ordered_codes:
@@ -173,29 +245,12 @@ class InventoryMixin:
                         token_nowait=True,
                     )
                 except ShopeeAPIError as ex:
-                    if _is_promotion_rejection(ex.error_message):
-                        req_info = f' (request_id: {ex.request_id})' if ex.request_id else ''
-                        _logger.warning(
-                            'Shopee "%s": item %s stock update restricted by active promotion (%s%s). Skipping.',
-                            self._store_name, item_id, ex.error_code, req_info,
-                        )
-                        for codes in model_codes.values():
-                            resolve(codes, part_counts, 'refused', 'promotion_reserved_stock')
-                    elif is_transient_error(ex):
-                        _logger.warning(
-                            'Shopee "%s": inventory export stopped on item %s: %s',
-                            self._store_name, item_id, type(ex).__name__,
-                        )
-                        yield fail_pending(type(ex).__name__)
+                    should_stop, status, reason = self._classify_stock_update_error(item_id, ex)
+                    if should_stop:
+                        yield fail_pending(reason)
                         return True
-                    else:
-                        reason = str(ex)
-                        _logger.error(
-                            'Shopee "%s": failed to update stock for item %s: %s',
-                            self._store_name, item_id, reason,
-                        )
-                        for codes in model_codes.values():
-                            resolve(codes, part_counts, 'failed', reason)
+                    for codes in model_codes.values():
+                        resolve(codes, part_counts, status, reason)
                 except Exception as ex:  # pylint: disable=broad-except
                     _logger.warning(
                         'Shopee "%s": inventory export stopped on item %s: %s',
@@ -204,44 +259,7 @@ class InventoryMixin:
                     yield fail_pending(type(ex).__name__)
                     return True
                 else:
-                    if not isinstance(response, dict):
-                        response = {}
-                    failure_entries = response.get('failure_list', response.get('failure_stock'))
-                    failed_models = {}
-                    unattributed_failure = bool(failure_entries) and not isinstance(failure_entries, list)
-                    for fail_entry in (failure_entries if isinstance(failure_entries, list) else []):
-                        f_mid = _stock_model_id(
-                            fail_entry.get('model_id') if isinstance(fail_entry, dict) else None,
-                        )
-                        if f_mid is None or f_mid not in model_codes:
-                            unattributed_failure = True
-                            continue
-                        f_reason = (
-                            fail_entry.get('failed_reason')
-                            or fail_entry.get('failure_reason')
-                            or ''
-                        )
-                        if isinstance(f_reason, str) and _is_promotion_rejection(f_reason):
-                            status, reason = 'refused', 'promotion_reserved_stock'
-                        else:
-                            status, reason = 'failed', 'stock_update_failed'
-                        current = failed_models.get(f_mid)
-                        if current is None or _INVENTORY_OUTCOME_RANK[status] > _INVENTORY_OUTCOME_RANK[current[0]]:
-                            failed_models[f_mid] = (status, reason)
-                    confirmed_models = {
-                        model_id for model_id, _ in _stock_result_entries(
-                            response.get('success_list', response.get('success_stock')),
-                        )
-                    }
-                    for m_id, codes in model_codes.items():
-                        if unattributed_failure:
-                            status, reason = 'failed', 'stock_update_failed'
-                        elif m_id in failed_models:
-                            status, reason = failed_models[m_id]
-                        elif m_id in confirmed_models:
-                            status, reason = 'delivered', ''
-                        else:
-                            status, reason = 'failed', 'stock_update_unconfirmed'
+                    for codes, status, reason in _classify_stock_update_response(response, model_codes):
                         resolve(codes, part_counts, status, reason)
                 yield drain()
         return False
