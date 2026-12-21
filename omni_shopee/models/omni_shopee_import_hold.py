@@ -666,8 +666,10 @@ class OmniShopeeImportHoldLine(models.Model):
         if not l_date:
             reasons.append(self.env._('"Shop First Order Date" is not set.'))
         if not floor or (l_date and floor > l_date):
-            reasons.append(self.env._("There is no evidence that Shopee returns complete history from the shop's first "
-                             'order date.'))
+            reasons.append(self.env._(
+                "There is no evidence that Shopee returns complete history from the shop's first "
+                'order date.'
+            ))
         if line.history_error:
             reasons.append(self.env._('Incomplete history scan: %s') % line.history_error)
         if line.cursor_error:
