@@ -1,34 +1,34 @@
 # odoo-omnichannel
 
-Core tích hợp sàn thương mại điện tử dành cho Odoo 20 (nền Community, chạy được cả trên Enterprise), phục vụ các doanh nghiệp Việt Nam với Shopee là sàn đầu tiên. Code được viết lại, không phụ thuộc và không chép code của module `integration` (VentorTech); hạ tầng job nền chỉ dùng OCA `queue_job`. Mỗi bảo đảm nghiệp vụ đều gắn với test chứng minh (xem [`docs/GUARANTEES.md`](docs/GUARANTEES.md)).
+An e-commerce marketplace integration core for Odoo 20 (Community base, also runs on Enterprise), built for Vietnamese businesses, with Shopee as the first marketplace. The code is written from scratch, with no dependency on or copying from the `integration` module (VentorTech); the background-job infrastructure uses only OCA `queue_job`. Every business guarantee is tied to a proving test (see [`docs/GUARANTEES.md`](docs/GUARANTEES.md)).
 
-## Phiên bản & nền tảng
+## Version & platform
 
-- **Phiên bản đích: chỉ Odoo 20.** Module không cài được lên Odoo 19 (khác `ir.access`, `escape_like_value`, `get_str`/`set_str`, `mail_tracking`...). Không có nhánh 19.0.
-- **Nền Community, Enterprise tuỳ chọn.** `depends` chỉ gồm module Community và OCA `queue_job`; CI chạy image Community. Trên Enterprise, module chạy như nhau, không cần module EE nào.
-- **Connector chuẩn Enterprise** (`sale_shopee`, `sale_tiktok`, `sale_lazada`): Shopee dùng `omni_*` cho mọi lát, vì bản chuẩn không có hoàn hàng, đối soát escrow, credit note, ví, hoá đơn phí, tồn kho theo vị trí hay webhook (#5). Với TikTok/Lazada, chạy thử connector chuẩn trên staging trước khi quyết định viết `omni_tiktok`/`omni_lazada`.
+- **Target version: Odoo 20 only.** The modules cannot be installed on Odoo 19 (differences in `ir.access`, `escape_like_value`, `get_str`/`set_str`, `mail_tracking`...). There is no 19.0 branch.
+- **Community base, Enterprise optional.** `depends` contains only Community modules and OCA `queue_job`; CI runs the Community image. On Enterprise the modules behave the same and no EE module is required.
+- **Standard Enterprise connectors** (`sale_shopee`, `sale_tiktok`, `sale_lazada`): for Shopee, use `omni_*` for every slice, because the standard version has no returns, escrow reconciliation, credit notes, wallet, fee invoices, per-location stock or webhooks (#5). For TikTok/Lazada, trial the standard connector on staging before deciding whether to write `omni_tiktok`/`omni_lazada`.
 
-## Danh sách module
+## Module list
 
-- `omni_core`: Phần khung dùng chung (cửa hàng, khung webhook, lưu trữ dữ liệu thô, dựng đơn, ánh xạ, khách hàng, xử lý theo trạng thái, job qua OCA `queue_job`). *(Lát 0–1, đã có)*
-- `omni_shopee`: Kết nối, nhập đơn, giao vận, tồn kho, sản phẩm Shopee. *(Lát 1, đã có)*
-- `omni_shopee_return`: Đơn hoàn và hoàn tiền Shopee. *(Lát 2)*
-- `omni_shopee_payment`: Đối soát escrow, credit note Shopee. *(Lát 2)*
-- `omni_mrp`: Combo dạng kit (BoM `phantom`), đưa kit vào đẩy tồn, chụp công thức kit trên dòng bán. *(Lát MRP)*
-- `omni_shopee_return_mrp`: Cầu nối `auto_install`: trả combo đúng thành phần đã giao, chặn credit note khi nhận thiếu. *(Lát MRP)*
-- `omni_shopee_wallet`: Đồng bộ và đối soát ví Shopee. *(Lát 3B)*
-- `omni_shopee_invoice`: Tất toán hoá đơn phí dịch vụ hàng tháng. *(Lát 3)*
-- `omni_shopee_report`: Báo cáo lãi lỗ Shopee theo cửa hàng. *(FIN-01)*
+- `omni_core`: The shared framework (stores, webhook framework, raw-data storage, order building, mapping, customers, state-driven processing, jobs through OCA `queue_job`). *(Slice 0–1, done)*
+- `omni_shopee`: Shopee connection, order import, shipping, inventory, products. *(Slice 1)*
+- `omni_shopee_return`: Shopee returns and refunds. *(Slice 2)*
+- `omni_shopee_payment`: Shopee escrow reconciliation and credit notes. *(Slice 2)*
+- `omni_mrp`: Combos as kits (`phantom` BoM), putting kits into the inventory push, snapshotting the kit recipe on the sale line. *(MRP slice)*
+- `omni_shopee_return_mrp`: `auto_install` bridge: return a combo with exactly the components that were delivered, and block the credit note when components are received short. *(MRP slice)*
+- `omni_shopee_wallet`: Synchronize and reconcile the Shopee wallet. *(Slice 3B)*
+- `omni_shopee_invoice`: Settle the monthly service-fee invoice. *(Slice 3)*
+- `omni_shopee_report`: Profit and loss report per Shopee store. *(FIN-01)*
 
-## Môi trường & Lệnh test
+## Environment & test commands
 
-Stack dev Docker Compose đặt tại `~/Workspaces/odoo/20.0`:
+The Docker Compose dev stack lives at `~/Workspaces/odoo/20.0`:
 
 ```bash
 docker compose up -d
 ```
 
-Lệnh chạy kiểm thử 9 module trên database mới (CI cài cùng 9 module, có thêm job cài riêng `omni_core`; `queue_job` lấy từ OCA/queue, xem `.github/workflows/ci.yml`):
+Command to test all 9 modules on a fresh database (CI installs the same 9 modules, plus a separate job that installs `omni_core` alone; `queue_job` comes from OCA/queue, see `.github/workflows/ci.yml`):
 
 ```bash
 docker compose exec -T db dropdb -U odoo --if-exists --force omni_test
@@ -39,93 +39,93 @@ docker compose exec -T odoo odoo -c /etc/odoo/odoo.conf -d omni_test \
   --workers=0 --http-port=8079
 ```
 
-Chỉ cần thử `omni_core`: dùng `-i omni_core --test-tags /omni_core` để kiểm cả dependency của core khi không cài các connector. `--without-demo=all` là cú pháp cũ; từ Odoo 19 giá trị phải là boolean.
+To try only `omni_core`: use `-i omni_core --test-tags /omni_core` to also verify core's dependencies when no connector is installed. `--without-demo=all` is the old syntax; since Odoo 19 the value must be a boolean.
 
-*Lưu ý:* Trong Odoo 20 (`odoo/tests/suite.py`), bộ thống kê test theo module (`odoo.tests.stats`) tính cả entry `setUpClass` và `tearDownClass` của mỗi test class. Do đó, một test class gồm 2 test method sẽ ghi nhận 4 tests trong thống kê.
+*Note:* In Odoo 20 (`odoo/tests/suite.py`), the per-module test statistics (`odoo.tests.stats`) count the `setUpClass` and `tearDownClass` entries of every test class too. So a test class with 2 test methods records 4 tests in the statistics.
 
-## Yêu cầu triển khai Webhook
+## Webhook deployment requirements
 
-Webhook chạy với `auth="public"`, không có tham số database trong đường dẫn. Do đó khi triển khai, mỗi database phải có tên miền riêng hoặc cấu hình `dbfilter` chọn đúng một database cho mỗi tên miền tiếp nhận webhook.
+Webhooks run with `auth="public"` and no database parameter in the path. So at deployment, each database must have its own domain, or a `dbfilter` configured to select exactly one database for each domain that receives webhooks.
 
-Hai đường dẫn Shopee (cấp store và cấp app) giới hạn body 1 MiB, vượt giới hạn trả `413` trước khi tính HMAC. Với body trong giới hạn, cả hai trả cùng `401` với body `{"error": "Unauthorized"}` cho store/shop lạ, thiếu/sai Authorization, sai HMAC hoặc shop không khớp. Chỉ phân tích JSON sau HMAC hợp lệ và chỉ trả 2xx khi chữ ký thuộc đúng store có `shop_id` khớp. Đường dẫn cấp app phải kiểm mọi store Shopee trước khi đọc shop từ JSON, dùng lại HMAC cho các store chung khoá/URL, nên vẫn có chi phí tăng theo số store; chi tiết và giới hạn giảm chênh lệch thời gian: [B6 / issue #13](docs/WEBHOOK_REVIEW_B6.md).
+Both Shopee routes (store level and app level) cap the body at 1 MiB; anything larger returns `413` before the HMAC is computed. For a body within the limit, both return the same `401` with the body `{"error": "Unauthorized"}` for an unknown store/shop, a missing/wrong Authorization, a wrong HMAC or a mismatched shop. JSON is parsed only after a valid HMAC, and a 2xx is returned only when the signature belongs to the exact store whose `shop_id` matches. The app-level route must check every Shopee store before reading the shop from the JSON and reuses the HMAC for stores that share a key/URL, so its cost still grows with the number of stores; details and the limits of reducing timing differences: [B6 / issue #13](docs/WEBHOOK_REVIEW_B6.md).
 
-Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` và push key riêng cho từng môi trường: [hướng dẫn vận hành webhook / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
+Reverse proxy (nginx `limit_req`, `client_max_body_size 1m`), `proxy_mode` and a separate push key for each environment: [webhook operations guide / issue #27](docs/DEPLOY_WEBHOOK_OPS.md).
 
-Giới hạn tần suất hiện hành và cách cấu hình cho cả hai route Shopee được nêu trong [hướng dẫn triển khai webhook](docs/DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66-142).
+The current rate limits and how to configure them for both Shopee routes are described in the [webhook deployment guide](docs/DEPLOY_WEBHOOK_OPS.md#rate-limits-in-odoo-66-142).
 
-## Đối soát ví Shopee (lát 3B)
+## Shopee wallet reconciliation (slice 3B)
 
-Module `omni_shopee_wallet` đồng bộ ví Shopee của từng cửa hàng, giữ sổ giao dịch ví liền mạch và ghi sổ từng giao dịch vào chứng từ của lát 2 (thanh toán escrow, credit note, bút toán ví, rút tiền), giao dịch không khớp thì chuyển xem xét hoặc ghi vào TK chờ xử lý. Hướng dẫn cấu hình, cron, queue, ngưỡng tự tắt cron của Odoo 20 và cách xử lý đứt chuỗi: [`omni_shopee_wallet/README.rst`](omni_shopee_wallet/README.rst); các bảo đảm và test chứng minh: [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
+The `omni_shopee_wallet` module synchronizes each store's Shopee wallet, keeps the wallet transaction ledger continuous, and books each transaction into the slice 2 documents (escrow payment, credit note, wallet entry, withdrawal); a transaction that does not match goes to review or is booked to the suspense account. Configuration guide, cron, queue, the Odoo 20 cron auto-disable threshold and how to handle a chain break: [`omni_shopee_wallet/README.rst`](omni_shopee_wallet/README.rst); the guarantees and the tests that prove them: [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
 
-- **Phân quyền:** kế toán **không cần** quyền Omnichannel. Cài đặt ví nằm ở mục *Shopee Wallet Settings* của cửa hàng (nhóm `omni_core.group_omni_manager`); kế toán chỉ làm việc trên giao dịch ví, kiểm tra số dư và trạng thái đồng bộ, hiển thị theo `store_name`, không đọc bản ghi cửa hàng.
-- **Menu:** hai mục **Wallet Transactions**, **Wallet Balance Checks** nằm ở **Omnichannel → Finance**, còn **Wallet Sync** ở **Omnichannel → Technical** (quản trị viên, chế độ debug), dành cho `account.group_account_user` và `account.group_account_manager` (trong Odoo 20 quản lý kế toán chỉ kéo theo `group_account_invoice`, nên cả hai nhóm được ghi trên từng menu và trên menu cha). Chỉ **quản lý kế toán** được: đóng credit note có chênh lệch, huỷ ghi sổ, mở lại, chấp nhận đứt chuỗi, đặt lại số dư đầu kỳ; kế toán được thử lại, ghi vào TK chờ và đánh dấu đã xử lý thủ công.
-- **Cảnh báo ghi trên bản ghi kế toán đọc được:** hoạt động cảnh báo (đứt chuỗi từ lần thứ ba, đồng bộ dừng, trang sai định dạng, rút tiền trễ) nằm trên giao dịch ví hoặc trạng thái đồng bộ, không bao giờ trên `omni.store`, nên người nhận mở được liên kết mà không cần đọc cửa hàng.
-- **Cron:** đặt `user_id` của `omni_shopee_wallet.ir_cron_shopee_wallet` cho cùng user thường đã dùng cho cron escrow và đơn hoàn; `uid=1` làm cron dừng trước mọi việc. Cần `max_cron_threads` tối thiểu 2.
+- **Permissions:** accountants do **not** need Omnichannel access. The wallet settings live in the *Shopee Wallet Settings* section of the store (group `omni_core.group_omni_manager`); accountants work only on wallet transactions, balance checks and sync status, displayed by `store_name`, without reading the store record.
+- **Menus:** the two entries **Wallet Transactions** and **Wallet Balance Checks** are under **Omnichannel → Finance**, and **Wallet Sync** is under **Omnichannel → Technical** (administrators, debug mode), for `account.group_account_user` and `account.group_account_manager` (in Odoo 20 the accounting manager only pulls in `group_account_invoice`, so both groups are set on each menu and on the parent menu). Only the **accounting manager** can: close a credit note that has a difference, cancel a booking, reopen, accept a chain break, reset the opening balance; an accountant can retry, book to the suspense account and mark as handled manually.
+- **Alerts written on records the accountant can read:** alert activities (a chain break from the third occurrence, sync stopped, a malformed page, a late withdrawal) sit on the wallet transaction or the sync state, never on `omni.store`, so the recipient can open the link without needing to read the store.
+- **Cron:** set the `user_id` of `omni_shopee_wallet.ir_cron_shopee_wallet` to the same ordinary user already used for the escrow and returns crons; `uid=1` makes the cron stop before any work. `max_cron_threads` must be at least 2.
 
-## Phân quyền
+## Permissions
 
-Hệ thống phân tách quyền hạn giữa hai nhóm người dùng:
+The system separates privileges between two user groups:
 
-- **`Omnichannel / User`** (`omni_core.group_omni_user`): Xem thông tin cửa hàng và bấm kích hoạt các tác vụ nhập đơn. Khi người dùng bấm nút ("Nhập đơn ngay", nhập lại đơn bỏ qua, thử lại đơn lỗi), job nền được xếp hàng và thực thi dưới quyền của chính người dùng đó. Do đó, để nhập đơn từ nút bấm, người dùng cần được cấp thêm quyền Bán hàng (`sales_team.group_sale_salesman`), quyền tạo Liên hệ (`base.group_partner_manager`), cùng quyền Kho và Kế toán (Invoicing) phù hợp với các bước xử lý trạng thái đơn hàng (được kiểm chứng qua bài test `test_omni_user_import_end_to_end`).
-- **Tiến trình nhập đơn định kỳ**: Chạy tự động dưới quyền user của cron.
-- **Dữ liệu nhập và cấu hình trạng thái**: User chỉ đọc `omni.order.state`; chỉ Administrator được tạo/sửa/xoá quy trình. User giữ quyền tạo/đọc/sửa `omni.input.record` và `omni.external.mapping` để job dưới quyền người bấm lưu dữ liệu thô, trạng thái xử lý và ánh xạ; không được xoá hai loại bản ghi này. Administrator giữ đủ quyền tạo/đọc/sửa/xoá.
-- **Cron escrow và returns (bắt buộc trước khi bật đồng bộ)**: Tạo user riêng khác OdooBot/uid=1, có đủ `omni_core.group_omni_user`, `sales_team.group_sale_salesman_all_leads` (bao gồm `sales_team.group_sale_salesman`, tránh lỗi `AccessError` do rule *Personal Order Lines* khi đơn gốc thuộc salesman khác), `account.group_account_user`; allowed companies chứa mọi công ty có store, quyền sở hữu/đội bán hàng cho phép xử lý tất cả đơn liên quan. Gán `user_id` của cả `omni_shopee_payment.ir_cron_shopee_escrow`, `omni_shopee_return.ir_cron_shopee_sync_returns` và `omni_shopee_return.ir_cron_shopee_sync_returns_daily` cho user này. Hai entrypoint dừng trước mọi xử lý/enqueue và ghi một ERROR mỗi lượt nếu `env.su=True` (gồm uid=1 và user thường được nâng quyền). XML `noupdate="1"` không tự sửa `user_id` khi nâng cấp. Không tự tạo user/cấp quyền bằng XML.
-- **Kế toán escrow**: Có menu riêng dưới Kế toán, không cần quyền Omnichannel. Nút **Lấy escrow** trên đơn bán cần cả Omnichannel và Accounting, cùng quyền đọc cửa hàng. Salesman không đọc được `raw_data`; escrow chỉ liên kết đơn cùng công ty. Trạng thái đơn chỉ tạo/post hoá đơn, không có cờ ghi payment; payment tự động đi qua escrow.
-- **Kế toán hoá đơn phí**: Bốn mục menu (danh sách và nhập) dưới Omnichannel và dưới Kế toán, dành cho nhóm kế toán; kế toán không cần quyền Omnichannel để nhập hoá đơn phí hay tất toán. Cửa hàng được chọn qua helper hẹp (chỉ đọc `omni.store` của công ty được phép, trả về id và tên) nên kế toán không đọc được bản ghi cửa hàng; list, lọc, nhóm và tìm kiếm theo `store_name`.
-- **`Omnichannel / Administrator`** (`omni_core.group_omni_manager`): Dành cho quản trị viên cấu hình cửa hàng và quản lý danh mục/kho: kết nối Shopee OAuth, nhập sản phẩm Shopee, xuất tồn kho và quản lý/đồng bộ vị trí kho (`omni.store.location`).
+- **`Omnichannel / User`** (`omni_core.group_omni_user`): View store information and trigger order-import actions. When the user clicks a button ("Import Orders Now", import a skipped order again with "Import This Order", "Retry" a failed record), the background job is queued and executed under that same user's access. So to import orders from a button, the user needs additionally Sales access (`sales_team.group_sale_salesman`), partner-creation access (`base.group_partner_manager`), plus Inventory and Accounting (Invoicing) access appropriate to the order state-processing steps (verified by the test `test_omni_user_import_end_to_end`).
+- **Periodic order-import process**: Runs automatically as the cron's user.
+- **Imported data and state configuration**: Users have read-only access to `omni.order.state`; only the Administrator can create/edit/delete workflows. Users keep create/read/update access on `omni.input.record` and `omni.external.mapping` so that a job running as the user who clicked can store raw data, processing state and mappings; they cannot delete these two record types. The Administrator keeps full create/read/update/delete access.
+- **Escrow and returns crons (mandatory before enabling sync)**: Create a dedicated user other than OdooBot/uid=1, with `omni_core.group_omni_user`, `sales_team.group_sale_salesman_all_leads` (which includes `sales_team.group_sale_salesman`, avoiding an `AccessError` from the *Personal Order Lines* rule when the origin order belongs to another salesman) and `account.group_account_user`; the allowed companies must contain every company that has a store, and ownership/sales-team access must allow processing all related orders. Assign this user as the `user_id` of `omni_shopee_payment.ir_cron_shopee_escrow`, `omni_shopee_return.ir_cron_shopee_sync_returns` and `omni_shopee_return.ir_cron_shopee_sync_returns_daily`. Both entry points stop before any processing/enqueueing and log one ERROR per run if `env.su=True` (this includes uid=1 and an ordinary user that has been elevated). An XML `noupdate="1"` does not fix `user_id` on upgrade. Do not create the user or grant access through XML.
+- **Escrow accounting**: Has its own menu under Accounting, with no Omnichannel access needed. The **Fetch Escrow** button on the sale order needs both Omnichannel and Accounting, plus read access to the store. A salesman cannot read `raw_data`; escrow links only to orders of the same company. The order state only creates/posts invoices and has no payment-writing flag; automatic payments go through escrow.
+- **Fee-invoice accounting**: Four menu entries (list and import) under Omnichannel and under Accounting, for the accounting group; accountants do not need Omnichannel access to import a fee invoice or settle it. The store is chosen through a narrow helper (reads only the `omni.store` of allowed companies and returns the id and name), so accountants cannot read the store record; list, filter, group and search by `store_name`.
+- **`Omnichannel / Administrator`** (`omni_core.group_omni_manager`): For administrators who configure stores and manage the catalog/warehouse: Shopee OAuth connection, importing Shopee products, exporting inventory and managing/synchronizing stock locations (`omni.store.location`).
 
-## Cảnh báo đồng bộ
+## Sync warning
 
-Cài chung với `sale_shopee` không gây lỗi model/field vì các trường mở rộng của core đều dùng tiền tố `omni_`. Tuy nhiên, **tuyệt đối không cho `sale_shopee` và `omni_shopee` cùng đồng bộ một shop** để tránh xung đột dữ liệu và nhân đôi đơn hàng.
+Installing alongside `sale_shopee` causes no model/field errors because core's extension fields all use the `omni_` prefix. However, **never let `sale_shopee` and `omni_shopee` sync the same shop at the same time**, to avoid data conflicts and duplicated orders.
 
-`omni_shopee` chặn kích hoạt cửa hàng nếu model tuỳ chọn `shopee.shop` có bản ghi cùng `shop_identifier` với `active=True`, không giới hạn công ty hay trạng thái Shopee (`status`). Cần lưu trữ shop ở `sale_shopee` trước khi kích hoạt `omni_shopee`. Chốt chặn cũng áp dụng khi tạo cửa hàng đang hoạt động, ghi trực tiếp trạng thái, đổi mã shop hoặc chuyển kênh của cửa hàng đang hoạt động; không thêm phụ thuộc `sale_shopee`.
+`omni_shopee` blocks activating a store if the optional model `shopee.shop` has a record with the same `shop_identifier` and `active=True`, regardless of company or the Shopee status (`status`). Archive the shop in `sale_shopee` before activating `omni_shopee`. The block also applies when creating an active store, writing the state directly, changing the shop code, or switching the channel of an active store; no `sale_shopee` dependency is added.
 
-**Giới hạn:** Chốt chặn chỉ kiểm tra khi cấu hình phía `omni_shopee` thay đổi. Bật lại/tạo shop từ phía `sale_shopee` sau đó, cấu hình xung đột đã tồn tại trước khi nâng cấp, hoặc hai giao dịch kích hoạt đồng thời ở hai connector chưa được ngăn chặn. Kế thừa model chuẩn để chặn chiều ngược lại bằng cơ chế Odoo cần module cầu nối phụ thuộc cả hai connector; không dùng vá động registry trong module này. Quản trị viên phải giữ một connector duy nhất hoạt động cho mỗi shop, kể cả khi có nhiều database Odoo.
+**Limitation:** The block checks only when the `omni_shopee` side configuration changes. Re-enabling/creating a shop from the `sale_shopee` side afterwards, a conflicting configuration that already existed before the upgrade, or two simultaneous activations on the two connectors are not prevented. Inheriting a standard model to block the reverse direction through Odoo mechanisms would need a bridge module depending on both connectors; this module does not use dynamic registry patching. The administrator must keep exactly one connector active per shop, including across several Odoo databases.
 
-## Nâng cấp marker cảnh báo (#28)
+## Warning-marker upgrade (#28)
 
-Khi nâng `omni_shopee`, `omni_shopee_return` và `omni_shopee_payment` lên
-`20.0.1.0.1`, cập nhật cả ba module trước khi chạy lại worker/cron. Script nâng cấp
-chuyển activity To-Do cũ sang loại riêng cho import giữ mốc, import cần kỹ thuật và
-lỗi hạch toán escrow. Cảnh báo lệch tiền hoàn giữ nguyên loại thông điệp cũ, được gắn
-`mail.message.omni_shopee_refund_key` theo ID tiền tệ và số tiền; nội dung dịch chỉ
-để hiển thị. Các marker này không phụ thuộc ngôn ngữ đang bật hoặc bản dịch hiện tại.
+When upgrading `omni_shopee`, `omni_shopee_return` and `omni_shopee_payment` to
+`20.0.1.0.1`, update all three modules before running the workers/crons again. The upgrade script
+converts the old To-Do activities into separate types for imports holding the watermark, imports needing technical attention and
+escrow accounting errors. The refund-difference warning keeps its old message type and is tagged
+with `mail.message.omni_shopee_refund_key` by currency ID and amount; the translated text is
+for display only. These markers do not depend on the active language or the current translation.
 
-Script nhận diện tiêu đề tiếng Anh/Việt đã phát hành, kể cả khi `vi_VN` đã tắt;
-không sửa người nhận, nội dung hoặc xoá cảnh báo trùng đã có. Với chatter, chỉ gắn
-marker cho notification trên đơn thuộc store Shopee (đơn hoàn tính theo store của đơn gốc) có tiêu đề và số tiền/tiền tệ
-cũ nhận diện được. Cảnh báo đã sửa tay, bản dịch tuỳ chỉnh trước nâng cấp hoặc đơn
-đã đổi tiền tệ cần rà soát riêng. Đây là bước chuyển dữ liệu một lần; lúc chạy
-không còn so tiêu đề hay nội dung thông điệp để quyết định tạo cảnh báo mới.
+The script recognizes the released English/Vietnamese titles, even when `vi_VN` has been disabled;
+it does not change recipients or content, nor delete existing duplicate warnings. For the chatter, it tags only
+notifications on orders of Shopee stores (a return is counted by its origin order's store) whose title and amount/currency
+match a recognizable old warning. Warnings edited by hand, custom translations made before the upgrade or orders
+whose currency has changed need separate review. This is a one-time data migration; at runtime
+message titles or content are no longer compared to decide whether to create a new warning.
 
-## Đẩy tồn theo biến động và combo (lát MRP)
+## Event-driven inventory push and combos (MRP slice)
 
-Chi tiết kỹ thuật: [`omni_core`](omni_core/README.rst), [`omni_mrp`](omni_mrp/README.rst), [`omni_shopee_return_mrp`](omni_shopee_return_mrp/README.rst). Tóm tắt vận hành:
+Technical details: [`omni_core`](omni_core/README.rst), [`omni_mrp`](omni_mrp/README.rst), [`omni_shopee_return_mrp`](omni_shopee_return_mrp/README.rst). Operational summary:
 
-- **Khai combo:** sản phẩm hàng hoá, **bắt buộc bật `is_storable`** (không bật thì bán và trả combo đều không có giá vốn), BoM loại Kit (`phantom`), thành phần cũng `is_storable`; ánh xạ combo với SKU Shopee; không nhập tồn cho chính combo; hạn chế sửa BoM combo đang bán (đơn trả của đơn bán trước khi sửa bị giữ ở nháp).
-- **Một đường gửi duy nhất:** cron toàn cục `ir_cron_omni_inventory_dispatch` chạy mỗi phút. Cron hằng giờ của từng shop, nút **Export Inventory** và việc bật lại đẩy tồn **chỉ xếp việc** (ghi yêu cầu đồng bộ toàn bộ), không tự gửi; shop lớn có thể cần nhiều lượt chạy.
-- **Mốc 5 phút:** thay đổi tồn phải lên Shopee trong 5 phút, hoặc người nhận cảnh báo của shop có một activity "đẩy tồn trễ" (`omni_inventory_late:<store>`). Activity này **không tự hoàn tất**: người nhận đọc rồi đánh dấu xong. `max_cron_threads` phải **ít nhất 2**, vì mốc 5 phút cần một luồng cron rảnh.
-- **Ngoại lệ của mốc 5 phút:** tồn dự báo (`virtual_available`), hạn dùng (`product_expiry`), listing bị Shopee từ chối (một activity `omni_inventory_refused:<store>`, không thử lại), lỗi ghi sổ thay đổi (chỉ cron hằng giờ bù), và tổng "có thể bán" có thể vượt hàng thật khi các combo dùng chung thành phần.
-- **Ngoại lệ superuser:** cron đẩy tồn chạy bằng `base.user_root` có chủ đích (anh chốt, spec 6.3). Khác với cron escrow và hoàn hàng của lát 2 ở mục Phân quyền (hai cron đó dừng khi `env.su=True`): bộ đẩy chỉ đọc sổ, hàng chờ, ánh xạ, tồn; gọi API; ghi hàng chờ và activity cảnh báo; không ghi đơn hay chứng từ kế toán.
-- **Trả combo:** đơn trả Shopee có dòng kit bị giữ ở nháp (activity `omni_kit_hold:<đơn trả>`) trước khi tạo phiếu nhập nếu thiếu công thức đã lưu, công thức lẫn, BoM hiện tại khác công thức đã bán, hoặc đã có phiếu trả ngoài luồng. Credit note bị chặn (cả tự động lẫn bấm tay, cả hai chính sách lập hoá đơn) cho tới khi nhận đủ từng thành phần của dòng trả; trong lúc thiếu có activity `omni_kit_missing:<đơn trả>` liệt kê phần thiếu, tự hoàn tất khi nhận đủ.
+- **Declaring a combo:** a goods product, **with `is_storable` mandatory** (without it, both selling and returning the combo have no cost), a Kit BoM (`phantom`), components also `is_storable`; map the combo to a Shopee SKU; do not receive stock for the combo itself; avoid editing the BoM of a combo that is on sale (the return of an order sold before the edit is held in draft).
+- **A single sending path:** the global cron `ir_cron_omni_inventory_dispatch` runs every minute. Each store's hourly cron, the **Export Inventory** button and re-enabling the inventory push **only queue work** (they record a full-sync request) and do not send by themselves; a large store may need several runs.
+- **The 5-minute deadline:** a stock change must reach Shopee within 5 minutes, or the store's alert recipient gets a "late inventory push" activity (`omni_inventory_late:<store>`). This activity **does not complete itself**: the recipient reads it and marks it done. `max_cron_threads` must be **at least 2**, because the 5-minute deadline needs a free cron thread.
+- **Exceptions to the 5-minute deadline:** forecast stock (`virtual_available`), expiry dates (`product_expiry`), a listing rejected by Shopee (one `omni_inventory_refused:<store>` activity, no retry), ledger-write errors (only the hourly cron makes up for them), and a "sellable" total that can exceed real stock when combos share components.
+- **Superuser exception:** the inventory-push cron runs as `base.user_root` on purpose (the owner's decision, spec 6.3). Unlike the slice 2 escrow and returns crons in the Permissions section (those two stop when `env.su=True`): the pusher only reads the ledger, queue, mappings and stock; calls the API; writes the queue and alert activities; and writes no orders or accounting documents.
+- **Combo returns:** a Shopee return with a kit line is held in draft (activity `omni_kit_hold:<return>`) before the receipt is created if the stored recipe is missing, the recipe is mixed, the current BoM differs from the recipe that was sold, or an out-of-flow return picking already exists. The credit note is blocked (both automatic and manual, under both invoicing policies) until every component of the return line has been fully received; while components are missing there is an `omni_kit_missing:<return>` activity listing what is short, which completes itself once everything is received.
 
-## Bảo đảm nghiệp vụ & Kỹ thuật
+## Business & Technical guarantees
 
-Danh sách bảo đảm nghiệp vụ (Spec 5.3) và test chứng minh từng bảo đảm nằm ở [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
+The list of business guarantees (Spec 5.3) and the tests that prove each guarantee are in [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
 
-## Đối soát Shopee (lát 2)
+## Shopee reconciliation (slice 2)
 
-Escrow nằm tại **Omnichannel → Finance → Settle Escrow** và lối tắt **Kế toán → Shopee Marketplace**. Cả hai menu dành cho nhóm kế toán; yêu cầu hoàn chờ đơn gốc nằm ở **Omnichannel → Exceptions**. Kế toán không cần quyền Omnichannel để thử lại escrow hoặc đánh dấu đã xử lý tay; chỉ quản lý kế toán được huỷ đối soát và mở lại bản ghi đã xử lý tay.
+Escrow is at **Omnichannel → Finance → Settle Escrow** with a shortcut at **Accounting → Shopee Marketplace**. Both menus are for the accounting group; a return awaiting its origin order is at **Omnichannel → Exceptions**. Accountants do not need Omnichannel access to retry escrow or mark it as handled manually; only the accounting manager can cancel a settlement and reopen a record that was handled manually.
 
-Nút **Lấy escrow** trên đơn bán yêu cầu đồng thời quyền Omnichannel, quyền kế toán và quyền đọc cửa hàng. Nút chỉ làm mới số liệu, không cấp mốc release cho escrow chưa được phát hành. Cấu hình trạng thái đơn chỉ tạo/post hoá đơn; không thêm cờ ghi payment khi dùng `omni_shopee_payment`. Payment tự động chỉ được tạo qua luồng đối soát escrow.
+The **Fetch Escrow** button on the sale order requires Omnichannel access, accounting access and store read access at the same time. The button only refreshes figures; it does not grant a release watermark to an escrow that has not been released. The order-state configuration only creates/posts invoices; do not add a payment-writing flag when using `omni_shopee_payment`. Automatic payments are created only through the escrow reconciliation flow.
 
-Trước nâng cấp, dừng cron/worker liên quan và rà mọi `queue.job` Shopee cũ còn chờ có recordset lưu `su=True`, tối thiểu `_shopee_sync_escrow`, `_shopee_post_from_backlog`, `_shopee_credit_note_safely`, `_shopee_process_return` và mọi job phát sinh từ chúng. Không giới hạn theo commit hoặc chỉ lọc identity `shopee_escrow:*`. Lưu bằng chứng, huỷ/dọn theo quy trình rồi cho user thường đủ quyền xếp lại hoặc đối soát tay; không phát lại trực tiếp job `su=True`. Đổi `ir.cron.user_id` không sửa quyền đã lưu trong job. Xem bước 5 checklist nâng cấp trong [README payment](omni_shopee_payment/README.rst). `shop_tz` phải đúng. Stage C chỉ bù đơn hoàn tạo trong 90 ngày gần nhất; quá hạn kế toán tạo credit note tay. User kho không có Invoicing nhận hàng bình thường, Stage C xử lý kế toán sau. Discovery quá 10.000 đơn/giờ có thể gặp `EscrowListingIncomplete`; mốc chỉ tiến qua lát đã quét đủ.
+Before an upgrade, stop the related crons/workers and review every old pending Shopee `queue.job` whose stored recordset has `su=True`, at minimum `_shopee_sync_escrow`, `_shopee_post_from_backlog`, `_shopee_credit_note_safely`, `_shopee_process_return` and every job derived from them. Do not limit it by commit or filter only on the `shopee_escrow:*` identity. Keep the evidence, cancel/clean up per the procedure, then let an ordinary user with enough access re-queue them or reconcile by hand; do not replay an `su=True` job directly. Changing `ir.cron.user_id` does not change the access stored in the job. See step 5 of the upgrade checklist in the [payment README](omni_shopee_payment/README.rst). `shop_tz` must be correct. Stage C only makes up for returns created in the last 90 days; past that the accountant creates the credit note by hand. A warehouse user without Invoicing receives goods normally, and Stage C handles the accounting later. A discovery of more than 10,000 orders per hour may hit `EscrowListingIncomplete`; the watermark only advances past slices that were fully scanned.
 
-Cấu hình queue:
+Queue configuration:
 
 ```ini
 [queue_job]
 channels = root:4,root.shopee:2
 ```
 
-Checklist chi tiết và ghi chú phần port từ XEDAP `7c945c2`: [đơn hoàn](omni_shopee_return/README.rst), [escrow và credit note](omni_shopee_payment/README.rst). Nội dung lát 2 trong mục Phân quyền/Đối soát trên đây là hướng dẫn mới theo spec và quyết định triển khai; nội dung port README được chỉ rõ tại từng mục trong hai README module.
+Detailed checklists and notes on the part ported from XEDAP `7c945c2`: [returns](omni_shopee_return/README.rst), [escrow and credit notes](omni_shopee_payment/README.rst). The slice 2 content in the Permissions/Reconciliation sections above is new guidance following the spec and implementation decisions; content ported into the READMEs is identified at each section in the two module READMEs.
