@@ -1,66 +1,66 @@
-# Quy ước cho agent làm việc trên repo này
+# Conventions for agents working on this repo
 
-Rút gọn từ nguyên tắc "ladder" của Ponytail (github.com/DietrichGebert/ponytail, MIT), áp dụng cho TC (implementer), QA và SA (reviewer).
+Condensed from Ponytail's "ladder" principle (github.com/DietrichGebert/ponytail, MIT), applied to TC (implementer), QA and SA (reviewer).
 
-## Phiên bản đích và nền tảng
+## Target version and platform
 
-- Chỉ nhắm **Odoo 20**; không viết code tương thích ngược Odoo 19.
-- Giữ chạy được trên **Community**: không thêm `depends` vào module Enterprise (OEEL). Tương tác tuỳ chọn với module EE (ví dụ `sale_shopee`) chỉ qua kiểm tra registry (`'shopee.shop' in self.env`), kèm test chạy được khi không có module đó. CI chạy image Community.
-- Được đọc code Enterprise để đối chiếu, nhưng không chép code OEEL vào repo hay tài liệu.
+- Target **Odoo 20 only**; do not write code that is backward-compatible with Odoo 19.
+- Keep it running on **Community**: do not add `depends` on an Enterprise (OEEL) module. Optional interaction with EE modules (for example `sale_shopee`) goes only through a registry check (`'shopee.shop' in self.env`), with a test that runs when that module is absent. CI runs the Community image.
+- You may read Enterprise code for comparison, but do not copy OEEL code into the repo or the documentation.
 
-## Trước khi viết code mới (TC)
+## Before writing new code (TC)
 
-Dừng ở bậc đầu tiên còn dùng được, theo thứ tự:
+Stop at the first rung that is still usable, in this order:
 
-1. Tính năng này có thực sự cần tồn tại không, hay brief/spec đã đủ mà không cần?
-2. Repo đã có sẵn chưa (`omni_core`, `omni_shopee`, module khác)? Tái dùng thay vì viết lại.
-3. Thư viện chuẩn / API có sẵn của Odoo 20 làm được không?
-4. Có field hoặc hook có sẵn của Odoo (`sale.order`, `stock.move`, `account.move`...) có thể kế thừa thay vì tạo model mới không?
-5. Chỉ khi hết các bậc trên mới viết code mới — viết đúng mức tối thiểu để đúng brief/spec, không thêm bất cứ gì brief không yêu cầu.
+1. Does this feature really need to exist, or is the brief/spec already enough without it?
+2. Does the repo already have it (`omni_core`, `omni_shopee`, another module)? Reuse instead of rewriting.
+3. Can the standard library / an existing Odoo 20 API do it?
+4. Is there an existing Odoo field or hook (`sale.order`, `stock.move`, `account.move`...) you can inherit instead of creating a new model?
+5. Only when all the rungs above are exhausted, write new code — the minimum needed to satisfy the brief/spec, adding nothing the brief does not ask for.
 
-Lazy về giải pháp, không lazy về việc đọc hiểu: đọc code vùng bị đổi và luồng thực tế trước khi chọn bậc. Xem `omni_shopee_return/` cho luồng trả hàng và `omni_shopee_payment/` cho luồng thanh toán.
+Lazy about the solution, not lazy about reading and understanding: read the code in the changed area and the real flow before choosing a rung. See `omni_shopee_return/` for the return flow and `omni_shopee_payment/` for the payment flow.
 
-**Không bao giờ cắt bớt:** validate ở biên tin cậy (webhook, input Shopee), xử lý mất dữ liệu, bảo mật (không để lộ token/secret ra log hay traceback — xem tiền lệ trong README), và các bảo đảm nghiệp vụ đã liệt kê trong `docs/GUARANTEES.md`.
+**Never cut:** validation at trust boundaries (webhook, Shopee input), handling of data loss, security (do not expose tokens/secrets in logs or tracebacks — see the precedent in the README), and the business guarantees listed in `docs/GUARANTEES.md`.
 
-Logic có rẽ nhánh, vòng lặp, liên quan tiền hoặc bảo mật: để lại ít nhất 1 test nhỏ, viết test fail trước khi sửa và pass sau khi sửa (không tự chỉnh số kỳ vọng cho khớp kết quả — gặp sai lệch thì dừng và báo cáo).
+Logic with branches, loops, or involving money or security: leave at least 1 small test, written to fail before the fix and pass after it (do not adjust expected numbers to match the result — on a discrepancy, stop and report).
 
-Khi thêm test Odoo, chạy trên DB sạch và kiểm tra `odoo.tests.stats`. PR tính năng không sửa tay `.github/min_tests.json`: CI vẫn chặn khi số test thực chạy thấp hơn sàn. Sau CI xanh trên `main`, job ratchet nâng sàn qua một PR bảo trì, dùng số nhỏ hơn giữa hai job có `omni_core`. Thống kê Odoo 20 tính cả `setUpClass` và `tearDownClass`. Không hạ sàn để che test bị mất hoặc không chạy.
+When adding an Odoo test, run it on a clean DB and check `odoo.tests.stats`. A feature PR does not hand-edit `.github/min_tests.json`: CI still blocks when the number of tests actually run falls below the floor. After CI is green on `main`, the ratchet job raises the floor through a maintenance PR, using the smaller number between the two jobs that include `omni_core`. Odoo 20 statistics count `setUpClass` and `tearDownClass` too. Do not lower the floor to hide a test that was lost or did not run.
 
-Để bật job ratchet, tạo environment `test-floor-ratchet` giới hạn riêng nhánh `main`, rồi cấu hình environment secret `TEST_FLOOR_RATCHET_TOKEN` (không dùng repository secret) cho bot giới hạn ở repo này với quyền Contents: write và Pull requests: write (ví dụ fine-grained PAT của tài khoản bot). Token riêng giúp PR bảo trì tự chạy CI. Bật Allow auto-merge và đặt các check Odoo CI bắt buộc và yêu cầu nhánh PR cập nhật với `main` để PR bảo trì tự merge sau khi xanh; không cấp quyền bỏ qua bảo vệ nhánh. Khi chưa có secret, CI chỉ kiểm tra và hiển thị phần tăng sàn, không ghi lên GitHub.
+To enable the ratchet job, create the environment `test-floor-ratchet` restricted to the `main` branch only, then configure the environment secret `TEST_FLOOR_RATCHET_TOKEN` (not a repository secret) for a bot limited to this repo with Contents: write and Pull requests: write permissions (for example a fine-grained PAT of a bot account). A separate token lets the maintenance PR run CI on its own. Enable Allow auto-merge, make the Odoo CI checks required and require PR branches to be up to date with `main`, so the maintenance PR merges itself once green; do not grant permission to bypass branch protection. Until the secret exists, CI only checks and shows the floor increase, and writes nothing to GitHub.
 
-Mỗi báo cáo/PR kết thúc bằng: đã bỏ qua gì, chưa kiểm tra gì, rủi ro nào người đọc cần biết.
+Every report/PR ends with: what was skipped, what was not checked, what risk the reader needs to know.
 
-Chạy `pre-commit install --hook-type pre-commit --hook-type commit-msg` để bật kiểm tra mã nguồn và định dạng tiêu đề commit.
+Run `pre-commit install --hook-type pre-commit --hook-type commit-msg` to enable source-code checks and commit-title format checks.
 
-## Checklist review (QA từng task, SA toàn branch)
+## Review checklist (QA per task, SA per branch)
 
-- Bug thật: test có thật sự chứng minh hành vi đúng, hay chỉ chứng minh code chạy không lỗi?
-- Bảo mật: token/secret có lọt vào log, traceback, hay response không?
-- Tải thực tế: hành vi có đúng khi nhiều record / đơn hàng, không chỉ case đơn lẻ trong test?
-- Test thiếu: logic rẽ nhánh, tiền, bảo mật có test tương ứng chưa?
-- Thừa: có field, method, hay abstraction nào brief không yêu cầu không?
-- Mỗi phát hiện ghi: code đang làm gì, vấn đề là gì, cách sửa, bỏ qua thì hậu quả gì.
+- Real bugs: does the test actually prove the correct behavior, or only that the code runs without error?
+- Security: do tokens/secrets leak into logs, tracebacks or responses?
+- Real load: does the behavior stay correct with many records / orders, not only the single case in the test?
+- Missing tests: do branching logic, money and security have corresponding tests?
+- Excess: is there any field, method or abstraction the brief did not ask for?
+- Each finding records: what the code is doing, what the problem is, how to fix it, and the consequence of skipping it.
 
-SA dùng thêm góc nhìn toàn repo khi làm cross-review: lập bản đồ entry point / luồng dữ liệu trước, xếp hạng vấn đề theo mức ưu tiên thay vì liệt kê rời rạc.
+SA adds a whole-repo perspective when cross-reviewing: map the entry points / data flows first, and rank issues by priority instead of listing them in isolation.
 
-## Ngôn ngữ nguồn và bản dịch
+## Source language and translations
 
-- Chuỗi người dùng thấy trong Python, XML và mô tả module dùng tiếng Anh làm nguồn.
-  Thông báo Python dùng `self.env._()`; hằng số hoặc mã thuần Python dùng
-  `LazyTranslate(__name__)` và được dịch bằng môi trường của bên gọi khi hiển thị.
-- Dùng tham số có tên khi thông báo có nhiều tham số; không nội suy trước khi dịch.
-  Log kỹ thuật dùng tiếng Anh, không cần đưa vào bản dịch.
-- Khi thêm hoặc sửa chuỗi, xuất lại `i18n/<module>.pot` bằng `odoo i18n export`
-  trên DB đã cài/cập nhật module, cập nhật đầy đủ `i18n/vi.po`, giữ nguyên placeholder.
-  Không dùng chuỗi dịch làm khoá nghiệp vụ; khi tìm cảnh báo cũ phải xét các ngôn ngữ đang bật.
-- Chạy `.github/scripts/check_i18n.py`, test nghiệm thu `omni_i18n` với `lang=vi_VN`,
-  và bộ test module trên DB sạch. Nâng cổng số test theo thống kê thực tế.
+- User-visible strings in Python, XML and module descriptions use English as the source.
+  Python messages use `self.env._()`; constants or plain-Python code use
+  `LazyTranslate(__name__)` and are translated with the caller's environment at display time.
+- Use named parameters when a message has several parameters; do not interpolate before translating.
+  Technical logs use English and do not need to go into the translation.
+- When you add or change a string, re-export `i18n/<module>.pot` with `odoo i18n export`
+  on a DB with the module installed/updated, fully update `i18n/vi.po`, and keep placeholders intact.
+  Do not use a translated string as a business key; when looking for an old warning, consider every enabled language.
+- Run `.github/scripts/check_i18n.py`, the `omni_i18n` acceptance test with `lang=vi_VN`,
+  and the module test suite on a clean DB. Raise the test gate according to the actual statistics.
 
-## Quy ước tiêu đề PR và commit
+## PR and commit title convention
 
-- Dùng Conventional Commits cho tiêu đề PR, tiêu đề commit và tiêu đề commit squash khi merge. Định dạng `<type>: <mô tả ngắn>` hoặc `<type>(<scope>): <mô tả ngắn>`.
-- Dùng `feat:` cho tính năng, `fix:` cho sửa lỗi, `chore:` cho bảo trì, `test:` cho thay đổi test và `docs:` cho tài liệu.
-- Ví dụ `fix(core): batch inventory mapping lookups` và `docs: document commit rules`. Khi squash merge, giữ tiêu đề PR đã theo định dạng này.
+- Use Conventional Commits for the PR title, commit title and squash-merge commit title. Format `<type>: <short description>` or `<type>(<scope>): <short description>`.
+- Use `feat:` for features, `fix:` for bug fixes, `chore:` for maintenance, `test:` for test changes and `docs:` for documentation.
+- Examples `fix(core): batch inventory mapping lookups` and `docs: document commit rules`. On a squash merge, keep the PR title that already follows this format.
 
 ## Merge gate (added 2026-12-02)
 
@@ -81,28 +81,28 @@ A PR may be merged only when all of the following hold, even with manual approva
 
 **After merging** (not a pre-merge condition): verify the PR is `MERGED`, record the merge commit on `main`, and compare the tree of that merge commit with the expected tree built by applying the reviewed head PR's changes onto the merge commit's first parent (`<merge_commit>^1`). Record both tree SHAs and the comparison result — match or mismatch — and state it if they differ. Then report the CI run on `main` per job.
 
-## Cổng quét dữ liệu thật (GATE-01)
+## Real-data scan gate (GATE-01)
 
-Mọi PR thêm test, fixture, tài liệu hoặc bản dịch phải chạy `.github/scripts/scan_real_data.py` trước khi báo "đã quét". Script so **chỉ các dòng thêm vào** của diff với literal của codebase tham chiếu riêng tư (hệ thống thật mà module được port từ đó), theo hai tập:
+Every PR that adds tests, fixtures, documentation or translations must run `.github/scripts/scan_real_data.py` before reporting "scanned". The script compares **only the added lines** of the diff against the literals of a private reference codebase (the real system the module was ported from), in two sets:
 
-- **Tập A (định danh):** chuỗi dạng định danh (từ 12 ký tự `[A-Za-z0-9_-]`, có ít nhất một chữ số) có trong cả diff và nguồn; mọi số từ 15 chữ số không bắt đầu bằng tiền tố giả lập `990101` (mã đơn, mã giao dịch). Tên shop không tự bắt được: đưa vào `--deny-file`.
-- **Tập B (số liệu ví):** số từ 4 chữ số (trừ danh sách tầm thường) có trong cả diff và nguồn (số tiền, số dư, mã tham chiếu nội bộ), cộng mọi giá trị trong `--deny-file`.
+- **Set A (identifiers):** identifier-like strings (12+ characters of `[A-Za-z0-9_-]`, with at least one digit) present in both the diff and the source; every number of 15+ digits that does not start with the simulated prefix `990101` (order codes, transaction codes). Shop names are not caught automatically: put them in `--deny-file`.
+- **Set B (wallet figures):** numbers of 4+ digits (minus a list of trivial ones) present in both the diff and the source (amounts, balances, internal reference codes), plus every value in `--deny-file`.
 
-Cách chạy (nguồn tham chiếu nằm ngoài repo, không bao giờ commit):
+How to run (the reference source lives outside the repo and is never committed):
 
 ```bash
-export OMNI_REAL_DATA_REPO=<đường dẫn repo nguồn> OMNI_REAL_DATA_REV=<commit>
-export OMNI_REAL_DATA_PATTERN='(^|/)integration_shopee_(wallet|invoice|payment)/.*\.py$'   # file nguồn cần đọc
+export OMNI_REAL_DATA_REPO=<path to the source repo> OMNI_REAL_DATA_REV=<commit>
+export OMNI_REAL_DATA_PATTERN='(^|/)integration_shopee_(wallet|invoice|payment)/.*\.py$'   # source files to read
 python3 .github/scripts/scan_real_data.py --base origin/main            # diff base...HEAD
-python3 .github/scripts/scan_real_data.py --worktree                    # thay đổi chưa commit
+python3 .github/scripts/scan_real_data.py --worktree                    # uncommitted changes
 ```
 
-Tuỳ chọn: `--deny-file` (giá trị thật cấm, đặt ngoài repo), `--allow-file` (false positive đã duyệt), `--all-identifiers` (bỏ điều kiện có chữ số, dùng cho diff sửa nhỏ), `--show-values` (chỉ trên terminal máy mình).
+Options: `--deny-file` (forbidden real values, kept outside the repo), `--allow-file` (approved false positives), `--all-identifiers` (drops the has-a-digit condition, for small-fix diffs), `--show-values` (only on your own machine's terminal).
 
-- Exit `0` sạch; `1` có dữ liệu thật; `2` **không chạy được** (thiếu nguồn, base sai) — không bao giờ coi `2` là sạch.
-- Đầu ra che giá trị (2 ký tự đầu, độ dài, sha1) vì kết quả được dán vào PR. Không dán giá trị thật vào PR, issue hay báo cáo (xem `SECURITY.md`).
-- Báo cáo ghi: base, commit nguồn, số dòng đã quét, số hit từng tập. Bản quét hẹp hơn (tự viết lại, bỏ tập A hoặc B) không thay được script này; muốn đổi phạm vi thì sửa script trong PR có duyệt, đừng xoá.
-- Test của script: `python3 .github/scripts/test_scan_real_data.py`.
+- Exit `0` clean; `1` real data found; `2` **could not run** (missing source, wrong base) — never treat `2` as clean.
+- The output masks values (first 2 characters, length, sha1) because the result is pasted into the PR. Never paste real values into a PR, issue or report (see `SECURITY.md`).
+- The report states: base, source commit, number of lines scanned, number of hits per set. A narrower scan (rewritten by hand, dropping set A or B) cannot replace this script; to change the scope, edit the script in a reviewed PR, do not delete it.
+- Tests for the script: `python3 .github/scripts/test_scan_real_data.py`.
 
 ## Code Review Rules
 

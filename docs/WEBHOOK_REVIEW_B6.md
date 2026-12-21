@@ -1,102 +1,102 @@
-# B6 / issue #13: phản hồi xác thực webhook đồng nhất
+# B6 / issue #13: uniform webhook authentication response
 
-Ngày 16/11/2026, Minh Hong duyệt sửa issue #13 theo brief Max chuyển cho TC:
-webhook luôn xác thực và trả 401 đồng nhất để không dò được `store_id`/`shop_id`.
-Quyết định này thay thế điều kiện dừng và hợp đồng 404/400/401 trong bản ghi B6 trước đây.
-Nhánh thực hiện: `fix/13-webhook-uniform-401`, nền `71490ab`.
+On 2026-11-16, Minh Hong approved fixing issue #13 per the brief Max passed to TC:
+the webhook always authenticates and returns a uniform 401 so that `store_id`/`shop_id` cannot be probed.
+This decision replaces the stop condition and the 404/400/401 contract in the earlier B6 record.
+Implementation branch: `fix/13-webhook-uniform-401`, based on `71490ab`.
 
-## Hợp đồng mới
+## New contract
 
-Hai đường dẫn POST `/omni/shopee/webhook/<int:store_id>` và `/omni/shopee/webhook`
-giới hạn body **1 MiB (1.048.576 byte)** bằng `max_content_length` của Odoo 20.
-Body vượt giới hạn trả **413 trước HMAC/JSON/dispatch**, giống nhau ở app/store có/store lạ.
-Body đúng giới hạn vẫn được xử lý theo hợp đồng xác thực. Với body trong giới hạn, hai đường dẫn
-dùng cùng phản hồi `401`, body `{"error": "Unauthorized"}` và cùng các header do controller tạo cho:
+Both POST routes `/omni/shopee/webhook/<int:store_id>` and `/omni/shopee/webhook`
+limit the body to **1 MiB (1,048,576 bytes)** using Odoo 20's `max_content_length`.
+A body over the limit returns **413 before HMAC/JSON/dispatch**, identical for the app route, an existing store and an unknown store.
+A body exactly at the limit is still processed under the authentication contract. For a body within the limit, both routes
+use the same `401` response, the body `{"error": "Unauthorized"}` and the same controller-generated headers for:
 
-- Store không tồn tại hoặc không phải Shopee; shop không tồn tại, thiếu hoặc không khớp store.
-- Authorization thiếu, rỗng, không phải ASCII, sai định dạng hoặc HMAC không hợp lệ.
-- Store chưa có push key và cũng không có partner key dự phòng.
-- HMAC hợp lệ với khoá store A nhưng payload thuộc store B dùng khoá khác.
+- A store that does not exist or is not Shopee; a shop that does not exist, is missing or does not match the store.
+- An Authorization header that is missing, empty, non-ASCII, malformed, or has an invalid HMAC.
+- A store with no push key and no fallback partner key either.
+- An HMAC valid for store A's key but a payload belonging to store B, which uses a different key.
 
-Chỉ HMAC hợp lệ với khoá của đúng store và `shop_id` ràng buộc đúng store mới có thể nhận 2xx.
-Store inactive vẫn trả 200 nhưng không dispatch; topic/code bị bỏ qua giữ nguyên hành vi.
-JSON sai cấu trúc chỉ nhận 400 sau HMAC hợp lệ.
+Only an HMAC valid for the correct store's key together with a `shop_id` bound to the correct store can receive 2xx.
+An inactive store still returns 200 but does not dispatch; ignored topics/codes keep their behavior.
+A structurally malformed JSON gets 400 only after a valid HMAC.
 
-Cập nhật #142: mọi lỗi xác thực trả 401 đồng nhất. Throttling trả 429 kèm
-`Retry-After`. Quyết định throttle không dựa vào `shop_id` do client tự khai hay
-kết quả chữ ký. Giới hạn sau xác thực dùng định danh shop từ store đã xác thực.
-Xem [hướng dẫn vận hành](DEPLOY_WEBHOOK_OPS.md#giới-hạn-tần-suất-trong-odoo-66-142).
-Issue #26 / F3: body không phải UTF-8 hợp lệ cũng nhận 401 đồng nhất, kể cả khi HMAC đúng trên raw bytes.
-Không nới điều kiện dữ liệu event phải là object hoặc kiểm soát topic.
+#142 update: every authentication failure returns a uniform 401. Throttling returns 429 with
+`Retry-After`. The throttling decision does not depend on the client-declared `shop_id` or
+on the signature result. The post-authentication limit uses the shop identity from the authenticated store.
+See the [operations guide](DEPLOY_WEBHOOK_OPS.md#rate-limits-in-odoo-66-142).
+Issue #26 / F3: a body that is not valid UTF-8 also gets a uniform 401, even when the HMAC is correct over the raw bytes.
+The requirement that event data be an object, and topic control, are not loosened.
 
-## Thứ tự và giới hạn bảo mật
+## Order and security limits
 
-1. Áp giới hạn chống flood theo IP và DB trước khi đọc body hoặc tra store.
-2. Kiểm Authorization và tính HMAC trên raw body trước khi phân tích JSON.
-3. Đường dẫn store chỉ kiểm khoá của store được chỉ định. Store thiếu/sai channel/thiếu khoá
-   vẫn tính HMAC và gọi `hmac.compare_digest` bằng khoá giả. Khoá giả không xác thực được request.
-4. Đường dẫn app thử HMAC với mọi store Shopee, không dừng sớm, và chỉ giữ các store có khoá
-   hợp lệ. Nếu không có store, vẫn kiểm HMAC giả.
-5. Sau HMAC, phân tích JSON, ràng buộc shop với store đã xác thực, rồi kiểm tra quota của shop
-   trước dispatch. Store dùng chung app key vẫn được ràng buộc theo `shop_id`.
-6. Khi từ chối, giữ payload shop, chữ ký và khoá ngoài log, giữ định danh do bên gửi cung cấp
-   ngoài phản hồi.
+1. Apply the flood limit per IP and DB before reading the body or looking up a store.
+2. Check Authorization and compute the HMAC over the raw body before parsing JSON.
+3. The store route checks only the key of the specified store. A store that is missing, on the wrong channel or has no key
+   still computes the HMAC and calls `hmac.compare_digest` with a dummy key. The dummy key cannot authenticate a request.
+4. The app route tries the HMAC against every Shopee store without stopping early, and keeps only the stores with
+   a valid key. If there are no stores, it still checks a dummy HMAC.
+5. After the HMAC, parse the JSON, bind the shop to the authenticated store, then check the shop's quota
+   before dispatch. Stores sharing an app key are still bound by `shop_id`.
+6. On rejection, keep the shop payload, signature and key out of the log, and keep sender-supplied identifiers
+   out of the response.
 
-Các URL ứng viên hiện tại và URL public sau reverse proxy vẫn được hỗ trợ. Mọi URL ứng viên
-được so sánh, không thoát sớm khi tìm được chữ ký đúng. Biện pháp này giảm chênh lệch tính HMAC,
-không bảo đảm toàn bộ request chạy hằng thời gian: ORM/cache/database và số store vẫn ảnh hưởng.
-Đường dẫn app vẫn duyệt mọi store, nhưng bộ nhớ tạm theo request chỉ tính HMAC/compare một lần
-cho mỗi cặp khoá/URL và ghép `url.encode('utf-8') + b'|' + raw_body` một lần mỗi URL,
-kể cả khi nhiều store dùng chung khoá. Body luôn giữ nguyên bytes từ `request.httprequest.get_data()` khi ký;
-không decode/encode lại. Chỉ kiểm UTF-8 nghiêm ngặt sau HMAC hợp lệ, tối đa một lần trong lượt xác thực app,
-trước parser JSON; lỗi encoding không ghi payload/exception vào log. Bộ nhớ tạm được xoá trong `finally`, không dùng lại
-giữa các request hoặc khi payload/chữ ký thay đổi. Không dừng sớm sau cặp khoá/URL khớp đầu tiên.
-Header HTTP do Odoo/Werkzeug thêm (thời gian, cookie phiên mới) có thể thay đổi độc lập với kết quả xác thực.
+The current candidate URLs and the public URL behind the reverse proxy are still supported. Every candidate URL
+is compared, with no early exit when a correct signature is found. This reduces differences in HMAC computation time and
+does not guarantee that the whole request runs in constant time: ORM/cache/database and the number of stores still have an effect.
+The app route still walks every store, but the per-request cache computes the HMAC/compare only once
+per key/URL pair and builds `url.encode('utf-8') + b'|' + raw_body` once per URL,
+even when several stores share a key. The body always keeps the exact bytes from `request.httprequest.get_data()` when signing;
+it is not decoded and re-encoded. Strict UTF-8 is checked only after a valid HMAC, at most once per app authentication pass,
+before the JSON parser; an encoding error writes no payload/exception to the log. The cache is cleared in `finally` and is not reused
+across requests or when the payload/signature changes. There is no early exit after the first matching key/URL pair.
+HTTP headers added by Odoo/Werkzeug (time, new session cookie) may vary independently of the authentication result.
 
-## Kiểm thử và thay đổi hợp đồng cũ
+## Tests and changes to the old contract
 
-`test_11_app_route_missing_or_unknown_shop_id` và `test_unknown_shop_id_returns_401`
-thay kỳ vọng 400/404 bằng 401 theo quyết định trên; các kỳ vọng khác được giữ nguyên.
-Test mới kiểm toàn bộ body/header controller, HTTP thật, không parse trước HMAC,
-HMAC giả không được chấp nhận, shop khác khoá/chung khoá, và không lộ dữ liệu qua log.
-Test âm được chạy trước khi sửa controller và test toàn module được chạy sau sửa trên DB mới.
-Số test thực tế, bằng chứng lint và ma trận trước/sau nằm trong báo cáo bàn giao issue #13.
+`test_11_app_route_missing_or_unknown_shop_id` and `test_unknown_shop_id_returns_401`
+replace the 400/404 expectations with 401 per the decision above; the other expectations are kept.
+The new tests check the full controller body/headers, real HTTP, no parsing before the HMAC,
+a dummy HMAC is not accepted, shops with different or shared keys, and no data leaks through the log.
+The negative tests were run before fixing the controller and the whole module's tests were run after the fix on a fresh DB.
+The actual test count, lint evidence and the before/after matrix are in the issue #13 handover report.
 
-## Bổ sung sau review SA — F1/F2/F6
+## Additions after the SA review — F1/F2/F6
 
-- F1: dùng giới hạn native `max_content_length=1024 * 1024` ở cả hai route; không tự viết parser/giới hạn thay Odoo.
-  Test HTTP kiểm Content-Length 1 MiB + 1 byte trả 413, cùng body/header ổn định cho app/store có/store lạ,
-  kể cả không có Authorization. Test body reader truyền bytes vượt giới hạn thật; cả hai kiểm
-  không gọi HMAC/parser/dispatch và không tạo job. Không tiếp tục gửi body sau phản hồi từ chối sớm
-  để tránh TCP reset hợp lệ do server chưa đọc hết body.
-  Test biên xác nhận 1 MiB có HMAC hợp lệ vẫn được chấp nhận.
-- F2: tái dùng kết quả theo cặp khoá/URL trong phạm vi request; test đếm HMAC/compare và kiểm
-  cùng đối tượng bytes được dùng lại cho mỗi URL. Giữ hook xác thực kênh và kiểm mọi cặp, không dừng sớm.
-- F6: chữ ký app không dùng được cho store và ngược lại; chữ ký store A không dùng được cho store B
-  dù chung khoá, và payload có shop khớp store nhận (nên kết quả 401 chứng minh ràng buộc URL).
-- F3 (issue #26): ký trực tiếp raw bytes, giữ nguyên dấu phân cách `|` và các URL ứng viên.
-  Test HTTP xác nhận tiếng Việt UTF-8 literal vẫn xác thực và dispatch ở cả app/store;
-  byte UTF-8 lỗi trả cùng 401/body/header với chữ ký sai, dù ký đúng raw bytes hay ký bản decode-replace cũ,
-  không gọi parser/dispatch, không tạo job và không ghi lỗi decode vào log.
-  Test HMAC kiểm hai body khác bytes nhưng trùng sau decode-replace tạo thông điệp/chữ ký khác nhau;
-  chữ ký theo bản decode-replace không còn khớp. Giữ HMAC giả, kiểm mọi khoá/URL, cache và giới hạn 1 MiB.
+- F1: use the native `max_content_length=1024 * 1024` limit on both routes; do not write a custom parser/limit in place of Odoo.
+  The HTTP test checks that a Content-Length of 1 MiB + 1 byte returns 413, with a stable body/headers for the app route, an existing store and an unknown store,
+  even with no Authorization. The body-reader test passes bytes that really exceed the limit; both check that
+  no HMAC/parser/dispatch is called and no job is created. Do not keep sending the body after an early rejection response,
+  to avoid the legitimate TCP reset caused by the server not having read the whole body.
+  The boundary test confirms that a 1 MiB body with a valid HMAC is still accepted.
+- F2: reuse the result per key/URL pair within the request scope; the test counts HMAC/compare calls and checks that
+  the same bytes object is reused for each URL. Keep the channel authentication hook and check every pair, with no early exit.
+- F6: an app signature cannot be used for a store and vice versa; store A's signature cannot be used for store B
+  even with a shared key, and the payload has a shop matching the receiving store (so the 401 result proves the URL binding).
+- F3 (issue #26): sign the raw bytes directly, keeping the `|` separator and the candidate URLs.
+  The HTTP test confirms that literal UTF-8 Vietnamese still authenticates and dispatches on both app and store routes;
+  invalid UTF-8 bytes return the same 401/body/headers as a wrong signature, whether signed correctly over the raw bytes or over the old decode-replace version,
+  with no parser/dispatch call, no job created and no decode error written to the log.
+  The HMAC test checks that two bodies that differ in bytes but are equal after decode-replace produce different messages/signatures;
+  a signature over the decode-replace version no longer matches. Keep the dummy HMAC, the check of every key/URL, the cache and the 1 MiB limit.
 
-## Rủi ro chấp nhận
+## Accepted risks
 
-- Không chống replay trên cùng route: giới hạn của giao thức Shopee hiện tại; luồng xử lý dùng idempotency
-  của handler/job hiện có. Replay chéo route bị từ chối do URL nằm trong dữ liệu ký.
-- Thời gian không hằng định do ORM/cache/database: chênh lệch thời gian có thể lộ tồn tại `store_id`.
-  HMAC giả chỉ giảm chênh lệch, không loại bỏ side channel này.
-- Sau giới hạn body, app vẫn có chi phí O(số store); phần băm phụ thuộc số khoá/URL phân biệt.
-  Chưa có rate limit app. DevOps cần đặt nginx `limit_req` và `client_max_body_size 1m`; thay đổi hạ tầng ngoài PR này.
-- Mỗi môi trường dùng push key riêng. Sau reverse proxy tin cậy, bật `proxy_mode` và cấu hình URL public đúng.
-  Đây là hướng dẫn triển khai, PR không tự thay cấu hình môi trường. Cấu hình mẫu và checklist: [DEPLOY_WEBHOOK_OPS.md](DEPLOY_WEBHOOK_OPS.md) (#27).
-- F3 đã được xử lý trong issue #26 như mô tả trên; payload UTF-8 hợp lệ giữ nguyên chữ ký cũ.
+- No replay protection on the same route: a limit of the current Shopee protocol; processing relies on the idempotency
+  of the existing handlers/jobs. A cross-route replay is rejected because the URL is part of the signed data.
+- Timing is not constant because of ORM/cache/database: timing differences can reveal that a `store_id` exists.
+  A dummy HMAC only reduces the difference and does not remove this side channel.
+- After the body limit, the app route still costs O(number of stores); the hashing part depends on the number of distinct keys/URLs.
+  There is no app rate limit yet. DevOps needs to set nginx `limit_req` and `client_max_body_size 1m`; the infrastructure change is outside this PR.
+- Each environment uses its own push key. Behind a trusted reverse proxy, enable `proxy_mode` and configure the public URL correctly.
+  This is deployment guidance; the PR does not change environment configuration by itself. Sample configuration and checklist: [DEPLOY_WEBHOOK_OPS.md](DEPLOY_WEBHOOK_OPS.md) (#27).
+- F3 was handled in issue #26 as described above; a valid UTF-8 payload keeps its previous signature.
 
-## Đã bỏ qua, chưa kiểm tra, rủi ro còn lại
+## Skipped, not checked, remaining risks
 
-Không thêm rate limit, chống replay hoặc thay đổi cấu hình nghiệp vụ.
-Issue #26 chỉ đổi dữ liệu truyền vào hook chữ ký của core từ text sang raw bytes.
-Chưa đo tải thực tế, chênh lệch thời gian qua mạng hoặc gọi Shopee thật.
-Không tuyên bố chống dò bằng thời gian tuyệt đối; route app có chi phí theo tổng số store.
-Nhánh #13 được phép push vào PR #24 sau kiểm thử; không merge/deploy. Cần QA/SA xác nhận phần bổ sung trước phát hành.
+No rate limit, replay protection or business configuration change was added.
+Issue #26 only changes the data passed to core's signature hook from text to raw bytes.
+Real load, timing differences over the network and real Shopee calls were not measured.
+No claim is made of absolute resistance to timing probing; the app route costs time proportional to the total number of stores.
+The #13 branch was allowed to push into PR #24 after testing; no merge/deploy. QA/SA must confirm the additions before release.

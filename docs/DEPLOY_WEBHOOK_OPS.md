@@ -1,121 +1,121 @@
-# Vận hành webhook Shopee: reverse proxy, proxy_mode, push key (issue #27)
+# Operating Shopee webhooks: reverse proxy, proxy_mode, push key (issue #27)
 
-Hướng dẫn này chuẩn bị sẵn phần hạ tầng cho các rủi ro đã chấp nhận ở
-[B6 / #13](WEBHOOK_REVIEW_B6.md). Repo không tự đổi cấu hình môi trường:
-mỗi môi trường (staging, prod) phải làm và kiểm theo checklist dưới đây
-thì #27 mới đóng được.
+This guide prepares the infrastructure side of the risks accepted in
+[B6 / #13](WEBHOOK_REVIEW_B6.md). The repo does not change environment configuration
+by itself: each environment (staging, prod) must apply and verify the checklist below
+before #27 can be closed.
 
-Cấu hình mẫu: [`deploy/nginx-omni-shopee.conf`](deploy/nginx-omni-shopee.conf).
+Sample configuration: [`deploy/nginx-omni-shopee.conf`](deploy/nginx-omni-shopee.conf).
 
-## 1. Nginx: rate limit và giới hạn body
+## 1. Nginx: rate limit and body size limit
 
-- `limit_req_zone ... zone=omni_shopee_webhook rate=10r/s` (khối `http`) và
-  `limit_req zone=omni_shopee_webhook burst=50 nodelay` chỉ trên hai route
-  `/omni/shopee/webhook` và `/omni/shopee/webhook/<store_id>`. Vượt ngưỡng trả `429`
-  tại nginx, không vào Odoo, nên không tốn chi phí O(số store) của route app.
-- `client_max_body_size 1m` trên hai route này, khớp `max_content_length` 1 MiB
-  của Odoo. Body lớn hơn bị nginx trả `413` trước khi tới Odoo.
-- Mức `10r/s`, `burst=50` là mặc định thận trọng. Shopee gửi push từ một nhóm IP
-  chung cho mọi shop, nên khoá theo IP có thể chặn cả push thật khi có đợt cao điểm.
-  Sau 1–2 tuần chạy staging/prod, xem log `429` (`grep ' 429 ' access.log | grep omni/shopee`)
-  và nâng `rate`/`burst` nếu có push hợp lệ bị chặn. Shopee gửi lại push khi nhận mã khác 2xx,
-  và cron nhập đơn định kỳ vẫn bù đơn bị lỡ.
+- `limit_req_zone ... zone=omni_shopee_webhook rate=10r/s` (in the `http` block) and
+  `limit_req zone=omni_shopee_webhook burst=50 nodelay` only on the two routes
+  `/omni/shopee/webhook` and `/omni/shopee/webhook/<store_id>`. Requests over the threshold get `429`
+  at nginx, never reach Odoo, and so do not incur the O(number of stores) cost of the app route.
+- `client_max_body_size 1m` on these two routes, matching Odoo's 1 MiB `max_content_length`.
+  A larger body gets `413` from nginx before it reaches Odoo.
+- `10r/s` and `burst=50` are conservative defaults. Shopee sends pushes from one shared pool of IPs
+  for every shop, so keying by IP can also block genuine pushes during a peak.
+  After 1–2 weeks on staging/prod, check the `429` entries in the log (`grep ' 429 ' access.log | grep omni/shopee`)
+  and raise `rate`/`burst` if valid pushes are being blocked. Shopee resends a push when it receives a non-2xx code,
+  and the periodic order-import cron still makes up for missed orders.
 
-Kiểm tra sau khi áp dụng:
+Verify after applying:
 
 ```bash
 nginx -t && systemctl reload nginx
-# 413 tại nginx (body 1 MiB + 1 byte)
+# 413 at nginx (1 MiB + 1 byte body)
 head -c 1048577 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' \
-  -X POST --data-binary @- https://<host>/omni/shopee/webhook          # mong đợi 413
-# 401 đồng nhất khi thiếu chữ ký
+  -X POST --data-binary @- https://<host>/omni/shopee/webhook          # expect 413
+# uniform 401 when the signature is missing
 curl -s -X POST -d '{}' https://<host>/omni/shopee/webhook             # {"error": "Unauthorized"}
-# 429 khi vượt ngưỡng (chạy từ máy test, không phải IP Shopee). Gửi song song:
-# gửi tuần tự qua Internet thường chậm hơn 10 r/s nên không bao giờ chạm ngưỡng.
+# 429 over the threshold (run from a test machine, not a Shopee IP). Send in parallel:
+# sending sequentially over the Internet is usually slower than 10 r/s and never reaches the threshold.
 seq 1 120 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' \
-  https://<host>/omni/shopee/webhook | sort | uniq -c                   # có dòng 429
+  https://<host>/omni/shopee/webhook | sort | uniq -c                   # a 429 line appears
 ```
 
-## 2. Odoo: `proxy_mode` sau reverse proxy tin cậy
+## 2. Odoo: `proxy_mode` behind a trusted reverse proxy
 
-Trong `odoo.conf` của từng môi trường:
+In each environment's `odoo.conf`:
 
 ```ini
 [options]
 proxy_mode = True
-http_interface = 127.0.0.1   ; hoặc IP mạng nội bộ; không mở 8069/8072 ra Internet
-dbfilter = ^CHANGE_ME$       ; mỗi tên miền đúng một database (xem README)
+http_interface = 127.0.0.1   ; or an internal network IP; do not expose 8069/8072 to the Internet
+dbfilter = ^CHANGE_ME$       ; exactly one database per domain (see README)
 ```
 
-- Chỉ bật `proxy_mode` khi Odoo **chỉ** nhận kết nối từ nginx (bind localhost hoặc
-  firewall chặn 8069/8072 từ ngoài). Nếu không, client có thể giả `X-Forwarded-*`.
-- Nginx phải **đặt** `X-Forwarded-For $remote_addr` (không nối chuỗi) và
-  `X-Forwarded-Host`, `X-Forwarded-Proto` như file mẫu.
-- Đặt `web.base.url` = URL public `https://<host>` và bật `web.base.url.freeze`.
-  HMAC của Shopee ký cả URL; Odoo thử URL request (đúng scheme/host nhờ `proxy_mode`)
-  và URL ghép từ `web.base.url`. URL đăng ký Push trên Shopee Open Platform phải trùng
-  một trong hai URL này, nếu không mọi push trả 401.
+- Enable `proxy_mode` only when Odoo accepts connections **only** from nginx (bind to localhost or
+  a firewall blocks 8069/8072 from outside). Otherwise a client can forge `X-Forwarded-*`.
+- Nginx must **set** `X-Forwarded-For $remote_addr` (not append to it) and
+  `X-Forwarded-Host`, `X-Forwarded-Proto` as in the sample file.
+- Set `web.base.url` to the public URL `https://<host>` and enable `web.base.url.freeze`.
+  Shopee's HMAC signs the URL too; Odoo tries the request URL (correct scheme/host thanks to `proxy_mode`)
+  and the URL built from `web.base.url`. The Push URL registered on the Shopee Open Platform must match
+  one of these two URLs, otherwise every push returns 401.
 
-Kiểm tra: gửi push thử từ Shopee Open Platform (Push Mechanism → Test), log Odoo
-không có 401 cho request đó; trên Odoo, store nhận được bản ghi dữ liệu thô.
+Verify: send a test push from the Shopee Open Platform (Push Mechanism → Test); the Odoo log
+has no 401 for that request, and in Odoo the store has received a raw-data record.
 
-## 3. Push key riêng cho từng môi trường
+## 3. A separate push key per environment
 
-Push key (field `Shopee Push Partner Key` trên store Shopee, `shopee_push_partner_key`, chỉ Omnichannel Administrator thấy) dùng để
-xác thực webhook. Nếu để trống, code dùng tạm Partner Key, nên phải đặt rõ.
+The push key (the `Shopee Push Partner Key` field on the Shopee store, `shopee_push_partner_key`, visible only to the Omnichannel Administrator) is used to
+authenticate webhooks. If left empty, the code falls back to the Partner Key, so it must be set explicitly.
 
-Checklist cho mỗi môi trường:
+Checklist for each environment:
 
-- [ ] Staging dùng app Shopee **test/sandbox** riêng; prod dùng app **live** riêng.
-      Không dùng chung partner key hoặc push key giữa staging và prod.
-- [ ] Mỗi store Shopee trên mỗi môi trường có `Shopee Push Partner Key` được nhập rõ,
-      không để trống dựa vào Partner Key.
-- [ ] Push URL đăng ký trên Shopee của mỗi app trỏ đúng tên miền môi trường đó.
-- [ ] Khoá lưu trong trình quản lý secret của đội (không trong repo, ticket, chat);
-      ghi người giữ và ngày xoay khoá gần nhất.
-- [ ] Khi khôi phục DB prod sang staging: xoá/thay toàn bộ partner key, push key,
-      access/refresh token trên staging ngay sau restore, trước khi bật cron.
-- [ ] Khi nghi lộ khoá: tạo push key mới trên Shopee, cập nhật Odoo, thử push,
-      rồi thu hồi khoá cũ.
+- [ ] Staging uses its own **test/sandbox** Shopee app; prod uses its own **live** app.
+      Do not share a partner key or push key between staging and prod.
+- [ ] Every Shopee store in every environment has `Shopee Push Partner Key` entered explicitly,
+      not left empty to rely on the Partner Key.
+- [ ] The Push URL registered on Shopee for each app points to that environment's own domain.
+- [ ] Keys are kept in the team's secret manager (not in the repo, a ticket or chat);
+      record the key holder and the date of the most recent rotation.
+- [ ] When restoring a prod DB to staging: delete/replace every partner key, push key and
+      access/refresh token on staging right after the restore, before enabling any cron.
+- [ ] When a key leak is suspected: create a new push key on Shopee, update Odoo, test a push,
+      then revoke the old key.
 
-## 4. Tiêu chí đóng #27 trên từng môi trường
+## 4. Criteria for closing #27 in each environment
 
-| Hạng mục | Staging | Prod |
+| Item | Staging | Prod |
 |---|---|---|
-| `limit_req` trên `/omni/shopee/webhook*`, thử ra `429` | ☐ | ☐ |
-| `client_max_body_size 1m`, thử ra `413` tại nginx | ☐ | ☐ |
-| `proxy_mode = True`, Odoo không mở cổng ra ngoài, `web.base.url` đúng | ☐ | ☐ |
-| Push thử từ Shopee qua proxy được chấp nhận (2xx) | ☐ | ☐ |
-| Push key riêng cho môi trường, đã nhập trên mọi store | ☐ | ☐ |
+| `limit_req` on `/omni/shopee/webhook*`, tested to return `429` | ☐ | ☐ |
+| `client_max_body_size 1m`, tested to return `413` at nginx | ☐ | ☐ |
+| `proxy_mode = True`, Odoo exposes no port to the outside, `web.base.url` correct | ☐ | ☐ |
+| A test push from Shopee through the proxy is accepted (2xx) | ☐ | ☐ |
+| A separate push key for the environment, entered on every store | ☐ | ☐ |
 
-## Giới hạn tần suất trong Odoo (#66, #142)
+## Rate limits in Odoo (#66, #142)
 
-Bốn tham số hệ thống (`ir.config_parameter`) áp dụng trên cả hai route. Các giá trị
-là số nguyên dương. Nếu thiếu hoặc không hợp lệ, Odoo dùng mặc định.
+Four system parameters (`ir.config_parameter`) apply to both routes. The values
+are positive integers. If a value is missing or invalid, Odoo uses the default.
 
-| Tham số | Mặc định mỗi 60 giây | Phạm vi |
+| Parameter | Default per 60 seconds | Scope |
 |---|---:|---|
-| `omni_shopee.webhook_app_rate_limit_per_minute` | 3.000 | Mọi request được nhận vào bước xác thực của một DB |
-| `omni_shopee.webhook_app_rate_limit_per_ip_per_minute` | 1.200 | Request từ một IP trước xác thực |
-| `omni_shopee.webhook_shop_rate_limit_per_minute` | 600 | Request đã xác thực cho một shop, gộp cả hai route |
-| `omni_shopee.webhook_failed_auth_threshold_per_ip_per_minute` | 40 | Ngưỡng ghi một cảnh báo xác thực thất bại cho một IP |
+| `omni_shopee.webhook_app_rate_limit_per_minute` | 3,000 | Every request admitted to the authentication step of one DB |
+| `omni_shopee.webhook_app_rate_limit_per_ip_per_minute` | 1,200 | Requests from one IP before authentication |
+| `omni_shopee.webhook_shop_rate_limit_per_minute` | 600 | Authenticated requests for one shop, across both routes |
+| `omni_shopee.webhook_failed_auth_threshold_per_ip_per_minute` | 40 | Threshold for logging one failed-authentication alert for one IP |
 
-- Trước HMAC, giới hạn chống flood dựa vào IP nguồn và tổng DB. Mọi request được
-  nhận vào bước xác thực đều tiêu tốn quota này. Khi vượt ngưỡng, Odoo chưa đọc body
-  hay tra store.
-- Sau HMAC, đối chiếu shop trong payload với store đã xác thực rồi mới trừ quota
-  theo shop của store. Verify không có shop dùng giới hạn IP và DB.
-- Throttling trả `429` với `Retry-After` là số giây còn lại của cửa sổ, làm tròn lên.
-  Dữ liệu `shop_id` do client khai và việc chữ ký đúng hay sai không phải là điều kiện
-  throttle: bước sau xác thực dùng định danh từ bản ghi store đã ràng buộc. Mọi lỗi
-  xác thực vẫn trả `401 {"error": "Unauthorized"}`. Bộ đếm lỗi chỉ phát cảnh báo
-  khi chạm ngưỡng, không hạn chế push hợp lệ từ cùng IP.
-- Cửa sổ và bộ đếm nằm trong bộ nhớ riêng của từng worker và DB. Mỗi máy chủ có
-  bộ đếm riêng. Tham số được đọc khi bắt đầu cửa sổ mới. Giới hạn body 1 MiB
-  vẫn áp dụng độc lập cho cả hai route.
-- Khi deploy, kiểm tra giá trị đã đặt trên DB. Các override cũ được giữ và có
-  thể vẫn đặt ngưỡng 60. Đối chiếu `429` ở nginx và Odoo riêng, vì nginx vẫn áp
-  dụng cấu hình `rate`/`burst` của nó và có thể chặn một đợt dồn trước Odoo.
+- Before the HMAC, the flood limit relies on the source IP and the DB total. Every request admitted
+  to the authentication step consumes this quota. Over the threshold, Odoo has not yet read the body
+  or looked up a store.
+- After the HMAC, the shop in the payload is matched against the authenticated store before the quota
+  of that store's shop is charged. A verification with no shop uses the IP and DB limits.
+- Throttling returns `429` with `Retry-After` set to the seconds left in the window, rounded up.
+  The client-declared `shop_id` and whether the signature was right or wrong are not conditions
+  for throttling: the post-authentication step uses the identity from the bound store record. Every
+  authentication failure still returns `401 {"error": "Unauthorized"}`. The failure counter only raises
+  an alert when it reaches the threshold; it does not restrict valid pushes from the same IP.
+- The window and counters live in the memory of each worker and DB. Each server has its own
+  counters. Parameters are read when a new window starts. The 1 MiB body limit
+  still applies independently to both routes.
+- When deploying, check the values set on the DB. Old overrides are kept and may
+  still set a threshold of 60. Compare `429` at nginx and in Odoo separately, because nginx still applies
+  its own `rate`/`burst` configuration and may block a burst before it reaches Odoo.
 
 ## Connector signature contract
 
@@ -126,54 +126,54 @@ Core checks the bytes contract before calling the hook and validates strict UTF-
 only after authentication succeeds. Contract violations fail authentication without
 logging body data; controllers return the same generic 401 response.
 
-## Inbox webhook Shopee (#142)
+## Shopee webhook inbox (#142)
 
-`omni_shopee.inbox_enabled` mặc định tắt. Sau khi nâng module, hai route tiếp tục
-tạo job qua dispatcher trực tiếp cho tới khi bật cờ. Khi bật, push hợp lệ được ghi
-vào inbox trước khi ACK 200. Hai route dùng chung unique key theo store và event.
-Push trùng đã nhận vẫn được ACK khi đầy backlog. Push mới trả 503 và `Retry-After`
-khi số bản pending nhìn thấy trong giao dịch đạt trần mềm `pending_hard_limit`. Các request đồng thời
-có thể cùng thấy số lượng dưới trần và làm hàng chờ vượt ngưỡng trong thời gian ngắn.
-Kiểm tra và giới hạn tần suất ở biên vẫn chạy trước khi ghi inbox.
+`omni_shopee.inbox_enabled` is off by default. After upgrading the module, both routes keep
+creating jobs through the direct dispatcher until the flag is turned on. When it is on, a valid push is written
+to the inbox before the 200 ACK. Both routes share one unique key per store and event.
+A duplicate push that was already received is still ACKed when the backlog is full. A new push gets 503 and `Retry-After`
+when the number of pending records visible in the transaction reaches the soft ceiling `pending_hard_limit`. Concurrent requests
+can all see a count under the ceiling and briefly push the queue over it.
+Validation and rate limiting at the boundary still run before the inbox write.
 
-Code 3 dùng mã đơn, trạng thái, mốc cập nhật và `completed_scenario` nếu có. Code 4
-dùng mã đơn, mã gói, mã vận đơn và mốc cập nhật nếu có. Code 29 dùng SHA-256 của
-`data` canonical với tiền tố `v1h`, vì log o20 lưu `return_sn` đã được trích cho
-job và chưa xác nhận schema gốc. Cách này dedupe khi các giá trị retry giống nhau,
-kể cả khi thứ tự key object hoặc metadata ở envelope thay đổi. Thay đổi nội dung
-hoặc thứ tự phần tử mảng trong `data` có thể sinh khóa khác.
+Code 3 uses the order number, status, update time and `completed_scenario` when present. Code 4
+uses the order number, package number, tracking number and update time when present. Code 29 uses the SHA-256 of the
+canonical `data` with the prefix `v1h`, because the o20 log stores the `return_sn` already extracted for the
+job and the original schema is not confirmed. This dedupes when retried values are identical,
+even if the order of object keys or the envelope metadata changes. Changing the content
+or the order of array elements in `data` can produce a different key.
 
-| Tham số `omni_shopee.inbox_*` | Mặc định |
+| `omni_shopee.inbox_*` parameter | Default |
 |---|---:|
-| `enabled` | Tắt |
-| `batch_size` | 50, trần 50 |
+| `enabled` | Off |
+| `batch_size` | 50, capped at 50 |
 | `retry_base_seconds`, `retry_max_seconds` | 30, 900 |
 | `max_attempts` | 5 |
 | `pending_warn_age_seconds`, `pending_critical_age_seconds` | 300, 900 |
-| `pending_warn_count`, `pending_hard_limit` | 5.000, 50.000 |
+| `pending_warn_count`, `pending_hard_limit` | 5,000, 50,000 |
 | `backpressure_retry_seconds` | 300 |
-| `failed_alert_age_seconds` | 86.400 |
-| `retention_days` | 7 kể từ `done_at` |
-| `cleanup_batch_size` | 1.000 |
+| `failed_alert_age_seconds` | 86,400 |
+| `retention_days` | 7 from `done_at` |
+| `cleanup_batch_size` | 1,000 |
 
-Cron inbox hoạt động độc lập với cờ nhận mới. Khi backlog tăng, đường tiếp nhận
-đánh thức lại cron sau mỗi nhóm tối đa 25 record đang chờ để xử lý trường hợp
-request đến đúng lúc cron kết thúc lô trước. Mỗi event dùng một savepoint và
-commit chung job đã tạo với trạng thái done. `TO_RETURN` chuyển cả xử lý trạng
-thái và đối soát sang dispatcher worker. Chỉ nhóm hệ thống được đọc inbox. Sau
-dispatch thành công, xóa payload, giữ khóa trong thời gian retention. Bản pending
-và failed giữ payload để vận hành xử lý. Không ghi body, chữ ký hay khóa HMAC
-vào log. Theo dõi lỗi job OCA riêng với lỗi chuyển event từ inbox sang queue.
+The inbox cron runs independently of the flag that accepts new pushes. When the backlog grows, the intake path
+wakes the cron again after each group of at most 25 waiting records, to cover the case where a
+request arrives just as the cron finishes the previous batch. Each event uses a savepoint and
+commits the created job together with the done status. `TO_RETURN` moves both status
+processing and reconciliation to the worker dispatcher. Only the system group may read the inbox. After a
+successful dispatch, the payload is deleted and the key is kept for the retention period. Pending
+and failed records keep their payload so operations can handle them. Never write the body, signature or HMAC key
+to the log. Monitor OCA job failures separately from failures moving an event from the inbox to the queue.
 
-### Bật inbox và rollback
+### Enabling the inbox and rollback
 
-1. Nâng module để ORM tạo schema. Xác nhận cờ tắt và dùng DB test riêng để kiểm tra
-   HMAC, push trùng, 503 và retry. Không seed từ job cũ.
-2. Trong cửa sổ ít tải, chờ job webhook của dispatcher cũ drain rồi bật cờ. Xác nhận
-   push được ACK, inbox chuyển done, job thuộc đúng store/công ty và backlog giảm.
-   Các retry tối đa ba giờ của job hoàn tất trước cutover có thể lại được tiếp nhận.
-   Handler phải hội tụ khi chạy lại. DB mới không có các job cũ này.
-3. Muốn rollback, tắt cờ để đẩy request mới về luồng cũ. Giữ cron inbox và worker
-   queue chạy tới khi pending về 0. Xử lý hoặc bàn giao có biên nhận các event failed
-   và kiểm job đã sinh trước khi dừng cron inbox. Giữ bảng, payload chưa xử lý và
-   khóa chưa hết hạn. Không downgrade schema hoặc đổi callback trong bước này.
+1. Upgrade the module so the ORM creates the schema. Confirm the flag is off and use a separate test DB to check
+   HMAC, duplicate pushes, 503 and retry. Do not seed from old jobs.
+2. In a low-load window, wait for the old dispatcher's webhook jobs to drain, then turn the flag on. Confirm
+   pushes are ACKed, the inbox moves to done, jobs belong to the right store/company and the backlog shrinks.
+   Retries of up to three hours for jobs that completed before the cutover may be accepted again.
+   Handlers must converge when re-run. A fresh DB has no such old jobs.
+3. To roll back, turn the flag off to send new requests back to the old path. Keep the inbox cron and queue
+   workers running until pending reaches 0. Handle, or hand over with a receipt, the failed events
+   and check the jobs already generated before stopping the inbox cron. Keep the table, unprocessed payloads and
+   keys that have not expired. Do not downgrade the schema or change the callback in this step.
