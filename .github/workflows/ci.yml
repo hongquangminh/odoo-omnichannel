@@ -132,6 +132,11 @@ jobs:
           python3 .github/scripts/check_orm_loop_search.py --baseline .garden/baseline.json
           python3 .github/scripts/test_check_sudo_explained.py
           python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json
+          python3 .github/scripts/test_check_odoo20_gettext.py
+          python3 .github/scripts/check_odoo20_gettext.py
+          python3 .github/scripts/test_check_sql_fstring.py
+          python3 .github/scripts/check_sql_fstring.py
+          python3 .github/scripts/test_check_manifest.py
 
       - name: Run flake8
         run: flake8 .
