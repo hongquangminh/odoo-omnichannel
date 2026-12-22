@@ -6,7 +6,7 @@
   ],
   "scopes": [],
   "files_scanned": 366,
-  "total": 95,
+  "total": 73,
   "counts": {
     "omni_mrp/models/product_product.py::orm-n-plus-one": 1,
     "omni_shopee/api/orders.py::orm-sudo-unexplained": 1,
@@ -25,15 +25,6 @@
     "omni_shopee/models/omni_store_tax.py::orm-sudo-unexplained": 2,
     "omni_shopee/models/omni_store_webhook.py::orm-sudo-unexplained": 1,
     "omni_shopee/models/sale_order.py::orm-sudo-unexplained": 7,
-    "omni_shopee/wizard/omni_shopee_auth_wizard.py::orm-sudo-unexplained": 1,
-    "omni_shopee_invoice/models/omni_shopee_fee_invoice_bill.py::orm-sudo-unexplained": 1,
-    "omni_shopee_invoice/models/omni_shopee_fee_invoice_import.py::orm-sudo-unexplained": 1,
-    "omni_shopee_payment/models/omni_shopee_escrow.py::orm-sudo-unexplained": 4,
-    "omni_shopee_payment/models/sale_order.py::orm-sudo-unexplained": 3,
-    "omni_shopee_return_mrp/models/sale_order.py::orm-sudo-unexplained": 3,
-    "omni_shopee_wallet/models/omni_shopee_wallet_alert.py::orm-sudo-unexplained": 2,
-    "omni_shopee_wallet/models/omni_shopee_wallet_handlers.py::orm-sudo-unexplained": 3,
-    "omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py::orm-sudo-unexplained": 4,
-    "omni_shopee_wallet/models/sale_order.py::orm-sudo-unexplained": 1
+    "omni_shopee/wizard/omni_shopee_auth_wizard.py::orm-sudo-unexplained": 1
   }
 }

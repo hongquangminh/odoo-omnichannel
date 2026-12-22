@@ -18,6 +18,7 @@ class SaleOrder(models.Model):
             reclassified = self.filtered(
                 lambda order: order.omni_payment_type != 'cod' and order.sudo().omni_store_id.channel == 'shopee')
         result = super().write(vals)
+        # sudo: sales users may lack omni.store/wallet read ACL when order payment type changes.
         for order in reclassified.sudo():
             store = order.omni_store_id
             order_sn = order._omni_to_external(store)

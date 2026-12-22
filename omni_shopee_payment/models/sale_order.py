@@ -103,6 +103,7 @@ class SaleOrder(models.Model):
         Orders that are not COD keep no status. ``reason`` is noted on the order when the status changes."""
         if value not in dict(COD_STATUSES):
             raise ValueError(f'Unknown COD status {value!r}')
+        # sudo: billing/escrow triggers may lack sale.order read ACL; filter COD orders before technical write.
         orders = self.sudo().filtered(lambda order: order.omni_payment_type == 'cod')
         changed = orders.filtered(lambda order: order.omni_cod_status != value)
         changed._omni_cod_status_internal().write({'omni_cod_status': value})
@@ -118,7 +119,7 @@ class SaleOrder(models.Model):
     def _shopee_refund_escrows(self):
         """Released escrows of the origin order that list this return (sudo: triggers run as any user)."""
         self.ensure_one()
-        # Billing triggers read escrow evidence only for the linked origin.
+        # sudo: billing triggers run as any user; read released escrow evidence only for the linked origin.
         escrows = self.sudo().omni_return_origin_id.omni_shopee_escrow_ids.filtered('release_time')
         return escrows.filtered(lambda escrow: self.omni_shopee_return_sn in escrow._return_sns())
 
@@ -133,7 +134,7 @@ class SaleOrder(models.Model):
         self.ensure_one()
         if self.omni_shopee_refund_paid:
             return True
-        # Billing triggers inspect fresh evidence on the linked origin only.
+        # sudo: billing triggers run as any user; inspect fresh escrow evidence on the linked origin only.
         if any(escrow._has_fresh_refund_evidence(self.omni_shopee_return_sn)
                for escrow in self.sudo().omni_return_origin_id.omni_shopee_escrow_ids):
             return True

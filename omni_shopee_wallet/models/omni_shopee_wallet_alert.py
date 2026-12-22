@@ -33,6 +33,7 @@ class OmniShopeeWalletAlert(models.AbstractModel):
         """Users in the order of the decision table: store alert users, order salesperson, store salesperson."""
         # sudo: accountants cannot read stores; only the people to notify are read, after the company check.
         store = record.sudo().store_id
+        # sudo: accountants may lack read access on sale.order; read only the salesperson to notify.
         order = record.sudo().order_id if 'order_id' in record._fields else self.env['sale.order']
         ordered = [*store.alert_user_ids, *order.user_id, store.user_id]
         return self.env['res.users'].browse([user.id for user in ordered if user.active])
@@ -40,6 +41,7 @@ class OmniShopeeWalletAlert(models.AbstractModel):
     def _alert_user_valid(self, user, record):
         """Internal, active, in the company of the record and able to read the record itself."""
         record.ensure_one()
+        # sudo: read record company_id before checking recipient company/read access.
         company = record.sudo().company_id
         if not user or user.share or not user.active or company not in user.company_ids:
             return False

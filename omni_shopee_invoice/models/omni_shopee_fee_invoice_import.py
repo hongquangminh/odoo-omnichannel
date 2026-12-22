@@ -139,7 +139,7 @@ class ShopeeFeeInvoiceImport(models.Model):
             ('series', '=', data['series']),
             ('number', '=', data['number']),
         ]
-        # Check the global key after confirming the accounting user, selected company and invoice parties.
+        # sudo: check global invoice uniqueness across companies after verifying user, company and parties.
         existing = self.sudo().search(key, limit=1)
         if not existing:
             return

@@ -118,7 +118,7 @@ class ShopeeEscrow(models.Model):
         return bool(self.env.su and self.env.context.get(UNFREEZE_KEY) is _UNFREEZE_GRANT)
 
     def _sudo_unfrozen(self):
-        # Only the internal settlement path may unlock a posted escrow.
+        # sudo: technical write to unlock a posted escrow only from internal settlement/cancel paths.
         return self.sudo().with_context(**{UNFREEZE_KEY: _UNFREEZE_GRANT})
 
     def _refund_evidence_allowed(self):
@@ -142,6 +142,7 @@ class ShopeeEscrow(models.Model):
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
         escrows = super().create(vals_list)
+        # sudo: accountants/sync may lack sale.order write ACL when refreshing COD status from new escrow.
         escrows.sudo().order_id._omni_refresh_cod_status()
         return escrows
 
@@ -382,7 +383,9 @@ class ShopeeEscrow(models.Model):
         """Who handles a failed posting: never the cron's service user while a real owner exists.
         Store alert users (accounting) first, then the order's and the store's salesperson."""
         self.ensure_one()
+        # sudo: accountants may lack omni.store read ACL; read only alert/salesperson recipients.
         store = self.store_id.sudo()
+        # sudo: accountants may lack sale.order read ACL; read only the order salesperson.
         return (store.alert_user_ids.filtered('active')[:1]
                 or self.sudo().order_id.user_id.filtered('active')
                 or store.user_id.filtered('active') or self.env.user)

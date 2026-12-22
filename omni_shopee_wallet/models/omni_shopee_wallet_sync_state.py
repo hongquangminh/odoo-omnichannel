@@ -92,8 +92,11 @@ class OmniShopeeWalletSyncState(models.Model):
         # checks, the row lock and the transaction check are complete. The booking foreign key
         # (``ondelete='restrict'``) and ``_unlink_except_booked`` stay as the last barrier.
         transactions.search([('store_id', '=', self.store_id.id)]).unlink()
+        # sudo: balance checks are read-only for users; purge store rows during manager reset after lock.
         self.env['omni.shopee.wallet.balance.check'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
+        # sudo: accepted gaps are read-only for users; purge store rows during manager reset after lock.
         self.env['omni.shopee.wallet.accepted.gap'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
+        # sudo: sync state is read-only for users; technical write to reset opening fields after manager check.
         self.sudo().write({
             'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'sync_incomplete': False,
             'break_count': 0, 'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
@@ -157,6 +160,7 @@ class OmniShopeeWalletSyncState(models.Model):
             accepted.write(vals)
         else:
             gaps.create(key | vals)
+        # sudo: sync state is read-only for users; technical write to record manager's accepted-break note.
         self.sudo().write({'break_accepted_note': reason.strip()})
         self.message_post(body=self.env._(
             'Wallet chain break accepted by %(user)s: %(reason)s',
