@@ -730,6 +730,23 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid ""
+"Shopee cancelled return request %s but a credit note is already posted. Check "
+"and reverse the credit note with accounting."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
+"<code>%s</code>), but a credit note is already POSTED. Accounting must check "
+"and reverse the credit note!"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
 "Shopee cancelled the return request but return order %s could not be "
 "cancelled; see activities on the order."
 msgstr ""

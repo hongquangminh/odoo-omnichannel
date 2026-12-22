@@ -170,6 +170,14 @@ class OmniStore(models.Model):
                     'urgently!', reference,
                 ),
                 'blocked_summary': self.env._('Shopee Return Cancellation: %s', reference),
+                'blocked_invoice_body': Markup(self.env._(
+                    '⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: <code>%s</code>), '
+                    'but a credit note is already POSTED. Accounting must check and reverse the credit note!'
+                )) % reference,
+                'blocked_invoice_note': self.env._(
+                    'Shopee cancelled return request %s but a credit note is already posted. Check and reverse the '
+                    'credit note with accounting.', reference,
+                ),
                 'cancelled_body': Markup(self.env._(
                     "ℹ️ The return order and receipt have been automatically CANCELLED following Shopee's "
                     'cancellation notice (Code: <code>%s</code>).'

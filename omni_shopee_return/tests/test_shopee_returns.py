@@ -11,7 +11,9 @@ import psycopg2.errors
 from psycopg2 import IntegrityError
 from werkzeug.wrappers import Request
 
+from odoo import fields
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
@@ -280,6 +282,43 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertFalse(self.shopee_store._shopee_get_return_reason({}))
         self.assertFalse(self.shopee_store._shopee_get_return_reason({'reason': ''}))
         self.assertFalse(self.shopee_store._shopee_get_return_reason(None))
+
+    def test_safe_cancel_return_with_posted_credit_note_warns_about_credit_note(self):
+        """A cancelled return with a posted credit note (goods not received) only warns about the credit note."""
+        origin, _invoice = self.make_origin([(100, 1)], deliver=True, invoice=False)
+        return_so = self.make_return(origin, {origin.order_line[0]: 1}, confirm=True)
+        return_line = return_so.order_line[0]
+        credit_note = self.env['account.move'].create({
+            'move_type': 'out_refund',
+            'partner_id': self.partner.id,
+            'company_id': self.company.id,
+            'journal_id': self.sale_journal.id,
+            'invoice_date': fields.Date.today(),
+            'invoice_line_ids': [Command.create({
+                'product_id': self.product.id,
+                'quantity': 1,
+                'price_unit': 100,
+                'tax_ids': [Command.clear()],
+                'sale_line_ids': [Command.link(return_line.id)],
+            })],
+        })
+        credit_note.action_post()
+        self.assertEqual(credit_note.state, 'posted')
+        self.assertIn(credit_note, return_so.invoice_ids)
+
+        self.assertEqual(self.shopee_store._shopee_safe_cancel(return_so, 'RET-POSTED-CN'), 'blocked_invoice')
+        self.assertEqual(return_so.state, 'sale')
+        activities = self.env['mail.activity'].search([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', return_so.id),
+            ('omni_alert_key', '=', 'shopee_order_cancellation'),
+        ])
+        self.assertEqual(len(activities), 1)
+        self.assertIn('credit note is already posted', activities.note)
+        self.assertNotIn('already received the goods', activities.note)
+        chatter = ' '.join(message.body or '' for message in return_so.message_ids)
+        self.assertIn('credit note is already POSTED', chatter)
+        self.assertNotIn('return receipt is already DONE', chatter)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_t07_idempotency_race(self, mock_get_return_detail):
