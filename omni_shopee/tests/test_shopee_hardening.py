@@ -633,6 +633,27 @@ class TestShopeeOrderStatusJob(TransactionCase):
         self.assertEqual(self.env['mail.activity'].search_count([
             ('res_model', '=', 'sale.order'), ('res_id', '=', self.order.id)]), 1)
 
+    def test_safe_cancel_blocked_when_posted_invoice_creates_one_activity(self):
+        invoice = self.order._create_invoices()
+        invoice.action_post()
+        for _i in range(2):
+            self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'blocked_invoice')
+        self.assertEqual(self.order.state, 'sale')
+        self.assertEqual(invoice.state, 'posted')
+        self.assertEqual(self.env['mail.activity'].search_count([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', self.order.id),
+            ('omni_alert_key', '=', 'shopee_order_cancellation'),
+        ]), 1)
+        self.assertTrue(any('customer invoice is already' in (msg.body or '') for msg in self.order.message_ids))
+
+    def test_safe_cancel_draft_invoice_still_cancels_order(self):
+        invoice = self.order._create_invoices()
+        self.assertEqual(invoice.state, 'draft')
+        self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_STATUS'), 'cancelled')
+        self.assertEqual(self.order.state, 'cancel')
+        self.assertEqual(invoice.state, 'cancel')
+
 
 class TestShopeePollingStatusUpdate(TransactionCase):
 

@@ -461,6 +461,15 @@ class OmniStore(models.Model):
                 'and hold the shipment!',
                 reference,
             ),
+            'blocked_invoice_body': Markup(self.env._(
+                '⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but its customer invoice is already '
+                'POSTED. Accounting must check and reverse the invoice!'
+            )) % reference,
+            'blocked_invoice_note': self.env._(
+                'The buyer cancelled order %s on Shopee but its customer invoice is already posted. Check and '
+                'reverse the invoice with accounting.',
+                reference,
+            ),
             'blocked_summary': self.env._('Shopee Order Cancellation: %s', reference),
             'cancelled_body': Markup(self.env._(
                 "ℹ️ The order and delivery have been automatically CANCELLED following Shopee's cancellation "
@@ -480,28 +489,38 @@ class OmniStore(models.Model):
             pickings = order.picking_ids.filtered(lambda p: p.state != 'cancel')
         else:
             pickings = self.env['stock.picking']
-        if any(p.state == 'done' for p in pickings):
+        has_done_picking = any(p.state == 'done' for p in pickings)
+        has_posted_invoice = hasattr(order, 'invoice_ids') and any(inv.state == 'posted' for inv in order.invoice_ids)
+        if has_done_picking or has_posted_invoice:
             summary = messages['blocked_summary']
+            if has_done_picking:
+                body = messages['blocked_body']
+                note = messages['blocked_note']
+                result = 'blocked_done'
+            else:
+                body = messages.get('blocked_invoice_body', messages['blocked_body'])
+                note = messages.get('blocked_invoice_note', messages['blocked_note'])
+                result = 'blocked_invoice'
             if not self.env['mail.activity'].search_count([
                 ('res_model', '=', order._name),
                 ('res_id', '=', order.id),
                 ('omni_alert_key', '=', 'shopee_order_cancellation'),
             ]):
                 order.message_post(
-                    body=messages['blocked_body'],
+                    body=body,
                     message_type='notification',
                     subtype_xmlid='mail.mt_comment',
                 )
                 self.env['mail.activity'].create({
                     'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
-                    'note': messages['blocked_note'],
+                    'note': note,
                     'res_id': order.id,
                     'res_model_id': self.env['ir.model']._get_id(order._name),
                     'user_id': order.user_id.id or self.env.uid,
                     'summary': summary,
                     'omni_alert_key': 'shopee_order_cancellation',
                 })
-            return 'blocked_done'
+            return result
 
         pickings.action_cancel()
         if getattr(order, 'locked', False):
