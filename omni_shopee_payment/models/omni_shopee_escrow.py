@@ -348,6 +348,30 @@ class ShopeeEscrow(models.Model):
                 return 'wait:' + return_sn
         return False
 
+    def _unbalanced_return_difference(self):
+        """Project the posting balance when all listed returns are known and settled.
+
+        The caller reads the linked released escrow with sudo because return triggers can run without
+        accounting access. Posted credit notes already contribute to the open receivable.
+        """
+        self.ensure_one()
+        orders = self._return_orders().filtered(lambda order: order.omni_return_origin_id == self.order_id)
+        currency = self.currency_id
+        if (not currency or set(orders.mapped('omni_shopee_return_sn')) != set(self._return_sns())
+                or orders.currency_id - currency or self._order_moves().currency_id - currency):
+            return None
+        pending = orders.filtered(lambda order: not order.invoice_ids.filtered(
+            lambda move: move.move_type == 'out_refund' and move.state == 'posted'))
+        if not all(order._shopee_refund_settled() for order in pending):
+            return None
+        receivable = sum(self._open_receivable_lines().mapped('amount_residual_currency'))
+        projected_receivable = receivable - sum(abs(order.amount_total) for order in pending)
+        difference = projected_receivable - self._settlement_amount() - self.fee_total
+        tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
+        if currency.compare_amounts(abs(difference), tolerance) > 0:
+            return difference
+        return None
+
     def _try_post(self):
         for escrow in self:
             if escrow.state != 'ready' or escrow.settlement_type:

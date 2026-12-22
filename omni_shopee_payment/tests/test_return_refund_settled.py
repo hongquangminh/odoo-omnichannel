@@ -490,6 +490,22 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(return_b).amount_total, 100000)
         self.assert_posted(escrow, 10000, payment_type='outbound')
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_unbalanced_escrow_blocks_both_proven_returns(self):
+        _origin, return_a, return_b = self._two_returns_origin('ESCROW-MULTI')
+        returns = return_a | return_b
+        returns.omni_shopee_refund_amount = 80000
+        escrow = self.sync('ESCROW-MULTI', detail=self.detail(
+            'ESCROW-MULTI', returns.mapped('omni_shopee_return_sn'),
+            original_cost_of_goods_sold=200000, cost_of_goods_sold=40000,
+            seller_return_refund=-160000, escrow_amount=30000, seller_transaction_fee=10000))
+        for order in returns:
+            self.assertTrue(order._shopee_refund_settled())
+            self.assertFalse(order.invoice_ids)
+            self.assertEqual(len(order.activity_ids.filtered(
+                lambda activity: activity.omni_alert_key == 'shopee_credit_note_creation_error')), 1)
+        self.assertEqual(escrow.state, 'ready')
+
     def test_a_missing_refund_amount_proves_no_return_of_a_two_return_escrow(self):
         _origin, return_a, return_b = self._two_returns_origin('T3-3')
         return_b.omni_shopee_refund_amount = 0

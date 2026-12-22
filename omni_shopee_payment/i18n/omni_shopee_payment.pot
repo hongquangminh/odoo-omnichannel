@@ -1494,6 +1494,14 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee escrow would be out of balance by %(difference)s. Check the "
+"refund before creating a credit note."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "The Shopee partner must be shared or belong to company %s."
 msgstr ""
