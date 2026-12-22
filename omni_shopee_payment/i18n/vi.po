@@ -1525,16 +1525,6 @@ msgstr ""
 " lý như hoàn sau đối soát (ví Shopee)."
 
 #. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/sale_order.py:0
-msgid ""
-"Shopee refunded %(refund)s but the return order total is %(total)s: check "
-"the refund before a credit note is created."
-msgstr ""
-"Shopee hoàn %(refund)s nhưng tổng đơn hoàn là %(total)s: kiểm tra khoản "
-"hoàn tiền trước khi tạo credit note."
-
-#. module: omni_shopee_payment
 #: model:ir.actions.server,name:omni_shopee_payment.ir_cron_shopee_escrow_ir_actions_server
 msgid "Shopee: sync escrow"
 msgstr "Shopee: Đồng bộ escrow"
@@ -1593,6 +1583,16 @@ msgstr "Đồng bộ escrow"
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__shopee_escrow_start_date
 msgid "Sync Escrow From"
 msgstr "Bắt đầu đồng bộ escrow từ"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee escrow would be out of balance by %(difference)s. Check the "
+"refund before creating a credit note."
+msgstr ""
+"Escrow Shopee sẽ lệch %(difference)s. Kiểm tra khoản hoàn tiền trước khi "
+"tạo credit note."
 
 #. module: omni_shopee_payment
 #. odoo-python

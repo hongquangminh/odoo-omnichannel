@@ -1430,14 +1430,6 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/sale_order.py:0
-msgid ""
-"Shopee refunded %(refund)s but the return order total is %(total)s: check "
-"the refund before a credit note is created."
-msgstr ""
-
-#. module: omni_shopee_payment
 #: model:ir.actions.server,name:omni_shopee_payment.ir_cron_shopee_escrow_ir_actions_server
 msgid "Shopee: sync escrow"
 msgstr ""
@@ -1498,6 +1490,14 @@ msgstr ""
 #: code:addons/omni_shopee_payment/models/sale_order.py:0
 msgid ""
 "The COD status follows the escrow and the wallet and cannot be set by hand."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee escrow would be out of balance by %(difference)s. Check the "
+"refund before creating a credit note."
 msgstr ""
 
 #. module: omni_shopee_payment

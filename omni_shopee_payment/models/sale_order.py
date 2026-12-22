@@ -155,17 +155,18 @@ class SaleOrder(models.Model):
                     or self.omni_shopee_reverse_logistics_status in SHOPEE_NO_GOODS_LOGISTICS)
 
     def _shopee_refund_mismatch_blocker(self):
-        """Shopee refunded another amount than the return order total (currency rounding): no automatic credit
-        note. Refund amount 0 is not a mismatch: the import writes 0 when Shopee gives no amount."""
+        """Block only when a released escrow proves the credit notes would leave it out of balance."""
         self.ensure_one()
-        currency = self.currency_id or self.company_id.currency_id
-        if currency.is_zero(self.omni_shopee_refund_amount):
-            return False
-        total = abs(self.amount_total)
-        if not currency.compare_amounts(total, self.omni_shopee_refund_amount):
-            return False
-        return self.env._('Shopee refunded %(refund)s but the return order total is %(total)s: check the refund '
-                          'before a credit note is created.', refund=self.omni_shopee_refund_amount, total=total)
+        # The linked escrows are already elevated for triggers without accounting read access.
+        escrows = self._shopee_refund_escrows().filtered(
+            lambda escrow: escrow.state != 'posted' and escrow.seller_return_refund < 0)
+        for escrow in escrows:
+            difference = escrow._unbalanced_return_difference()
+            if difference is not None:
+                return self.env._('The Shopee escrow would be out of balance by %(difference)s. '
+                                  'Check the refund before creating a credit note.',
+                                  difference=abs(difference))
+        return False
 
     def _shopee_credit_note_blocker(self, manual=False):
         return self._shopee_credit_note_wait_blocker(manual) or (
