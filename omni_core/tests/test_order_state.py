@@ -1,6 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,no-member,duplicate-code,too-many-public-methods
 """Tests for omnichannel status-driven order processing, workflow execution, and error handling."""
+from datetime import timedelta
 from unittest.mock import patch
 
 import psycopg2.errors
@@ -729,11 +730,11 @@ class TestOmniOrderState(OmniCase):
 
     def _invoice_state(self, code, **kwargs):
         """Create a state that confirms and invoices, then posts the invoice."""
+        kwargs.setdefault("invoice_journal_id", self.invoice_journal.id)
         return self._create_state(
             code,
             create_invoice=True,
             validate_invoice=True,
-            invoice_journal_id=self.invoice_journal.id,
             **kwargs,
         )
 
@@ -757,9 +758,27 @@ class TestOmniOrderState(OmniCase):
 
     def test_cod_order_waits_at_ready_to_ship_and_is_invoiced_at_completed(self):
         """COD orders skip a state with invoice_cod_orders off and are invoiced by a later enabled state."""
-        ready = self._invoice_state("COD_READY", confirm_order=True, invoice_cod_orders=False)
-        completed = self._invoice_state("COD_COMPLETED", confirm_order=True, invoice_cod_orders=True)
+        ready = self._invoice_state(
+            "COD_READY",
+            confirm_order=True,
+            invoice_cod_orders=False,
+            invoice_date_source="order_date",
+        )
+        completed_journal = self.env["account.journal"].create({
+            "name": "COD Completed Sales Journal",
+            "code": "CCSJ",
+            "type": "sale",
+            "company_id": self.company.id,
+        })
+        completed = self._invoice_state(
+            "COD_COMPLETED",
+            confirm_order=True,
+            invoice_cod_orders=True,
+            invoice_journal_id=completed_journal.id,
+            invoice_date_source="invoice_creation_date",
+        )
         order = self._new_order("cod")
+        order.date_order = fields.Datetime.now() - timedelta(days=5)
 
         self.assertTrue(order._omni_set_status(ready.code, None))
         self.assertFalse(order.omni_state_error)
@@ -769,6 +788,9 @@ class TestOmniOrderState(OmniCase):
         self.assertFalse(order.omni_state_error)
         self.assertEqual(len(order.invoice_ids), 1)
         self.assertEqual(order.invoice_ids.state, "posted")
+        self.assertEqual(order.invoice_ids.journal_id, completed_journal)
+        expected = fields.Date.context_today(order.with_context(tz=order.omni_store_id.shop_tz or "UTC"))
+        self.assertEqual(order.invoice_ids.invoice_date, expected)
 
     def test_cod_invoiced_at_to_confirm_receive_is_not_duplicated_by_completed(self):
         """A COD order invoiced at TO_CONFIRM_RECEIVE keeps one invoice when COMPLETED is replayed."""

@@ -50,10 +50,10 @@
                             <field name="cancel_order"/>
                         </group>
                     </group>
-                    <group string="Invoicing" invisible="not create_invoice">
+                    <group string="Invoicing" invisible="not create_invoice and not validate_invoice">
                         <group>
-                            <field name="invoice_journal_id" required="create_invoice"/>
-                            <field name="invoice_date_source"/>
+                            <field name="invoice_journal_id" required="create_invoice" invisible="not create_invoice"/>
+                            <field name="invoice_date_source" invisible="not create_invoice"/>
                             <field name="invoice_cod_orders"/>
                         </group>
                     </group>
