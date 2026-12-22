@@ -654,6 +654,28 @@ class TestShopeeOrderStatusJob(TransactionCase):
         self.assertEqual(self.order.state, 'cancel')
         self.assertEqual(invoice.state, 'cancel')
 
+    def test_safe_cancel_blocked_when_done_and_posted_invoice_mentions_both(self):
+        invoice = self.order._create_invoices()
+        invoice.action_post()
+        picking = self.order.picking_ids[:1]
+        picking.move_ids.quantity = 1
+        picking.button_validate()
+
+        self.assertEqual(self.integration._shopee_safe_cancel(self.order, 'SN_BOTH'), 'blocked_done')
+        self.assertEqual(self.order.state, 'sale')
+        self.assertEqual(invoice.state, 'posted')
+        activities = self.env['mail.activity'].search([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', self.order.id),
+            ('omni_alert_key', '=', 'shopee_order_cancellation'),
+        ])
+        self.assertEqual(len(activities), 1)
+        self.assertIn('already packed', activities.note)
+        self.assertIn('customer invoice is already posted', activities.note)
+        chatter = ' '.join(message.body or '' for message in self.order.message_ids)
+        self.assertIn('hold the shipment', chatter)
+        self.assertIn('customer invoice is already POSTED', chatter)
+
 
 class TestShopeePollingStatusUpdate(TransactionCase):
 

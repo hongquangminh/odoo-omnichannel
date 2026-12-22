@@ -493,7 +493,16 @@ class OmniStore(models.Model):
         has_posted_invoice = hasattr(order, 'invoice_ids') and any(inv.state == 'posted' for inv in order.invoice_ids)
         if has_done_picking or has_posted_invoice:
             summary = messages['blocked_summary']
-            if has_done_picking:
+            if has_done_picking and has_posted_invoice:
+                invoice_body = messages.get('blocked_invoice_body', messages['blocked_body'])
+                invoice_note = messages.get('blocked_invoice_note', messages['blocked_note'])
+                body = messages['blocked_body']
+                note = messages['blocked_note']
+                if invoice_body != messages['blocked_body']:
+                    body = Markup('%s<br/>%s') % (body, invoice_body)
+                    note = f"{note}\n{invoice_note}"
+                result = 'blocked_done'
+            elif has_done_picking:
                 body = messages['blocked_body']
                 note = messages['blocked_note']
                 result = 'blocked_done'
