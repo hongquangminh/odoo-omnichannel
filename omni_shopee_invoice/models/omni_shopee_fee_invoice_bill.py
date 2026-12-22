@@ -99,8 +99,9 @@ class ShopeeFeeInvoiceBill(models.Model):
                                            count=len(payable)))
             # The payable line sits on the provisional payable account: settlement reconciles against it.
             payable.account_id = invoice.store_id._shopee_payment_settings()['fee_clearing_account']
-            # Immutable attachments are copied onto the bill after the accounting and company checks (FC item 4).
+            # sudo: immutable attachments are copied onto the bill after accounting and company checks (FC item 4).
             for attachment in (invoice.xml_attachment_id | invoice.pdf_attachment_id):
+                # sudo: accountant may lack ir.attachment copy ACL on read-only fee invoice attachments.
                 attachment.sudo().copy({'res_model': 'account.move', 'res_id': bill.id,
                                         'company_id': invoice.company_id.id})
             invoice._sudo_internal().write({'bill_id': bill.id, 'state': 'billed'})

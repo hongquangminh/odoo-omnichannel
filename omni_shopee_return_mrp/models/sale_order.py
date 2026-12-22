@@ -19,6 +19,7 @@ class SaleOrder(models.Model):
         result = super()._action_cancel()
         for order in self.filtered(lambda item: item.state == "cancel"):
             feedback = order.env._("Automatically closed because the order was cancelled.")
+            # sudo: cancelling user may not own the kit-hold mail.activity; close it automatically.
             order.sudo()._omni_kit_hold_activity().action_feedback(feedback=feedback)
             order._omni_kit_missing_activity()
         return result
@@ -28,6 +29,7 @@ class SaleOrder(models.Model):
         result = super()._action_confirm()
         returns = self.filtered(lambda item: item.state == "sale" and item._shopee_is_return())
         if returns:
+            # sudo: confirming user may lack read access to archived mail.activity rows assigned to others.
             closed_missing = self.env["mail.activity"].sudo().with_context(active_test=False).search([
                 ("res_model", "=", self._name),
                 ("res_id", "in", returns.ids),
@@ -35,6 +37,7 @@ class SaleOrder(models.Model):
                 ("active", "=", False),
             ])
             for order in returns:
+                # sudo: confirming user may not own the kit-hold mail.activity; close it on confirmation.
                 order.sudo()._omni_kit_hold_activity().action_feedback()
             for order in returns.browse(set(closed_missing.mapped("res_id"))):
                 order._omni_kit_missing_activity()

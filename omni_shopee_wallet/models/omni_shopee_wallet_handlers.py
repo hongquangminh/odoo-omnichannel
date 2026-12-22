@@ -133,6 +133,7 @@ class OmniShopeeWalletTransaction(models.Model):
             self._to_review('amount_mismatch', self.env._(
                 'Payment %s is already matched to another wallet transaction.', payment.display_name))
             return
+        # sudo: accountants may lack sale.order read ACL; copy only the linked order_id from escrow.
         self._wallet_write({'state': 'matched', 'escrow_id': escrow.id, 'payment_id': payment.id,
                             'order_id': escrow.sudo().order_id.id, 'review_kind': False, 'review_reason': False})
 
@@ -300,8 +301,10 @@ class OmniShopeeWalletTransaction(models.Model):
         alerts = self.env['omni.shopee.wallet.alert']
         tx = self
         if sudo_alert:
-            # sudo: the order sync user may not read wallet transactions; recipients are validated by the alert.
-            alerts, tx = alerts.sudo(), self.sudo()
+            # sudo: order sync user lacks wallet read ACL; recipients are validated by the alert helper.
+            alerts = alerts.sudo()
+            # sudo: order sync user lacks wallet read ACL; pass elevated tx only to validated alert helper.
+            tx = self.sudo()
         try:
             alerts._notify(
                 tx, ALERT_COD_FAILED_DELIVERY, self.env._('COD failed delivery: %s', order_sn or order.name),
