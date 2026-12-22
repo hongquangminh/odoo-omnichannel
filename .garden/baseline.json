@@ -6,7 +6,7 @@
   ],
   "scopes": [],
   "files_scanned": 366,
-  "total": 99,
+  "total": 95,
   "counts": {
     "omni_mrp/models/product_product.py::orm-n-plus-one": 1,
     "omni_shopee/api/orders.py::orm-sudo-unexplained": 1,
@@ -19,7 +19,6 @@
     "omni_shopee/models/omni_store.py::orm-n-plus-one": 1,
     "omni_shopee/models/omni_store.py::orm-sudo-unexplained": 8,
     "omni_shopee/models/omni_store_import_run.py::orm-sudo-unexplained": 7,
-    "omni_shopee/models/omni_store_product.py::orm-n-plus-one": 4,
     "omni_shopee/models/omni_store_product.py::orm-sudo-unexplained": 2,
     "omni_shopee/models/omni_store_ship_cutoff.py::orm-sudo-unexplained": 6,
     "omni_shopee/models/omni_store_shop_auth.py::orm-sudo-unexplained": 1,

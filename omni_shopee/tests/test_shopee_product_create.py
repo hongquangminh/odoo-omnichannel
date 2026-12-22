@@ -11,6 +11,7 @@ from io import BytesIO
 from pathlib import Path
 import runpy
 import socket
+import unicodedata
 from unittest.mock import Mock, patch
 
 import psycopg2
@@ -418,6 +419,65 @@ class TestShopeeVariantAttributes(TransactionCase):
         b = self._value('shopee-attr-value-kich co-l')
         self.assertNotEqual(a, b)
         self.assertNotEqual(a.attribute_id, b.attribute_id)
+
+    def test_nfc_nfd_duplicate_tiers_reuse_single_attribute(self):
+        nfc_name = unicodedata.normalize('NFC', 'Màu sắc batch test')
+        nfd_name = unicodedata.normalize('NFD', 'Màu sắc batch test')
+        self.assertNotEqual(nfc_name, nfd_name)
+        self.integration._shopee_ensure_variant_attributes(normalize_tiers([
+            {'name': nfc_name, 'option_list': [{'option': 'Đỏ'}]},
+            {'name': nfd_name, 'option_list': [{'option': 'Xanh'}]},
+        ]))
+        val_red = self._value(build_attribute_value_code(nfc_name, 'Đỏ'))
+        val_blue = self._value(build_attribute_value_code(nfd_name, 'Xanh'))
+        self.assertTrue(val_red and val_blue)
+        self.assertEqual(val_red.attribute_id, val_blue.attribute_id)
+        attr_code = build_attribute_code(nfc_name)
+        mapped_attr = self.env['product.attribute']._omni_from_external(self.integration, attr_code)
+        self.assertEqual(mapped_attr, val_red.attribute_id)
+        self.assertEqual(
+            self.env['omni.external.mapping'].search_count([
+                ('store_id', '=', self.integration.id),
+                ('res_model', '=', 'product.attribute'),
+                ('code', '=', attr_code),
+            ]),
+            1,
+        )
+        self.assertEqual(
+            self.env['product.attribute'].search_count([('name', 'in', [nfc_name, nfd_name])]),
+            1,
+        )
+
+    def test_existing_case_variant_attribute_and_value_reused_in_batch(self):
+        attr_model = self.env['product.attribute']
+        val_model = self.env['product.attribute.value']
+        existing_attr = attr_model.create({'name': 'Chất liệu batch test', 'create_variant': 'always'})
+        existing_val = val_model.create({'attribute_id': existing_attr.id, 'name': 'cotton'})
+        mapped_attr = attr_model.create({'name': 'Kiểu dáng batch test', 'create_variant': 'always'})
+        mapped_val = val_model.create({'attribute_id': mapped_attr.id, 'name': 'Slim'})
+        mapped_attr._omni_create_mapping(
+            self.integration, build_attribute_code('Kiểu dáng batch test'), name=mapped_attr.name,
+        )
+        mapped_val._omni_create_mapping(
+            self.integration, build_attribute_value_code('Kiểu dáng batch test', 'Slim'), name=mapped_val.name,
+        )
+
+        self.integration._shopee_ensure_variant_attributes(normalize_tiers([
+            {'name': 'CHẤT LIỆU BATCH TEST', 'option_list': [{'option': 'Cotton'}, {'option': 'Linen'}]},
+            {'name': 'kiểu dáng batch test', 'option_list': [{'option': 'slim'}, {'option': 'Regular'}]},
+        ]))
+
+        cotton = self._value(build_attribute_value_code('CHẤT LIỆU BATCH TEST', 'Cotton'))
+        linen = self._value(build_attribute_value_code('CHẤT LIỆU BATCH TEST', 'Linen'))
+        slim = self._value(build_attribute_value_code('kiểu dáng batch test', 'slim'))
+        regular = self._value(build_attribute_value_code('kiểu dáng batch test', 'Regular'))
+        self.assertEqual(cotton, existing_val)
+        self.assertEqual(cotton.attribute_id, existing_attr)
+        self.assertEqual(linen.attribute_id, existing_attr)
+        self.assertEqual(slim, mapped_val)
+        self.assertEqual(regular.attribute_id, mapped_attr)
+        self.assertEqual(val_model.search_count([('attribute_id', '=', existing_attr.id)]), 2)
+        self.assertEqual(val_model.search_count([('attribute_id', '=', mapped_attr.id)]), 2)
 
     def test_import_products_path_has_no_noexternal(self):
         """Spec P10: Import Products on a 2-tier item resolves attributes and external mappings."""
