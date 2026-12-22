@@ -37,10 +37,15 @@ class OmniStoreWalletCron(models.Model):
             return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_wallet_sync_enabled', '=', True)])
+        # sudo: wallet sync state is internal cursor state; read-only ordering for active stores the cron user read.
+        states = self.env['omni.shopee.wallet.sync.state'].sudo().search([('store_id', 'in', stores.ids)])
+        stores = stores._omni_sort_stores_by_last_cron(states)
         for idx, store in enumerate(stores, 1):
             store = store.with_company(store.company_id)
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
+            # sudo: wallet sync state is internal cursor state; company checked in _shopee_wallet_state().
+            store._shopee_wallet_state().sudo().last_cron_at = fields.Datetime.now()
             if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None

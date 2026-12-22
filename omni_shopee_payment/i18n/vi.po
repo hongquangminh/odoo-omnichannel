@@ -1040,6 +1040,11 @@ msgid "Sales returns - return order %s"
 msgstr "Hàng bán bị trả lại – đơn hoàn %s"
 
 #. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_cron_at
+msgid "Last Cron Run"
+msgstr "Lần chạy cron gần nhất"
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_release_time
 msgid "Scanned Release Checkpoint"
 msgstr "Mốc release đã quét"

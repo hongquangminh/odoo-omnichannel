@@ -336,6 +336,34 @@ class TestEscrowCron(ShopeePaymentCase):
 
 
 @tagged('post_install', '-at_install')
+class TestEscrowCronFairness(ShopeePaymentCase):
+    """GitHub #221: active shops rotate fairly when the cron time budget stops a run early."""
+
+    def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
+        """GitHub #221: a second shop must not starve when the cron stops after the first shop."""
+        self.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
+        second = self.shopee_store.copy({
+            'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-221',
+            'shopee_escrow_sync_enabled': True,
+        })
+        store_type = type(self.shopee_store)
+        seen = []
+
+        def record(store):
+            seen.append(store.id)
+
+        with patch.object(store_type, '_shopee_escrow_discovery', autospec=True, side_effect=record), \
+                patch.object(store_type, '_shopee_escrow_reopen_no_order', autospec=True), \
+                patch.object(store_type, '_shopee_escrow_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_return_credit_note_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_post_release_recheck', autospec=True), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(seen, [self.shopee_store.id, second.id])
+
+
+@tagged('post_install', '-at_install')
 class TestEscrowCronConcurrency(TransactionCase):
     """A committed late credit note is recovered by the next cron after real NOWAIT contention."""
 

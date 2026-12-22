@@ -390,6 +390,13 @@ class OmniStore(models.Model):
             return True
         return bool(self.env["ir.cron"]._commit_progress(processed, remaining=remaining))
 
+    def _omni_sort_stores_by_last_cron(self, sync_states):
+        """Order stores: never-run first, then oldest ``last_cron_at``, tie-break by id."""
+        last_by_store = {state.store_id.id: state.last_cron_at for state in sync_states if state.last_cron_at}
+        return self.sorted(key=lambda store: (
+            store.id in last_by_store, last_by_store.get(store.id) or fields.Datetime.to_datetime('1970-01-01'),
+            store.id))
+
     @api.private
     def _omni_adapter_settings(self) -> dict:
         self.ensure_one()

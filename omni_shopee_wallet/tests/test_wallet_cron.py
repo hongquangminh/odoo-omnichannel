@@ -266,6 +266,25 @@ class TestWalletCron(WalletSyncCase):
         self.assertEqual(first._shopee_wallet_state().last_create_time, before[first.id])
         self.assertFalse(self.env['queue.job'].search([('identity_key', 'like', 'shopee_wallet_tx:')]))
 
+    def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
+        """GitHub #221: a second shop must not starve when the wallet cron stops after the first shop."""
+        second = self.second_store()
+        store_type = type(self.shopee_store)
+        seen = []
+
+        def record(store):
+            seen.append(store.id)
+
+        with patch.object(store_type, '_shopee_wallet_log_config', autospec=True, side_effect=record), \
+                patch.object(store_type, '_shopee_wallet_sync', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_withdrawal_watch', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_recompute', autospec=True), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.cron_env()._cron_shopee_wallet()
+            self.cron_env()._cron_shopee_wallet()
+        self.assertEqual(seen, [self.shopee_store.id, second.id])
+
     # -- backlog: one job per transaction, only once the ledger is open ------------------------------
     def test_backlog_enqueues_one_job_per_new_transaction(self):
         txs = self.make_tx(T_FSF, -1) | self.make_tx(T_FSF, -2)
