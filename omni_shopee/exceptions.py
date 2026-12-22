@@ -63,6 +63,10 @@ class ShopeeAuthError(UserError):
         super().__init__(env._(term) if env is not None else str(term))
 
 
+class ShopeeHTTPError(UserError):
+    """Non-transient HTTP error from Shopee without a JSON business-error envelope."""
+
+
 def raise_transient_error(env, message, seconds=60):
     """Use queue retry semantics in jobs and a readable UserError in UI calls."""
     msg = str(message)
