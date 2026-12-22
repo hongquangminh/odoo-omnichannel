@@ -105,6 +105,7 @@ class OmniStore(models.Model):
             ).replace(tzinfo=None)
         if user and not self.alert_user_ids:
             vals['alert_user_ids'] = [fields.Command.link(user.id)]
+        # sudo: technical write to update store OAuth metadata/expiry after callback verification.
         self.sudo().write(vals)
 
     @api.private

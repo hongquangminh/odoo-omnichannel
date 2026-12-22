@@ -115,6 +115,7 @@ class OmniStore(models.Model):
                     (store[field] or False) != (self._fields[field].convert_to_cache(vals[field], store) or False)
                     for field in legacy_fields
                 )
+                # sudo: read legacy credential fields across ACLs to block direct edits when channel account exists.
                 for store in self.sudo()
             ):
                 raise UserError(self.env._('Edit Shopee credentials on the linked Channel Account.'))
@@ -158,8 +159,10 @@ class OmniStore(models.Model):
         """Ensure an omni.shopee.token row exists for this store."""
         self.ensure_one()
         self.check_access('read')
+        # sudo: omni.shopee.token is private (no user ACL); look up/create token after store read check.
         token = self.env['omni.shopee.token'].sudo().search([('store_id', '=', self.id)], limit=1)
         if not token:
+            # sudo: omni.shopee.token is private (no user ACL); create empty token row for this store.
             token = self.env['omni.shopee.token'].sudo().create({'store_id': self.id})
         return token
 
@@ -203,7 +206,9 @@ class OmniStore(models.Model):
     def _omni_adapter_settings(self) -> dict:
         self.ensure_one()
         self.check_access('read')
+        # sudo: read channel_account credentials after verifying caller read access on the store.
         store = self.sudo()
+        # sudo: omni.shopee.token is private (no user ACL); read store OAuth token after store read check.
         token = self.env['omni.shopee.token'].sudo().search([('store_id', '=', self.id)], limit=1)
         account = store.channel_account_id
         return {
@@ -235,6 +240,7 @@ class OmniStore(models.Model):
         if not shop_id:
             return False
         return bool(
+            # sudo: check cross-company/archived stores for duplicate shop_id across record rules.
             self.sudo().with_context(active_test=False).search_count([
                 ('id', '!=', self.id),
                 ('shopee_shop_id', '=', str(shop_id)),
@@ -290,6 +296,7 @@ class OmniStore(models.Model):
             with self.env.registry.cursor() as token_cr:
                 token_cr.execute("SET LOCAL lock_timeout = '2s'")
                 token_env = self.env(cr=token_cr)
+                # sudo: omni.shopee.token is private (no user ACL); refresh token in dedicated cursor.
                 token_rec = token_env['omni.shopee.token'].sudo().browse(token_id)
                 try:
                     yield token_rec
@@ -514,6 +521,7 @@ class OmniStore(models.Model):
             self.env.cr.execute('SELECT pg_advisory_xact_lock(%s, %s)', (const.TOKEN_LOCK_NAMESPACE, store_id))
         result = super()._reset_channel_account_authorization()
         if stores:
+            # sudo: omni.shopee.token is private (no user ACL); clear OAuth tokens on authorization reset.
             tokens = self.env['omni.shopee.token'].sudo().search([('store_id', 'in', stores.ids)])
             tokens.write(dict.fromkeys(('access_token', 'refresh_token', 'token_expire_datetime'), False))
             stores.write({'shopee_auth_expire_datetime': False})

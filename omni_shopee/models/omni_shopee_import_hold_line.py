@@ -94,6 +94,7 @@ class OmniShopeeImportHoldLine(models.Model):
         return self.hold_id._shopee_scope()
 
     def _shopee_current_candidates(self):
+        # sudo: hold candidates are read-only for users; read current recovery pass candidates.
         return self.env['omni.shopee.import.hold.candidate'].sudo().search([
             ('line_id', '=', self.id),
             ('pass_id', '=', self.recovery_pass_id),
@@ -110,6 +111,7 @@ class OmniShopeeImportHoldLine(models.Model):
         """
         _check_manager(self.env)
         self.check_access('read')            # the company rule, before anything runs with sudo
+        # sudo: hold lines are read-only for users; technical write after manager & company read checks.
         lines = self.sudo().filtered(lambda line: line.state == 'open' and line.hold_id.state == 'held')
         for index, line in enumerate(lines):
             scope = line._shopee_scope()
@@ -193,6 +195,7 @@ class OmniShopeeImportHoldLine(models.Model):
         sns = list(dict.fromkeys(sn for sn in order_sns if sn))
         if not sns:
             return
+        # sudo: hold candidates are read-only for users; technical write from recovery pipeline.
         candidate_model = self.env['omni.shopee.import.hold.candidate'].sudo()
         existing = {
             c.order_sn: c
@@ -301,6 +304,7 @@ class OmniShopeeImportHoldLine(models.Model):
             return
         store = self.store_id
         adapter = store.adapter
+        # sudo: hold candidates are read-only for users; technical update during classification pass.
         candidate_model = self.env['omni.shopee.import.hold.candidate'].sudo()
         sns = list(sources)
         existing = {
@@ -370,6 +374,7 @@ class OmniShopeeImportHoldLine(models.Model):
     @api.private
     def _shopee_has_skipped_order(self, store, sn):
         store.sudo(False).check_access('read')
+        # sudo: skipped orders are read-only for users; check existence after verifying store read access.
         return bool(self.env['omni.shopee.order.skipped'].sudo().search_count([
             ('store_id', '=', store.id), ('order_sn', '=', sn)
         ]))
@@ -399,6 +404,7 @@ class OmniShopeeImportHoldLine(models.Model):
             store._omni_reraise_if_transient(ex)
             return 'error', str(ex)[:250]
 
+        # sudo: read omni.input.record status for the recovered order within this store.
         record = self.env['omni.input.record'].sudo().search([
             ('store_id', '=', store.id),
             ('name', '=', sn),
@@ -416,6 +422,7 @@ class OmniShopeeImportHoldLine(models.Model):
 
     def _shopee_recovery_evaluate(self):
         self.ensure_one()
+        # sudo: hold lines are read-only for users; technical state update after recovery evaluation.
         line = self.sudo()
         if line.recovery_phase != 'done' or line.state != 'open':
             return

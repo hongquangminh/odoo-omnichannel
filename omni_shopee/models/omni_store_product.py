@@ -137,6 +137,7 @@ class OmniStore(models.Model):
 
     def _shopee_can_extend_attributes(self, template):
         """Protect active variants mapped by any store from Odoo variant regeneration."""
+        # sudo: inspect mappings across all stores/companies so extending attributes never breaks another store.
         return not self.env['omni.external.mapping'].sudo().search_count([
             ('res_model', '=', 'product.product'),
             ('res_id', 'in', template.product_variant_ids.filtered('active').ids),

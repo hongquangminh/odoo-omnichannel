@@ -79,7 +79,9 @@ class OmniShopeeImportHold(models.Model):
             rec.time_from_datetime = _epoch(rec.time_from) if rec.time_from else False
 
     def _shopee_for_run(self, integration, state):
+        # sudo: import hold rows are read-only for users; technical lookup/create for the sync run.
         hold = self.sudo().search([('store_id', '=', integration.id), ('run_id', '=', state.run_id)], limit=1)
+        # sudo: import hold rows are read-only for users; create run hold record from sync worker.
         return hold or self.sudo().create({
             'store_id': integration.id,
             'run_id': state.run_id,
@@ -94,6 +96,7 @@ class OmniShopeeImportHold(models.Model):
         the run scans, before any recovery reads lo/hi.
         """
         self.ensure_one()
+        # sudo: hold lines are read-only for users; technical create/update during dense-window scan.
         line_model = self.env['omni.shopee.import.hold.line'].sudo()
         line = line_model.search([
             ('hold_id', '=', self.id),
@@ -109,6 +112,7 @@ class OmniShopeeImportHold(models.Model):
 
     def _shopee_mark_held(self):
         self.ensure_one()
+        # sudo: hold rows are read-only for users; technical state transition from sync worker.
         self.sudo().state = 'held'
         store = self.store_id
         store._shopee_import_log(
@@ -154,6 +158,7 @@ class OmniShopeeImportHold(models.Model):
         lines that already started are skipped).
         """
         self.ensure_one()
+        # sudo: hold lines are read-only for users; inspect open lines for auto-recovery.
         lines = self.sudo().line_ids.filtered(lambda line: line.state == 'open' and not line.recovery_pass_id)
         if not lines:
             return False
@@ -185,6 +190,7 @@ class OmniShopeeImportHold(models.Model):
         return False
 
     def _shopee_scope(self):
+        # sudo: read store history scope fields for hold evaluation regardless of store ACL.
         store = self.store_id.sudo()
         return store.shopee_orders_since, store.shopee_order_history_floor
 
@@ -194,6 +200,7 @@ class OmniShopeeImportHold(models.Model):
         """
         self.ensure_one()
         scope = self._shopee_scope()
+        # sudo: hold lines are read-only for users; reopen stale resolved lines on scope change.
         stale = self.sudo().line_ids.filtered(
             lambda line: line.state == 'resolved' and (line.pin_orders_since, line.pin_history_floor) != scope
         )

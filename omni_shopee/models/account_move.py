@@ -18,6 +18,7 @@ class AccountMove(models.Model):
 
     def _omni_orders_pending_tax_review(self):
         invoices = self.filtered(lambda move: move.move_type == 'out_invoice')
+        # sudo: accountants may lack sale.order read ACL; inspect only linked tax-review flags.
         return invoices.sudo().invoice_line_ids.sale_line_ids.order_id.filtered('omni_tax_review_needed')
 
     @api.depends('move_type', 'invoice_line_ids.sale_line_ids.order_id.omni_tax_review_needed')
@@ -43,6 +44,7 @@ class AccountMove(models.Model):
         if not reason:
             raise UserError(self.env._('Select a reason for the Shopee price difference before approving.'))
         untaxed = self.invoice_line_ids.filtered(lambda line: not line.tax_ids)
+        # sudo: accountants may lack sale.order.line read ACL; inspect only tax allocation type.
         if any(line.omni_tax_alloc_type == 'price_difference' for line in untaxed.sudo().sale_line_ids):
             raise UserError(self.env._('Set the applicable tax on each price adjustment line before approving.'))
 

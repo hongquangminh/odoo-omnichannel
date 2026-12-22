@@ -277,6 +277,7 @@ class OmniStore(models.Model):
         if order.omni_tax_review_needed:
             order.message_post(body=reason)
             return
+        # sudo: technical write to flag tax review on sale.order from order sync workers.
         order.sudo().omni_tax_review_needed = True
         summary = self.env._('Check the VAT of the order')
         for user in self._shopee_review_users():
@@ -313,6 +314,7 @@ class OmniStore(models.Model):
         over_tolerance = float_compare(
             abs(diff), self.price_difference_tolerance, precision_rounding=currency.rounding) > 0
         returned = data.get('is_cancelled') or data.get('is_returned')
+        # sudo: technical write to store computed VAT difference metadata on sale.order.
         order.sudo().write({
             'omni_tax_difference': diff,
             'omni_tax_review_reason': 'unknown' if over_tolerance or returned else 'rounding',

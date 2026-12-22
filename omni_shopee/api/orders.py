@@ -216,6 +216,7 @@ class OrdersMixin:
         nxt = order_sweep.after_complete(state, lo, len(sns))
         if nxt is None:
             env = self._bound_env()
+            # sudo: import hold rows are read-only for users; check if current run has an active hold.
             if (
                 env
                 and 'omni.shopee.import.hold' in env

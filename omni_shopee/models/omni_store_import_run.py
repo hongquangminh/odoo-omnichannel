@@ -59,6 +59,7 @@ class OmniStore(models.Model):
         self.ensure_one()
         activity_type = self.env.ref(activity_type_xmlid)
         summary = self.env._(summary)
+        # sudo: sync workers may lack mail.activity read/write ACL on omni.store alerts.
         activity_model = self.env['mail.activity'].sudo()
         activity = activity_model.search([
             ('res_model', '=', self._name),
@@ -85,6 +86,7 @@ class OmniStore(models.Model):
         """Mark done open activities of this stable type on the store: its cause is gone."""
         self.ensure_one()
         activity_type = self.env.ref(activity_type_xmlid)
+        # sudo: sync workers may lack mail.activity write ACL to close store alerts assigned to others.
         self.env['mail.activity'].sudo().search([
             ('res_model', '=', self._name),
             ('res_id', '=', self.id),
@@ -105,6 +107,7 @@ class OmniStore(models.Model):
     # -- run identity -------------------------------------------------------------------------------------
     def _shopee_import_held(self):
         self.ensure_one()
+        # sudo: import hold rows are read-only for users; check if this store has an active hold.
         return bool(self.env['omni.shopee.import.hold'].sudo().search_count([
             ('store_id', '=', self.id),
             ('state', '=', 'held'),
@@ -119,6 +122,7 @@ class OmniStore(models.Model):
         return run_id
 
     def _shopee_import_abandon_scanning(self):
+        # sudo: import hold rows are read-only for users; abandon stale scanning rows for this store.
         self.env['omni.shopee.import.hold'].sudo().search([
             ('store_id', '=', self.id),
             ('state', '=', 'scanning'),
@@ -258,6 +262,7 @@ class OmniStore(models.Model):
         """Execute one bounded piece of recovery for a hold line with checked store access."""
         self.ensure_one()
         self.sudo(False).check_access('read')
+        # sudo: hold lines are read-only for users; load line after verifying store read access and ownership.
         line = self.env['omni.shopee.import.hold.line'].sudo().browse(line_id)
         line.ensure_one()
         if line.store_id.id != self.id:
@@ -287,6 +292,7 @@ class OmniStore(models.Model):
         """Release a held run when all lines are resolved, writing checkpoints through the checked interface."""
         self.ensure_one()
         self.sudo(False).check_access('read')
+        # sudo: import hold rows are read-only for users; load hold after verifying store read access.
         hold = self.env['omni.shopee.import.hold'].sudo().browse(hold_id)
         hold.ensure_one()
         if hold.store_id.id != self.id:
@@ -310,6 +316,7 @@ class OmniStore(models.Model):
             checkpoint_vals['last_receive_orders_datetime'] = target
         self.sudo(False)._omni_write_checkpoint(checkpoint_vals)
         hold.state = 'resolved'
+        # sudo: import hold rows are read-only for users; check if any remaining held runs exist.
         if not self.env['omni.shopee.import.hold'].sudo().search_count([
             ('store_id', '=', self.id), ('state', '=', 'held')
         ]):

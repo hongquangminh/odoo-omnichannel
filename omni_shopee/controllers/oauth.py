@@ -145,6 +145,7 @@ class ShopeeOAuth(Controller):
     def _find_destinations(wizard, shop_ids):
         env = wizard.env
         stores = env['omni.store']
+        # sudo: check cross-company/archived stores by shop_id to prevent duplicate OAuth bindings.
         existing = stores.sudo().with_context(active_test=False).search([('shopee_shop_id', 'in', shop_ids)])
         by_shop = {record.shopee_shop_id: record for record in existing}
         destinations = {}
