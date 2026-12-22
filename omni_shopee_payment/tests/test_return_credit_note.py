@@ -679,3 +679,62 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertFalse(self._refunds(return_so))
         self.assertEqual(self.env['queue.job'].search_count([('identity_key', 'in', [
             f'shopee_escrow_post:{escrow.id}', f'shopee_credit_note:{return_so.id}'])]), 2)
+
+    # -- GitHub #223: Shopee refund amount must match the return order total ------------------
+    def _invoiced_return_200k(self, return_sn):
+        origin = self.make_order(f'{return_sn}-ORDER', 200000)
+        self.invoice(origin)
+        return self.make_return(origin, return_sn, status='REFUND_PAID')
+
+    def _refund_mismatch_alerts(self, return_so):
+        return return_so.activity_ids.filtered(lambda a: a.omni_alert_key == 'shopee_credit_note_creation_error')
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_partial_refund_mismatch_blocks_credit_note_without_duplicates(self):
+        return_so = self._invoiced_return_200k('R-PARTIAL-223')
+        return_so.omni_shopee_refund_amount = 120000
+        blocker = return_so._shopee_credit_note_blocker()
+        self.assertTrue(blocker)
+        self.assertIn('120000', blocker)
+        self.assertIn('200000', blocker)
+        return_so._shopee_credit_note_safely()
+        return_so._shopee_credit_note_safely()
+        self.assertFalse(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund'))
+        self.assertEqual(len(self._refund_mismatch_alerts(return_so)), 1)
+        self.assertFalse(return_so._shopee_credit_note_blocker(manual=True))
+
+    def test_matching_refund_amount_creates_credit_note(self):
+        return_so = self._invoiced_return_200k('R-MATCH-223')
+        return_so.omni_shopee_refund_amount = 200000
+        self.assertFalse(return_so._shopee_credit_note_blocker())
+        return_so._shopee_credit_note_safely()
+        refund = self._refunds(return_so)
+        self.assertEqual(len(refund), 1)
+        self.assertEqual(refund.amount_total, 200000)
+
+    def test_unset_refund_amount_creates_credit_note(self):
+        """Shopee omits refund_amount: the import writes 0, which must not block the credit note."""
+        return_so = self._invoiced_return_200k('R-UNSET-223')
+        return_so.omni_shopee_refund_amount = 0.0
+        self.assertFalse(return_so._shopee_credit_note_blocker())
+        return_so._shopee_credit_note_safely()
+        refund = self._refunds(return_so)
+        self.assertEqual(len(refund), 1)
+        self.assertEqual(refund.amount_total, 200000)
+
+    def test_disabled_auto_credit_note_takes_precedence_over_refund_mismatch(self):
+        self.shopee_store.shopee_auto_credit_note = False
+        return_so = self._invoiced_return_200k('R-PREC-OFF-223')
+        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_credit_note_safely()
+        self.assertFalse(self._refund_mismatch_alerts(return_so))
+        self.assertFalse(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund'))
+
+    def test_existing_credit_note_takes_precedence_over_refund_mismatch(self):
+        return_so = self._invoiced_return_200k('R-PREC-NOTE-223')
+        return_so._shopee_create_return_credit_note(manual=True)
+        self.assertEqual(len(self._refunds(return_so)), 1)
+        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_credit_note_safely()
+        self.assertFalse(self._refund_mismatch_alerts(return_so))
+        self.assertEqual(len(self._refunds(return_so)), 1)
