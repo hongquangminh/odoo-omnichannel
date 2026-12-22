@@ -53,18 +53,21 @@ class SaleOrderState(models.Model):
     def _omni_invoice_date_source(self) -> str:
         """Determine invoice date source from the order status configured to create invoices."""
         self.ensure_one()
+        # sudo: sales/invoicing users may lack read access to omni.order.state config rows.
         sources = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_date_source")
         return next((s for s in sources if s), "order_date")
 
     def _omni_invoice_journal(self):
         """Retrieve the invoice journal configured on the status that creates invoices."""
         self.ensure_one()
+        # sudo: sales/invoicing users may lack read access to omni.order.state config rows.
         journals = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_journal_id")
         return journals[:1] or False
 
     def _prepare_invoice(self):
         """Prepare invoice dictionary with resolved date and journal for omnichannel orders."""
         invoice_vals = super()._prepare_invoice()
+        # sudo: sales/invoicing users may lack read access to omni.store timezone config.
         store = self.sudo().omni_store_id
         if store:
             source = self._omni_invoice_date_source()

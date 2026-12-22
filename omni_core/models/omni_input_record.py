@@ -82,6 +82,7 @@ class OmniInputRecord(models.Model):
         uuids = [rec.job_uuid for rec in self if rec.job_uuid]
         jobs_by_uuid = {}
         if uuids:
+            # sudo: queue.job is admin-only; read job state/error for display on input records.
             jobs = self.env["queue.job"].sudo().search([("uuid", "in", uuids)])
             jobs_by_uuid = {j.uuid: j for j in jobs}
 

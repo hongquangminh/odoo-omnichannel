@@ -98,16 +98,19 @@ class OmniStore(models.Model):
                 if not store.receive_orders_cron_id:
                     store._omni_create_receive_orders_cron(active=bool(import_enabled))
                 else:
+                    # sudo: ir.cron is admin-only; toggle the store's owned order import cron.
                     store.receive_orders_cron_id.sudo().write({"active": bool(import_enabled)})
         if "name" in vals:
             for store in self:
                 if store.receive_orders_cron_id:
+                    # sudo: ir.cron is admin-only; keep the store's owned cron name in sync.
                     store.receive_orders_cron_id.sudo().write({
                         "name": store._omni_get_cron_name()
                     })
         return res
 
     def unlink(self):
+        # sudo: ir.cron is admin-only; remove the store's owned order import cron on store deletion.
         crons = self.mapped("receive_orders_cron_id").sudo()
         res = super().unlink()
         crons.unlink()
@@ -125,6 +128,7 @@ class OmniStore(models.Model):
 
     def _omni_create_receive_orders_cron(self, active=False):
         self.ensure_one()
+        # sudo: ir.cron is admin-only; create the store's owned order import cron.
         cron = self.env["ir.cron"].sudo().create({
             "name": self._omni_get_cron_name(),
             "model_id": self.env["ir.model"]._get_id("omni.store"),
@@ -145,6 +149,7 @@ class OmniStore(models.Model):
         first_key = f"omni-receive-orders-{self.id}"
         page_keys = f"omni-receive-orders-{self.id}-page-%"
         recent = fields.Datetime.now() - timedelta(minutes=RECEIVE_ORDERS_STALE_JOB_MINUTES)
+        # sudo: queue.job is admin-only; check whether an import job is already in flight for this store.
         return bool(self.env["queue.job"].sudo().search_count([
             "|",
             ("identity_key", "=", first_key),
@@ -195,6 +200,7 @@ class OmniStore(models.Model):
         if self._omni_receive_orders_run_in_progress():
             return False
 
+        # sudo: omni.import.run is read-only for users; technical write to create/close store runs.
         run_model = self.env["omni.import.run"].sudo()
         running_runs = run_model.search([
             ("store_id", "=", self.id),

@@ -37,6 +37,7 @@ class ResPartner(models.Model):
                 raise AccessError(self.env._("The parent contact and the store must belong to the same company."))
         vals = dict(vals, company_id=company.id, parent_id=parent_id)
         if sync_bot:
+            # sudo: sync bot lacks partner create ACL; company was verified above and pinned to company.ids.
             contacts = self.sudo().with_context({}, allowed_company_ids=company.ids)
             return contacts.create(vals).with_env(self.env)
         return self.create(vals)

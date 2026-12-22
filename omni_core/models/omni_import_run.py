@@ -207,6 +207,7 @@ class OmniImportRun(models.Model):
             vals["newest_change"] = newest_change
         if orders_seen is not None:
             vals["orders_seen"] = orders_seen
+        # sudo: technical write to read-only import run progress from background sync workers.
         return self.sudo().write(vals)
 
     @api.private
@@ -224,6 +225,7 @@ class OmniImportRun(models.Model):
             vals["newest_change"] = newest_change
         if orders_seen is not None:
             vals["orders_seen"] = orders_seen
+        # sudo: technical write to mark read-only import run stopped from background sync workers.
         res = self.sudo().write(vals)
         return res
 
@@ -255,6 +257,7 @@ class OmniImportRun(models.Model):
             vals["newest_change"] = newest_change
         if orders_seen is not None:
             vals["orders_seen"] = orders_seen
+        # sudo: technical write to finalize read-only import run from background sync workers.
         res = self.sudo().write(vals)
 
         checkpoint_vals = {"last_order_sync_datetime": now}
