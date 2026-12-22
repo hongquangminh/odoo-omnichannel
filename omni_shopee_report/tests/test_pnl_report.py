@@ -408,6 +408,37 @@ class TestPnlCogs(PnlCase):
         self.assertEqual(row.failed_loss, 63000)
         self.assertEqual(row.net_profit, -63000)
 
+    def test_mto_production_finished_move_does_not_cancel_delivery_cogs(self):
+        """Issue #247: the finished move of a manufacturing order carries the sale line; it must not cancel the COGS."""
+        if 'mrp.production' not in self.env:
+            self.skipTest('mrp is not installed')
+        order = self.stock_order('COGS-MTO', deliver=True)
+        mo = self.env['mrp.production'].create({
+            'product_id': self.stock_product.id, 'product_qty': 2,
+            'uom_id': self.stock_product.uom_id.id, 'company_id': self.company.id,
+            'picking_type_id': self.warehouse.manu_type_id.id,
+        })
+        production_location = self.env['stock.location'].search(
+            [('usage', '=', 'production'), ('company_id', 'in', (self.company.id, False))], limit=1)
+        finished_move = self.env['stock.move'].create({
+            'product_id': self.stock_product.id, 'product_uom_qty': 2, 'quantity': 2,
+            'uom_id': self.stock_product.uom_id.id, 'company_id': self.company.id,
+            'location_id': production_location.id, 'location_dest_id': self.warehouse.lot_stock_id.id,
+            'production_id': mo.id, 'sale_line_id': order.order_line[:1].id,
+            'value_manual': 126000, 'price_unit': 63000,
+        })
+        finished_move._action_confirm()
+        finished_move.picked = True
+        finished_move._action_done()
+        self.assertEqual(finished_move.state, 'done')
+        self.assertTrue(finished_move.is_in)
+        self.assertEqual(finished_move.production_id, mo)
+        self.assertEqual(finished_move.sale_line_id, order.order_line[:1])
+        self.assertEqual(finished_move.value, 126000)
+        row = self.row(order)
+        self.assertEqual(row.net_cogs, 126000, 'the finished move must not cancel the delivered cost')
+        self.assertFalse(row.missing_cogs)
+
 
 @tagged('post_install', '-at_install')
 class TestPnlWallet(PnlCase):

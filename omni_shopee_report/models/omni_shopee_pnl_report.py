@@ -192,11 +192,14 @@ cogs AS (
       FROM stock_move sm
       JOIN sale_order_line sol ON sol.id = sm.sale_line_id
       JOIN sale_order so ON so.id = sol.order_id
+       JOIN stock_location sl ON sl.id = sm.location_id
       LEFT JOIN orders o ON o.order_id = so.id
       LEFT JOIN return_orders ro ON ro.id = so.id
      WHERE sm.state = 'done' AND (sm.is_in OR sm.is_out)
        AND (o.order_id IS NOT NULL OR ro.id IS NOT NULL)
-     GROUP BY 1
+       AND sl.usage <> 'production'
+            %(production_filter)s
+      GROUP BY 1
 ),
 base AS (
     SELECT o.order_id, o.company_id, o.store_id, o.date_order, o.omni_payment_type, o.omni_cod_status,
@@ -358,6 +361,10 @@ class OmniShopeePnlReport(models.Model):
 
     def _create_report_view(self):
         drop_view_if_exists(self.env.cr, self._table)
+        # stock_move.production_id exists only with mrp: a finished move of a manufacturing order carries the sale
+        # line of the order too, so it would cancel the delivery out of the COGS.
+        has_mrp = 'production_id' in self.env['stock.move']._fields
+        production_filter = SQL('AND sm.production_id IS NULL') if has_mrp else SQL('')
         for name, table, columns in INDEXES:
             create_index(self.env.cr, name, table, list(columns))
         for name, table, columns, where in PARTIAL_INDEXES:
@@ -365,7 +372,7 @@ class OmniShopeePnlReport(models.Model):
         self.env.cr.execute(SQL(
             'CREATE VIEW %s AS (%s)', SQL.identifier(self._table),
             SQL(REPORT_QUERY, fsf=T_FSF, adj_center=T_ADJ_CENTER, return_comp=T_RETURN_COMP,
-                offset=WALLET_ROW_OFFSET,
+                offset=WALLET_ROW_OFFSET, production_filter=production_filter,
                 order_exchange=_exchange_join(SQL('o.currency_id'), SQL(
                     "(o.date_order AT TIME ZONE 'UTC' AT TIME ZONE o.tz)::date")),
                 list_amount=_company_amount(SQL('l.list_amount')),
