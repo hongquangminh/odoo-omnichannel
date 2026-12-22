@@ -341,6 +341,10 @@ class TestEscrowCronFairness(ShopeePaymentCase):
 
     def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
         """GitHub #221: a second shop must not starve when the cron stops after the first shop."""
+        operator = new_test_user(
+            self.env, login='sp_cron_fairness_221',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
         self.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
         second = self.shopee_store.copy({
             'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-221',
@@ -358,8 +362,8 @@ class TestEscrowCronFairness(ShopeePaymentCase):
                 patch.object(store_type, '_shopee_return_credit_note_backlog', autospec=True), \
                 patch.object(store_type, '_shopee_post_release_recheck', autospec=True), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
-            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
 
 
