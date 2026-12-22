@@ -5,11 +5,15 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 from unittest.mock import MagicMock, patch
 
+import requests
+
 from odoo.exceptions import UserError
 from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
+from odoo.addons.omni_shopee.exceptions import (
+    ShopeeAuthError, ShopeeHTTPError, ShopeeResponseFormatError,
+)
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
@@ -84,11 +88,15 @@ class TestShopeeEscrowApi(BaseCase):
 
     def test_fetch_order_escrow_returns_empty_and_alerts_on_bad_payload(self):
         mock_store = MagicMock()
-        for ex in (
+        response = MagicMock()
+        response.status_code = 200
+        response.headers = {'Content-Type': 'text/html'}
+        response.json.side_effect = ValueError('bad json')
+        failures = (
             ShopeeResponseFormatError('get_escrow_detail', 'order_sn'),
-            UserError('Shopee API HTTP 403 (get_escrow_detail)'),
-            ValueError('bad json'),
-        ):
+            ShopeeHTTPError('Shopee API HTTP 403 (get_escrow_detail)'),
+        )
+        for ex in failures:
             with self.subTest(error=type(ex).__name__), \
                     patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=ex), \
                     patch.object(self.client, 'store', new=mock_store):
@@ -96,11 +104,37 @@ class TestShopeeEscrowApi(BaseCase):
                 self.assertEqual(self.client._fetch_order_escrow('SN1'), {})
                 mock_store._omni_alert.assert_called_once()
 
+        with patch.object(ShopeeAPIClient, 'check_and_refresh_token', return_value=True), \
+                patch('odoo.addons.omni_shopee.api.transport.requests.get', return_value=response), \
+                patch.object(self.client, 'store', new=mock_store):
+            mock_store._omni_alert.reset_mock()
+            self.assertEqual(self.client._fetch_order_escrow('SN1'), {})
+            mock_store._omni_alert.assert_called_once()
+
     def test_fetch_order_escrow_still_reraises_transient_error(self):
         mock_store = MagicMock()
-        err = ShopeeAPIError('get_escrow_detail', 'error_server', 'Server busy')
-        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err), \
+        busy = {'error': 'error_server', 'message': 'Server busy'}
+        for status_code, body in ((503, None), (200, busy)):
+            response = MagicMock()
+            response.status_code = status_code
+            response.headers = {'Content-Type': 'application/json'}
+            response.json.return_value = body or {}
+            if body is None:
+                response.raise_for_status.side_effect = requests.HTTPError(response=response)
+            with self.subTest(status_code=status_code), \
+                    patch.object(ShopeeAPIClient, 'check_and_refresh_token', return_value=True), \
+                    patch('odoo.addons.omni_shopee.api.transport.requests.get', return_value=response), \
+                    patch.object(self.client, 'store', new=mock_store), \
+                    self.assertRaises(UserError):
+                mock_store._omni_alert.reset_mock()
+                self.client._fetch_order_escrow('SN1')
+            mock_store._omni_alert.assert_not_called()
+
+    def test_fetch_order_escrow_reraises_auth_error(self):
+        mock_store = MagicMock()
+        auth_error = ShopeeAuthError('error_auth', 'Revoked')
+        with patch.object(ShopeeAPIClient, 'check_and_refresh_token', side_effect=auth_error), \
                 patch.object(self.client, 'store', new=mock_store), \
-                self.assertRaises(UserError):
+                self.assertRaises(ShopeeAuthError):
             self.client._fetch_order_escrow('SN1')
         mock_store._omni_alert.assert_not_called()

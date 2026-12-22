@@ -7,11 +7,12 @@ import time
 
 import requests
 
-from odoo.exceptions import UserError
 from odoo.tools import LazyTranslate
 
 from .. import const
-from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError, is_transient_error, raise_transient_error
+from ..exceptions import (
+    ShopeeAPIError, ShopeeHTTPError, ShopeeResponseFormatError, is_transient_error, raise_transient_error,
+)
 from . import _logger
 
 _lt = LazyTranslate(__name__, default_lang='en_US')
@@ -126,7 +127,7 @@ class TransportMixin:
                     )),
                     seconds=120,
                 )
-            raise UserError(self._translate(_lt(
+            raise ShopeeHTTPError(self._translate(_lt(
                 'Shopee API HTTP %(status_code)s (%(operation)s)',
                 status_code=status_code,
                 operation=operation,
