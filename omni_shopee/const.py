@@ -94,7 +94,12 @@ PRODUCT_CREATE_LOCK_NAMESPACE = 7462  # pg_try_advisory_xact_lock(namespace, has
 TRACKING_LOCK_NAMESPACE = 7463
 PRODUCT_CREATE_RETRY_SECONDS = 15     # an order job retries this soon when another job is creating its item
 TOKEN_SETTING_KEYS = ('key', 'refresh_token', 'access_token_expiration_date')
-AUTH_ERROR_CODES = frozenset({'error_auth', 'invalid_access_token', 'error_invalid_access_token'})
+AUTH_ERROR_CODES = frozenset({
+    'error_auth',
+    'invalid_access_token',
+    'invalid_acceess_token',  # Shopee's own misspelling, returned on HTTP 403
+    'error_invalid_access_token',
+})
 
 # Shopee business error codes that mean "try again later"
 TRANSIENT_ERROR_CODES = frozenset({

@@ -1,6 +1,8 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Shopee escrow and wallet queries."""
 
+from odoo.exceptions import UserError
+
 from .. import const
 from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError, reraise_if_transient
 from . import _logger
@@ -15,7 +17,7 @@ class FinanceMixin:
     def _fetch_order_escrow(self, order_sn):
         try:
             return self.get_escrow_detail_full(order_sn)
-        except ShopeeAPIError as ex:
+        except (ShopeeAPIError, ShopeeResponseFormatError, UserError, ValueError) as ex:
             reraise_if_transient(self._bound_env(), ex)
             code = getattr(ex, 'base_code', None) or getattr(ex, 'code', None)
             if code in ESCROW_NOT_READY_CODES:

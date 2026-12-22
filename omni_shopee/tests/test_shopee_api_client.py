@@ -5,7 +5,7 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 from datetime import timedelta
 import traceback
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 import requests
 
 from odoo import fields
@@ -14,7 +14,7 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.omni_shopee import const
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeAuthError
 from odoo.addons.omni_shopee.order_sweep import SweepState
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
@@ -321,3 +321,72 @@ class TestShopeeAPIClient(TransactionCase):
         self.assertIn('error_param', log_text)
         self.assertIn('req-promo-777', log_text)
         self.assertEqual(batches, [[('12345-0', 'refused', 'promotion_reserved_stock')]])
+
+    @staticmethod
+    def _http_error_response(status_code, body=None, content_type='application/json'):
+        resp = Mock(status_code=status_code, headers={'Content-Type': content_type})
+        if body is None:
+            resp.json.side_effect = ValueError('no json')
+        else:
+            resp.json.return_value = body
+        resp.raise_for_status.side_effect = requests.exceptions.HTTPError(
+            f'{status_code} Client Error', response=resp,
+        )
+        return resp
+
+    @staticmethod
+    def _forced_refresh_calls(mock_refresh):
+        return [c for c in mock_refresh.call_args_list if c.kwargs.get('force')]
+
+    def test_shopee_request_403_invalid_access_token_refreshes_once_and_replays(self):
+        client = ShopeeAPIClient(self.settings)
+        bad = self._http_error_response(403, {'error': 'invalid_acceess_token', 'message': 'Invalid access_token.'})
+        good = Mock(status_code=200, headers={'Content-Type': 'application/json'})
+        good.json.return_value = {'response': {'expire_time': 1700000000}}
+        with patch.object(client, 'check_and_refresh_token', return_value=True) as mock_refresh, \
+                patch('requests.get', side_effect=[bad, good]) as mock_get:
+            res = client._shopee_request('get_shop_info', 'GET')
+        self.assertEqual(res, {'expire_time': 1700000000})
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertEqual(self._forced_refresh_calls(mock_refresh), [call(force=True, nowait=False)])
+
+    def test_shopee_request_403_invalid_access_token_replay_fails_without_loop(self):
+        client = ShopeeAPIClient(self.settings)
+        bad = self._http_error_response(403, {'error': 'invalid_acceess_token', 'message': 'Invalid access_token.'})
+        with patch.object(client, 'check_and_refresh_token', return_value=True) as mock_refresh, \
+                patch('requests.get', side_effect=[bad, bad]) as mock_get:
+            with self.assertRaises(ShopeeAPIError) as cm:
+                client._shopee_request('get_shop_info', 'GET')
+        self.assertEqual(cm.exception.base_code, 'invalid_acceess_token')
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertEqual(len(self._forced_refresh_calls(mock_refresh)), 1)
+
+    def test_shopee_request_403_error_sign_raises_api_error_without_refresh(self):
+        client = ShopeeAPIClient(self.settings)
+        bad = self._http_error_response(403, {'error': 'error_sign', 'message': 'Wrong sign'})
+        with patch.object(client, 'check_and_refresh_token', return_value=True) as mock_refresh, \
+                patch('requests.get', return_value=bad) as mock_get:
+            with self.assertRaises(ShopeeAPIError) as cm:
+                client._shopee_request('get_shop_info', 'GET')
+        self.assertEqual(cm.exception.base_code, 'error_sign')
+        mock_get.assert_called_once()
+        self.assertEqual(self._forced_refresh_calls(mock_refresh), [])
+
+    def test_shopee_request_403_non_json_body_raises_user_error(self):
+        client = ShopeeAPIClient(self.settings)
+        bad = self._http_error_response(403, None, content_type='text/html')
+        with patch.object(client, 'check_and_refresh_token', return_value=True), \
+                patch('requests.get', return_value=bad):
+            with self.assertRaises(UserError) as cm:
+                client._shopee_request('get_shop_info', 'GET')
+        self.assertIn('HTTP 403', str(cm.exception))
+
+    def test_token_refresh_403_auth_error_codes_raise_shopee_auth_error(self):
+        client = ShopeeAPIClient(self.settings)
+        for code in ('invalid_acceess_token', 'error_auth'):
+            with self.subTest(code=code):
+                resp = self._http_error_response(403, {'error': code, 'message': 'Invalid access_token.'})
+                with patch('requests.post', return_value=resp), \
+                        self.assertRaises(ShopeeAuthError) as cm:
+                    client._request_token_refresh('test_refresh_token')
+                self.assertEqual(cm.exception.error_code, code)

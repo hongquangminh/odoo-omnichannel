@@ -17,6 +17,24 @@ from . import _logger
 _lt = LazyTranslate(__name__, default_lang='en_US')
 
 
+def shopee_error_envelope_on_4xx(resp):
+    """Return the Shopee JSON error body of a 4xx (not 429) response, or None.
+
+    Shopee answers some business errors (e.g. an invalid access token) with HTTP 403 and a JSON envelope.
+    Such a body must take the same path as an HTTP 200 business error, not a generic HTTP error.
+    """
+    status_code = getattr(resp, 'status_code', None)
+    if not (isinstance(status_code, int) and 400 <= status_code < 500 and status_code != 429):
+        return None
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
+    if isinstance(data, dict) and data.get('error'):
+        return data
+    return None
+
+
 class TransportMixin:
     """Shopee API request signing, transport, and retries."""
 
@@ -74,12 +92,15 @@ class TransportMixin:
         if params:
             query_params.update(params)
 
+        envelope = None
         try:
             if method.upper() == 'GET':
                 resp = requests.get(url, params=query_params, timeout=timeout)
             else:
                 resp = requests.post(url, params=query_params, json=body or {}, timeout=timeout)
-            resp.raise_for_status()
+            envelope = shopee_error_envelope_on_4xx(resp)
+            if envelope is None:
+                resp.raise_for_status()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             raise_transient_error(
                 self._bound_env(),
@@ -118,9 +139,11 @@ class TransportMixin:
             if isinstance(ct_val, str):
                 content_type = ct_val
 
-        if 'application/json' in content_type or (not is_file and 'application/pdf' not in content_type):
+        if envelope is not None or 'application/json' in content_type or (
+            not is_file and 'application/pdf' not in content_type
+        ):
             try:
-                data = resp.json()
+                data = envelope if envelope is not None else resp.json()
             except ValueError:
                 if strict_envelope:
                     raise ShopeeResponseFormatError(operation, 'envelope') from None
