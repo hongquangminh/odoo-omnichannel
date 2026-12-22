@@ -167,7 +167,11 @@ class SaleOrder(models.Model):
         return self.env._('Shopee refunded %(refund)s but the return order total is %(total)s: check the refund '
                           'before a credit note is created.', refund=self.omni_shopee_refund_amount, total=total)
 
-    def _shopee_credit_note_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
+    def _shopee_credit_note_blocker(self, manual=False):
+        return self._shopee_credit_note_wait_blocker(manual) or (
+            False if manual else self._shopee_refund_mismatch_blocker())
+
+    def _shopee_credit_note_wait_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
         self.ensure_one()
         origin = self.omni_return_origin_id
         if not self._shopee_is_return():
@@ -192,7 +196,7 @@ class SaleOrder(models.Model):
                                   'every line yet.')
             return self.env._('No goods returned but the product is invoiced on delivered quantities: create the '
                               'credit note manually.')
-        return False if manual else self._shopee_refund_mismatch_blocker()
+        return False
 
     def _shopee_lock_order(self):
         """True when the row lock was taken; False when another transaction holds it."""
@@ -204,20 +208,25 @@ class SaleOrder(models.Model):
         self.invalidate_recordset()
         return True
 
+    def _shopee_credit_note_ready(self, manual=False):
+        if self._shopee_credit_note_wait_blocker(manual):
+            return False
+        if not manual:
+            mismatch = self._shopee_refund_mismatch_blocker()
+            if mismatch:
+                # not a waiting state: raised so _shopee_credit_note_safely schedules the to-do
+                raise UserError(mismatch)
+        if self._shopee_credit_note_blocker(manual):
+            return False
+        return True
+
     def _shopee_create_return_credit_note(self, manual=False):
         self.ensure_one()
-        blocker = self._shopee_credit_note_blocker(manual)
-        if blocker:
-            if blocker == self._shopee_refund_mismatch_blocker():
-                # not a waiting state: raised so _shopee_credit_note_safely schedules the to-do
-                raise UserError(blocker)
+        if not self._shopee_credit_note_ready(manual):
             return False
         if not self._shopee_lock_order():
             return False  # another trigger is creating it; the backlog covers a failure there
-        blocker = self._shopee_credit_note_blocker(manual)  # re-check after the lock
-        if blocker:
-            if blocker == self._shopee_refund_mismatch_blocker():
-                raise UserError(blocker)
+        if not self._shopee_credit_note_ready(manual):  # re-check after the lock
             return False
         refund = self._create_invoices(final=True)
         expected = self.order_line.filtered(lambda line: not line.display_type)
