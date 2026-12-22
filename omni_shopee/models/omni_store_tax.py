@@ -128,16 +128,24 @@ class OmniStore(models.Model):
             return default, 'default'
         return none, False
 
-    def _shopee_tax_date(self):
-        """Tax date used while an order is imported: its invoice date is not known yet, so it is today."""
-        return fields.Date.context_today(self)
+    def _shopee_tax_date(self, data):
+        """Tax date used while an order is imported: the order date in the shop time zone, else today there.
+
+        A store dating invoices at their creation is also taxed at the order date here; ``_create_invoices``
+        re-taxes with the invoice date.
+        """
+        try:
+            ordered = self._omni_parse_datetime(data.get('date_order'))
+        except (ValueError, OverflowError):
+            ordered = None
+        return fields.Date.context_today(self.with_context(tz=self.shop_tz or 'UTC'), ordered)
 
     def _omni_prepare_order_line_vals(self, line, data):
         vals = super()._omni_prepare_order_line_vals(line, data)
         if self.channel == 'shopee' and self.shopee_multi_tax:
             product = self.env['product.product'].browse(vals['product_id'])
             source = self._shopee_resolve_line_tax(
-                product, line.get('taxes') or [], self._shopee_tax_date())[1]
+                product, line.get('taxes') or [], self._shopee_tax_date(data))[1]
             vals['omni_tax_source'] = source
         return vals
 
@@ -386,7 +394,7 @@ class OmniStore(models.Model):
                 product = self._omni_get_line_product(line)
             external_tax_ids = line.get('taxes') or []
             if self.shopee_multi_tax:
-                return self._shopee_resolve_line_tax(product, external_tax_ids, self._shopee_tax_date())[0]
+                return self._shopee_resolve_line_tax(product, external_tax_ids, self._shopee_tax_date(data))[0]
             return self.get_taxes_from_external_list(product, external_tax_ids)
         return super()._omni_line_taxes(line, data, product=product)
 

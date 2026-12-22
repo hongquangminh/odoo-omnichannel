@@ -279,11 +279,12 @@ class SaleOrder(models.Model):
     def _shopee_retax(self, tax_date=None, *, allow_retax_write=False):
         """Re-resolve the date-dependent VAT of the lines for ``tax_date`` (invoice date) and redo the splits.
 
+        Without ``tax_date``, each order takes the date its own invoice gets (``_omni_invoice_date``).
+
         Only lines whose tax came from the category map or the store default depend on the date; external and
         product taxes are kept. Orders that are locked, cancelled or already invoiced are left alone.
         """
         self.check_access('read')
-        tax_date = tax_date or fields.Date.context_today(self)
         for order in self:
             store = order.sudo().omni_store_id
             if store.channel != 'shopee' or not store.shopee_multi_tax:
@@ -291,7 +292,9 @@ class SaleOrder(models.Model):
             if order.state == 'cancel' or order.locked or any(order.order_line.mapped('qty_invoiced')):
                 _logger.info('Shopee order %s not re-taxed: locked, cancelled or already invoiced.', order.name)
                 continue
-            order._shopee_retax_one(store, tax_date, allow_retax_write=allow_retax_write)
+            order._shopee_retax_one(
+                store, tax_date or order._omni_invoice_date(), allow_retax_write=allow_retax_write,
+            )
         return True
 
     def _shopee_retax_one(self, store, tax_date, *, allow_retax_write=False):

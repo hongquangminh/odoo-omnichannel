@@ -64,18 +64,21 @@ class SaleOrderState(models.Model):
         journals = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_journal_id")
         return journals[:1] or False
 
+    def _omni_invoice_date(self):
+        """Date the invoice of this omnichannel order gets, in the shop time zone."""
+        self.ensure_one()
+        # sudo: sales/invoicing users may lack read access to omni.store timezone config.
+        tz_self = self.with_context(tz=self.sudo().omni_store_id.shop_tz or "UTC")
+        if self._omni_invoice_date_source() == "invoice_creation_date":
+            return fields.Date.context_today(tz_self)
+        return fields.Date.context_today(tz_self, self.date_order)
+
     def _prepare_invoice(self):
         """Prepare invoice dictionary with resolved date and journal for omnichannel orders."""
         invoice_vals = super()._prepare_invoice()
-        # sudo: sales/invoicing users may lack read access to omni.store timezone config.
-        store = self.sudo().omni_store_id
-        if store:
-            source = self._omni_invoice_date_source()
-            tz_self = self.with_context(tz=store.shop_tz or "UTC")
-            if source == "invoice_creation_date":
-                invoice_vals["invoice_date"] = fields.Date.context_today(tz_self)
-            else:
-                invoice_vals["invoice_date"] = fields.Date.context_today(tz_self, self.date_order)
+        # sudo: sales/invoicing users may lack read access to omni.store config.
+        if self.sudo().omni_store_id:
+            invoice_vals["invoice_date"] = self._omni_invoice_date()
             journal = self._omni_invoice_journal()
             if journal:
                 invoice_vals["journal_id"] = journal.id

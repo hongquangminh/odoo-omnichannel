@@ -6,6 +6,7 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
+from freezegun import freeze_time
 from lxml.etree import fromstring
 
 from odoo import fields
@@ -472,18 +473,15 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             'discounts': [dict(v) for v in vouchers],
             **status_data,
         }
-        tax_date = date.today()
         if date_order:
             contract['date_order'] = date_order
-            tax_date = date.fromisoformat(date_order[:10])    # the order is taxed at its own date
         if shipping:
             contract['delivery'] = {'carrier': 'SPX', 'amount': shipping}
         mock_adapter = MagicMock()
         mock_adapter.receive_order.return_value = contract
         mock_adapter.parse_order.return_value = contract
         store_cls = type(self.integration)
-        with patch.object(store_cls, '_omni_get_adapter', return_value=mock_adapter), \
-                patch.object(store_cls, '_shopee_tax_date', return_value=tax_date):
+        with patch.object(store_cls, '_omni_get_adapter', return_value=mock_adapter):
             record = self.integration._omni_create_input_record(contract)
             record.update_required = False
             return self.integration._omni_create_order_from_input(record)
@@ -860,23 +858,83 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(sum(self.vouchers(order).mapped('price_unit')), -10000)
         self.assertEqual(order.amount_total, 370000)
 
-    def test_invoice_takes_the_rate_of_the_invoice_date(self):
+    def set_rate_change_in_2027(self):
+        """Category 8% is taxed 8% up to 2026-12-31 and 10% from 2027-01-01."""
         store = self.integration
         store.shopee_tax_map_ids.filtered(lambda m: m.categ_id == self.cat8).unlink()
         store.shopee_tax_map_ids = [
             Command.create({'categ_id': self.cat8.id, 'tax_id': self.tax8.id, 'date_to': date(2026, 12, 31)}),
             Command.create({'categ_id': self.cat8.id, 'tax_id': self.tax10i.id, 'date_from': date(2027, 1, 1)}),
         ]
+
+    def build_confirmed(self, date_order):
+        """A confirmed order that keeps ``date_order``, as the automatic channel confirmation does."""
         order = self.build(
             lines=[self.line('A', 200000), self.line('C', 100000)], vouchers=[self.voucher(10000)],
-            total=290000, date_order='2026-12-30 10:00:00')
-        order.action_confirm()
-        with patch.object(fields.Date, 'context_today', staticmethod(lambda record, timestamp=None: date(2027, 1, 2))):
+            total=290000, date_order=date_order)
+        order.with_context(omni_preserve_date_order=True).action_confirm()
+        return order
+
+    def invoiced_tax_of_a(self, invoice):
+        return invoice.invoice_line_ids.filtered(lambda ln: ln.product_id == self.products['A']).tax_ids
+
+    def test_invoice_takes_the_rate_of_the_invoice_date(self):
+        self.set_rate_change_in_2027()
+        order = self.build_confirmed('2026-12-30 10:00:00')
+        with freeze_time('2027-01-03 03:00:00'):
             invoice = order._create_invoices()
-        lines = invoice.invoice_line_ids.filtered(lambda ln: ln.display_type == 'product')
-        self.assertEqual(lines.filtered(lambda ln: ln.product_id == self.products['A']).tax_ids, self.tax10i)
-        self.assertNotIn(self.tax8, lines.tax_ids)
+        self.assertEqual(invoice.invoice_date, date(2026, 12, 30))
+        self.assertEqual(self.invoiced_tax_of_a(invoice), self.tax8)
         self.assertEqual(invoice.amount_total, 290000)
+
+    def test_invoice_dated_at_creation_takes_the_rate_of_that_day(self):
+        self.set_rate_change_in_2027()
+        order = self.build_confirmed('2026-12-30 10:00:00')
+        journal = self.env['account.journal'].create({
+            'name': 'Shopee VAT at creation', 'code': 'SPVAC', 'type': 'sale', 'company_id': order.company_id.id,
+        })
+        order.omni_state_ids = [Command.create({
+            'invoice_journal_id': journal.id,
+            'store_id': self.integration.id, 'code': 'VAT-CREATION', 'name': 'Invoice at creation',
+            'create_invoice': True, 'invoice_date_source': 'invoice_creation_date',
+        })]
+        with freeze_time('2027-01-03 03:00:00'):
+            invoice = order._create_invoices()
+        self.assertEqual(invoice.invoice_date, date(2027, 1, 3))
+        self.assertEqual(self.invoiced_tax_of_a(invoice), self.tax10i)
+
+    def test_invoice_rate_follows_the_shop_time_zone(self):
+        self.set_rate_change_in_2027()
+        self.integration.shop_tz = 'Asia/Ho_Chi_Minh'
+        order = self.build_confirmed('2026-12-31 18:00:00')     # 2027-01-01 01:00 in the shop
+        with freeze_time('2026-12-31 19:00:00'):                # still 2026 for a UTC user
+            invoice = order.with_context(tz='UTC')._create_invoices()
+        self.assertEqual(invoice.invoice_date, date(2027, 1, 1))
+        self.assertEqual(self.invoiced_tax_of_a(invoice), self.tax10i)
+
+    def test_import_takes_the_rate_of_the_order_date(self):
+        self.set_rate_change_in_2027()
+        with freeze_time('2027-01-03 03:00:00'):
+            order = self.build(lines=[self.line('A', 100000)], total=100000, date_order='2026-12-30 10:00:00')
+        self.assertEqual(self.goods(order, 'A').tax_ids, self.tax8)
+
+    def test_tax_date_without_usable_order_date_is_today_in_the_shop(self):
+        store = self.integration
+        store.shop_tz = 'Asia/Ho_Chi_Minh'
+        with freeze_time('2026-12-31 18:00:00'):
+            for data in ({}, {'date_order': 'not a date'}):
+                with self.subTest(data):
+                    self.assertEqual(store.with_context(tz='UTC')._shopee_tax_date(data), date(2027, 1, 1))
+
+    def test_batch_invoicing_takes_the_rate_of_each_order(self):
+        self.set_rate_change_in_2027()
+        old = self.build_confirmed('2026-12-30 10:00:00')
+        new = self.build_confirmed('2027-01-02 10:00:00')
+        with freeze_time('2027-01-03 03:00:00'):
+            (old | new)._create_invoices(grouped=True)         # one invoice per order
+        self.assertEqual(
+            [(o.invoice_ids.invoice_date, self.invoiced_tax_of_a(o.invoice_ids)) for o in (old, new)],
+            [(date(2026, 12, 30), self.tax8), (date(2027, 1, 2), self.tax10i)])
 
     def test_accountant_without_store_access_can_invoice_with_current_taxes(self):
         accountant = new_test_user(self.env, login='shopee-vat-accountant', groups='account.group_account_user')
