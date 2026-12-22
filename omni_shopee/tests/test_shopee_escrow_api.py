@@ -3,12 +3,13 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 # pylint: disable=unused-argument,import-error,no-name-in-module,missing-module-docstring
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from odoo.exceptions import UserError
 from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
-from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
 
@@ -80,3 +81,26 @@ class TestShopeeEscrowApi(BaseCase):
     def test_operation_registered(self):
         self.assertEqual(const.API_OPERATIONS_MAPPING['get_escrow_list']['url_path'],
                          '/api/v2/payment/get_escrow_list')
+
+    def test_fetch_order_escrow_returns_empty_and_alerts_on_bad_payload(self):
+        mock_store = MagicMock()
+        for ex in (
+            ShopeeResponseFormatError('get_escrow_detail', 'order_sn'),
+            UserError('Shopee API HTTP 403 (get_escrow_detail)'),
+            ValueError('bad json'),
+        ):
+            with self.subTest(error=type(ex).__name__), \
+                    patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=ex), \
+                    patch.object(self.client, 'store', new=mock_store):
+                mock_store._omni_alert.reset_mock()
+                self.assertEqual(self.client._fetch_order_escrow('SN1'), {})
+                mock_store._omni_alert.assert_called_once()
+
+    def test_fetch_order_escrow_still_reraises_transient_error(self):
+        mock_store = MagicMock()
+        err = ShopeeAPIError('get_escrow_detail', 'error_server', 'Server busy')
+        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err), \
+                patch.object(self.client, 'store', new=mock_store), \
+                self.assertRaises(UserError):
+            self.client._fetch_order_escrow('SN1')
+        mock_store._omni_alert.assert_not_called()

@@ -12,6 +12,7 @@ from odoo.tools import LazyTranslate
 
 from .. import const
 from ..exceptions import ShopeeAPIError, ShopeeAuthError, is_expired_timestamp, raise_transient_error
+from .transport import shopee_error_envelope_on_4xx
 
 _lt = LazyTranslate(__name__, default_lang='en_US')
 
@@ -53,8 +54,10 @@ class AuthMixin:
 
         try:
             resp = requests.post(url, params=params, json=body, timeout=15)
-            resp.raise_for_status()
-            data = resp.json()
+            data = shopee_error_envelope_on_4xx(resp)
+            if data is None:
+                resp.raise_for_status()
+                data = resp.json()
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as ex:
             raise_transient_error(
                 self._bound_env(),
