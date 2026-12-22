@@ -2715,6 +2715,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store.py:0
 msgid ""
+"The buyer cancelled order %s on Shopee but its customer invoice is already "
+"posted. Check and reverse the invoice with accounting."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
 "The buyer cancelled order %s on Shopee but the warehouse has already packed "
 "it. Urgently check and hold the shipment!"
 msgstr ""
@@ -3046,6 +3054,14 @@ msgstr ""
 msgid ""
 "ℹ️ The order and delivery have been automatically CANCELLED following "
 "Shopee's cancellation notice (Code: <code>%s</code>)."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_store.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled order %s, but its customer "
+"invoice is already POSTED. Accounting must check and reverse the invoice!"
 msgstr ""
 
 #. module: omni_shopee
