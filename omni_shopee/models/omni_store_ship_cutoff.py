@@ -38,6 +38,7 @@ class OmniStore(models.Model):
         self._shopee_check_cutover_start('shopee_orders_since')
 
     def _shopee_check_cutover_start(self, start_field):
+        # sudo: read cutover fields across store ACLs to enforce date-order constraint.
         for store in self.sudo().filtered(lambda rec: rec.channel == 'shopee' and rec.orders_cut_off_datetime):
             local_day = fields.Date.context_today(
                 store.with_context(tz=store.shop_tz or 'UTC'), store.orders_cut_off_datetime)
@@ -101,6 +102,7 @@ class OmniStore(models.Model):
         """Checked private helper: return map order_sn -> skipped_row."""
         self.ensure_one()
         self.sudo(False).check_access('read')
+        # sudo: skipped orders are read-only for users; read store rows after verifying store read access.
         skipped_model = self.env['omni.shopee.order.skipped'].sudo()
         return {row.order_sn: row for row in skipped_model.search([
             ('store_id', '=', self.id), ('order_sn', 'in', sns)
@@ -182,13 +184,16 @@ class OmniStore(models.Model):
         if not sns:
             return set()
         sns_list = [str(sn) for sn in sns]
+        # sudo: read store input records across ACLs to detect orders already imported in Odoo.
         files = self.env['omni.input.record'].sudo().search([
             ('store_id', '=', self.id), ('name', 'in', sns_list),
         ])
+        # sudo: read store sale.order mappings across ACLs to detect already-mapped orders.
         mappings = self.env['omni.external.mapping'].sudo().search([
             ('store_id', '=', self.id), ('res_model', '=', 'sale.order'),
             ('code', 'in', sns_list), ('res_id', '!=', False),
         ])
+        # sudo: read store sale.order rows across record rules to detect already-imported orders.
         orders = self.env['sale.order'].sudo().search([
             ('omni_store_id', '=', self.id),
             '|', ('omni_external_ref', 'in', sns_list), ('client_order_ref', 'in', sns_list),
@@ -205,6 +210,7 @@ class OmniStore(models.Model):
         """Orders that belong to the legacy system: order_sn -> 'auto' or 'confirmed'."""
         self.ensure_one()
         self.sudo(False).check_access('read')
+        # sudo: skipped orders are read-only for users; read legacy rows after verifying store read access.
         rows = self.env['omni.shopee.order.skipped'].sudo().search([
             ('store_id', '=', self.id), ('state', 'in', LEGACY_STATES),
         ])

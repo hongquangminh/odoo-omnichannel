@@ -37,6 +37,7 @@ class OmniStore(models.Model):
     def get_base_url_config(self):
         """Return public base URL configured for web client."""
         self.ensure_one()
+        # sudo: read web.base.url system parameter (admin-only ir.config_parameter).
         base_url = self.env['ir.config_parameter'].sudo().get_str('web.base.url') or self.get_base_url() or ''
         return base_url.rstrip('/')
 

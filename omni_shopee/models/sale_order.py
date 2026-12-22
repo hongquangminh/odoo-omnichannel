@@ -213,6 +213,7 @@ class SaleOrder(models.Model):
         """Remove lines that are no longer needed; on a confirmed order they are zeroed, Odoo forbids deleting them."""
         confirmed = lines.filtered(lambda ln: ln.state == 'sale')
         if confirmed:
+            # sudo: opt-in retax write elevation (allow_retax_write) after caller read check on confirmed order.
             writable = confirmed.sudo() if allow_retax_write else confirmed
             writable.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
         leftovers = lines - confirmed
@@ -230,9 +231,11 @@ class SaleOrder(models.Model):
                 # Writing an unchanged quantity can run procurement on a confirmed order.
                 if updates.get('product_uom_qty') == line.product_uom_qty:
                     updates.pop('product_uom_qty')
+                # sudo: opt-in retax write elevation (allow_retax_write) after caller read check.
                 writable = line.sudo() if allow_retax_write else line
                 writable.write(updates)
             elif lines:
+                # sudo: opt-in retax write elevation (allow_retax_write) to copy split line on confirmed order.
                 template = lines[0].sudo() if allow_retax_write else lines[0]
                 template.copy(dict(vals, order_id=self.id))
             else:
@@ -285,6 +288,7 @@ class SaleOrder(models.Model):
         self.check_access('read')
         tax_date = tax_date or fields.Date.context_today(self)
         for order in self:
+            # sudo: invoicing/sales users may lack omni.store read ACL; read only multi-tax config.
             store = order.sudo().omni_store_id
             if store.channel != 'shopee' or not store.shopee_multi_tax:
                 continue
@@ -303,12 +307,14 @@ class SaleOrder(models.Model):
             if taxes == line.tax_ids:
                 continue
             changed = True
+            # sudo: opt-in retax write elevation (allow_retax_write) after caller read check.
             writable = line.sudo() if allow_retax_write else line
             writable.write({'tax_ids': [Command.set(taxes.ids)], 'omni_tax_source': source})
             if line.omni_external_id:
                 discounts = lines.filtered(
                     lambda ln, ext=f'{line.omni_external_id}-discount': ln.omni_external_id == ext
                 )
+                # sudo: opt-in retax write elevation (allow_retax_write) to align discount line taxes.
                 writable = discounts.sudo() if allow_retax_write else discounts
                 writable.tax_ids = taxes
         # Retax write elevation is opt-in via allow_retax_write after caller read check.
@@ -324,6 +330,7 @@ class SaleOrder(models.Model):
             )
         differences = lines.filtered(lambda ln: ln.omni_tax_alloc_type == 'price_difference')
         if differences:
+            # sudo: opt-in retax write elevation (allow_retax_write) to update price-difference line tax.
             writable = differences.sudo() if allow_retax_write else differences
             writable.tax_ids = self._shopee_difference_tax()
         order.message_post(body=self.env._('VAT rates re-resolved for %(date)s.', date=tax_date))

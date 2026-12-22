@@ -59,6 +59,7 @@ class OmniShopeeAuthWizard(models.TransientModel):
         return super().write(vals)
 
     def _compute_redirect_uri(self):
+        # sudo: read web.base.url system parameter (admin-only ir.config_parameter) for OAuth callback URI.
         base_url = self.env['ir.config_parameter'].sudo().get_str('web.base.url') or ''
         self.redirect_uri = f"{base_url.rstrip('/')}/omni/shopee/oauth/callback"
 

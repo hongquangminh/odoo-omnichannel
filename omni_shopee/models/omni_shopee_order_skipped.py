@@ -101,6 +101,7 @@ class OmniShopeeOrderSkipped(models.Model):
     def _shopee_lookup_input_records(self):
         """Checked private helper: return map (store_id, order_sn) -> input_record_id."""
         self.sudo(False).check_access('read')
+        # sudo: read linked omni.input.record rows after verifying caller read access on skipped orders.
         records = self.env['omni.input.record'].sudo().search([
             ('store_id', 'in', self.store_id.ids),
             ('name', 'in', self.mapped('order_sn')),
@@ -125,6 +126,7 @@ class OmniShopeeOrderSkipped(models.Model):
             if rec.state != 'import_requested':
                 result[rec.id] = (False, False, False)
                 continue
+            # sudo: non-manager users may lack omni.input.record read ACL; read status for display.
             input_rec = rec.input_record_id.sudo()
             order = input_rec.order_id if input_rec else False
             last_error = (input_rec and input_rec.last_error) or False
@@ -206,8 +208,10 @@ class OmniShopeeOrderSkipped(models.Model):
                 'Only orders awaiting review or automatically assigned to the legacy system can be '
                 'confirmed: %s'
             ) % ', '.join(wrong.mapped('order_sn')))
+        # sudo: skipped orders are read-only for users; technical write after manager/state validation.
         self.sudo().write({'state': 'confirmed_legacy', 'legacy_confirmed_by': self.env.uid,
                            'legacy_confirmed_at': fields.Datetime.now(), 'legacy_evidence': evidence})
+        # sudo: post audit trail message on read-only skipped order rows as the acting user.
         for rec in self.sudo():
             rec.message_post(body=self.env._('Confirmed as belonging to the legacy system. Evidence: %s') % evidence,
                              author_id=self.env.user.partner_id.id)
@@ -222,8 +226,10 @@ class OmniShopeeOrderSkipped(models.Model):
         if wrong:
             raise UserError(self.env._('Only orders confirmed as belonging to the legacy system can be unconfirmed: %s')
                             % ', '.join(wrong.mapped('order_sn')))
+        # sudo: skipped orders are read-only for users; technical write after manager/state validation.
         self.sudo().write({'state': 'pending_review', 'legacy_confirmed_by': False, 'legacy_confirmed_at': False,
                            'legacy_evidence': False})
+        # sudo: post audit trail message on read-only skipped order rows as the acting user.
         for rec in self.sudo():
             rec.message_post(body=self.env._('Legacy-system confirmation undone. Reason: %s') % reason,
                              author_id=self.env.user.partner_id.id)
@@ -266,6 +272,7 @@ class OmniShopeeOrderSkipped(models.Model):
             _logger.warning('Shopee "%s": import of skipped order %s failed: %s',
                             self.store_id.sudo(False).name, self.order_sn, ex)
             error = str(ex)
+        # sudo: skipped orders are read-only for users; technical write to store import fetch error.
         self.sudo().write({'import_fetch_error': error and f'{fields.Datetime.now()} UTC: {error}'})
 
     def action_retry_import(self):
@@ -315,6 +322,7 @@ class OmniShopeeOrderSkipped(models.Model):
     def _shopee_touch(self, detail):
         """Refresh what Shopee says now; the conclusion (state) is left alone."""
         self.sudo(False).check_access('read')
+        # sudo: skipped orders are read-only for users; technical write after read access check.
         self.sudo().write(self._shopee_seen_vals(detail))
 
     @api.private
@@ -324,6 +332,7 @@ class OmniShopeeOrderSkipped(models.Model):
         vals = self._shopee_seen_vals(detail) if detail else {}
         vals.update(state='import_requested', import_requested_by=user.id if user else False,
                     import_requested_at=fields.Datetime.now(), import_fetch_error=False)
+        # sudo: skipped orders are read-only for users; technical write to mark import requested.
         self.sudo().write(vals)
 
     @api.model
@@ -336,12 +345,14 @@ class OmniShopeeOrderSkipped(models.Model):
             vals = self._shopee_seen_vals(detail) if detail else {'last_seen': fields.Datetime.now()}
             if row.state in REOPEN_STATES or decision.reason == 'before_cutover':
                 vals.update(reason=decision.reason, state=decision.state)
+            # sudo: skipped orders are read-only for users; technical update from cutover gate.
             row.sudo().write(vals)
             return row
         vals = self._shopee_seen_vals(detail)
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
+                # sudo: skipped orders are read-only for users; technical create from cutover gate.
                 created = self.sudo().with_context(mail_create_nolog=True).create(dict(
                     vals, store_id=store.id, order_sn=order_sn, reason=decision.reason,
                     state=decision.state, first_seen=vals['last_seen']))
@@ -351,6 +362,7 @@ class OmniShopeeOrderSkipped(models.Model):
             cname = ex.diag.constraint_name or ''
             if cname and 'store' not in cname and 'order' not in cname:
                 raise
+        # sudo: skipped orders are read-only for users; re-read concurrently inserted row after UniqueViolation.
         row = self.sudo().search([('store_id', '=', store.id), ('order_sn', '=', order_sn)], limit=1)
         if not row:
             _logger.info('Shopee "%s": skipped row of order %s written concurrently, retrying',

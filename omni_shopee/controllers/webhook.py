@@ -78,6 +78,7 @@ def _admit_raw_request():
         now = monotonic()
         window = _APP_RATE_WINDOWS.get(request.db)
         if window is None or now >= window.expires_at:
+            # sudo: public webhook endpoint is unauthenticated; read rate-limit system parameters.
             params = request.env['ir.config_parameter'].sudo()
             window = _APP_RATE_WINDOWS[request.db] = _AppRateWindow(now + 60, params)
 
@@ -117,13 +118,18 @@ class ShopeeWebhook(WebhookBaseController):
         if not signature or not isinstance(signature, str) or not signature.isascii():
             return False
 
+        # sudo: unauthenticated webhook verifies HMAC against the store's push secret.
         secret_key = store.sudo()._shopee_push_secret() if store else ''
         # Missing stores/keys still pay the HMAC cost; a dummy match never authenticates.
         signing_key = secret_key.encode('utf-8') if secret_key else b'\0' * 32
 
         candidate_urls = [request.httprequest.url]
-        base_url = (store.sudo().get_base_url_config() if store else
-                    request.env['ir.config_parameter'].sudo().get_str('web.base.url') or '').rstrip('/')
+        if store:
+            # sudo: unauthenticated webhook reads store base URL config to verify signature URL.
+            base_url = (store.sudo().get_base_url_config() or '').rstrip('/')
+        else:
+            # sudo: unauthenticated webhook fallback to read web.base.url system parameter.
+            base_url = (request.env['ir.config_parameter'].sudo().get_str('web.base.url') or '').rstrip('/')
         if base_url:
             canonical_url = f"{base_url}{request.httprequest.path}"
             if canonical_url not in candidate_urls:
@@ -179,6 +185,7 @@ class ShopeeWebhook(WebhookBaseController):
         if not auth_header:
             return self._authentication_failure()
 
+        # sudo: unauthenticated webhook resolves target store before verifying HMAC signature.
         store = request.env['omni.store'].sudo().browse(store_id).exists()
         if store and store.channel != 'shopee':
             store = store.browse()
@@ -265,6 +272,7 @@ class ShopeeWebhook(WebhookBaseController):
         if not auth_header:
             return self._authentication_failure()
 
+        # sudo: unauthenticated shared webhook searches Shopee stores to match HMAC signature.
         stores = request.env['omni.store'].sudo().search([('channel', '=', 'shopee')])
         token = _SIGNATURE_CACHE.set({
             'raw_body': self._get_raw_body(), 'messages': {}, 'matches': {},
