@@ -188,7 +188,8 @@ wallet AS (
 cogs AS (
     SELECT CASE WHEN so.omni_is_return THEN so.omni_return_origin_id ELSE so.id END AS order_id,
            -SUM(sm.value) AS net_cogs,
-           COUNT(*) FILTER (WHERE sm.value <> 0) AS valued_moves
+           COUNT(*) FILTER (WHERE sm.value <> 0) AS valued_moves,
+                       COUNT(*) FILTER (WHERE COALESCE(sm.value, 0) = 0 AND sm.is_out) AS zero_out_moves
       FROM stock_move sm
       JOIN sale_order_line sol ON sol.id = sm.sale_line_id
       JOIN sale_order so ON so.id = sol.order_id
@@ -206,7 +207,8 @@ base AS (
            es.release_time,
            COALESCE(%(list_amount)s, 0) AS list_amount, COALESCE(%(discount_amount)s, 0) AS discount_amount,
            COALESCE(r.amount, 0) AS returns,
-           COALESCE(c.net_cogs, 0) AS cogs_value, COALESCE(c.valued_moves, 0) = 0 AS missing_cogs,
+           COALESCE(c.net_cogs, 0) AS cogs_value,
+            (COALESCE(c.valued_moves, 0) = 0 OR COALESCE(c.zero_out_moves, 0) > 0) AS missing_cogs,
            COALESCE(f.fee_commission, 0) AS fee_commission, COALESCE(f.fee_service, 0) AS fee_service,
            COALESCE(f.fee_transaction, 0) AS fee_transaction, COALESCE(f.fee_ams, 0) AS fee_ams,
            COALESCE(f.fee_shipping, 0) AS fee_shipping,
