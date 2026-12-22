@@ -30,11 +30,13 @@ class PnlCase(ShopeeWalletCase):
         self.assertEqual(len(rows), 1, 'one row per sold order')
         return rows
 
-    def receive_stock(self, quantity, unit_cost):
-        """Receive the storable product at an explicit cost (the shared ``receive`` serves the service product)."""
+    def receive_stock(self, quantity, unit_cost, product=None):
+        """Receive a storable product (the report stock item by default) at an explicit cost (the shared ``receive``
+        serves the service product)."""
+        product = product or self.stock_product
         move = self.env['stock.move'].create({
-            'product_id': self.stock_product.id, 'product_uom_qty': quantity,
-            'uom_id': self.stock_product.uom_id.id, 'quantity': quantity,
+            'product_id': product.id, 'product_uom_qty': quantity,
+            'uom_id': product.uom_id.id, 'quantity': quantity,
             'location_id': self.env.ref('stock.stock_location_suppliers').id,
             'location_dest_id': self.warehouse.lot_stock_id.id,
             'picking_type_id': self.warehouse.in_type_id.id, 'company_id': self.company.id,

@@ -359,6 +359,58 @@ class TestPnlCogs(PnlCase):
         self.assertFalse(row.missing_cogs)
         self.assertEqual(row.gross_profit, 220000 - 126000)
 
+    def test_missing_cogs_flags_zero_cost_line_alongside_valued_line(self):
+        zero_product = self.env['product.product'].create({
+            'name': 'Report zero-cost item', 'is_storable': True, 'categ_id': self.category.id,
+            'standard_price': 0, 'list_price': 110000, 'invoice_policy': 'delivery',
+            'company_id': self.company.id, 'taxes_id': [Command.clear()], 'supplier_taxes_id': [Command.clear()],
+        })
+        self.receive_stock(10, self.stock_product.standard_price)
+        self.receive_stock(10, 0, product=zero_product)
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id,
+            'warehouse_id': self.warehouse.id, 'omni_store_id': self.shopee_store.id,
+            'pricelist_id': self.company_pricelist.id,
+            'order_line': [
+                Command.create({'product_id': self.stock_product.id, 'product_uom_qty': 1, 'price_unit': 110000,
+                                'tax_ids': [Command.clear()]}),
+                Command.create({'product_id': zero_product.id, 'product_uom_qty': 1, 'price_unit': 110000,
+                                'tax_ids': [Command.clear()]}),
+            ],
+        })
+        order.action_confirm()
+        order._omni_create_mapping(self.shopee_store, 'COGS-ZERO')
+        self.validate_picking(order.picking_ids)
+        row = self.row(order)
+        self.assertEqual(row.net_cogs, 63000)
+        self.assertTrue(row.missing_cogs)
+
+    def test_missing_cogs_false_when_all_delivered_lines_have_cost(self):
+        second_product = self.env['product.product'].create({
+            'name': 'Report second costed item', 'is_storable': True, 'categ_id': self.category.id,
+            'standard_price': 25000, 'list_price': 110000, 'invoice_policy': 'delivery',
+            'company_id': self.company.id, 'taxes_id': [Command.clear()], 'supplier_taxes_id': [Command.clear()],
+        })
+        self.receive_stock(10, self.stock_product.standard_price)
+        self.receive_stock(10, second_product.standard_price, product=second_product)
+        order = self.env['sale.order'].create({
+            'partner_id': self.partner.id, 'company_id': self.company.id,
+            'warehouse_id': self.warehouse.id, 'omni_store_id': self.shopee_store.id,
+            'pricelist_id': self.company_pricelist.id,
+            'order_line': [
+                Command.create({'product_id': self.stock_product.id, 'product_uom_qty': 1, 'price_unit': 110000,
+                                'tax_ids': [Command.clear()]}),
+                Command.create({'product_id': second_product.id, 'product_uom_qty': 1, 'price_unit': 110000,
+                                'tax_ids': [Command.clear()]}),
+            ],
+        })
+        order.action_confirm()
+        order._omni_create_mapping(self.shopee_store, 'COGS-ALL-COSTED')
+        self.validate_picking(order.picking_ids)
+        row = self.row(order)
+        self.assertEqual(row.net_cogs, 88000)
+        self.assertFalse(row.missing_cogs)
+
     def test_missing_cogs_is_flagged_not_invented(self):
         order = self.stock_order('COGS2', deliver=False)
         row = self.row(order)
