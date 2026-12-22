@@ -64,30 +64,33 @@ class OmniStore(models.Model):
             if not attribute:
                 unmapped_attr_names.append(tier_name)
 
-        attrs_by_name = {}
+        attr_candidates = attr_model
         if unmapped_attr_names:
             unique_attr_names = list(dict.fromkeys(unmapped_attr_names))
             name_domain = ['|'] * (len(unique_attr_names) - 1) + [
                 ('name', '=ilike', escape_like_value(name)) for name in unique_attr_names
             ]
-            for attr in attr_model.search([('create_variant', '!=', 'no_variant'), *name_domain]):
-                attrs_by_name.setdefault((attr.name or '').casefold(), attr)
+            attr_candidates = attr_model.search([('create_variant', '!=', 'no_variant'), *name_domain])
 
         resolved_tiers = []
-        mapped_attr_codes = set()
+        attrs_by_code = {}
         for tier_name, attr_code, attribute, options in parsed_tiers:
             if not attribute:
-                key = tier_name.casefold()
-                attribute = attrs_by_name.get(key)
+                attribute = attrs_by_code.get(attr_code)
+            if not attribute:
+                target_lower = tier_name.lower()
+                attribute = next(
+                    (attr for attr in attr_candidates if (attr.name or '').lower() == target_lower),
+                    attr_model,
+                )
                 if not attribute:
                     attribute = self._shopee_catalog_env()['product.attribute'].create({
                         'name': tier_name,
                         'create_variant': 'always',
                     })
-                    attrs_by_name[key] = attribute
-                if attr_code not in mapped_attr_codes:
-                    attribute._omni_create_mapping(self, attr_code, name=tier_name)
-                    mapped_attr_codes.add(attr_code)
+                    attr_candidates |= attribute
+                attribute._omni_create_mapping(self, attr_code, name=tier_name)
+            attrs_by_code[attr_code] = attribute
             resolved_tiers.append((tier_name, attribute, options))
 
         # Pass 2: resolve mapped attribute values and batch-lookup unmapped ones.
@@ -106,25 +109,30 @@ class OmniStore(models.Model):
                 seen_val_codes.add(val_code)
                 unmapped_opts.append((attribute, opt_name, val_code))
 
-        vals_by_key = {}
+        val_candidates = val_model
         if unmapped_opts:
             attr_ids = list({attr.id for attr, _, _ in unmapped_opts})
             opt_names = list(dict.fromkeys(opt_name for _, opt_name, _ in unmapped_opts))
             val_domain = ['|'] * (len(opt_names) - 1) + [
                 ('name', '=ilike', escape_like_value(name)) for name in opt_names
             ]
-            for val in val_model.search([('attribute_id', 'in', attr_ids), *val_domain]):
-                vals_by_key.setdefault((val.attribute_id.id, (val.name or '').casefold()), val)
+            val_candidates = val_model.search([('attribute_id', 'in', attr_ids), *val_domain])
 
         for attribute, opt_name, val_code in unmapped_opts:
-            key = (attribute.id, opt_name.casefold())
-            val = vals_by_key.get(key)
+            target_lower = opt_name.lower()
+            val = next(
+                (
+                    cand for cand in val_candidates
+                    if cand.attribute_id.id == attribute.id and (cand.name or '').lower() == target_lower
+                ),
+                val_model,
+            )
             if not val:
                 val = self._shopee_catalog_env()['product.attribute.value'].create({
                     'attribute_id': attribute.id,
                     'name': opt_name,
                 })
-                vals_by_key[key] = val
+                val_candidates |= val
             val._omni_create_mapping(self, val_code, name=opt_name)
 
     def _shopee_can_extend_attributes(self, template):
