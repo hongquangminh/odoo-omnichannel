@@ -25,6 +25,11 @@ def _unmask(value):
 
 
 _COD_LABELS = frozenset({'cash on delivery', 'cod', 'thanh toán khi nhận hàng'})
+_PREPAID_LABELS = frozenset({
+    'apple pay', 'atm / internet banking', 'bank app', 'bank transfer', 'credit / debit card',
+    'domestic napas card', 'payment waived', 'pay via qr', 'shopeepay', 'shopeepay linked bank account',
+    'spaylater', 'thanh toán được miễn',
+})
 # Label the parser itself stores when Shopee returned no payment_method: nothing is known about the payment.
 _FALLBACK_LABEL = 'Shopee'
 
@@ -33,13 +38,17 @@ def payment_type_of(payment_method):
     """Classify a Shopee payment label as ``cod``, ``online`` or ``unknown``.
 
     Case-insensitive, trimmed, Unicode-normalised. Empty labels and the parser's own fallback label are
-    ``unknown``; every other label is ``online``. Also used to backfill orders imported before the
-    classification existed, so it reads the stored label only (never calls the Shopee API).
+    ``unknown``, as is any label not in the known COD or prepaid sets. Also used to backfill orders imported
+    before the classification existed, so it reads the stored label only (never calls the Shopee API).
     """
     label = ' '.join(unicodedata.normalize('NFC', str(payment_method or '')).split()).casefold()
     if not label or label == _FALLBACK_LABEL.casefold():
         return 'unknown'
-    return 'cod' if label in _COD_LABELS else 'online'
+    if label in _COD_LABELS:
+        return 'cod'
+    if label in _PREPAID_LABELS:
+        return 'online'
+    return 'unknown'
 
 
 def _amount(data, key):
@@ -142,6 +151,13 @@ class ShopeeOrderParser:
         if not payment_method:
             _logger.warning('Shopee order %s has no payment_method; using "Shopee".', order_sn)
             payment_method = _FALLBACK_LABEL
+        elif payment_method.strip().casefold() != _FALLBACK_LABEL.casefold() and payment_type_of(
+            payment_method
+        ) == 'unknown':
+            _logger.warning(
+                'Shopee order %s has unrecognised payment_method %r; classified as unknown.',
+                order_sn, payment_method,
+            )
 
         shopee, third_party, charges = order_total_adjustments(
             self.raw_data.get('order_income'), self.raw_data.get('buyer_payment_info')

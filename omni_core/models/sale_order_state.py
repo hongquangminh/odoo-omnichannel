@@ -50,18 +50,25 @@ class SaleOrderState(models.Model):
         """Hook called immediately after status steps have completed successfully."""
         del code
 
+    def _omni_invoice_states(self):
+        """Order states that drive invoicing: COD orders only use states with ``invoice_cod_orders``."""
+        self.ensure_one()
+        if self.omni_payment_type == "online":
+            return self.omni_state_ids
+        return self.omni_state_ids.filtered("invoice_cod_orders")
+
     def _omni_invoice_date_source(self) -> str:
         """Determine invoice date source from the order status configured to create invoices."""
         self.ensure_one()
         # sudo: sales/invoicing users may lack read access to omni.order.state config rows.
-        sources = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_date_source")
+        sources = self.sudo()._omni_invoice_states().filtered("create_invoice").mapped("invoice_date_source")
         return next((s for s in sources if s), "order_date")
 
     def _omni_invoice_journal(self):
         """Retrieve the invoice journal configured on the status that creates invoices."""
         self.ensure_one()
         # sudo: sales/invoicing users may lack read access to omni.order.state config rows.
-        journals = self.sudo().omni_state_ids.filtered("create_invoice").mapped("invoice_journal_id")
+        journals = self.sudo()._omni_invoice_states().filtered("create_invoice").mapped("invoice_journal_id")
         return journals[:1] or False
 
     def _omni_invoice_date(self):
@@ -163,11 +170,11 @@ class SaleOrderState(models.Model):
                     with self.env.cr.savepoint():
                         self._omni_step_validate_picking(pickings)
 
-            if any(s.create_invoice for s in self.omni_state_ids):
+            if any(s.create_invoice for s in self._omni_invoice_states()):
                 with self.env.cr.savepoint():
                     self._omni_step_create_invoice()
 
-            if any(s.validate_invoice for s in self.omni_state_ids):
+            if any(s.validate_invoice for s in self._omni_invoice_states()):
                 draft_invoices = self.invoice_ids.filtered(lambda inv: inv.state == "draft")
                 if draft_invoices:
                     with self.env.cr.savepoint():

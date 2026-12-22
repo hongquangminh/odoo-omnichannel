@@ -35,7 +35,9 @@ class TestPaymentTypeOf(BaseCase):
         self.assertEqual(payment_type_of(decomposed), 'cod')
 
     def test_other_labels_are_online(self):
-        for label in ('ShopeePay', 'SPayLater', 'Credit / Debit Card', 'ATM / Internet Banking', 'Bank transfer'):
+        for label in ('ShopeePay', 'SPayLater', 'Credit / Debit Card', 'ATM / Internet Banking', 'Bank transfer',
+                      'Apple Pay', 'Pay via QR', 'ShopeePay Linked Bank Account', 'Domestic NAPAS Card',
+                      'Bank App', 'Payment waived', 'Thanh toán được miễn'):
             with self.subTest(label=label):
                 self.assertEqual(payment_type_of(label), 'online')
 
@@ -45,7 +47,11 @@ class TestPaymentTypeOf(BaseCase):
                 self.assertEqual(payment_type_of(label), 'unknown')
 
     def test_a_label_only_containing_cod_is_not_cod(self):
-        self.assertEqual(payment_type_of('Pre-COD deposit'), 'online')
+        for label in ('Pre-COD deposit', 'New Mystery Wallet'):
+            with self.subTest(label=label):
+                result = payment_type_of(label)
+                self.assertEqual(result, 'unknown')
+                self.assertNotIn(result, ('cod', 'online'))
 
 
 class TestParserPaymentType(BaseCase):
@@ -66,6 +72,20 @@ class TestParserPaymentType(BaseCase):
         with self.assertLogs('odoo.addons.omni_shopee.order_parser', level='WARNING'):
             data = ShopeeOrderParser(raw_order('PT-2', payment_method=None), {'currency': 'VND'}).parse()
         self.assertEqual((data['payment_method'], data['payment_type']), ('Shopee', 'unknown'))
+
+    def test_unrecognised_label_is_unknown_and_logs_order_and_label_only(self):
+        with self.assertLogs('odoo.addons.omni_shopee.order_parser', level='WARNING') as logs:
+            data = ShopeeOrderParser(
+                raw_order('PT-UNK-LABEL', payment_method='New Mystery Wallet'), {'currency': 'VND'}
+            ).parse()
+        self.assertEqual((data['payment_method'], data['payment_type']), ('New Mystery Wallet', 'unknown'))
+        messages = [r.getMessage() for r in logs.records if 'payment_method' in r.getMessage()]
+        self.assertEqual(len(messages), 1)
+        message = messages[0]
+        self.assertIn('PT-UNK-LABEL', message)
+        self.assertIn(repr('New Mystery Wallet'), message)
+        for buyer_detail in ('Buyer', 'Addr', '0901'):
+            self.assertNotIn(buyer_detail, message)
 
 
 class TestImportedPaymentType(TransactionCase):

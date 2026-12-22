@@ -711,3 +711,110 @@ class TestOmniOrderState(OmniCase):
         self.assertFalse(self.order.omni_status_applied_code)
         self.assertFalse(self.order.invoice_ids)
         self.assertEqual(self.order.state, "draft")
+
+    def _new_order(self, payment_type):
+        """Create a confirmable synthetic order classified with the given omni_payment_type."""
+        return self.env["sale.order"].create({
+            "partner_id": self.partner.id,
+            "omni_store_id": self.store.id,
+            "omni_payment_type": payment_type,
+            "company_id": self.company.id,
+            "order_line": [Command.create({
+                "product_id": self.product.id,
+                "product_uom_qty": 2.0,
+                "price_unit": 50.0,
+                "tax_ids": [Command.clear()],
+            })],
+        })
+
+    def _invoice_state(self, code, **kwargs):
+        """Create a state that confirms and invoices, then posts the invoice."""
+        return self._create_state(
+            code,
+            create_invoice=True,
+            validate_invoice=True,
+            invoice_journal_id=self.invoice_journal.id,
+            **kwargs,
+        )
+
+    def test_prepaid_order_is_invoiced_at_ready_to_ship_dated_today_in_shop_tz(self):
+        """Prepaid orders ignore invoice_cod_orders and get a posted invoice dated today in the shop time zone."""
+        self.store.write({"shop_tz": "Asia/Ho_Chi_Minh"})
+        state = self._invoice_state(
+            "PREPAID_READY",
+            confirm_order=True,
+            invoice_cod_orders=False,
+            invoice_date_source="invoice_creation_date",
+        )
+        order = self._new_order("online")
+
+        self.assertTrue(order._omni_set_status(state.code, None))
+        self.assertFalse(order.omni_state_error)
+        self.assertEqual(len(order.invoice_ids), 1)
+        self.assertEqual(order.invoice_ids.state, "posted")
+        expected = fields.Date.context_today(order.with_context(tz="Asia/Ho_Chi_Minh"))
+        self.assertEqual(order.invoice_ids.invoice_date, expected)
+
+    def test_cod_order_waits_at_ready_to_ship_and_is_invoiced_at_completed(self):
+        """COD orders skip a state with invoice_cod_orders off and are invoiced by a later enabled state."""
+        ready = self._invoice_state("COD_READY", confirm_order=True, invoice_cod_orders=False)
+        completed = self._invoice_state("COD_COMPLETED", confirm_order=True, invoice_cod_orders=True)
+        order = self._new_order("cod")
+
+        self.assertTrue(order._omni_set_status(ready.code, None))
+        self.assertFalse(order.omni_state_error)
+        self.assertFalse(order.invoice_ids)
+
+        self.assertTrue(order._omni_set_status(completed.code, None))
+        self.assertFalse(order.omni_state_error)
+        self.assertEqual(len(order.invoice_ids), 1)
+        self.assertEqual(order.invoice_ids.state, "posted")
+
+    def test_cod_invoiced_at_to_confirm_receive_is_not_duplicated_by_completed(self):
+        """A COD order invoiced at TO_CONFIRM_RECEIVE keeps one invoice when COMPLETED is replayed."""
+        to_confirm = self._invoice_state("TO_CONFIRM_RECEIVE", confirm_order=True, invoice_cod_orders=True)
+        completed = self._invoice_state("COD_DONE", confirm_order=True, invoice_cod_orders=True)
+
+        first = self._new_order("cod")
+        self.assertTrue(first._omni_set_status(to_confirm.code, None))
+        self.assertEqual(len(first.invoice_ids), 1)
+        self.assertEqual(first.invoice_ids.state, "posted")
+        self.assertTrue(first._omni_set_status(completed.code, None))
+        self.assertEqual(len(first.invoice_ids), 1)
+
+        second = self._new_order("cod")
+        self.assertTrue(second._omni_set_status(completed.code, None))
+        self.assertEqual(len(second.invoice_ids), 1)
+        self.assertEqual(second.invoice_ids.state, "posted")
+        self.assertTrue(second.action_omni_retry_status())
+        self.assertEqual(len(second.invoice_ids), 1)
+
+    def test_unknown_and_unclassified_orders_wait_at_ready_to_ship_then_invoiced_at_completed(self):
+        """Orders with unknown or unset omni_payment_type behave like COD for invoice_cod_orders."""
+        ready = self._invoice_state("UNK_READY", confirm_order=True, invoice_cod_orders=False)
+        completed = self._invoice_state("UNK_COMPLETED", confirm_order=True, invoice_cod_orders=True)
+        for payment_type in ("unknown", False):
+            with self.subTest(payment_type=payment_type):
+                order = self._new_order(payment_type)
+
+                self.assertTrue(order._omni_set_status(ready.code, None))
+                self.assertFalse(order.omni_state_error)
+                self.assertFalse(order.invoice_ids)
+
+                self.assertTrue(order._omni_set_status(completed.code, None))
+                self.assertFalse(order.omni_state_error)
+                self.assertEqual(len(order.invoice_ids), 1)
+                self.assertEqual(order.invoice_ids.state, "posted")
+
+    def test_invoice_cod_orders_defaults_to_true_and_invoices_every_payment_type(self):
+        """A state created without invoice_cod_orders keeps the previous behaviour for every payment type."""
+        state = self._invoice_state("DEFAULT_INVOICE_COD", confirm_order=True)
+        self.assertTrue(state.invoice_cod_orders)
+
+        for payment_type in ("cod", "unknown", "online"):
+            with self.subTest(payment_type=payment_type):
+                order = self._new_order(payment_type)
+                self.assertTrue(order._omni_set_status(state.code, None))
+                self.assertFalse(order.omni_state_error)
+                self.assertEqual(len(order.invoice_ids), 1)
+                self.assertEqual(order.invoice_ids.state, "posted")

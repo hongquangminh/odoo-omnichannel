@@ -13,6 +13,7 @@
                 <field name="validate_picking" string="Pick"/>
                 <field name="create_invoice" string="Invoice"/>
                 <field name="validate_invoice" string="Post Inv"/>
+                <field name="invoice_cod_orders" string="Inv COD"/>
                 <field name="cancel_order" string="Cancel"/>
                 <field name="invoice_journal_id"/>
                 <field name="invoice_date_source"/>
@@ -53,6 +54,7 @@
                         <group>
                             <field name="invoice_journal_id" required="create_invoice"/>
                             <field name="invoice_date_source"/>
+                            <field name="invoice_cod_orders"/>
                         </group>
                     </group>
                 </sheet>

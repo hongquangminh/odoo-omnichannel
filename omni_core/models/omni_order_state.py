@@ -51,6 +51,12 @@ class OmniOrderState(models.Model):
     validate_invoice = fields.Boolean(
         default=False,
     )
+    invoice_cod_orders = fields.Boolean(
+        string="Invoice COD Orders",
+        default=True,
+        help="When disabled, invoicing steps on this state apply only to prepaid (online) orders; "
+             "COD and unrecognised-payment orders wait for a later state with this enabled.",
+    )
     cancel_order = fields.Boolean(
         default=False,
     )

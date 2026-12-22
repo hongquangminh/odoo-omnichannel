@@ -932,6 +932,11 @@ msgid ""
 msgstr ""
 
 #. module: omni_core
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_order_state_list
+msgid "Inv COD"
+msgstr ""
+
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Inventory & Locations"
 msgstr ""
@@ -974,6 +979,11 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_core/models/sale_order_state.py:0
 msgid "Invoice %(name)s could not be posted."
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_order_state__invoice_cod_orders
+msgid "Invoice COD Orders"
 msgstr ""
 
 #. module: omni_core
@@ -2603,6 +2613,14 @@ msgstr ""
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__warehouse_id
 msgid "Warehouse"
+msgstr ""
+
+#. module: omni_core
+#: model:ir.model.fields,help:omni_core.field_omni_order_state__invoice_cod_orders
+msgid ""
+"When disabled, invoicing steps on this state apply only to prepaid (online) "
+"orders; COD and unrecognised-payment orders wait for a later state with this"
+" enabled."
 msgstr ""
 
 #. module: omni_core
