@@ -17,7 +17,7 @@ from .common import ShopeePaymentCase
 
 
 LOGGER = 'odoo.addons.omni_shopee_payment.models.omni_store_payment'
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 
 
 class TestReviewRegressions(ShopeePaymentCase):

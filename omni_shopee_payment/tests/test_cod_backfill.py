@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .common import ShopeePaymentCase
 
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 MODULE = Path(__file__).resolve().parents[1]
 MIGRATION = MODULE / 'migrations' / '20.0.1.1.0' / 'post-backfill-payment-type.py'
 

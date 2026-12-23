@@ -31,11 +31,11 @@ class TestPaymentGuardViews(ShopeePaymentCase):
             company_id=cls.company.id, company_ids=[Command.set(cls.company.ids)])
 
     def test_fetch_button_never_releases(self):
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
         self.invoice(order)
-        with self.mock_shopee('26092879W52MN8'):  # escrow detail + order detail (currency)
+        with self.mock_shopee('SYN-ORDER-16'):  # escrow detail + order detail (currency)
             order.with_user(self.operator).action_shopee_fetch_escrow()
-        escrow = self.escrow('26092879W52MN8')
+        escrow = self.escrow('SYN-ORDER-16')
         self.assertEqual(escrow.state, 'pending')
         self.assertEqual(order.action_view_shopee_escrow()['res_model'], 'omni.shopee.escrow')
 
@@ -60,7 +60,7 @@ class TestPaymentGuardViews(ShopeePaymentCase):
 
     def test_payment_only_from_escrow(self):
         """All configured invoice steps leave payment creation to the released escrow."""
-        sn = '26092879W52MN8'
+        sn = 'SYN-ORDER-16'
         order = self.make_order(sn, self.invoice_amount(sn))
         before = self.env['account.payment'].search([])
         states = self.env['omni.order.state'].create([
@@ -82,7 +82,7 @@ class TestPaymentGuardViews(ShopeePaymentCase):
 
     def test_fetch_three_profiles(self):
         """Only the intersection exposes the button and can refresh an escrow."""
-        sn = '26092879W52MN8'
+        sn = 'SYN-ORDER-16'
         order = self.make_order(sn, self.invoice_amount(sn))
         self.invoice(order)
         escrow = self.sync(sn, released=False)
@@ -113,7 +113,7 @@ class TestPaymentGuardViews(ShopeePaymentCase):
 
     def test_fetch_checks_store_read_before_api(self):
         """Even both groups cannot fetch a store excluded by its company rule."""
-        sn = '26092879W52MN8'
+        sn = 'SYN-ORDER-16'
         order = self.make_order(sn, self.invoice_amount(sn))
         with patch.object(type(self.env['omni.store']), 'check_access', side_effect=AccessError('store denied')):
             with patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as api:

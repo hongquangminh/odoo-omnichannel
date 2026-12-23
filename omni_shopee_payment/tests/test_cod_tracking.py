@@ -6,7 +6,7 @@ from lxml import etree
 
 from .common import ShopeePaymentCase
 
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 
 
 class TestCodTracking(ShopeePaymentCase):

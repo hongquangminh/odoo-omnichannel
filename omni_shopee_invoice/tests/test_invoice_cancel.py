@@ -270,7 +270,7 @@ class TestInvoiceCancel(ShopeeInvoiceCase):
     # -- escrow cancel interplay -----------------------------------------------------------------------
     def test_escrow_cancel_follows_the_ownership_of_the_settlement(self):
         escrows = {}
-        for sn in ('2609263QV1C078', '26092879W52MN8'):
+        for sn in ('SYN-ORDER-11', 'SYN-ORDER-16'):
             order = self.make_order(sn, self.invoice_amount(sn))
             self.invoice(order)
             escrows[sn] = self.sync(sn)
@@ -295,7 +295,7 @@ class TestInvoiceCancel(ShopeeInvoiceCase):
 
     def test_escrow_cancel_does_not_break_settlement_partial_guard(self):
         escrows = {}
-        for sn in ('2609263QV1C078', '26092879W52MN8'):
+        for sn in ('SYN-ORDER-11', 'SYN-ORDER-16'):
             order = self.make_order(sn, self.invoice_amount(sn))
             self.invoice(order)
             escrows[sn] = self.sync(sn)
@@ -314,7 +314,7 @@ class TestInvoiceCancel(ShopeeInvoiceCase):
 
     def test_escrow_cancel_is_blocked_by_data_even_with_a_forged_unfreeze_context(self):
         escrows = {}
-        for sn in ('2609263QV1C078', '26092879W52MN8'):
+        for sn in ('SYN-ORDER-11', 'SYN-ORDER-16'):
             order = self.make_order(sn, self.invoice_amount(sn))
             self.invoice(order)
             escrows[sn] = self.sync(sn)

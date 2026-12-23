@@ -1,12 +1,11 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
-# Real escrow details captured read-only from shop 1554 on 2026-10-02.
-# Buyer data removed; only non-zero numeric order_income fields kept.
+# Escrow fixtures with non-zero order_income fields.
 
 ESCROW_FIXTURES = {
-    '26092879W52MN8': {
-        'order_sn': '26092879W52MN8',
+    'SYN-ORDER-16': {
+        'order_sn': 'SYN-ORDER-16',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 28700,
@@ -28,8 +27,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 50000,
         },
     },
-    '2609263QV1C078': {
-        'order_sn': '2609263QV1C078',
+    'SYN-ORDER-11': {
+        'order_sn': 'SYN-ORDER-11',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 28700,
@@ -51,8 +50,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 20000,
         },
     },
-    '26092759CBNDT5': {
-        'order_sn': '26092759CBNDT5',
+    'SYN-ORDER-13': {
+        'order_sn': 'SYN-ORDER-13',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 32200,
@@ -77,8 +76,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 61035,
         },
     },
-    '261002HGEQVS2B': {
-        'order_sn': '261002HGEQVS2B',
+    'SYN-ORDER-20': {
+        'order_sn': 'SYN-ORDER-20',
         'return_order_sn_list': [],
         'order_income': {
             'buyer_total_amount': 781792,
@@ -101,8 +100,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 195448,
         },
     },
-    '261001FWFEMQAJ': {
-        'order_sn': '261001FWFEMQAJ',
+    'SYN-ORDER-19': {
+        'order_sn': 'SYN-ORDER-19',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 36500,
@@ -127,8 +126,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 189264,
         },
     },
-    '26092740UKCXW6': {
-        'order_sn': '26092740UKCXW6',
+    'SYN-ORDER-12': {
+        'order_sn': 'SYN-ORDER-12',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 32200,
@@ -151,8 +150,8 @@ ESCROW_FIXTURES = {
             'shopee_shipping_rebate': 29700,
         },
     },
-    '2609250J1JEX06': {
-        'order_sn': '2609250J1JEX06',
+    'SYN-ORDER-07': {
+        'order_sn': 'SYN-ORDER-07',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 37700,
@@ -180,8 +179,8 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 97684,
         },
     },
-    '26092992KMK77T': {
-        'order_sn': '26092992KMK77T',
+    'SYN-ORDER-17': {
+        'order_sn': 'SYN-ORDER-17',
         'return_order_sn_list': [],
         'order_income': {
             'actual_shipping_fee': 37700,
@@ -206,9 +205,9 @@ ESCROW_FIXTURES = {
             'voucher_from_shopee': 43800,
         },
     },
-    '2609261SVU4UBW': {
-        'order_sn': '2609261SVU4UBW',
-        'return_order_sn_list': ['260926035KWCQK8'],
+    'SYN-ORDER-09': {
+        'order_sn': 'SYN-ORDER-09',
+        'return_order_sn_list': ['SYN-RETURN-07'],
         'order_income': {
             'buyer_total_amount': 419295,
             'drc_adjustable_refund': 419295,
@@ -222,9 +221,9 @@ ESCROW_FIXTURES = {
             'seller_return_refund': -487553,
         },
     },
-    '260920GW55VKGX': {
-        'order_sn': '260920GW55VKGX',
-        'return_order_sn_list': ['2609240U696JHGD'],
+    'SYN-ORDER-06': {
+        'order_sn': 'SYN-ORDER-06',
+        'return_order_sn_list': ['SYN-RETURN-06'],
         'order_income': {
             'buyer_total_amount': 734440,
             'drc_adjustable_refund': 734440,
@@ -238,9 +237,9 @@ ESCROW_FIXTURES = {
             'seller_return_refund': -978000,
         },
     },
-    '260925V6J31AJB': {
-        'order_sn': '260925V6J31AJB',
-        'return_order_sn_list': ['26092603JSRMX6M'],
+    'SYN-ORDER-08': {
+        'order_sn': 'SYN-ORDER-08',
+        'return_order_sn_list': ['SYN-RETURN-08'],
         'order_income': {
             'buyer_total_amount': 1904179,
             'drc_adjustable_refund': 1904179,
@@ -254,9 +253,9 @@ ESCROW_FIXTURES = {
             'seller_return_refund': -2705500,
         },
     },
-    '2609275JG9TVNB': {
-        'order_sn': '2609275JG9TVNB',
-        'return_order_sn_list': ['260928085DX01S0'],
+    'SYN-ORDER-14': {
+        'order_sn': 'SYN-ORDER-14',
+        'return_order_sn_list': ['SYN-RETURN-09'],
         'order_income': {
             'actual_shipping_fee': 37700,
             'buyer_total_amount': 171696,

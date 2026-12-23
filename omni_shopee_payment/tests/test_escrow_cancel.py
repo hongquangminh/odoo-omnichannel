@@ -9,7 +9,7 @@ from odoo.exceptions import AccessError, UserError
 
 from .common import ShopeePaymentCase
 
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 
 
 class TestEscrowCancel(ShopeePaymentCase):

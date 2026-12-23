@@ -227,8 +227,8 @@ class TestEscrowCron(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_backlog_runs_when_discovery_fails(self):
         """Ready escrows still post when discovery encounters a permanent failure."""
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8')  # waits for invoice → ready
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16')  # waits for invoice → ready
         self.assertEqual(escrow.state, 'ready')
         self.invoice(order)
         order.user_id = self.cron_operator
@@ -271,7 +271,7 @@ class TestEscrowCron(ShopeePaymentCase):
 
     def test_discovery_and_return_trigger_share_unprivileged_identity(self):
         """Either enqueue order deduplicates to one real job with the operator's ordinary rights."""
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         origin = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(origin)
         self.assertEqual(self.sync(order_sn).state, 'posted')
