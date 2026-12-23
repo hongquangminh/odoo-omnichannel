@@ -174,6 +174,40 @@ class TestInvoiceExpected(ShopeeInvoiceCase):
         self.assertEqual(table['not_in_list'][0], 2)                       # `outside` and the refunded service fee
         self.assertNotIn(outside, invoice._candidate_lines())
 
+    def test_clearing_balance_table_buckets(self):
+        candidate = self.make_fee('commission', 1000)
+        partial = self.make_fee('commission', 2000)
+        self.reconcile_partly(partial, 500)                                # 1,500 left, partly reconciled
+        unlinked = self._fee_test_move(3000, self.clearing, self.shopee_partner)
+        not_listed = self.make_fee('commission', 4000)
+        other = self.make_fee('transaction', 5000)                         # a fee type of no invoice line
+        invoice = self.make_invoice(itemised=False)
+        table = invoice._clearing_balance_table(self.clearing, self.shopee_partner.commercial_partner_id,
+                                                ['commission'], candidate.move_line_id.ids)
+        self.assertEqual(table, {
+            'candidates': (1, 1000), 'partial': (1, 1500), 'unlinked_items': (1, unlinked.balance),
+            'not_in_list': (1, not_listed.move_line_id.balance), 'other_fee': (1, other.move_line_id.balance),
+        })
+
+    def test_clearing_balance_table_query_count_does_not_grow(self):
+        invoice = self.make_invoice(itemised=False)
+        vendor = self.shopee_partner.commercial_partner_id
+
+        def table():
+            self.env.flush_all()
+            before = self.env.cr.sql_log_count
+            result = invoice._clearing_balance_table(self.clearing, vendor, ['commission'], [])
+            return self.env.cr.sql_log_count - before, result
+
+        self.make_fees_bulk('transaction', [1000, 1000])
+        small_queries, small = table()
+        self.make_fees_bulk('transaction', [1000] * 20)                    # twenty more unreconciled lines
+        large_queries, large = table()
+        self.assertEqual(small_queries, 1)
+        self.assertEqual(small_queries, large_queries)
+        self.assertEqual(large['other_fee'][0] - small['other_fee'][0], 20)
+        self.assertAlmostEqual(large['other_fee'][1] - small['other_fee'][1], 20000)
+
     def test_recompute_rights_and_states(self):
         invoice = self.make_invoice()
         plain = new_test_user(self.env, login='sp_plain2', groups='base.group_user')
