@@ -685,3 +685,15 @@ class TestPnlScope(PnlCase):
         self.assertEqual(row.returns, 0)
         self.assertEqual(row.net_cogs, 126000)
         self.assertEqual(row.invoice_date, shopee.invoice_ids.invoice_date)
+
+    def test_store_and_date_filters_push_down_without_cte_scan(self):
+        self.Report._create_report_view()
+        self.env.cr.execute(
+            "EXPLAIN (COSTS OFF) SELECT * FROM omni_shopee_pnl_report "
+            "WHERE store_id = %s AND date_order >= %s",
+            (self.shopee_store.id, '2026-01-01 00:00:00'),
+        )
+        plan = '\n'.join(line for (line,) in self.env.cr.fetchall())
+        self.assertNotIn('CTE Scan', plan)
+        self.assertIn(f'omni_store_id = {self.shopee_store.id}', plan)
+        self.assertIn("date_order >= '2026-01-01 00:00:00'", plan)
