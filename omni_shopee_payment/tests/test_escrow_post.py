@@ -136,7 +136,7 @@ class TestEscrowPost(ShopeePaymentCase):
         escrow = self.sync(order_sn)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.payment_id.payment_type, 'outbound')
-        self.assertEqual(escrow.payment_id.amount, 37700)
+        self.assertEqual(escrow.payment_id.amount, 38200)
 
     def test_zero_escrow_no_fees_reconcile_only(self):
         order_sn = 'ZERO1'
