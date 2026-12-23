@@ -79,6 +79,32 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
             other.cr.execute("UPDATE res_partner SET comment = 'other' WHERE id = %s", [ids['probe']])
             other.cr.commit()
 
+    @mute_logger('odoo.sql_db')
+    def test_cron_rotates_past_shop_with_recurring_sql_error(self):
+        """A failed run leaves its stamp committed, so the next run reaches both healthy shops."""
+        attempted, progress_ids = [], []
+        with self.committed('T278') as ids, self.cursor_env() as build_env:
+            _wallet, operator, stores = self.build_fixture(build_env, 'T278', 78, ids, stores=3)
+
+            def sync(store):
+                attempted.append(store.id)
+                if store.id == stores[0].id:
+                    store.env.cr.execute('SELECT 1/0')
+
+            try:
+                with patch.object(type(stores[0]), '_shopee_wallet_sync', autospec=True, side_effect=sync):
+                    for _run in range(2):
+                        with self.assertRaises(psycopg2.errors.DivisionByZero), self.cursor_env(operator.id) as env:
+                            cron = env.ref('omni_shopee_wallet.ir_cron_shopee_wallet')
+                            cron, progress = cron.with_context(cron_id=cron.id)._add_progress()
+                            progress_ids.append(progress.id)
+                            cron.env['omni.store']._cron_shopee_wallet()
+            finally:
+                with self.cursor_env() as env:
+                    env['ir.cron.progress'].browse(progress_ids).exists().unlink()
+                    env.cr.commit()
+            self.assertEqual(attempted, [stores[0].id, stores[1].id, stores[2].id, stores[0].id])
+
     # -- a real serialization failure is never swallowed ---------------------------------------------
     def scalar(self, env, sql, params):
         env.cr.execute(sql, params)

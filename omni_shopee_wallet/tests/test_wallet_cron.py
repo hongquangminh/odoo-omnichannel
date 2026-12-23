@@ -301,6 +301,27 @@ class TestWalletCron(WalletSyncCase):
             self.assertFalse(self.shopee_store._omni_stamp_sync_state_cron(state))
         self.assertFalse(state.last_cron_at)
 
+    @mute_logger('odoo.sql_db')
+    def test_cron_keeps_wallet_work_when_stamp_cannot_serialize(self):
+        store = self.shopee_store
+        state = store._shopee_wallet_state().sudo()
+        cursor = '2026-10-01 00:00:00'
+        real_execute = self.env.cr.execute
+
+        def execute(query, *args, **kwargs):
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_wallet_sync_state' in str(query):
+                return real_execute("DO $$ BEGIN RAISE EXCEPTION 'stamp conflict' USING ERRCODE = '40001'; END $$")
+            return real_execute(query, *args, **kwargs)
+
+        def sync(shop):
+            shop._shopee_wallet_state().sudo().last_create_time = cursor
+
+        with patch.object(self.env.cr, 'execute', side_effect=execute), \
+                patch.object(type(store), '_shopee_wallet_sync', autospec=True, side_effect=sync):
+            self.cron_env()._cron_shopee_wallet()
+        self.assertEqual(str(state.last_create_time), cursor)
+        self.assertFalse(state.last_cron_at)
+
     # -- backlog: one job per transaction, only once the ledger is open ------------------------------
     def test_backlog_enqueues_one_job_per_new_transaction(self):
         txs = self.make_tx(T_FSF, -1) | self.make_tx(T_FSF, -2)

@@ -399,15 +399,16 @@ class OmniStore(models.Model):
             store.id))
 
     def _omni_stamp_sync_state_cron(self, state):
-        """Stamp ``last_cron_at`` only when the sync-state row is free; skip if another transaction holds its lock."""
+        """Stamp ``last_cron_at`` unless the sync-state row is locked or changed concurrently."""
+        # Flush earlier work before handling errors from the stamp itself.
+        stamp = self.env.cr.savepoint()
         try:
-            with self.env.cr.savepoint(flush=False):
+            with stamp:
                 self.env.cr.execute(
                     SQL("SELECT id FROM %s WHERE id = %s FOR UPDATE NOWAIT", SQL.identifier(state._table), state.id)
                 )
                 state.last_cron_at = fields.Datetime.now()
-                state.flush_recordset(["last_cron_at"])
-        except psycopg2.errors.LockNotAvailable:
+        except (psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure):
             return False
         return True
 
