@@ -20,7 +20,7 @@ class TestWalletBalance(ShopeeWalletCase):
 
     @property
     def sn(self):
-        return self.escrow_alias(267123)   # its Phase 7 payment falls on 2 October
+        return self.escrow_alias(278080)   # its Phase 7 payment falls on 2 October
 
     def check(self, day, date_from=None):
         Check = self.env['omni.shopee.wallet.balance.check']
@@ -39,12 +39,12 @@ class TestWalletBalance(ShopeeWalletCase):
     def test_ok_after_match(self):
         self.init_opening(1000)
         self.settle_escrow(self.sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn, balance=1000 + 267123)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn, balance=1000 + 278080)
         self.assertEqual(self.check(OCT2).status, 'pending')
         tx._process_one()
         check = self.check(OCT2)
         self.assertEqual((check.wallet_movement, check.journal_movement, check.difference, check.status),
-                         (267123, 267123, 0, 'ok'))
+                         (278080, 278080, 0, 'ok'))
         self.assertEqual(self.check(OCT1).status, 'ok')
 
     def test_pending_wins_over_a_zero_difference(self):
@@ -120,24 +120,24 @@ class TestWalletBalance(ShopeeWalletCase):
         self.shopee_store.shopee_wallet_start_date = OCT2
         self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 16, 59, 59))   # 23:59:59 local: 1 October
         self.init_opening(1000)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, ts=1790874000, order_sn=self.sn, balance=1000 + 267123)  # 00:00 2 Oct
+        tx = self.make_tx(T_ESCROW_ADD, 278080, ts=1790874000, order_sn=self.sn, balance=1000 + 278080)  # 00:00 2 Oct
         tx._process_one()
         self.assertEqual((tx.state, tx.local_date, tx.payment_id.date), ('matched', OCT2, OCT1))
         check = self.check(OCT2)
         self.assertEqual((check.wallet_movement, check.journal_movement, check.timing_amount, check.status),
-                         (267123, 0, 267123, 'ok'))
-        self.assertEqual(check.opening_gap, 267123 - 1000)
+                         (278080, 0, 278080, 'ok'))
+        self.assertEqual(check.opening_gap, 278080 - 1000)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), tx)
 
     def test_pre_start_wallet_line_explained(self):
         self.shopee_store.shopee_wallet_start_date = OCT2
         self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 17, 0, 0))     # 00:00:00 local: 2 October
-        pre = self.make_tx(T_ESCROW_ADD, 267123, ts=1790873999, order_sn=self.sn, pre_start=True)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
         self.assertTrue(pre.pre_start)
-        self.init_opening(1000 + 267123)
+        self.init_opening(1000 + 278080)
         check = self.check(OCT2)
         self.assertEqual((check.wallet_movement, check.journal_movement, check.timing_amount, check.status),
-                         (0, 267123, -267123, 'ok'))
+                         (0, 278080, -278080, 'ok'))
         self.assertEqual(check.unprocessed_count, 0)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), pre)
 
@@ -266,7 +266,7 @@ class TestWalletBalance(ShopeeWalletCase):
 
     def test_timing_warning(self):
         self.settle_escrow(self.sn)                              # payment 2 October
-        tx = self.make_tx(T_ESCROW_ADD, 267123, ts=1790916131 + 4 * 86400, order_sn=self.sn)    # 6 October
+        tx = self.make_tx(T_ESCROW_ADD, 278080, ts=1790916131 + 4 * 86400, order_sn=self.sn)    # 6 October
         tx._process_one()
         self.assertEqual(tx.state, 'matched')
         self.assertTrue(tx.timing_warning)
@@ -274,13 +274,13 @@ class TestWalletBalance(ShopeeWalletCase):
     def test_timing_pairs_skip_same_day_pairs(self):
         self.init_opening(0)
         self.settle_escrow(self.sn)                              # payment 2 October
-        same_day_tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)           # 2 October
+        same_day_tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)           # 2 October
         same_day_tx._process_one()
         self.assertEqual((same_day_tx.state, same_day_tx.local_date, same_day_tx.payment_id.date),
                          ('matched', OCT2, OCT2))
-        sn2 = self.escrow_alias(84333)
+        sn2 = self.escrow_alias(90530)
         self.settle_escrow(sn2, release_time=datetime(2026, 10, 2, 17, 0, 0))        # 00:00 local 3 October
-        next_day_tx = self.make_tx(T_ESCROW_ADD, 84333, order_sn=sn2)                # 2 October
+        next_day_tx = self.make_tx(T_ESCROW_ADD, 90530, order_sn=sn2)                # 2 October
         next_day_tx._process_one()
         self.assertEqual((next_day_tx.state, next_day_tx.local_date, next_day_tx.payment_id.date),
                          ('matched', OCT2, date(2026, 10, 3)))

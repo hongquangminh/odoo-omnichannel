@@ -251,7 +251,7 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
         self.assertIn(self.company_b, scoped.env.companies)
 
     def test_entries_and_payments_are_created_and_posted_by_the_real_user(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         escrow, refund = self.late_refund(sn)
         fsf = self.make_tx(T_FSF, -2500)
         rr = self.make_tx(T_RR, -refund.amount_residual, order_sn=sn)
@@ -422,9 +422,9 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
 
     # -- rematch, payment states, credit notes -------------------------------------------------------
     def test_rematch_through_a_stored_job_as_the_real_user_posts_nothing_as_superuser(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         tx._wallet_write({'state': 'to_review', 'review_kind': 'no_escrow'})
         payments = self.env['account.payment'].search_count([])
         job = self.stored_job(tx, '_shopee_wallet_rematch')
@@ -440,8 +440,8 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
 
     def test_a_reconciled_payment_still_matches_and_a_cancelled_one_is_refused(self):
         jobs = (
-            (267123, '_shopee_wallet_process'),
-            (84333, '_shopee_wallet_rematch'),
+            (278080, '_shopee_wallet_process'),
+            (90530, '_shopee_wallet_rematch'),
         )
         for amount, method in jobs:
             sn = self.escrow_alias(amount)
@@ -463,7 +463,7 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
                         self.assertEqual((tx.state, tx.review_kind), ('to_review', expected))
 
     def test_credit_note_lookup_does_not_leak_sudo_into_reconcile(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _escrow, refund = self.late_refund(sn)
         # The user's main company is another one: the job must still work in the transaction's company.
         self.cron_operator.write({
@@ -500,9 +500,9 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
 
     # -- cancelling a settlement reopens the wallet transaction matched to its payment -----------------
     def test_cancel_settlement_reopens_the_matched_transaction_and_it_matches_the_new_payment(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         tx._process_one()
         old = escrow.payment_id
         self.assertEqual((tx.state, tx.payment_id), ('matched', old))
@@ -518,9 +518,9 @@ class TestWalletJob(CommittedCase, ShopeeWalletCase):
         self.assertEqual((tx.state, tx.payment_id), ('matched', new))
 
     def test_cancel_settlement_locks_the_order_before_the_matched_transaction(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         tx._process_one()
         calls = []
         lock_model = type(self.env['omni.shopee.wallet.order.lock'])

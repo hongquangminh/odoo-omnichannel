@@ -144,14 +144,14 @@ class ShopeeWalletCase(ShopeePaymentCase):
         matches = {}
         for original, detail in ESCROW_FIXTURES.items():
             amount = detail['order_income'].get('escrow_amount_after_adjustment')
-            if amount in (267123, 84333):
+            if amount in (278080, 90530):
                 matches.setdefault(amount, []).append(original)
-        assert all(len(matches[amount]) == 1 for amount in (267123, 84333))
+        assert all(len(matches[amount]) == 1 for amount in (278080, 90530))
         cls._escrow_original_by_alias = {
             f'990101ESCR000{index}': matches[amount][0]
-            for index, amount in enumerate((267123, 84333), start=1)
+            for index, amount in enumerate((278080, 90530), start=1)
         }
-        cls._escrow_alias_by_amount = dict(zip((267123, 84333), cls._escrow_original_by_alias))
+        cls._escrow_alias_by_amount = dict(zip((278080, 90530), cls._escrow_original_by_alias))
 
     @property
     def Tx(self):

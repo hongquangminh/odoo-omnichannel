@@ -27,7 +27,7 @@ class TestEscrowCancel(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'to_review')
         self.assertEqual(payment.state, 'canceled')
         self.assertFalse(escrow.payment_id)
-        self.assertEqual(invoice.amount_residual, 399000)
+        self.assertEqual(invoice.amount_residual, 412000)
         log = escrow.settlement_log_ids
         self.assertEqual((log.cancelled_by, log.cancel_reason), (self.manager, 'sai số liệu'))
         # discovery sync + backlog must not recreate a payment

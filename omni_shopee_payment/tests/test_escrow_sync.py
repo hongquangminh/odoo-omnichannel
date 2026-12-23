@@ -27,7 +27,7 @@ class TestEscrowSync(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'pending')
         self.assertFalse(escrow.release_time)
         self.assertEqual(escrow.order_id, order)
-        self.assertEqual(escrow.escrow_amount, 267123)
+        self.assertEqual(escrow.escrow_amount, 278080)
 
     def test_invalid_escrow_details_leave_pending_record_unchanged(self):
         sn = 'TEST-ORDER'

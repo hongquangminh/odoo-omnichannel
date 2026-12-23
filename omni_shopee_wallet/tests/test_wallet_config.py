@@ -30,7 +30,7 @@ class TestWalletConfig(ShopeeWalletCase):
     def test_payment_through_old_outstanding_account_blocks(self):
         lines = self.wallet.inbound_payment_method_line_ids | self.wallet.outbound_payment_method_line_ids
         lines.payment_account_id = self.outstanding
-        order_sn = self.escrow_alias(267123)
+        order_sn = self.escrow_alias(278080)
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         self.sync(order_sn)
