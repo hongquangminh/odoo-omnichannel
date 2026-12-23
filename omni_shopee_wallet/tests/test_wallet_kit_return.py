@@ -32,7 +32,7 @@ class TestWalletKitReturn(ShopeeWalletCase, KitReturnCase):
 
     def _settled_kit_order(self):
         """A delivered, invoiced combo order whose escrow is posted: the wallet line of a later return has its order."""
-        order_sn = self.escrow_alias(267123)
+        order_sn = self.escrow_alias(278080)
         for product, quantity in ((self.comp_b, 10), (self.comp_c, 20)):
             self.receive_stock(product, quantity, product.standard_price)
         order = self.make_order(order_sn, self.invoice_amount(order_sn), product=self.combo_a)

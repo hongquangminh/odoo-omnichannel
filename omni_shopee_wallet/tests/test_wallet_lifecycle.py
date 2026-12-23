@@ -16,7 +16,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     @property
     def sn(self):
-        return self.escrow_alias(267123)
+        return self.escrow_alias(278080)
 
     def suspense_tx(self, order_sn='990101CXL00001'):
         self.env['omni.shopee.escrow'].create({
@@ -31,7 +31,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
     def test_cancel_settlement_reopens_matched_tx(self):
         _order, escrow = self.settle_escrow(self.sn)
         old_payment = escrow.payment_id
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         tx._process_one()
         self.assertEqual(tx.state, 'matched')
         escrow.with_user(self.manager).action_cancel_settlement('incorrect reconciliation')
@@ -45,7 +45,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     def test_matched_payment_cannot_be_reset_directly(self):
         _order, escrow = self.settle_escrow(self.sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         tx._process_one()
         with self.assertRaises(UserError):
             escrow.payment_id.action_draft()
@@ -106,7 +106,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     def test_cancel_suspense_then_phase7_posts(self):
         escrow = self.sync(self.sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         tx.write({'create_time': fields.Datetime.now() - timedelta(days=10)})
         tx._process_one()
         booking = tx.booking_id
@@ -204,7 +204,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     def test_direct_state_write_on_matched_payment_refused(self):
         _order, escrow = self.settle_escrow(self.sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         tx._process_one()
         payment = escrow.payment_id
         self.assert_state_writes_refused(payment.move_id, ('draft', 'cancel'))
@@ -226,7 +226,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     def test_two_suspense_bookings_cancel_one_keeps_phase7_blocked(self):
         escrow = self.sync(self.sn)
-        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        first = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         first.write({'create_time': fields.Datetime.now() - timedelta(days=10)})
         first._process_one()
         second = self.make_tx('ADS_TOPUP_DEDUCT', -5000, order_sn=self.sn)
@@ -246,7 +246,7 @@ class TestWalletLifecycle(ShopeeWalletCase):
 
     def test_suspense_cancel_older_keeps_pointer_on_newer(self):
         escrow = self.sync(self.sn)
-        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=self.sn)
+        first = self.make_tx(T_ESCROW_ADD, 278080, order_sn=self.sn)
         first.write({'create_time': fields.Datetime.now() - timedelta(days=10)})
         first._process_one()
         second = self.make_tx('ADS_TOPUP_DEDUCT', -5000, order_sn=self.sn)

@@ -99,9 +99,9 @@ class TestWalletCron(WalletSyncCase):
         domain = [('identity_key', '=', identity)] if identity else [('identity_key', 'like', like)]
         return self.env['queue.job'].search(domain)
 
-    def stuck_escrow_tx(self, amount=267123):
+    def stuck_escrow_tx(self, amount=278080):
         """An escrow wallet line whose wait expired before Phase 7 posted the escrow."""
-        tx = self.make_tx(T_ESCROW_ADD, amount, order_sn=self.escrow_alias(267123))
+        tx = self.make_tx(T_ESCROW_ADD, amount, order_sn=self.escrow_alias(278080))
         tx._process_one()
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'no_escrow'))
         return tx
@@ -338,7 +338,7 @@ class TestWalletCron(WalletSyncCase):
         store = self.cron_store()
         store._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))               # escrow not posted yet: nothing to rematch
-        _order, escrow = self.settle_escrow(self.escrow_alias(267123))
+        _order, escrow = self.settle_escrow(self.escrow_alias(278080))
         store._shopee_wallet_backlog()
         store._shopee_wallet_backlog()
         job = self.rematch_jobs(tx)
@@ -349,8 +349,8 @@ class TestWalletCron(WalletSyncCase):
         self.assertFalse(tx.booking_ids)
 
     def test_rematch_amount_differs_goes_to_amount_mismatch(self):
-        tx = self.stuck_escrow_tx(amount=267124)
-        self.settle_escrow(self.escrow_alias(267123))
+        tx = self.stuck_escrow_tx(amount=278081)
+        self.settle_escrow(self.escrow_alias(278080))
         self.cron_store()._shopee_wallet_backlog()
         self.perform(self.rematch_jobs(tx))
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'amount_mismatch'))
@@ -359,7 +359,7 @@ class TestWalletCron(WalletSyncCase):
     def test_rematch_without_posted_escrow_stays_and_never_books_suspense(self):
         tx = self.stuck_escrow_tx()
         self.env['omni.shopee.escrow'].create({
-            'store_id': self.shopee_store.id, 'order_sn': self.escrow_alias(267123),
+            'store_id': self.shopee_store.id, 'order_sn': self.escrow_alias(278080),
             'state': 'skipped', 'skip_reason': 'cancelled_empty'})
         self.cron_store()._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))
@@ -370,7 +370,7 @@ class TestWalletCron(WalletSyncCase):
     def test_rematch_ignores_other_review_kinds(self):
         tx = self.stuck_escrow_tx()
         tx._to_review('escrow_review', 'checked by hand')
-        self.settle_escrow(self.escrow_alias(267123))
+        self.settle_escrow(self.escrow_alias(278080))
         self.cron_store()._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))
         tx.with_user(self.cron_operator)._shopee_wallet_rematch()
@@ -432,7 +432,7 @@ class TestWalletCron(WalletSyncCase):
     def test_balance_check_actions_open_the_right_records(self):
         self.init_opening(0)
         tx = self.make_tx(T_FSF, -1, balance=-1)
-        _order, escrow = self.settle_escrow(self.escrow_alias(267123))      # a Phase 7 payment with no wallet line
+        _order, escrow = self.settle_escrow(self.escrow_alias(278080))      # a Phase 7 payment with no wallet line
         self.wallet_state.sudo().last_create_time = escrow.release_time.replace(year=2027)   # synced past it
         check = self.env['omni.shopee.wallet.balance.check']._recompute(
             self.shopee_store, tx.local_date, tx.local_date)

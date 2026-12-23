@@ -53,8 +53,8 @@ class TestZWalletActions(WalletSyncCase):
             tx.with_user(self.accountant).action_book_suspense()
 
     def test_retry_runs_the_handler_again(self):
-        sn = self.escrow_alias(267123)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        sn = self.escrow_alias(278080)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         tx._to_review('no_escrow', 'test')
         self.settle_escrow(sn)
         with self.assertRaises(AccessError):
@@ -63,13 +63,13 @@ class TestZWalletActions(WalletSyncCase):
         self.assertEqual(tx.state, 'matched')
 
     def test_bulk_retry_handles_business_errors_per_record(self):
-        sn_first = self.escrow_alias(267123)
-        sn_second = self.escrow_alias(84333)
-        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn_first)
+        sn_first = self.escrow_alias(278080)
+        sn_second = self.escrow_alias(90530)
+        first = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn_first)
         first._to_review('no_escrow', 'test')
         failing = self.make_tx(T_ESCROW_ADD, 1, order_sn='990101BULKFAIL')
         failing._to_review('config', 'test')
-        second = self.make_tx(T_ESCROW_ADD, 84333, order_sn=sn_second)
+        second = self.make_tx(T_ESCROW_ADD, 90530, order_sn=sn_second)
         second._to_review('no_escrow', 'test')
         self.settle_escrow(sn_first)
         self.settle_escrow(sn_second)
@@ -90,7 +90,7 @@ class TestZWalletActions(WalletSyncCase):
         self.assertIn(failing.transaction_id, result['params']['message'])
 
     def test_suspense_refused_when_escrow_paid(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         self.settle_escrow(sn)
         tx = self.make_tx(T_ESCROW_ADD, 1, order_sn=sn)
         tx._to_review('no_escrow', 'test')
@@ -107,7 +107,7 @@ class TestZWalletActions(WalletSyncCase):
         self.env['account.move'].browse(reversal.refund_moves()['res_id']).action_post()
 
     def test_two_open_credit_notes_review(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         escrow, refund = self.late_refund(sn)
         self._second_open_refund(escrow)
         tx = self.make_tx(T_RR, -refund.amount_residual, order_sn=sn)
@@ -117,7 +117,7 @@ class TestZWalletActions(WalletSyncCase):
             tx.with_user(self.manager).action_close_credit_note_with_difference()
 
     def _close_with_difference(self, delta):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         escrow, refund = self.late_refund(sn)
         residual = refund.amount_residual
         tx = self.make_tx(T_RR, -(residual + delta), order_sn=sn)
@@ -140,7 +140,7 @@ class TestZWalletActions(WalletSyncCase):
         self._close_with_difference(-1000)
 
     def test_positive_rr_goes_to_review(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _escrow, refund = self.late_refund(sn)
         tx = self.make_tx(T_RR, refund.amount_residual, order_sn=sn)
         tx._process_one()
@@ -508,7 +508,7 @@ class TestZWalletActions(WalletSyncCase):
                          (self.accountant, 'posted'))
 
     def test_close_credit_note_with_difference_runs_as_the_manager_not_superuser(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _escrow, refund = self.late_refund(sn)
         tx = self.make_tx(T_RR, -(refund.amount_residual + 1000), order_sn=sn)
         tx._process_one()
@@ -558,7 +558,7 @@ class TestZWalletActions(WalletSyncCase):
         self.assertEqual(records.mapped('skip_reason'), ['manual', 'manual'])
 
     def test_reconcile_and_partial_removal_run_as_the_real_manager(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _escrow, refund = self.late_refund(sn)
         tx = self.make_tx(T_RR, -refund.amount_residual, order_sn=sn)
         tx._process_one()

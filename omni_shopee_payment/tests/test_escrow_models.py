@@ -47,7 +47,7 @@ class TestEscrowModels(ShopeePaymentCase):
         by_type = {line.fee_type: line.account_id for line in escrow.line_ids}
         self.assertEqual(by_type['ams'], ams)
         self.assertEqual(by_type['commission'], self.clearing)
-        self.assertEqual(escrow.fee_total, 105793 + 30974 + 30517 + 24170)
+        self.assertEqual(escrow.fee_total, 107450 + 31600 + 31282 + 25050)
         self.assertEqual(escrow.raw_data['order_sn'], 'SYN-ORDER-13')
         escrow.activity_schedule('mail.mail_activity_data_todo', summary='x')  # mail.activity.mixin present
         self.assertTrue(escrow.activity_ids)

@@ -29,7 +29,7 @@ class TestEscrowNormalizer(BaseCase):
 
     def test_transaction_fee_counted_once(self):
         _amounts, lines = normalize_escrow(ESCROW_FIXTURES['SYN-ORDER-16'])
-        self.assertEqual([line['amount'] for line in lines if line['fee_type'] == 'transaction'], [23940.0])
+        self.assertEqual([line['amount'] for line in lines if line['fee_type'] == 'transaction'], [24720.0])
         self.assertFalse([line for line in lines if 'credit_card' in line['label']])
 
     def test_full_return_has_only_return_shipping(self):

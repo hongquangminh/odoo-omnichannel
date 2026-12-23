@@ -136,7 +136,7 @@ class TestPaymentSettings(ShopeePaymentCase):
         escrow.return_order_sn_list = " A, ,B "
         self.assertEqual(escrow._return_sns(), ["A", "B"])
         escrow.post_release_adjustment = -10
-        self.assertEqual(escrow._settlement_amount(), 267133)
+        self.assertEqual(escrow._settlement_amount(), 278090)
         self.assertTrue(escrow._lock_row())
         escrow._wait_or_timeout("waiting")
         self.assertEqual(escrow.state, "ready")
