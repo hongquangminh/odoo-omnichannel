@@ -49,7 +49,7 @@ class OmniStorePaymentCron(models.Model):
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
-            store._shopee_escrow_sync_state().last_cron_at = fields.Datetime.now()
+            store._omni_stamp_sync_state_cron(store._shopee_escrow_sync_state())
             if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None

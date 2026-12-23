@@ -11,6 +11,7 @@ from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
+from odoo.tools import SQL
 
 from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
 
@@ -396,6 +397,19 @@ class OmniStore(models.Model):
         return self.sorted(key=lambda store: (
             store.id in last_by_store, last_by_store.get(store.id) or fields.Datetime.to_datetime('1970-01-01'),
             store.id))
+
+    def _omni_stamp_sync_state_cron(self, state):
+        """Stamp ``last_cron_at`` only when the sync-state row is free; skip if another transaction holds its lock."""
+        try:
+            with self.env.cr.savepoint(flush=False):
+                self.env.cr.execute(
+                    SQL("SELECT id FROM %s WHERE id = %s FOR UPDATE NOWAIT", SQL.identifier(state._table), state.id)
+                )
+                state.last_cron_at = fields.Datetime.now()
+                state.flush_recordset(["last_cron_at"])
+        except psycopg2.errors.LockNotAvailable:
+            return False
+        return True
 
     @api.private
     def _omni_adapter_settings(self) -> dict:

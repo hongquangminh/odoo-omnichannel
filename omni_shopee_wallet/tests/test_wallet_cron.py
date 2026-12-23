@@ -285,6 +285,22 @@ class TestWalletCron(WalletSyncCase):
             self.cron_env()._cron_shopee_wallet()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
 
+    def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
+        """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""
+        state = self.shopee_store._shopee_wallet_state().sudo()
+        state.last_cron_at = False
+        cr = self.env.cr
+        real_execute = cr.execute
+
+        def locked(query, params=None, *args, **kwargs):  # pylint: disable=keyword-arg-before-vararg
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_wallet_sync_state' in str(query):
+                raise psycopg2.errors.LockNotAvailable('row is locked')
+            return real_execute(query, params, *args, **kwargs)
+
+        with patch.object(cr, 'execute', side_effect=locked):
+            self.assertFalse(self.shopee_store._omni_stamp_sync_state_cron(state))
+        self.assertFalse(state.last_cron_at)
+
     # -- backlog: one job per transaction, only once the ledger is open ------------------------------
     def test_backlog_enqueues_one_job_per_new_transaction(self):
         txs = self.make_tx(T_FSF, -1) | self.make_tx(T_FSF, -2)

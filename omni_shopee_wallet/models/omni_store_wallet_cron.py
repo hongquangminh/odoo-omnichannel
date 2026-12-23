@@ -45,7 +45,7 @@ class OmniStoreWalletCron(models.Model):
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
             # sudo: wallet sync state is internal cursor state; company checked in _shopee_wallet_state().
-            store._shopee_wallet_state().sudo().last_cron_at = fields.Datetime.now()
+            store._omni_stamp_sync_state_cron(store._shopee_wallet_state().sudo())
             if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None
