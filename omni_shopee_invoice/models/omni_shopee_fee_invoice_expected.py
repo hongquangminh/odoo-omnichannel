@@ -252,7 +252,6 @@ class ShopeeFeeInvoiceExpected(models.Model):
         """Why Odoo's number differs from the list. Information only: nothing here changes an amount."""
         self.ensure_one()
         integration = self.store_id
-        company = self.company_id
         settings = integration._shopee_payment_settings()
         clearing = settings['fee_clearing_account']
         vendor = settings['vendor_partner'].commercial_partner_id
@@ -324,26 +323,7 @@ class ShopeeFeeInvoiceExpected(models.Model):
             outside = in_period.filtered(lambda line: (line.escrow_id.order_sn, line.fee_type) not in listed)
             not_in_list = (len(outside), sum(outside.move_line_id.mapped('balance')))
         # (e) balance of the clearing account of the Shopee partner, by group
-        items = self.env['account.move.line'].search([
-            ('account_id', '=', clearing.id), ('company_id', '=', company.id), ('parent_state', '=', 'posted'),
-            ('partner_id.commercial_partner_id', '=', vendor.id), ('reconciled', '=', False)])
-        links = {line.move_line_id.id: line for line in escrow_model.search([('move_line_id', 'in', items.ids)])}
-        candidate_items = set(candidates.move_line_id.ids)
-        table = defaultdict(lambda: [0, 0.0])
-        for item in items:
-            link = links.get(item.id)
-            if item.id in candidate_items:
-                key = 'candidates'
-            elif item.matched_debit_ids or item.matched_credit_ids:
-                key = 'partial'
-            elif not link:
-                key = 'unlinked_items'
-            elif link.fee_type in types:
-                key = 'not_in_list'
-            else:
-                key = 'other_fee'           # shipping, return shipping, a fee type of another invoice
-            table[key][0] += 1
-            table[key][1] += item.amount_residual
+        table = self._clearing_balance_table(clearing, vendor, types, candidates.move_line_id.ids)
         return {
             'status_table': status_table,
             'missing_reasons': {key: tuple(value) for key, value in reasons.items()},
@@ -353,8 +333,40 @@ class ShopeeFeeInvoiceExpected(models.Model):
             'refund_without_fee': refund_without_fee,
             'own_account_types': self._own_account_types(),
             'not_in_list': not_in_list,
-            'balance_table': {key: (count, amount) for key, (count, amount) in table.items()},
+            'balance_table': table,
         }
+
+    def _clearing_balance_table(self, clearing, vendor, types, candidate_item_ids):
+        """Balance of the vendor's clearing account by group, in one ``GROUP BY``: ``{group: (count, residual)}``.
+        Each unreconciled journal item lands in the first group that fits: candidates, partly reconciled, no escrow
+        fee line, a fee type of this invoice (``types``), other (shipping, another invoice's fee type)."""
+        self.ensure_one()
+        self.env.flush_all()
+        self.env.cr.execute("""
+            SELECT bucket, COUNT(*), COALESCE(SUM(amount_residual), 0.0)
+              FROM (
+                SELECT aml.amount_residual,
+                       CASE
+                           WHEN aml.id = ANY(%s::int[]) THEN 'candidates'
+                           WHEN EXISTS (SELECT 1 FROM account_partial_reconcile apr
+                                         WHERE apr.debit_move_id = aml.id OR apr.credit_move_id = aml.id)
+                               THEN 'partial'
+                           WHEN sel.fee_type IS NULL THEN 'unlinked_items'
+                           WHEN sel.fee_type = ANY(%s::varchar[]) THEN 'not_in_list'
+                           ELSE 'other_fee'
+                       END AS bucket
+                  FROM account_move_line aml
+                  JOIN res_partner rp ON rp.id = aml.partner_id
+                  LEFT JOIN LATERAL (
+                       SELECT el.fee_type FROM omni_shopee_escrow_line el
+                        WHERE el.move_line_id = aml.id ORDER BY el.id DESC LIMIT 1
+                  ) sel ON TRUE
+                 WHERE aml.account_id = %s AND aml.company_id = %s AND aml.parent_state = 'posted'
+                   AND rp.commercial_partner_id = %s AND NOT COALESCE(aml.reconciled, FALSE)
+              ) AS items
+             GROUP BY bucket
+        """, [list(candidate_item_ids), list(types), clearing.id, self.company_id.id, vendor.id])
+        return {bucket: (int(count), float(amount)) for bucket, count, amount in self.env.cr.fetchall()}
 
     @api.depends('state', 'period_from', 'period_to', 'line_ids.fee_type', 'items_digest', 'expected_total',
                  'store_id', 'diagnostics_key')
