@@ -32,6 +32,9 @@ class OmniStorePaymentCron(models.Model):
             return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_escrow_sync_enabled', '=', True)])
+        # sudo: discovery cursor is internal state; read-only ordering for active stores the cron user already read.
+        states = self.env['omni.shopee.escrow.sync.state'].sudo().search([('store_id', 'in', stores.ids)])
+        stores = stores._omni_sort_stores_by_last_cron(states)
         for idx, store in enumerate(stores, 1):
             store = store.with_company(store.company_id)
             missing = store._shopee_payment_config_missing()
@@ -46,6 +49,7 @@ class OmniStorePaymentCron(models.Model):
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
+            store._omni_stamp_sync_state_cron(store._shopee_escrow_sync_state())
             if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
                 break
         return None

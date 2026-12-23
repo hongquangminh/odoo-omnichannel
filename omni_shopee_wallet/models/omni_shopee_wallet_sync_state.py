@@ -24,6 +24,7 @@ class OmniShopeeWalletSyncState(models.Model):
     # Stored so accountants, who cannot read stores, still see and search the label; the id tells twins apart.
     store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
     last_create_time = fields.Datetime(string='Synchronized Up To', readonly=True)
+    last_cron_at = fields.Datetime(string='Last Cron Run', readonly=True, copy=False)
     sync_incomplete = fields.Boolean(readonly=True)
     opening_balance = fields.Float(string='Opening Wallet Balance', readonly=True)
     opening_set = fields.Boolean(string='Opening Balance Set', readonly=True)
