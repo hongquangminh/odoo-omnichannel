@@ -536,12 +536,22 @@ class OmniStore(models.Model):
         )
 
     def _omni_failed_input_records(self):
-        """Check the computed import state only for visible records with a candidate job."""
+        """Narrow to failed import jobs first so pending backlogs are never loaded."""
         records = self.env["omni.input.record"]
         if not self.ids:
             return records
+        # sudo: queue.job is admin-only; narrow failed import candidates by job UUID before reading input records.
+        failed_jobs = self.env["queue.job"].sudo().search_read([
+            ("state", "=", "failed"),
+            ("model_name", "=", "omni.store"),
+            ("method_name", "=", "_omni_create_order_from_input"),
+            ("company_id", "in", self.mapped("company_id").ids),
+        ], ["uuid"])
+        uuids = [row["uuid"] for row in failed_jobs if row["uuid"]]
+        if not uuids:
+            return records
         return records.search([
-            ("store_id", "in", self.ids), ("order_id", "=", False), ("skipped", "=", False), ("job_uuid", "!=", False),
+            ("store_id", "in", self.ids), ("order_id", "=", False), ("skipped", "=", False), ("job_uuid", "in", uuids),
         ]).filtered(lambda rec: rec.state == "failed")
 
     @api.depends_context("uid", "company")
