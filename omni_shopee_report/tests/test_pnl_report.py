@@ -688,12 +688,17 @@ class TestPnlScope(PnlCase):
 
     def test_store_and_date_filters_push_down_without_cte_scan(self):
         self.Report._create_report_view()
-        self.env.cr.execute(
-            "EXPLAIN (COSTS OFF) SELECT * FROM omni_shopee_pnl_report "
-            "WHERE store_id = %s AND date_order >= %s",
-            (self.shopee_store.id, '2026-01-01 00:00:00'),
-        )
-        plan = '\n'.join(line for (line,) in self.env.cr.fetchall())
+        with self.env.cr.savepoint():
+            self.env.cr.execute("SET LOCAL enable_seqscan = off")
+            self.env.cr.execute(
+                "EXPLAIN (COSTS OFF) SELECT * FROM omni_shopee_pnl_report "
+                "WHERE store_id = %s AND date_order >= %s",
+                (self.shopee_store.id, '2026-01-01 00:00:00'),
+            )
+            plan = '\n'.join(line for (line,) in self.env.cr.fetchall())
         self.assertNotIn('CTE Scan', plan)
+        self.assertNotIn('SubPlan', plan)
         self.assertIn(f'omni_store_id = {self.shopee_store.id}', plan)
         self.assertIn("date_order >= '2026-01-01 00:00:00'", plan)
+        self.assertIn('Index Cond: (order_id = so.id)', plan)
+        self.assertIn('Index Cond: (sale_line_id = sol', plan)

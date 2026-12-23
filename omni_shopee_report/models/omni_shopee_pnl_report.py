@@ -196,39 +196,55 @@ SELECT r.*,
                   ) fee_lines
               ) f ON TRUE
               LEFT JOIN LATERAL (
-                SELECT SUM(CASE WHEN t.transaction_type = %(fsf)s THEN -(%(wallet_amount)s) ELSE 0 END) AS wallet_fsf,
-                       SUM(CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE %(wallet_amount)s END)
-                            AS wallet_compensation
-                  FROM omni_shopee_wallet_transaction t
-                  JOIN res_company co ON co.id = t.company_id
-                  %(wallet_exchange)s
-                 WHERE t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
-                   AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
-                   AND (
-                       t.order_id = o.order_id
-                       OR t.order_id IN (
-                           SELECT ro.id FROM sale_order ro
-                            WHERE ro.omni_return_origin_id = o.order_id AND ro.omni_is_return
-                       )
-                   )
+                SELECT SUM(wallet_fsf) AS wallet_fsf,
+                       SUM(wallet_compensation) AS wallet_compensation
+                  FROM (
+                    SELECT CASE WHEN t.transaction_type = %(fsf)s THEN -(%(wallet_amount)s) ELSE 0 END AS wallet_fsf,
+                           CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE %(wallet_amount)s END
+                                AS wallet_compensation
+                      FROM omni_shopee_wallet_transaction t
+                      JOIN res_company co ON co.id = t.company_id
+                      %(wallet_exchange)s
+                     WHERE t.order_id = o.order_id
+                       AND t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
+                       AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
+                    UNION ALL
+                    SELECT CASE WHEN t.transaction_type = %(fsf)s THEN -(%(wallet_amount)s) ELSE 0 END AS wallet_fsf,
+                           CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE %(wallet_amount)s END
+                                AS wallet_compensation
+                      FROM sale_order ro
+                      JOIN omni_shopee_wallet_transaction t ON t.order_id = ro.id
+                      JOIN res_company co ON co.id = t.company_id
+                      %(wallet_exchange)s
+                     WHERE ro.omni_return_origin_id = o.order_id AND ro.omni_is_return
+                       AND t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
+                       AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
+                  ) w_rows
               ) w ON TRUE
               LEFT JOIN LATERAL (
-                SELECT -SUM(sm.value) AS net_cogs,
-                       COUNT(*) FILTER (WHERE sm.value <> 0) AS valued_moves,
-                       COUNT(*) FILTER (WHERE COALESCE(sm.value, 0) = 0 AND sm.is_out) AS zero_out_moves
-                  FROM stock_move sm
-                  JOIN sale_order_line sol ON sol.id = sm.sale_line_id
-                  JOIN stock_location sl ON sl.id = sm.location_id
-                 WHERE sm.state = 'done' AND (sm.is_in OR sm.is_out)
-                   AND sl.usage <> 'production'
-                   %(production_filter)s
-                   AND (
-                       sol.order_id = o.order_id
-                       OR sol.order_id IN (
-                           SELECT ro.id FROM sale_order ro
-                            WHERE ro.omni_return_origin_id = o.order_id AND ro.omni_is_return AND ro.state = 'sale'
-                       )
-                   )
+                SELECT -SUM(val) AS net_cogs,
+                       COUNT(*) FILTER (WHERE val <> 0) AS valued_moves,
+                       COUNT(*) FILTER (WHERE COALESCE(val, 0) = 0 AND is_out) AS zero_out_moves
+                  FROM (
+                    SELECT sm.value AS val, sm.is_out
+                      FROM sale_order_line sol
+                      JOIN stock_move sm ON sm.sale_line_id = sol.id
+                      JOIN stock_location sl ON sl.id = sm.location_id
+                     WHERE sol.order_id = o.order_id
+                       AND sm.state = 'done' AND (sm.is_in OR sm.is_out)
+                       AND sl.usage <> 'production'
+                       %(production_filter)s
+                    UNION ALL
+                    SELECT sm.value AS val, sm.is_out
+                      FROM sale_order ro
+                      JOIN sale_order_line sol ON sol.order_id = ro.id
+                      JOIN stock_move sm ON sm.sale_line_id = sol.id
+                      JOIN stock_location sl ON sl.id = sm.location_id
+                     WHERE ro.omni_return_origin_id = o.order_id AND ro.omni_is_return AND ro.state = 'sale'
+                       AND sm.state = 'done' AND (sm.is_in OR sm.is_out)
+                       AND sl.usage <> 'production'
+                       %(production_filter)s
+                  ) c_moves
               ) c ON TRUE
           ) b
       ) p
