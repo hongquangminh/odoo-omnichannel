@@ -373,3 +373,35 @@ class TestSalesDashboard(OmniCase):
             {"name": vn_state.name, "order_count": 1, "share_pct": 20.0},
             {"name": False, "order_count": 1, "share_pct": 20.0},
         ])
+
+    def test_foreign_currency_aggregates_in_sql_without_loading_orders(self):
+        """Foreign-currency metrics stay constant-query as order count grows."""
+        foreign = self.env.ref("base.EUR")
+        foreign.active = True
+        self.env["res.currency.rate"].create({
+            "currency_id": foreign.id, "company_id": self.company.id, "name": "2025-03-01", "rate": 2,
+        })
+        pricelist = self.env["product.pricelist"].create({
+            "name": "Scale EUR", "currency_id": foreign.id, "company_id": self.company.id,
+        })
+        self._order(20, "2025-03-05 12:00:00", pricelist_id=pricelist.id)
+        self._order(40, "2025-03-05 13:00:00", pricelist_id=pricelist.id)
+        self._march()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        small = self._march()
+        small_queries = self.env.cr.sql_log_count - before
+
+        for idx in range(12):
+            self._order(20 + idx * 2, "2025-03-05 14:00:00", pricelist_id=pricelist.id)
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        large = self._march()
+        large_queries = self.env.cr.sql_log_count - before
+
+        self.assertEqual(small["kpis"]["order_count"], 2)
+        self.assertEqual(small["kpis"]["total_revenue"], 30.0)
+        self.assertEqual(large["kpis"]["order_count"], 14)
+        self.assertLessEqual(large_queries, small_queries)
