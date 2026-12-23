@@ -348,18 +348,18 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(len(self._flag_activities(escrow)), 1)
 
     def test_escrow_waits_then_posts_after_note(self):
-        order = self.make_order('2609261SVU4UBW', self.invoice_amount('2609261SVU4UBW'))
+        order = self.make_order('SYN-ORDER-09', self.invoice_amount('SYN-ORDER-09'))
         self.invoice(order)
-        return_so = self.make_return(order, self.fixture_return_sn('2609261SVU4UBW'), status='PROCESSING',
+        return_so = self.make_return(order, self.fixture_return_sn('SYN-ORDER-09'), status='PROCESSING',
                                      confirm=False)
-        escrow = self.sync('2609261SVU4UBW')
+        escrow = self.sync('SYN-ORDER-09')
         self.assertEqual(escrow.state, 'ready')  # the return is not confirmed: no credit note yet
         return_so.action_confirm()
         self.shopee_store._shopee_after_return_sync(return_so)  # still PROCESSING: the escrow proves the refund
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
 
     def test_refund_drafted_before_settlement_posted_after_is_flagged(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         return_so = self.make_return(order, 'RDRAFT', status='PROCESSING')
@@ -371,7 +371,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertTrue(escrow.activity_ids.filtered(lambda a: 'Return after escrow' in a.summary))
 
     def test_manual_credit_note_on_origin_is_flagged(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         invoice = self.invoice(order)
         escrow = self.sync(order_sn)
@@ -407,7 +407,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertFalse(escrow.activity_ids.filtered(lambda a: 'Return after escrow' in (a.summary or '')))
 
     def test_refund_post_by_user_without_escrow_access(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         return_so = self.make_return(order, 'RINV', status='PROCESSING')
@@ -443,7 +443,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(len(self._refunds(return_so)), 1)
 
     def test_post_release_return_flagged(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         escrow = self.sync(order_sn)
@@ -455,7 +455,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'posted')
 
     # -- C10: locked, open-only, two-way post-release check ----------------------------------
-    def _late_refund_flagged(self, order_sn='26092879W52MN8', return_sn='RLATE'):
+    def _late_refund_flagged(self, order_sn='SYN-ORDER-16', return_sn='RLATE'):
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         escrow = self.sync(order_sn)
@@ -536,7 +536,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
         escrow._check_post_release_return()
         self.assertFalse(escrow.post_release_return)
         self.assertFalse(self._flag_activities(escrow))
-        self.sync('26092879W52MN8')  # a posted escrow re-synced runs the check again (sale_integration.py:100)
+        self.sync('SYN-ORDER-16')  # a posted escrow re-synced runs the check again (sale_integration.py:100)
         self.assertFalse(escrow.post_release_return)
         self.assertFalse(self._flag_activities(escrow))
 
@@ -573,7 +573,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
 
     # -- C10 follow-up: a credit note posted while its escrow was locked -----------------------
     def _manual_refund_while_escrow_locked(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         invoice = self.invoice(order)
         escrow = self.sync(order_sn)
@@ -632,8 +632,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(self.shopee_store._shopee_open_refund_origins(), origin)
 
     def test_queued_backlog_posting_retries_a_locked_escrow(self):
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8')
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16')
         self.invoice(order)
         self.assertEqual(escrow.state, 'ready')
 
@@ -650,8 +650,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'ready')
 
     def test_queued_backlog_posting_lets_concurrency_errors_through(self):
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8')
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16')
         self.invoice(order)
         self.assertEqual(escrow.state, 'ready')
 
@@ -663,8 +663,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
                         escrow._shopee_post_from_backlog()
 
     def test_backlog_stages_enqueue_and_post_nothing_in_the_cron(self):
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8')
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16')
         self.invoice(order)
         self.assertEqual(escrow.state, 'ready')
 

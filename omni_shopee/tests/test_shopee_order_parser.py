@@ -123,7 +123,7 @@ class TestShopeeOrderParser(BaseCase):
         self.assertEqual(data['amount_total'], 772720.0)
 
     def test_amount_total_adds_back_payment_promotion_once(self):
-        """Order 261001FPN7TNV8: a bank promotion lowers what the buyer pays, the seller still gets it in
+        """A bank promotion lowers what the buyer pays, the seller still gets it in
         the escrow. Shopee reports it in both payment_promotion and credit_card_promotion: counted once."""
         order = copy.deepcopy(self.sample_order)
         order['total_amount'] = 847060.0
@@ -133,7 +133,7 @@ class TestShopeeOrderParser(BaseCase):
         self.assertEqual(data['amount_total'], 1118500.0)
 
     def test_amount_total_adds_back_external_party_voucher(self):
-        """Order 2609263E979KM2: a third-party voucher is paid back to the seller like a Shopee voucher."""
+        """A third-party voucher is paid back to the seller like a Shopee voucher."""
         order = copy.deepcopy(self.sample_order)
         order['total_amount'] = 847060.0
         order['order_income'] = {'voucher_from_seller': 80000.0, 'voucher_from_external_party': 50000.0}
@@ -150,7 +150,7 @@ class TestShopeeOrderParser(BaseCase):
         self.assertEqual(data['amount_total'], 419000.0)
 
     def test_amount_total_with_every_adjustment_matches_lines(self):
-        """Order 26092797HYU2C9: the lines hold 3 732 000; the buyer paid 3 487 726 because of ShopeeVIP
+        """The lines hold 3 732 000; the buyer paid 3 487 726 because of ShopeeVIP
         (charge 19 000), a Shopee voucher (120 000), coins (45 274) and a card promotion (98 000)."""
         order = copy.deepcopy(self.sample_order)
         order['total_amount'] = 3487726.0

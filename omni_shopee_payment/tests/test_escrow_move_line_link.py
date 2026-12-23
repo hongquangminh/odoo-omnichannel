@@ -9,7 +9,7 @@ from odoo.tools import mute_logger
 
 from .common import ShopeePaymentCase
 
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 
 
 class TestEscrowMoveLineLink(ShopeePaymentCase):
@@ -36,7 +36,7 @@ class TestEscrowMoveLineLink(ShopeePaymentCase):
         self.assertEqual(len(set(escrow.line_ids.move_line_id.ids)), len(escrow.line_ids))
 
     def test_outbound_payment_links_too(self):
-        order_sn = '2609261SVU4UBW'
+        order_sn = 'SYN-ORDER-09'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         return_so = self.make_return(order, self.fixture_return_sn(order_sn))

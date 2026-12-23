@@ -43,12 +43,12 @@ class TestEscrowModels(ShopeePaymentCase):
         ams = self.env['account.account'].create({'name': 'AMS', 'code': 'SPAMS0', 'account_type': 'expense'})
         self.shopee_store.shopee_fee_account_ams_id = ams
         escrow = self._escrow(self.shopee_store)
-        escrow._apply_escrow_detail(self.fixture('26092759CBNDT5'))
+        escrow._apply_escrow_detail(self.fixture('SYN-ORDER-13'))
         by_type = {line.fee_type: line.account_id for line in escrow.line_ids}
         self.assertEqual(by_type['ams'], ams)
         self.assertEqual(by_type['commission'], self.clearing)
         self.assertEqual(escrow.fee_total, 105793 + 30974 + 30517 + 24170)
-        self.assertEqual(escrow.raw_data['order_sn'], '26092759CBNDT5')
+        self.assertEqual(escrow.raw_data['order_sn'], 'SYN-ORDER-13')
         escrow.activity_schedule('mail.mail_activity_data_todo', summary='x')  # mail.activity.mixin present
         self.assertTrue(escrow.activity_ids)
 
@@ -73,7 +73,7 @@ class TestEscrowModels(ShopeePaymentCase):
             'name': 'Shopee other company', 'channel': 'shopee', 'shopee_shop_id': 'other-payment',
             'company_id': other.id})
         escrow = self._escrow(integration2, 'OTHERCO')
-        escrow._apply_escrow_detail(self.fixture('26092879W52MN8'))
+        escrow._apply_escrow_detail(self.fixture('SYN-ORDER-16'))
         line = escrow.line_ids[0]
         user = new_test_user(self.env, login='sp_one_company', groups='account.group_account_user',
                              company_id=self.env.company.id, company_ids=[(6, 0, self.env.company.ids)])
