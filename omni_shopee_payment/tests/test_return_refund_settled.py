@@ -116,45 +116,45 @@ class TestReturnRefundSettled(ShopeePaymentCase):
 
     # -- case 1: refund before completion, goods back
     def test_case1_status_accepted_goods_back_settles_from_escrow(self):
-        origin = self.make_origin('SYN-CASE-1-ORDER', [(249000, 1), (299000, 1), (125000, 1)])
-        return_so = self.make_net_return(origin, 'SYN-CASE-1-RET', [(1, 1, 299000)])
+        origin = self.make_origin('SYN-CASE-1-ORDER', [(250000, 1), (305000, 1), (129000, 1)])
+        return_so = self.make_net_return(origin, 'SYN-CASE-1-RET', [(1, 1, 305000)])
         escrow = self.sync('SYN-CASE-1-ORDER', detail=self.detail(
             'SYN-CASE-1-ORDER', 'SYN-CASE-1-RET',
-            adjustments=[(BEFORE_RELEASE, 16500, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
+            adjustments=[(BEFORE_RELEASE, 14500, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
                                                  'phí vận chuyển trả hàng')],
-            original_cost_of_goods_sold=673000, cost_of_goods_sold=374000, seller_return_refund=-299000,
-            escrow_amount=223811, escrow_amount_after_adjustment=240311, commission_fee=77792, service_fee=22237,
-            seller_transaction_fee=33660, reverse_shipping_fee=16500))
-        self.assertEqual(self.refunds(return_so).amount_total, 299000)
-        self.assert_posted(escrow, 240311)
-        self.assertAlmostEqual(escrow.fee_total, 133689)
+            original_cost_of_goods_sold=684000, cost_of_goods_sold=379000, seller_return_refund=-305000,
+            escrow_amount=233388, escrow_amount_after_adjustment=247888, commission_fee=75600, service_fee=23101,
+            seller_transaction_fee=32411, reverse_shipping_fee=14500))
+        self.assertEqual(self.refunds(return_so).amount_total, 305000)
+        self.assert_posted(escrow, 247888)
+        self.assertAlmostEqual(escrow.fee_total, 131112)
         self.assertFalse(escrow.post_release_adjustment)
 
     def test_case1_with_vat_settles_the_same_and_closes_the_receivable(self):
-        prices = (249000, 299000, 125000)
+        prices = (250000, 305000, 129000)
         origin = self.make_origin('SYN-CASE-1V-ORDER', [(p, 1) for p in prices], tax=self.tax8)
-        return_so = self.make_net_return(origin, 'SYN-CASE-1V-RET', [(1, 1, 299000)], tax=self.tax8)
+        return_so = self.make_net_return(origin, 'SYN-CASE-1V-RET', [(1, 1, 305000)], tax=self.tax8)
         escrow = self.sync('SYN-CASE-1V-ORDER', detail=self.detail(
             'SYN-CASE-1V-ORDER', 'SYN-CASE-1V-RET',
-            adjustments=[(BEFORE_RELEASE, 16500, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
+            adjustments=[(BEFORE_RELEASE, 14500, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
                                                  'phí vận chuyển trả hàng')],
-            original_cost_of_goods_sold=673000, cost_of_goods_sold=374000, seller_return_refund=-299000,
-            escrow_amount=223811, escrow_amount_after_adjustment=240311, commission_fee=77792, service_fee=22237,
-            seller_transaction_fee=33660, reverse_shipping_fee=16500))
+            original_cost_of_goods_sold=684000, cost_of_goods_sold=379000, seller_return_refund=-305000,
+            escrow_amount=233388, escrow_amount_after_adjustment=247888, commission_fee=75600, service_fee=23101,
+            seller_transaction_fee=32411, reverse_shipping_fee=14500))
         currency = origin.currency_id
         invoice = origin.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice')
         refund = self.refunds(return_so)
-        self.assertEqual(invoice.amount_total, 673000)
+        self.assertEqual(invoice.amount_total, 684000)
         # per-line or global rounding (company setting) may differ by one unit per line
-        self.assertAlmostEqual(invoice.amount_tax, 673000 * 8 / 108, delta=len(prices) * currency.rounding)
-        self.assertEqual(refund.amount_total, 299000)
-        self.assertAlmostEqual(refund.amount_tax, currency.round(299000 * 8 / 108))
+        self.assertAlmostEqual(invoice.amount_tax, 684000 * 8 / 108, delta=len(prices) * currency.rounding)
+        self.assertEqual(refund.amount_total, 305000)
+        self.assertAlmostEqual(refund.amount_tax, currency.round(305000 * 8 / 108))
         for move in invoice | refund:
             tax_lines = move.line_ids.filtered(lambda ln: ln.tax_line_id == self.tax8)
             self.assertTrue(tax_lines, move.name)
             self.assertEqual(tax_lines.account_id, self.vat_account)
-        self.assert_posted(escrow, 240311)
-        self.assertAlmostEqual(escrow.fee_total, 133689)
+        self.assert_posted(escrow, 247888)
+        self.assertAlmostEqual(escrow.fee_total, 131112)
         receivable = (invoice | refund).line_ids.filtered(lambda ln: ln.account_id.account_type == 'asset_receivable')
         self.assertTrue(receivable)
         # line by line: a signed sum hides +100/-100 left open (shopee_escrow.py:396-415);
@@ -166,35 +166,35 @@ class TestReturnRefundSettled(ShopeePaymentCase):
 
     # -- case 2: refund only, no goods
     def test_case2_refund_only_without_goods_settles_outbound(self):
-        origin = self.make_origin('SYN-CASE-2-ORDER', [(579000, 1)])
-        return_so = self.make_net_return(origin, 'SYN-CASE-2-RET', [(0, 1, 579000)], solution='REFUND_ONLY',
+        origin = self.make_origin('SYN-CASE-2-ORDER', [(564000, 1)])
+        return_so = self.make_net_return(origin, 'SYN-CASE-2-RET', [(0, 1, 564000)], solution='REFUND_ONLY',
                                          logistics='LOGISTICS_NOT_STARTED')
         escrow = self.sync('SYN-CASE-2-ORDER', detail=self.detail(
-            'SYN-CASE-2-ORDER', 'SYN-CASE-2-RET', original_cost_of_goods_sold=579000,
-            seller_return_refund=-579000, escrow_amount=-34740, seller_transaction_fee=34740))
-        self.assertEqual(self.refunds(return_so).amount_total, 579000)
-        self.assert_posted(escrow, 34740, payment_type='outbound')
+            'SYN-CASE-2-ORDER', 'SYN-CASE-2-RET', original_cost_of_goods_sold=564000,
+            seller_return_refund=-564000, escrow_amount=-33843, seller_transaction_fee=33843))
+        self.assertEqual(self.refunds(return_so).amount_total, 564000)
+        self.assert_posted(escrow, 33843, payment_type='outbound')
 
     # -- case 3: refund after completion, synced after the claw-back
     def _case3(self):
-        origin = self.make_origin('SYN-CASE-3-ORDER', [(299000, 1)])
-        return_so = self.make_net_return(origin, 'SYN-CASE-3-RET', [(0, 1, 299000)], refund_type='RRAOC',
+        origin = self.make_origin('SYN-CASE-3-ORDER', [(313000, 1)])
+        return_so = self.make_net_return(origin, 'SYN-CASE-3-RET', [(0, 1, 313000)], refund_type='RRAOC',
                                          logistics='LOGISTICS_REQUEST_CANCELED')
         detail = self.detail(
-            'SYN-CASE-3-ORDER', 'SYN-CASE-3-RET', adjustments=[(AFTER_RELEASE, -199423, 'Trả hàng/ Hoàn tiền')],
-            original_cost_of_goods_sold=299000, cost_of_goods_sold=299000, escrow_amount=199423,
-            escrow_amount_after_adjustment=0, commission_fee=62192, service_fee=19445, seller_transaction_fee=17940)
+            'SYN-CASE-3-ORDER', 'SYN-CASE-3-RET', adjustments=[(AFTER_RELEASE, -213821, 'Trả hàng/ Hoàn tiền')],
+            original_cost_of_goods_sold=313000, cost_of_goods_sold=313000, escrow_amount=213821,
+            escrow_amount_after_adjustment=0, commission_fee=62750, service_fee=20250, seller_transaction_fee=16179)
         return origin, return_so, detail
 
     def test_case3_claw_back_after_release_settles_what_was_paid_then_flags_the_return(self):
         _origin, return_so, detail = self._case3()
         escrow = self.sync('SYN-CASE-3-ORDER', detail=detail)
-        self.assert_posted(escrow, 199423)
-        self.assertAlmostEqual(escrow.post_release_adjustment, -199423)
+        self.assert_posted(escrow, 213821)
+        self.assertAlmostEqual(escrow.post_release_adjustment, -213821)
         self.assertEqual(sorted(escrow.line_ids.mapped('fee_type')), ['commission', 'service', 'transaction'])
-        self.assertAlmostEqual(escrow.fee_total, 99577)
+        self.assertAlmostEqual(escrow.fee_total, 99179)
         refund = self.refunds(return_so)
-        self.assertEqual(refund.amount_total, 299000)  # created once the escrow is posted
+        self.assertEqual(refund.amount_total, 313000)  # created once the escrow is posted
         self.assertTrue(escrow.post_release_return)
 
     def test_case3_refund_waits_for_the_settlement(self):
@@ -285,35 +285,35 @@ class TestReturnRefundSettled(ShopeePaymentCase):
 
     # -- case 4: 2 of 3 units back with a shop voucher
     def test_case4_partial_return_with_shop_voucher(self):
-        origin = self.make_origin('SYN-CASE-4-ORDER', [(219000, 3), (-30000, None)])
-        return_so = self.make_net_return(origin, 'SYN-CASE-4-RET', [(0, 2, 209000)])
+        origin = self.make_origin('SYN-CASE-4-ORDER', [(224000, 3), (-33000, None)])
+        return_so = self.make_net_return(origin, 'SYN-CASE-4-RET', [(0, 2, 213000)])
         escrow = self.sync('SYN-CASE-4-ORDER', detail=self.detail(
             'SYN-CASE-4-ORDER', 'SYN-CASE-4-RET',
-            adjustments=[(BEFORE_RELEASE, 28700, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
+            adjustments=[(BEFORE_RELEASE, 27100, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
                                                  'phí vận chuyển trả hàng')],
-            original_cost_of_goods_sold=657000, cost_of_goods_sold=219000, voucher_from_seller=10000,
-            seller_return_refund=-438000, escrow_amount=108181, escrow_amount_after_adjustment=136881,
-            commission_fee=43472, service_fee=12495, seller_transaction_fee=12540, order_ams_commission_fee=3612,
-            reverse_shipping_fee=28700))
-        self.assertEqual(self.refunds(return_so).amount_total, 418000)
-        self.assert_posted(escrow, 136881)
+            original_cost_of_goods_sold=672000, cost_of_goods_sold=224000, voucher_from_seller=11000,
+            seller_return_refund=-448000, escrow_amount=111151, escrow_amount_after_adjustment=138251,
+            commission_fee=45100, service_fee=13200, seller_transaction_fee=12800, order_ams_commission_fee=3649,
+            reverse_shipping_fee=27100))
+        self.assertEqual(self.refunds(return_so).amount_total, 426000)
+        self.assert_posted(escrow, 138251)
 
     # -- case 5: 2 of 3 lines back, item discounts and shop voucher
     def test_case5_item_discounts_and_voucher_share(self):
         origin = self.make_origin('SYN-CASE-5-ORDER', [
-            (299000, 1), (-5436, None), (219000, 1), (-3982, None), (219000, 1), (-3982, None), (-30000, None)])
+            (307000, 1), (-5700, None), (226000, 1), (-4200, None), (226000, 1), (-4200, None), (-31000, None)])
         # The first and third products return at their computed net prices.
-        return_so = self.make_net_return(origin, 'SYN-CASE-5-RET', [(0, 1, 281393), (4, 1, 206104)])
+        return_so = self.make_net_return(origin, 'SYN-CASE-5-RET', [(0, 1, 288761), (4, 1, 212570)])
         escrow = self.sync('SYN-CASE-5-ORDER', detail=self.detail(
             'SYN-CASE-5-ORDER', 'SYN-CASE-5-RET',
-            adjustments=[(BEFORE_RELEASE, 28700, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
+            adjustments=[(BEFORE_RELEASE, 27100, 'Điều chỉnh do phát sinh Trả hàng/ Hoàn tiền - Shopee hoàn lại '
                                                  'phí vận chuyển trả hàng')],
-            original_cost_of_goods_sold=723600, cost_of_goods_sold=215018, voucher_from_seller=8914, coins=7100,
-            seller_return_refund=-508582, escrow_amount=109941, escrow_amount_after_adjustment=138641,
-            commission_fee=42870, service_fee=12227, seller_transaction_fee=12366, reverse_shipping_fee=28700))
-        self.assertEqual(self.refunds(return_so).amount_total, 487497)
+            original_cost_of_goods_sold=744900, cost_of_goods_sold=221800, voucher_from_seller=9230, coins=7200,
+            seller_return_refund=-523100, escrow_amount=117110, escrow_amount_after_adjustment=144210,
+            commission_fee=43050, service_fee=12480, seller_transaction_fee=12830, reverse_shipping_fee=27100))
+        self.assertEqual(self.refunds(return_so).amount_total, 501331)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
-        self.assertAlmostEqual(escrow.payment_id.amount, 138641)
+        self.assertAlmostEqual(escrow.payment_id.amount, 144210)
         self.assertAlmostEqual(escrow.difference, -1)  # voucher split 1 dong off Shopee's, within the tolerance
 
     # -- the signals, one by one ------------------------------------------------------------------------

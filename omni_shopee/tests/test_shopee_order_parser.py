@@ -117,53 +117,53 @@ class TestShopeeOrderParser(BaseCase):
         """The lines keep Shopee vouchers and coins as revenue; the total the order-total correction
         compares them with must too, or it books the subsidy back as a negative difference line."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 656557.0
-        order['order_income'] = {'voucher_from_seller': 0.0, 'voucher_from_shopee': 115863.0, 'coins': 300.0}
+        order['total_amount'] = 671200.0
+        order['order_income'] = {'voucher_from_seller': 0.0, 'voucher_from_shopee': 122350.0, 'coins': 450.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 772720.0)
+        self.assertEqual(data['amount_total'], 794000.0)
 
     def test_amount_total_adds_back_payment_promotion_once(self):
         """A bank promotion lowers what the buyer pays, the seller still gets it in
         the escrow. Shopee reports it in both payment_promotion and credit_card_promotion: counted once."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 847060.0
-        order['order_income'] = {'voucher_from_seller': 80000.0, 'voucher_from_shopee': 268440.0,
-                                 'payment_promotion': 3000.0, 'credit_card_promotion': 3000.0}
+        order['total_amount'] = 862350.0
+        order['order_income'] = {'voucher_from_seller': 86000.0, 'voucher_from_shopee': 273450.0,
+                                 'payment_promotion': 3200.0, 'credit_card_promotion': 3200.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 1118500.0)
+        self.assertEqual(data['amount_total'], 1139000.0)
 
     def test_amount_total_adds_back_external_party_voucher(self):
         """A third-party voucher is paid back to the seller like a Shopee voucher."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 847060.0
-        order['order_income'] = {'voucher_from_seller': 80000.0, 'voucher_from_external_party': 50000.0}
+        order['total_amount'] = 862350.0
+        order['order_income'] = {'voucher_from_seller': 86000.0, 'voucher_from_external_party': 53700.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 897060.0)
+        self.assertEqual(data['amount_total'], 916050.0)
 
     def test_amount_total_takes_off_shopeevip_fee(self):
         """ShopeeVIP is a fee the buyer pays with the order to Shopee, not to the seller."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 351350.0
-        order['order_income'] = {'voucher_from_shopee': 146650.0}
-        order['buyer_payment_info'] = {'shopeevip_subtotal': 79000.0}
+        order['total_amount'] = 361400.0
+        order['order_income'] = {'voucher_from_shopee': 153600.0}
+        order['buyer_payment_info'] = {'shopeevip_subtotal': 82000.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 419000.0)
+        self.assertEqual(data['amount_total'], 433000.0)
 
     def test_amount_total_with_every_adjustment_matches_lines(self):
-        """The lines hold 3 732 000; the buyer paid 3 487 726 because of ShopeeVIP
-        (charge 19 000), a Shopee voucher (120 000), coins (45 274) and a card promotion (98 000)."""
+        """The lines hold 3 833 000; the buyer paid 3 577 600 because of ShopeeVIP
+        (charge 21 000), a Shopee voucher (127 500), coins (46 900) and a card promotion (102 000)."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 3487726.0
+        order['total_amount'] = 3577600.0
         order['order_income'] = {
             'voucher_from_seller': 0.0,
-            'voucher_from_shopee': 120000.0,
-            'coins': 45274.0,
-            'credit_card_promotion': 98000.0,
+            'voucher_from_shopee': 127500.0,
+            'coins': 46900.0,
+            'credit_card_promotion': 102000.0,
             'buyer_paid_shipping_fee': 0.0,
         }
-        order['buyer_payment_info'] = {'shopeevip_subtotal': 19000.0}
+        order['buyer_payment_info'] = {'shopeevip_subtotal': 21000.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 3732000.0)
+        self.assertEqual(data['amount_total'], 3833000.0)
 
     def test_amount_total_uses_credit_card_promotion_alone(self):
         order = copy.deepcopy(self.sample_order)
@@ -175,13 +175,13 @@ class TestShopeeOrderParser(BaseCase):
     def test_amount_total_takes_off_product_insurance(self):
         """Buyer pays an insurance premium with the order to a third party; the seller never gets it."""
         order = copy.deepcopy(self.sample_order)
-        order['total_amount'] = 425109.0
-        order['item_list'] = [dict(order['item_list'][1], model_original_price=489000.0,
-                                   model_discounted_price=488500.0)]
-        order['order_income'] = {'voucher_from_shopee': 68390.0, 'buyer_paid_shipping_fee': 0.0}
-        order['buyer_payment_info'] = {'insurance_premium': 4999.0}
+        order['total_amount'] = 438200.0
+        order['item_list'] = [dict(order['item_list'][1], model_original_price=506000.0,
+                                   model_discounted_price=505500.0)]
+        order['order_income'] = {'voucher_from_shopee': 72400.0, 'buyer_paid_shipping_fee': 0.0}
+        order['buyer_payment_info'] = {'insurance_premium': 5100.0}
         data = ShopeeOrderParser(order, self.settings).parse()
-        self.assertEqual(data['amount_total'], 488500.0)
+        self.assertEqual(data['amount_total'], 505500.0)
 
     def test_returned_order_reads_amounts_from_buyer_payment_info(self):
         """On a return Shopee wipes order_income; buyer_payment_info still holds the voucher and coins."""
