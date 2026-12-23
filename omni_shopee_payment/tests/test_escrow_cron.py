@@ -339,13 +339,17 @@ class TestEscrowCron(ShopeePaymentCase):
 class TestEscrowCronFairness(ShopeePaymentCase):
     """GitHub #221: active shops rotate fairly when the cron time budget stops a run early."""
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cron_operator = new_test_user(
+            cls.env, login='sp_cron_fairness_221',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+        cls.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
+
     def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
         """GitHub #221: a second shop must not starve when the cron stops after the first shop."""
-        operator = new_test_user(
-            self.env, login='sp_cron_fairness_221',
-            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
-            company_id=self.company.id, company_ids=[(6, 0, self.company.ids)])
-        self.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
         second = self.shopee_store.copy({
             'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-221',
             'shopee_escrow_sync_enabled': True,
@@ -362,9 +366,59 @@ class TestEscrowCronFairness(ShopeePaymentCase):
                 patch.object(store_type, '_shopee_return_credit_note_backlog', autospec=True), \
                 patch.object(store_type, '_shopee_post_release_recheck', autospec=True), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
-            self.env['omni.store'].with_user(operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_keeps_escrow_work_when_stamp_cannot_serialize(self):
+        """A failed fairness stamp still allows discovery to advance its watermark."""
+        store = self.shopee_store
+        state = store._shopee_escrow_sync_state()
+        watermark = datetime(2026, 10, 1)
+        real_execute = self.env.cr.execute
+
+        def execute(query, *args, **kwargs):
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_escrow_sync_state' in str(query):
+                return real_execute("DO $$ BEGIN RAISE EXCEPTION 'stamp conflict' USING ERRCODE = '40001'; END $$")
+            return real_execute(query, *args, **kwargs)
+
+        def discover(shop):
+            shop._shopee_escrow_sync_state().last_release_time = watermark
+
+        with patch.object(self.env.cr, 'execute', side_effect=execute), \
+                patch.object(type(store), '_shopee_escrow_discovery', autospec=True, side_effect=discover):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(state.last_release_time, watermark)
+        self.assertFalse(state.last_cron_at)
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_continues_after_concurrent_escrow_state_creation(self):
+        """Losing a first-time state creation race must leave the next shop runnable."""
+        first = self.shopee_store
+        second = first.copy({
+            'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-278',
+            'shopee_escrow_sync_enabled': True,
+        })
+        second_state = second._shopee_escrow_sync_state()
+        second_state.last_cron_at = datetime(2026, 10, 1)
+        watermark = datetime(2026, 10, 2)
+        state_model = type(second_state)
+        create = state_model.create
+
+        def create_state(model, vals):
+            if vals['store_id'] == first.id:
+                # A duplicate on INSERT follows the real state helper's transient error path.
+                model.env.cr.execute("DO $$ BEGIN RAISE EXCEPTION 'state exists' USING ERRCODE = '23505'; END $$")
+            return create(model, vals)
+
+        def discover(shop):
+            shop._shopee_escrow_sync_state().last_release_time = watermark
+
+        with patch.object(state_model, 'create', autospec=True, side_effect=create_state), \
+                patch.object(type(first), '_shopee_escrow_discovery', autospec=True, side_effect=discover):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(second_state.last_release_time, watermark)
 
 
 @tagged('post_install', '-at_install')

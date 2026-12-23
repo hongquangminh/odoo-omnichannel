@@ -4,7 +4,7 @@
 """The hourly wallet cron: who runs it, what it queues, and which errors stop the run (Task 8)."""
 import time
 from contextlib import ExitStack
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import psycopg2.errors
 import requests
@@ -280,10 +280,13 @@ class TestWalletCron(WalletSyncCase):
                 patch.object(store_type, '_shopee_wallet_backlog', autospec=True), \
                 patch.object(store_type, '_shopee_wallet_withdrawal_watch', autospec=True), \
                 patch.object(store_type, '_shopee_wallet_recompute', autospec=True), \
-                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
             self.cron_env()._cron_shopee_wallet()
             self.cron_env()._cron_shopee_wallet()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
+        self.assertEqual(progress.call_args_list, [
+            call(0, remaining=0), call(1, remaining=0), call(0, remaining=1),
+        ] * 2)
 
     def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
         """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""
@@ -299,6 +302,27 @@ class TestWalletCron(WalletSyncCase):
 
         with patch.object(cr, 'execute', side_effect=locked):
             self.assertFalse(self.shopee_store._omni_stamp_sync_state_cron(state))
+        self.assertFalse(state.last_cron_at)
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_keeps_wallet_work_when_stamp_cannot_serialize(self):
+        store = self.shopee_store
+        state = store._shopee_wallet_state().sudo()
+        cursor = '2026-10-01 00:00:00'
+        real_execute = self.env.cr.execute
+
+        def execute(query, *args, **kwargs):
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_wallet_sync_state' in str(query):
+                return real_execute("DO $$ BEGIN RAISE EXCEPTION 'stamp conflict' USING ERRCODE = '40001'; END $$")
+            return real_execute(query, *args, **kwargs)
+
+        def sync(shop):
+            shop._shopee_wallet_state().sudo().last_create_time = cursor
+
+        with patch.object(self.env.cr, 'execute', side_effect=execute), \
+                patch.object(type(store), '_shopee_wallet_sync', autospec=True, side_effect=sync):
+            self.cron_env()._cron_shopee_wallet()
+        self.assertEqual(str(state.last_create_time), cursor)
         self.assertFalse(state.last_cron_at)
 
     # -- backlog: one job per transaction, only once the ledger is open ------------------------------
