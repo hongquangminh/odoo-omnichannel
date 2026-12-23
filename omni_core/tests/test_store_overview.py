@@ -117,3 +117,34 @@ class TestStoreOverview(OmniCase):
         self.assertEqual(export_btn[0].get("invisible"), "state != 'active' or not inventory_export_enabled")
         user_arch = etree.fromstring(self.env["omni.store"].with_user(self.user_a).get_view(view_type="form")["arch"])
         self.assertFalse(user_arch.xpath("//button[@name='action_omni_export_inventory']"))
+
+    def test_09_failed_input_records_skips_pending_backlog(self):
+        """Counting failed imports queries failed jobs first and ignores pending backlogs."""
+        pending = [
+            self.store._omni_create_input_record({"id": f"PEND-{i}", "order_sn": f"PEND-{i}", "data": {}})
+            for i in range(5)
+        ]
+        self.env.flush_all()
+        before = self.env.cr.sql_log_count
+        self.assertFalse(self.store._omni_failed_input_records())
+        zero_failed_queries = self.env.cr.sql_log_count - before
+        self.assertLessEqual(zero_failed_queries, 2)
+
+        failed_rec = pending[0]
+        job = self.env["queue.job"].sudo().search([("uuid", "=", failed_rec.job_uuid)])
+        job.write({"state": "failed", "exc_message": "boom"})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        self.assertEqual(self.store._omni_failed_input_records(), failed_rec)
+        small_queries = self.env.cr.sql_log_count - before
+
+        for i in range(5, 25):
+            self.store._omni_create_input_record({"id": f"PEND-{i}", "order_sn": f"PEND-{i}", "data": {}})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.env.cr.sql_log_count
+        found = self.store._omni_failed_input_records()
+        large_queries = self.env.cr.sql_log_count - before
+        self.assertEqual(found, failed_rec)
+        self.assertEqual(small_queries, large_queries)

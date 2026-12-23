@@ -116,7 +116,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
 
     # -- case 1: refund before completion, goods back
     def test_case1_status_accepted_goods_back_settles_from_escrow(self):
-        origin = self.make_origin('SYN-CASE-1-ORDER', [(250000, 1), (305000, 1), (129000, 1)])
+        origin = self.make_origin('SYN-CASE-1-ORDER', [(251000, 1), (305000, 1), (128000, 1)])
         return_so = self.make_net_return(origin, 'SYN-CASE-1-RET', [(1, 1, 305000)])
         escrow = self.sync('SYN-CASE-1-ORDER', detail=self.detail(
             'SYN-CASE-1-ORDER', 'SYN-CASE-1-RET',
@@ -131,7 +131,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(escrow.post_release_adjustment)
 
     def test_case1_with_vat_settles_the_same_and_closes_the_receivable(self):
-        prices = (250000, 305000, 129000)
+        prices = (251000, 305000, 128000)
         origin = self.make_origin('SYN-CASE-1V-ORDER', [(p, 1) for p in prices], tax=self.tax8)
         return_so = self.make_net_return(origin, 'SYN-CASE-1V-RET', [(1, 1, 305000)], tax=self.tax8)
         escrow = self.sync('SYN-CASE-1V-ORDER', detail=self.detail(
