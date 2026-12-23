@@ -4,7 +4,7 @@
 """Exercise wallet and escrow concurrency with independent PostgreSQL transactions."""
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from threading import Barrier, Event
 from unittest.mock import Mock, patch
@@ -17,6 +17,7 @@ from odoo.modules.registry import Registry
 from odoo.tests.common import get_db_name
 from odoo.tools import mute_logger
 
+from odoo.addons.base.models import ir_cron
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
@@ -79,31 +80,57 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
             other.cr.execute("UPDATE res_partner SET comment = 'other' WHERE id = %s", [ids['probe']])
             other.cr.commit()
 
-    @mute_logger('odoo.sql_db')
+    @mute_logger('odoo.sql_db', 'odoo.addons.base.models.ir_cron')
     def test_cron_rotates_past_shop_with_recurring_sql_error(self):
-        """A failed run leaves its stamp committed, so the next run reaches both healthy shops."""
-        attempted, progress_ids = [], []
+        """After one failure, exercise both a last and a middle failure through the real scheduler."""
+        for failure_in_middle in (False, True):
+            with self.subTest(failure_in_middle=failure_in_middle):
+                self._check_cron_failure_schedule(failure_in_middle)
+
+    def _check_cron_failure_schedule(self, failure_in_middle):
+        attempted = []
         with self.committed('T278') as ids, self.cursor_env() as build_env:
             _wallet, operator, stores = self.build_fixture(build_env, 'T278', 78, ids, stores=3)
+            failing = stores[0]
+            early = stores[1]
+            late = stores[2]
+            now = build_env.cr.now()
+            early._shopee_wallet_state().last_cron_at = now - timedelta(days=2)
+            late._shopee_wallet_state().last_cron_at = now + timedelta(days=1 if failure_in_middle else -1)
+            cron = build_env.ref('omni_shopee_wallet.ir_cron_shopee_wallet').copy({'user_id': operator.id})
+            # Authorize the test action for the ordinary operator without granting store write access.
+            cron.ir_actions_server_id.group_ids = build_env.ref('omni_core.group_omni_user')
+            build_env.cr.commit()
 
             def sync(store):
                 attempted.append(store.id)
-                if store.id == stores[0].id:
+                if store.id == failing.id:
                     store.env.cr.execute('SELECT 1/0')
 
+            # Make retries deterministic and bound a broken run without changing the scheduler's control flow.
+            clock = Mock(monotonic=lambda: ir_cron.MIN_TIME_PER_JOB if len(attempted) > 3 else 0)
+            second_run = [early.id, failing.id] if failure_in_middle else [early.id, late.id, failing.id]
             try:
-                with patch.object(type(stores[0]), '_shopee_wallet_sync', autospec=True, side_effect=sync):
-                    for _run in range(2):
-                        with self.assertRaises(psycopg2.errors.DivisionByZero), self.cursor_env(operator.id) as env:
-                            cron = env.ref('omni_shopee_wallet.ir_cron_shopee_wallet')
-                            cron, progress = cron.with_context(cron_id=cron.id)._add_progress()
-                            progress_ids.append(progress.id)
-                            cron.env['omni.store']._cron_shopee_wallet()
+                with patch.object(type(failing), '_shopee_wallet_sync', autospec=True, side_effect=sync), \
+                        patch.object(ir_cron, 'time', clock), patch.object(ir_cron, 'MIN_RUNS_PER_JOB', 1):
+                    for count, expected in enumerate(([failing.id], second_run), 1):
+                        attempted.clear()
+                        with self.cursor_env() as env:
+                            scheduled = env['ir.cron'].browse(cron.id)
+                            scheduled.nextcall = env.cr.now()
+                            env.cr.commit()
+                            job = scheduled._acquire_one_job(env.cr, scheduled.id)
+                            scheduled._process_job(env.cr, job)
+                            env.cr.commit()
+                            triggers = env['ir.cron.trigger'].search_count([('cron_id', '=', scheduled.id)])
+                            self.assertEqual((attempted, scheduled.failure_count, triggers), (expected, count, 0))
             finally:
                 with self.cursor_env() as env:
-                    env['ir.cron.progress'].browse(progress_ids).exists().unlink()
+                    scheduled = env['ir.cron'].browse(cron.id)
+                    action = scheduled.ir_actions_server_id
+                    scheduled.unlink()
+                    action.exists().unlink()
                     env.cr.commit()
-            self.assertEqual(attempted, [stores[0].id, stores[1].id, stores[2].id, stores[0].id])
 
     # -- a real serialization failure is never swallowed ---------------------------------------------
     def scalar(self, env, sql, params):

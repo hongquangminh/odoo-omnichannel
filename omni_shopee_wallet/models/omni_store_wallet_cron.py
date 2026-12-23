@@ -45,11 +45,14 @@ class OmniStoreWalletCron(models.Model):
             remaining = len(stores) - idx
             # sudo: wallet sync state is internal cursor state; company checked in _shopee_wallet_state().
             store._omni_stamp_sync_state_cron(store._shopee_wallet_state().sudo())
-            # Once stamped, give this store its turn even if the commit uses up the remaining time.
-            self._omni_cron_commit_progress(0, remaining=remaining + 1)
+            # Odoo retries failed callbacks when both done and remaining are positive.
+            # Publish remaining work only when yielding successfully on the time limit.
+            self._omni_cron_commit_progress(0, remaining=0)
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
-            if not self._omni_cron_commit_progress(1, remaining=remaining):
+            if not self._omni_cron_commit_progress(1, remaining=0):
+                if remaining:
+                    self._omni_cron_commit_progress(0, remaining=remaining)
                 break
         return None
 

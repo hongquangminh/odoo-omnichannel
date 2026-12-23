@@ -4,7 +4,7 @@
 """The hourly wallet cron: who runs it, what it queues, and which errors stop the run (Task 8)."""
 import time
 from contextlib import ExitStack
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import psycopg2.errors
 import requests
@@ -280,10 +280,13 @@ class TestWalletCron(WalletSyncCase):
                 patch.object(store_type, '_shopee_wallet_backlog', autospec=True), \
                 patch.object(store_type, '_shopee_wallet_withdrawal_watch', autospec=True), \
                 patch.object(store_type, '_shopee_wallet_recompute', autospec=True), \
-                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
             self.cron_env()._cron_shopee_wallet()
             self.cron_env()._cron_shopee_wallet()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
+        self.assertEqual(progress.call_args_list, [
+            call(0, remaining=0), call(1, remaining=0), call(0, remaining=1),
+        ] * 2)
 
     def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
         """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""
