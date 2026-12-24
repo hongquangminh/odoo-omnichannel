@@ -247,8 +247,14 @@ class SaleOrderLine(models.Model):
                 return count + (delivered - demand) * batch["kit_qty"] / qty
             count += batch["kit_qty"]
             demand += qty
-        # Any excess outside the recorded batches still uses the original ratio.
-        return count + (delivered - demand) / per_kit
+        # Odoo may skip a procurement if earlier rounding already covers the increase.
+        # Only after every recorded batch is complete can that surplus cover extra kits.
+        kit_uom = self.env["uom.uom"].browse(snapshot["kit_uom_id"])
+        ordered = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        covered = count + (delivered - demand) / per_kit
+        if ordered > count:
+            return min(ordered, max(covered, delivered / per_kit))
+        return covered
 
     def _omni_kit_snapshot_qty(self, fallback_qty: float = 0.0) -> float:
         """Return the kit quantity at which omni_kit_recipe was recorded (fallback for legacy snapshots)."""
