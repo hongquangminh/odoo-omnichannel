@@ -9,10 +9,82 @@ from odoo.tests.common import new_test_user
 
 from odoo.addons.omni_core.tests.common import FakeOmniAdapter  # pylint: disable=import-error,no-name-in-module
 
-from .common import ShopeePaymentCase
+from .common import RELEASE_TS, ShopeePaymentCase
 from .escrow_fixtures import ESCROW_FIXTURES
 
 PLAIN = [sn for sn, d in ESCROW_FIXTURES.items() if d['order_income'].get('cost_of_goods_sold')]
+
+
+class TestEscrowAdjustmentEvidence(ShopeePaymentCase):
+
+    def _sync_adjustments(self, sn, after, late, **extra):
+        pricelist = self.env['product.pricelist'].create({'name': sn, 'currency_id': self.vnd.id})
+        invoice = self.invoice(self.make_order(sn, 100000, pricelist=pricelist))
+        income = {
+            'escrow_amount': 100000, 'escrow_amount_after_adjustment': after,
+            'order_adjustment': [{'date': RELEASE_TS + 3600, 'amount': late, 'currency': 'VND'}],
+            **extra,
+        }
+        detail = {'order_sn': sn, 'return_order_sn_list': ['RET-' + sn], 'order_income': income}
+        return invoice, self.sync(sn, detail=detail, shopee_currency='VND')
+
+    def test_contradictory_adjustments_keep_receivable_open(self):
+        for after in (0, 10000):
+            with self.subTest(after=after):
+                sn = f'SYN-CONFLICT-{after}'
+                invoice, escrow = self._sync_adjustments(sn, after, -30000)
+                self.assertEqual(escrow.state, 'to_review')
+                self.assertIn(str(70000 - after), escrow.review_reason)
+                escrow.action_retry()
+                self.assertEqual(escrow.state, 'to_review')
+                self.assertFalse(escrow.payment_id or escrow.settlement_id)
+                self.assertEqual(invoice.amount_residual, 100000)
+                self.assertFalse(escrow.line_ids.move_line_id)
+
+    def test_conflicting_reported_total_blocks_balanced_items(self):
+        invoice, escrow = self._sync_adjustments('SYN-TOTAL', 70000, -30000, total_adjustment_amount=0)
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertEqual(invoice.amount_residual, 100000)
+        self.assertFalse(escrow.payment_id)
+
+    def test_accountant_retries_after_itemized_adjustment_arrives(self):
+        sn = 'SYN-CORRECTED'
+        invoice, escrow = self._sync_adjustments(sn, 0, -30000, total_adjustment_amount=-100000)
+        self.assertEqual(escrow.state, 'to_review')
+        detail = escrow.raw_data.copy()
+        income = detail['order_income']
+        early = {'date': RELEASE_TS - 60, 'amount': -70000, 'currency': 'VND'}
+        detail['order_income'] = dict(income, order_adjustment=[early, *income['order_adjustment']])
+        self.sync(sn, detail=detail, shopee_currency='VND')
+        self.assertEqual(escrow.state, 'to_review')
+        escrow.with_user(self.accountant).action_retry()
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.payment_id.amount, 30000)
+        self.assertEqual(escrow.line_ids.move_line_id.amount_currency, 70000)
+        self.assertFalse(invoice.amount_residual)
+
+    def test_invalid_adjustment_total_goes_to_review(self):
+        invoice, escrow = self._sync_adjustments('SYN-BAD-TOTAL', 70000, -30000, total_adjustment_amount=True)
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertEqual(invoice.amount_residual, 100000)
+
+    def test_supported_adjustments_settle_original_release(self):
+        for after in (0, 70000):
+            with self.subTest(after=after):
+                late = after - 100000
+                invoice, escrow = self._sync_adjustments(
+                    f'SYN-PROVEN-{after}', after, late, total_adjustment_amount=late)
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                self.assertEqual(escrow.payment_id.amount, 100000)
+                self.assertFalse(escrow.fee_total)
+                self.assertFalse(invoice.amount_residual)
+
+    def test_reported_total_at_tolerance_is_accepted(self):
+        self.shopee_store.shopee_payment_tolerance = 1
+        invoice, escrow = self._sync_adjustments('SYN-ROUND', 70000, -30000, total_adjustment_amount=-30001)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.payment_id.amount, 100000)
+        self.assertFalse(invoice.amount_residual)
 
 
 class TestEscrowPost(ShopeePaymentCase):

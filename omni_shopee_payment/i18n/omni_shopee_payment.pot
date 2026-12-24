@@ -564,6 +564,13 @@ msgstr ""
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Invalid Shopee adjustment amount. Check the settlement before retrying."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Invoice currency differs from escrow currency (%s)."
 msgstr ""
 
@@ -1398,6 +1405,14 @@ msgstr ""
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow__currency_id
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow_line__currency_id
 msgid "Shopee currency of the order (from get_order_detail)."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Shopee adjustment amounts disagree by %(gap)s. Check the settlement before "
+"retrying."
 msgstr ""
 
 #. module: omni_shopee_payment

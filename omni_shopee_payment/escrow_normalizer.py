@@ -31,6 +31,19 @@ def _num(income, field):
     return amount
 
 
+def adjustment_gap(income, change):
+    """Compare the signed escrow change with each supplied total, including late wallet movements."""
+    totals = [change]
+    if income.get('total_adjustment_amount') is not None:
+        totals.append(_num(income, 'total_adjustment_amount'))
+    entries = income.get('order_adjustment')
+    if entries is not None:
+        if any(entry.get('amount') is None for entry in entries):
+            raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.amount')
+        totals.append(sum(_num(entry, 'amount') for entry in entries))
+    return max(totals) - min(totals)
+
+
 def post_release_adjustment(income, returns, release_ts):
     """Sum of the negative adjustments Shopee made after the release of an order with returns.
 

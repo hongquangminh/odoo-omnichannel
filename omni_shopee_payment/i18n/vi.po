@@ -530,6 +530,13 @@ msgstr ""
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Invalid Shopee adjustment amount. Check the settlement before retrying."
+msgstr "Số tiền điều chỉnh Shopee không hợp lệ. Kiểm tra đối soát trước khi thử lại."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Invoice currency differs from escrow currency (%s)."
 msgstr "Tiền tệ hoá đơn khác tiền tệ escrow (%s)."
 
@@ -1489,6 +1496,14 @@ msgstr "Journal ví Shopee"
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow_line__currency_id
 msgid "Shopee currency of the order (from get_order_detail)."
 msgstr "Tiền tệ Shopee của đơn (từ get_order_detail)."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Shopee adjustment amounts disagree by %(gap)s. Check the settlement before "
+"retrying."
+msgstr "Các khoản điều chỉnh Shopee lệch nhau %(gap)s. Kiểm tra đối soát trước khi thử lại."
 
 #. module: omni_shopee_payment
 #. odoo-python

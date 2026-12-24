@@ -10,13 +10,13 @@ import psycopg2
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from odoo.addons.omni_shopee.exceptions import raise_transient_error
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError, raise_transient_error
 
 from ..const import (
     AMOUNT_FIELDS, COD_DERIVED_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES,
     SKIP_REASONS, UNFREEZE_KEY, _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
 )
-from ..escrow_normalizer import normalize_escrow, post_release_adjustment
+from ..escrow_normalizer import adjustment_gap, normalize_escrow, post_release_adjustment
 
 
 _logger = logging.getLogger(__name__)
@@ -416,6 +416,18 @@ class ShopeeEscrow(models.Model):
                 or self.sudo().order_id.user_id.filtered('active')
                 or store.user_id.filtered('active') or self.env.user)
 
+    def _adjustment_review_reason(self, tolerance):
+        # The derived fee cancels the escrow change in the receivable check, even for conflicting amounts.
+        income = (self.raw_data or {}).get('order_income') or {}
+        try:
+            gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount)
+        except ShopeeResponseFormatError:
+            return self.env._('Invalid Shopee adjustment amount. Check the settlement before retrying.')
+        if self.currency_id.compare_amounts(gap, tolerance) > 0:
+            return self.env._('Shopee adjustment amounts disagree by %(gap)s. Check the settlement before retrying.',
+                              gap=gap)
+        return False
+
     def _try_post_one(self):
         self.ensure_one()
         currency = self.currency_id
@@ -466,6 +478,10 @@ class ShopeeEscrow(models.Model):
         difference = receivable - self._settlement_amount() - self.fee_total
         self.write({'receivable_at_check': receivable, 'difference': difference})
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
+        reason = self._adjustment_review_reason(tolerance)
+        if reason:
+            self._to_review(reason)
+            return
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             reason = self.env._('Difference %(diff)s: receivable %(rec)s, escrow %(esc)s, fees %(fee)s.',
                                 diff=difference, rec=receivable, esc=self._settlement_amount(),
