@@ -376,7 +376,7 @@ class TestEscrowReopenConcurrency(TransactionCase):
                     rival.store_id.with_user(operator_id)._shopee_escrow_reopen_no_order()
                     self.assertEqual(rival.state, 'skipped')
                     self.assertFalse(contender['queue.job'].search([('identity_key', '=', identity)]))
-                    detail = {'order_sn': rival.order_sn, 'order_income': {'escrow_amount': 100}}
+                    detail = {'order_sn': rival.order_sn, 'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}}
                     job = Job(rival.store_id._shopee_sync_escrow, args=(rival.order_sn,), channel='root.shopee')
                     job.store()
                     with (
