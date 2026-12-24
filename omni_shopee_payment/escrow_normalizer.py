@@ -48,6 +48,9 @@ def adjustment_gap(income, change, *, currency, has_returns):
             amount = _num(entry, 'amount')
             if entry.get('currency') != currency:
                 raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.currency')
+            reason = str(entry.get('adjustment_reason')).strip().casefold()
+            if amount < 0 and not has_returns and reason in {'refund', 'trả hàng/ hoàn tiền'}:
+                raise ShopeeResponseFormatError(_OPERATION, 'return_order_sn_list')
             if has_returns and amount < 0:
                 date = str(entry.get('date'))
                 if not date.isdecimal() or int(date) <= 0:

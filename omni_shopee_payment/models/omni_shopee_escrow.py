@@ -426,6 +426,8 @@ class ShopeeEscrow(models.Model):
             gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount,
                                  currency=self.currency_id.name, has_returns=bool(self._return_sns()))
         except ShopeeResponseFormatError as exc:
+            if exc.field == 'return_order_sn_list':
+                return self.env._('Refund adjustment without a Shopee return reference. Check the settlement.')
             if exc.field == 'order_adjustment.currency':
                 return self.env._('Adjustment currency missing or different from the escrow currency.')
             if exc.field == 'order_adjustment.date':

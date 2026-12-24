@@ -17,6 +17,34 @@ PLAIN = [sn for sn, d in ESCROW_FIXTURES.items() if d['order_income'].get('cost_
 
 class TestEscrowAdjustmentEvidence(ShopeePaymentCase):
 
+    def test_unlinked_refunds_are_not_service_fees(self):
+        usd = self.env.ref('base.USD')
+        prices = self.env['product.pricelist'].create({'name': 'USD adjustments', 'currency_id': usd.id})
+        for tag, reason in [('en', 'Refund'), ('vi', 'Trả hàng/ Hoàn tiền'), ('late', ' REFUND '),
+                            ('fee', 'Service fee')]:
+            with self.subTest(tag=tag):
+                sn = 'SYN-UNLINKED-' + tag
+                invoice = self.invoice(self.make_order(sn, 100000, pricelist=prices))
+                item = {'amount': -30000, 'currency': 'USD', 'adjustment_reason': reason}
+                if tag == 'late':
+                    item['date'] = RELEASE_TS + 60
+                income = {'escrow_amount': 100000, 'escrow_amount_after_adjustment': 70000,
+                          'total_adjustment_amount': -30000, 'order_adjustment': [item]}
+                for _attempt in range(2):
+                    escrow = self.sync(sn, detail={'order_sn': sn, 'order_income': income}, shopee_currency='USD')
+                    if tag == 'fee':
+                        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                        self.assertEqual(escrow.payment_id.amount, 70000)
+                        self.assertEqual(escrow.line_ids.move_line_id.amount_currency, 30000)
+                        self.assertEqual(len(escrow.settlement_log_ids), 1)
+                        self.assertFalse(invoice.amount_residual)
+                    else:
+                        self.assertEqual(escrow.state, 'to_review')
+                        escrow.with_user(self.accountant).action_retry()
+                        self.assertEqual(escrow.state, 'to_review')
+                        self.assertFalse(escrow.payment_id or escrow.settlement_id or escrow.line_ids.move_line_id)
+                        self.assertEqual(invoice.amount_residual, 100000)
+
     def test_return_adjustments_require_currency_and_timing(self):
         usd = self.env.ref('base.USD')
         prices = self.env['product.pricelist'].create({'name': 'USD release', 'currency_id': usd.id})

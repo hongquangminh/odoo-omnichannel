@@ -530,6 +530,13 @@ msgstr ""
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Refund adjustment without a Shopee return reference. Check the settlement."
+msgstr "Khoản điều chỉnh hoàn tiền thiếu mã trả hàng Shopee. Hãy kiểm tra đối soát."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Adjustment currency missing or different from the escrow currency."
 msgstr "Khoản điều chỉnh thiếu loại tiền hoặc khác loại tiền của khoản đối soát."
 
