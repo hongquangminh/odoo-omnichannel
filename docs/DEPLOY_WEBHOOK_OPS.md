@@ -38,15 +38,21 @@ seq 1 120 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST -d
 
 ## 2. Odoo: `proxy_mode` behind a trusted reverse proxy
 
-In each environment's `odoo.conf`:
+For the dedicated Odoo instance in [the cutover plan (#169)](https://github.com/hongquangminh/odoo-omnichannel/issues/169),
+replace both `CHANGE_ME` placeholders with the new production database name.
+Escape any regex metacharacters in `dbfilter` only.
 
 ```ini
 [options]
 proxy_mode = True
-http_interface = 127.0.0.1   ; or an internal network IP; do not expose 8069/8072 to the Internet
-dbfilter = ^CHANGE_ME$       ; exactly one database per domain (see README)
+http_interface = 127.0.0.1
+dbfilter = ^CHANGE_ME$
+db_name = CHANGE_ME
 ```
 
+- Before switching the callback, confirm that `dbfilter` selects exactly one database for webhook
+  requests and that the queue runner reports ready only for that same database. The HTTP filter
+  alone does not limit the runner: without `db_name`, duplicate job UUIDs across databases can stop it.
 - Enable `proxy_mode` only when Odoo accepts connections **only** from nginx (bind to localhost or
   a firewall blocks 8069/8072 from outside). Otherwise a client can forge `X-Forwarded-*`.
 - Nginx must **set** `X-Forwarded-For $remote_addr` (not append to it) and
@@ -61,15 +67,20 @@ has no 401 for that request, and in Odoo the store has received a raw-data recor
 
 ## 3. A separate push key per environment
 
-The push key (the `Shopee Push Partner Key` field on the Shopee store, `shopee_push_partner_key`, visible only to the Omnichannel Administrator) is used to
-authenticate webhooks. If left empty, the code falls back to the Partner Key, so it must be set explicitly.
+For a linked Shopee store, an Omnichannel Administrator enters the **Push Partner Key**
+on the active **Channel Account → Credentials** (`push_partner_key`), not in the store's
+read-only `shopee_push_partner_key` field. If the account's push key is empty, webhook
+authentication falls back to that account's Partner Key, not the store's key.
+
+For #169, keep the pilot callback unchanged until cutover. At cutover, enter the live push key
+privately on the production account, then switch the callback and select **Verify** in Shopee Console.
 
 Checklist for each environment:
 
 - [ ] Staging uses its own **test/sandbox** Shopee app; prod uses its own **live** app.
       Do not share a partner key or push key between staging and prod.
-- [ ] Every Shopee store in every environment has `Shopee Push Partner Key` entered explicitly,
-      not left empty to rely on the Partner Key.
+- [ ] Each Shopee store links to the correct active Channel Account for its environment,
+      with **Push Partner Key** set explicitly.
 - [ ] The Push URL registered on Shopee for each app points to that environment's own domain.
 - [ ] Keys are kept in the team's secret manager (not in the repo, a ticket or chat);
       record the key holder and the date of the most recent rotation.
@@ -86,7 +97,7 @@ Checklist for each environment:
 | `client_max_body_size 1m`, tested to return `413` at nginx | ☐ | ☐ |
 | `proxy_mode = True`, Odoo exposes no port to the outside, `web.base.url` correct | ☐ | ☐ |
 | A test push from Shopee through the proxy is accepted (2xx) | ☐ | ☐ |
-| A separate push key for the environment, entered on every store | ☐ | ☐ |
+| A separate push key for the environment, entered on each linked Shopee Channel Account | ☐ | ☐ |
 
 ## Rate limits in Odoo (#66, #142)
 
