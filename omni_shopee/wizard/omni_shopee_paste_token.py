@@ -34,6 +34,8 @@ class OmniShopeePasteToken(models.TransientModel):
         self.check_access('write')
         store = self.store_id
         store._check_shopee_uat_access()
+        if self.env.context.get('shopee_data_agreed') is not True:
+            raise UserError(self.env._('Review and agree to data sharing before connecting to Shopee.'))
         client = store.channel_account_id._shopee_authorization_client()
         access_token = (self.access_token or '').strip()
         if not access_token:
