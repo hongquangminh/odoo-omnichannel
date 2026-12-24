@@ -337,6 +337,7 @@ class TestInvoiceCancel(ShopeeInvoiceCase):
         return_so._create_invoices(final=True).action_post()
         escrow = self.sync('ZERO2', detail={'order_sn': 'ZERO2', 'return_order_sn_list': ['RZERO2'],
                                             'order_income': {'original_cost_of_goods_sold': 100000,
+                                                             'escrow_amount': 0, 'escrow_amount_after_adjustment': 0,
                                                              'seller_return_refund': -100000}})
         self.assertEqual(escrow.settlement_type, 'reconcile')
         self.assertFalse(escrow.line_ids.move_line_id)                        # no fee link, so never owned

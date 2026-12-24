@@ -1411,7 +1411,15 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid ""
-"Shopee adjustment amounts disagree by %(gap)s. Check the settlement before "
+"Missing Shopee escrow amount after adjustment. Refresh the settlement before"
+" retrying."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Unexplained Shopee adjustment of %(gap)s. Check the settlement before "
 "retrying."
 msgstr ""
 

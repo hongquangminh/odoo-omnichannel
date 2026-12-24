@@ -2,7 +2,7 @@
 # pylint: disable=missing-module-docstring,missing-class-docstring,missing-function-docstring
 # pylint: disable=protected-access,invalid-name,line-too-long
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from odoo.tests.common import new_test_user
@@ -16,6 +16,69 @@ PLAIN = [sn for sn, d in ESCROW_FIXTURES.items() if d['order_income'].get('cost_
 
 
 class TestEscrowAdjustmentEvidence(ShopeePaymentCase):
+
+    def test_retry_requires_explicit_after_amount_even_for_balanced_zero(self):
+        for late in (False, True):
+            with self.subTest(late=late):
+                sn = f'SYN-RETRY-{late}'
+                order = self.make_order(sn, 100000)
+                invoice = self.invoice(order)
+                income = {'escrow_amount': 100000 if late else 0, 'escrow_amount_after_adjustment': 0}
+                if late:
+                    income['order_adjustment'] = [{'date': RELEASE_TS + 3600, 'amount': -100000}]
+                else:
+                    returned = self.make_return(order, 'RET-' + sn)
+                    refund = returned._create_invoices(final=True)
+                    refund.action_post()
+                    income['seller_return_refund'] = -100000
+                detail = {'order_sn': sn, 'return_order_sn_list': ['RET-' + sn], 'order_income': income}
+                # Simulate an existing review record normalized before missing amounts were rejected at import.
+                escrow = self.sync(sn, released=False, detail=detail)
+                release = datetime.fromtimestamp(RELEASE_TS, tz=timezone.utc).replace(tzinfo=None)
+                escrow._apply_escrow_detail(detail, release_time=release)
+                escrow.state = 'to_review'
+                missing = income.copy()
+                del missing['escrow_amount_after_adjustment']
+                for stored in (missing, dict(missing, escrow_amount_after_adjustment=None)):
+                    escrow.raw_data = dict(detail, order_income=stored)
+                    escrow.with_user(self.accountant).action_retry()
+                    self.assertEqual(escrow.state, 'to_review')
+                    self.assertFalse(escrow.payment_id or escrow.settlement_id)
+                    self.assertEqual(invoice.amount_residual, 100000)
+                escrow.raw_data = detail
+                escrow.with_user(self.accountant).action_retry()
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                self.assertEqual(escrow.settlement_type, 'payment' if late else 'reconcile')
+                self.assertFalse(invoice.amount_residual)
+
+    def test_unsubstantiated_change_requires_review_without_items(self):
+        usd = self.env.ref('base.USD')
+        prices = self.env['product.pricelist'].create({'name': 'USD escrow', 'currency_id': usd.id})
+        for sn, evidence in [('SYN-ABSENT', {}), ('SYN-NULL', {'order_adjustment': None}),
+                             ('SYN-EMPTY', {'order_adjustment': []})]:
+            with self.subTest(sn=sn):
+                invoice = self.invoice(self.make_order(sn, 100000, pricelist=prices))
+                income = {'escrow_amount': 100000, 'escrow_amount_after_adjustment': 70000, **evidence}
+                detail = {'order_sn': sn, 'order_income': income}
+                escrow = self.sync(sn, detail=detail, shopee_currency='USD')
+                self.assertEqual(escrow.state, 'to_review')
+                self.assertIn('30000', escrow.review_reason)
+                escrow.with_user(self.accountant).action_retry()
+                self.assertEqual(escrow.state, 'to_review')
+                self.assertFalse(escrow.payment_id or escrow.settlement_id)
+                self.assertFalse(escrow.line_ids.move_line_id)
+                self.assertEqual(invoice.amount_residual, 100000)
+
+    def test_reported_total_supports_change_without_items(self):
+        sn = 'SYN-TOTAL-ONLY'
+        invoice = self.invoice(self.make_order(sn, 100000))
+        income = {'escrow_amount': 100000, 'escrow_amount_after_adjustment': 70000,
+                  'total_adjustment_amount': -30000}
+        escrow = self.sync(sn, detail={'order_sn': sn, 'order_income': income})
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.payment_id.amount, 70000)
+        self.assertEqual(escrow.fee_total, 30000)
+        self.assertFalse(invoice.amount_residual)
 
     def _sync_adjustments(self, sn, after, late, **extra):
         pricelist = self.env['product.pricelist'].create({'name': sn, 'currency_id': self.vnd.id})
@@ -218,7 +281,8 @@ class TestEscrowPost(ShopeePaymentCase):
         refund = return_so._create_invoices(final=True)
         refund.action_post()
         detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO1'],
-                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}}
+                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000,
+                                   'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
         escrow = self.sync(order_sn, detail=detail)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.settlement_type, 'reconcile')
@@ -236,7 +300,8 @@ class TestEscrowPost(ShopeePaymentCase):
         refund = return_so._create_invoices(final=True)
         refund.action_post()
         detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO2'],
-                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}}
+                  'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000,
+                                   'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
         escrow = self.sync(order_sn, detail=detail)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.settlement_type, 'reconcile')

@@ -82,6 +82,7 @@ class TestEscrowConcurrency(TransactionCase):
                 'store_id': store.id, 'order_id': order.id, 'order_sn': 'S2-CONCURRENT', 'state': 'ready',
                 'currency_id': company.currency_id.id, 'release_time': '2026-11-10 17:30:00',
                 'escrow_amount': 100, 'escrow_amount_after_adjustment': 100,
+                'raw_data': {'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}},
             })
             ids = (escrow.id, store.id, order.id, invoice.id, partner.id, wallet.id, journal.id,
                    (accounts | generated_accounts).ids, product.id)
@@ -130,7 +131,7 @@ class TestEscrowConcurrency(TransactionCase):
                     job.perform()
                 second.invalidate_recordset()
                 self.assertEqual(second.escrow_amount, 100)
-                self.assertFalse(second.raw_data)
+                self.assertEqual(second.raw_data, first.raw_data)
 
     @mute_logger('odoo.sql_db')
     def test_sync_and_backlog_create_one_payment(self):

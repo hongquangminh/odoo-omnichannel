@@ -418,13 +418,16 @@ class ShopeeEscrow(models.Model):
 
     def _adjustment_review_reason(self, tolerance):
         # The derived fee cancels the escrow change in the receivable check, even for conflicting amounts.
-        income = (self.raw_data or {}).get('order_income') or {}
+        # sudo: retry can run without raw payload access. Only return a reconciliation reason.
+        income = (self.sudo().raw_data or {}).get('order_income') or {}
+        if income.get('escrow_amount_after_adjustment') is None:
+            return self.env._('Missing Shopee escrow amount after adjustment. Refresh the settlement before retrying.')
         try:
             gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount)
         except ShopeeResponseFormatError:
             return self.env._('Invalid Shopee adjustment amount. Check the settlement before retrying.')
         if self.currency_id.compare_amounts(gap, tolerance) > 0:
-            return self.env._('Shopee adjustment amounts disagree by %(gap)s. Check the settlement before retrying.',
+            return self.env._('Unexplained Shopee adjustment of %(gap)s. Check the settlement before retrying.',
                               gap=gap)
         return False
 
@@ -478,10 +481,6 @@ class ShopeeEscrow(models.Model):
         difference = receivable - self._settlement_amount() - self.fee_total
         self.write({'receivable_at_check': receivable, 'difference': difference})
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
-        reason = self._adjustment_review_reason(tolerance)
-        if reason:
-            self._to_review(reason)
-            return
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             reason = self.env._('Difference %(diff)s: receivable %(rec)s, escrow %(esc)s, fees %(fee)s.',
                                 diff=difference, rec=receivable, esc=self._settlement_amount(),
@@ -490,5 +489,9 @@ class ShopeeEscrow(models.Model):
             return
         if currency.is_zero(self._settlement_amount()) and self.line_ids:
             self._to_review(self.env._('Escrow is zero but has fees; handle manually.'))
+            return
+        reason = self._adjustment_review_reason(tolerance)
+        if reason:
+            self._to_review(reason)
             return
         self._post_settlement(lines)

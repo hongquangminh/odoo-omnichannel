@@ -1501,9 +1501,17 @@ msgstr "Tiền tệ Shopee của đơn (từ get_order_detail)."
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid ""
-"Shopee adjustment amounts disagree by %(gap)s. Check the settlement before "
+"Missing Shopee escrow amount after adjustment. Refresh the settlement before"
+" retrying."
+msgstr "Thiếu số tiền escrow Shopee sau điều chỉnh. Cập nhật đối soát trước khi thử lại."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Unexplained Shopee adjustment of %(gap)s. Check the settlement before "
 "retrying."
-msgstr "Các khoản điều chỉnh Shopee lệch nhau %(gap)s. Kiểm tra đối soát trước khi thử lại."
+msgstr "Khoản điều chỉnh Shopee chưa có căn cứ: %(gap)s. Kiểm tra đối soát trước khi thử lại."
 
 #. module: omni_shopee_payment
 #. odoo-python
