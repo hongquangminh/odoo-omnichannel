@@ -147,7 +147,7 @@ class TestEscrowPost(ShopeePaymentCase):
         refund.action_post()
         detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO1'],
                   'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000,
-                                    'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
+                                   'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
         escrow = self.sync(order_sn, detail=detail)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.settlement_type, 'reconcile')
@@ -166,7 +166,7 @@ class TestEscrowPost(ShopeePaymentCase):
         refund.action_post()
         detail = {'order_sn': order_sn, 'return_order_sn_list': ['RZERO2'],
                   'order_income': {'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000,
-                                    'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
+                                   'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
         escrow = self.sync(order_sn, detail=detail)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.settlement_type, 'reconcile')
