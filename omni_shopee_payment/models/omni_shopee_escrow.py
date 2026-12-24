@@ -382,9 +382,12 @@ class ShopeeEscrow(models.Model):
         self.ensure_one()
         compare = self.currency_id.compare_amounts
         excess = -self.seller_return_refund - required
-        discount = self.original_cost_of_goods_sold - self.order_id.amount_total
+        income = (self.raw_data or {}).get('order_income') or {}
+        if income.get('voucher_from_seller') is None or income.get('cost_of_goods_sold') is None:
+            return False
+        discount = self.original_cost_of_goods_sold + self.buyer_paid_shipping_fee - self.order_id.amount_total
         booked_discounts = -sum(line.price_total for line in self.order_id.order_line if line.price_total < 0)
-        if excess <= 0 or not discount > self.voucher_from_seller > 0:
+        if excess <= 0 or not discount > self.voucher_from_seller >= 0:
             return False
         return (compare(discount, booked_discounts) <= 0
                 and not compare(self.original_cost_of_goods_sold - self.cost_of_goods_sold, -self.seller_return_refund)

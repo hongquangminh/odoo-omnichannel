@@ -467,6 +467,24 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_so))
         self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
 
+    def test_full_return_uses_entire_booked_voucher(self):
+        origin = self.make_origin('FULL-V', [(110000, 1), (-10000, None)])
+        returned = self.make_net_return(origin, 'R-FULL-V', [(0, 1, 100000)])
+        self.sync('FULL-V', detail=self.detail(
+            'FULL-V', 'R-FULL-V', original_cost_of_goods_sold=110000, cost_of_goods_sold=0,
+            seller_return_refund=-110000, voucher_from_seller=0, escrow_amount=0))
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    def test_partial_voucher_return_preserves_paid_shipping(self):
+        origin = self.make_origin('SHIP-V', [(110000, 2), (-20000, None), (5000, 1)])
+        returned = self.make_net_return(origin, 'R-SHIP-V', [(0, 1, 100000)])
+        escrow = self.sync('SHIP-V', detail=self.detail(
+            'SHIP-V', 'R-SHIP-V', original_cost_of_goods_sold=220000, cost_of_goods_sold=110000,
+            seller_return_refund=-110000, voucher_from_seller=10000, buyer_paid_shipping_fee=5000,
+            escrow_amount=105000))
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+        self.assert_posted(escrow, 105000)
+
     # -- case 4: 2 of 3 units back with a shop voucher
     def test_case4_partial_return_with_shop_voucher(self):
         origin = self.make_origin('SYN-CASE-4-ORDER', [(224000, 3), (-33000, None)])
