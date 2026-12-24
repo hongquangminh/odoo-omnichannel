@@ -129,16 +129,18 @@ class OmniStore(models.Model):
         }
 
     def _omni_dashboard_foreign_rates(self, query, currency):
-        """Resolve conversion rates once per distinct (foreign currency, UTC order date) pair."""
+        """Resolve rates once per distinct foreign currency and order date in the user's timezone."""
         self.env.cr.execute(SQL(
             """
-            SELECT DISTINCT sale_order.currency_id, sale_order.date_order::date
+            SELECT DISTINCT sale_order.currency_id,
+                   (timezone(%(tz_name)s, timezone('UTC', sale_order.date_order)))::date
               FROM %(from_clause)s
              WHERE %(where_clause)s
                AND sale_order.currency_id IS NOT NULL
                AND sale_order.currency_id != %(company_currency_id)s
             """,
             from_clause=query.from_clause, where_clause=query.where_clause, company_currency_id=currency.id,
+            tz_name=str(self.env.tz or "UTC"),
         ))
         pairs = self.env.cr.fetchall()
         if not pairs:
@@ -153,8 +155,7 @@ class OmniStore(models.Model):
             ))
         return cids, dates, rates
 
-    @staticmethod
-    def _omni_dashboard_amount_sql(query, currency, foreign_rates):
+    def _omni_dashboard_amount_sql(self, query, currency, foreign_rates):
         """Return (from_sql, amt_sql) converting foreign orders into company currency inside SQL."""
         if not foreign_rates:
             return query.from_clause, SQL("sale_order.amount_total")
@@ -165,9 +166,11 @@ class OmniStore(models.Model):
             LEFT JOIN unnest(%(cids)s::int[], %(dates)s::date[], %(rates)s::double precision[])
                    AS rate_map(currency_id, rate_date, conv_rate)
                    ON rate_map.currency_id = sale_order.currency_id
-                  AND rate_map.rate_date = sale_order.date_order::date
+                  AND rate_map.rate_date =
+                      (timezone(%(tz_name)s, timezone('UTC', sale_order.date_order)))::date
             """,
             from_clause=query.from_clause, cids=cids, dates=dates, rates=rates,
+            tz_name=str(self.env.tz or "UTC"),
         )
         amt_sql = SQL(
             """
@@ -410,13 +413,14 @@ class OmniStore(models.Model):
               LEFT JOIN unnest(%(cids)s::int[], %(dates)s::date[], %(rates)s::double precision[])
                      AS rate_map(currency_id, rate_date, conv_rate)
                      ON rate_map.currency_id = rate_so.currency_id
-                    AND rate_map.rate_date = rate_so.date_order::date
+                    AND rate_map.rate_date =
+                        (timezone(%(tz_name)s, timezone('UTC', rate_so.date_order)))::date
              WHERE %(where_clause)s
              GROUP BY sale_order_line.product_id
             """,
             company_currency_id=currency.id, decimal_places=currency.decimal_places,
             from_clause=line_query.from_clause, where_clause=line_query.where_clause,
-            cids=cids, dates=dates, rates=rates,
+            cids=cids, dates=dates, rates=rates, tz_name=str(self.env.tz or "UTC"),
         ))
         rows = self.env.cr.fetchall()
         products = {prod.id: prod for prod in self.env["product.product"].browse([row[0] for row in rows])}

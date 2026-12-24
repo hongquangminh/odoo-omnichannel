@@ -2376,6 +2376,16 @@ msgstr "Bảng tổng quan bán hàng"
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid ""
+"Gross order totals (VAT-inclusive), grouped and converted in your timezone. "
+"P&L reports use ex-VAT revenue in the store timezone."
+msgstr ""
+"Tổng giá trị đơn hàng (đã gồm VAT), nhóm ngày và quy đổi tỷ giá theo múi giờ "
+"người dùng. Báo cáo P&L tính doanh thu chưa VAT theo múi giờ cửa hàng."
+
+#. module: omni_core
+#. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
 msgid "Sales Revenue"
 msgstr "Doanh thu bán hàng"
