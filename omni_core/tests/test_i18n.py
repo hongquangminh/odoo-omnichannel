@@ -6,6 +6,8 @@ from lxml import etree
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
+from odoo.tools.misc import file_open
+from odoo.tools.translate import code_translations
 
 
 @tagged("post_install", "-at_install", "omni_i18n")
@@ -63,3 +65,15 @@ class TestVietnamese(TransactionCase):
         pages = self._manager_form_pages()
         self.assertEqual(pages["products"], "Sản phẩm & Mặc định")
         self.assertEqual(pages["checkpoints"], "Đồng bộ & Cảnh báo")
+
+    def test_vietnamese_dashboard_tooltip_single_percent(self):
+        with file_open("omni_core/static/src/dashboard/sales_dashboard.js") as handle:
+            js_source = handle.read()
+        msgid = "%(revenue)s (%(orders)s orders, %(share)s%)"
+        self.assertIn(msgid, js_source)
+        self.assertNotIn("%(share)s%%", js_source)
+        web_translations = code_translations.get_web_translations("omni_core", "vi_VN")
+        messages = {item["id"]: item["string"] for item in web_translations["messages"]}
+        self.assertIn(msgid, messages)
+        self.assertEqual(messages[msgid], "%(revenue)s (%(orders)s đơn, %(share)s%)")
+        self.assertNotIn("%(revenue)s (%(orders)s orders, %(share)s%%)", messages)
