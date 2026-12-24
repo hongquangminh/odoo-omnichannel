@@ -180,11 +180,18 @@ to the log. Monitor OCA job failures separately from failures moving an event fr
 
 1. Upgrade the module so the ORM creates the schema. Confirm the flag is off and use a separate test DB to check
    HMAC, duplicate pushes, 503 and retry. Do not seed from old jobs.
-2. In a low-load window, wait for the old dispatcher's webhook jobs to drain, then turn the flag on. Confirm
+2. Before enabling `omni_shopee.inbox_enabled`, verify that the returns scheduled action
+   `omni_shopee_return.ir_cron_shopee_sync_returns` has a dedicated non-superuser as its `user_id`
+   (not OdooBot/uid=1). Check the groups, allowed companies and order access in
+   [README → Permissions](../README.md#permissions). Code 29 and code 3 `TO_RETURN` reconciliation
+   use this account, not the inbox cron's user. If it is missing or runs as superuser, HTTP 200
+   can still leave the event `pending` with `error_type=Deferred`. After correcting the account,
+   verify that the next inbox retry reaches `done` and that the return job completes separately.
+3. In a low-load window, wait for the old dispatcher's webhook jobs to drain, then turn the flag on. Confirm
    pushes are ACKed, the inbox moves to done, jobs belong to the right store/company and the backlog shrinks.
    Retries of up to three hours for jobs that completed before the cutover may be accepted again.
    Handlers must converge when re-run. A fresh DB has no such old jobs.
-3. To roll back, turn the flag off to send new requests back to the old path. Keep the inbox cron and queue
+4. To roll back, turn the flag off to send new requests back to the old path. Keep the inbox cron and queue
    workers running until pending reaches 0. Handle, or hand over with a receipt, the failed events
    and check the jobs already generated before stopping the inbox cron. Keep the table, unprocessed payloads and
    keys that have not expired. Do not downgrade the schema or change the callback in this step.
