@@ -486,7 +486,11 @@ class OmniStore(models.Model):
 
     def _shopee_return_cron_reset_failures(self):
         """Clear the consecutive return-cron failure counter after a clean run (#147)."""
-        self.env.cr.execute('DELETE FROM ir_config_parameter WHERE key = %s', (self._shopee_return_cron_fail_key(),))
+        # sudo: technical cron failure counter stored in ir.config_parameter per store.
+        param = self.env['ir.config_parameter'].sudo().search([('key', '=', self._shopee_return_cron_fail_key())],
+                                                              limit=1)
+        if param:
+            param.unlink()
 
     def _shopee_return_cron_handle_error(self, ex):
         """Record deduplicated auth or repeated-failure alerts outside the rolled-back savepoint (#147)."""
@@ -494,19 +498,16 @@ class OmniStore(models.Model):
         if self._shopee_is_auth_error(ex):
             self._shopee_warn_auth_error(ex)
             return
+        # sudo: technical cron failure counter stored in ir.config_parameter per store.
+        icp = self.env['ir.config_parameter'].sudo()
         key = self._shopee_return_cron_fail_key()
-        self.env.cr.execute('SELECT value FROM ir_config_parameter WHERE key = %s', (key,))
-        row = self.env.cr.fetchone()
-        raw = row[0] if row else ''
-        count = (int(raw) if raw and raw.isdecimal() else 0) + 1
-        self.env.cr.execute(
-            "INSERT INTO ir_config_parameter "
-            "(key, value, create_uid, write_uid, create_date, write_date) "
-            "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
-            "ON CONFLICT (key) DO UPDATE "
-            "SET value = EXCLUDED.value, write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
-            (key, str(count), self.env.uid, self.env.uid),
-        )
+        param = icp.search([('key', '=', key)], limit=1)
+        raw = (param.value or '') if param else ''
+        count = (int(raw) if raw.isdecimal() else 0) + 1
+        if param:
+            param.write({'value': str(count)})
+        else:
+            icp.create({'key': key, 'value': str(count)})
         if count >= 3:
             self._omni_alert(
                 summary=self.env._('Shopee return sync failed repeatedly'),
