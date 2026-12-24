@@ -116,6 +116,23 @@ class OmniStore(models.Model):
             return self.alert_user_ids[:1] or self.create_uid or admin_user
         return super()._omni_alert_user(key)
 
+    def _shopee_is_auth_error(self, ex):
+        """Return True when ``ex`` indicates expired or revoked Shopee shop authorization."""
+        return isinstance(ex, ShopeeAuthError) or (
+            isinstance(ex, ShopeeAPIError) and ex.base_code in const.AUTH_ERROR_CODES
+        )
+
+    def _shopee_warn_auth_error(self, ex):
+        """Schedule a deduplicated auth-expired activity for ``ex``."""
+        code = getattr(ex, 'error_code', None) or getattr(ex, 'base_code', None) or type(ex).__name__
+        return self._shopee_warn_auth(
+            self.env._(
+                'Shop authorization has expired or been revoked (%s). Run "Connect Shopee" again on the store'
+                ' as the shop owner.',
+                code,
+            )
+        )
+
     def _shopee_warn_auth(self, note):
         self._omni_alert(
             summary=self.env._(const.SHOP_AUTH_ACTIVITY_SUMMARY),
