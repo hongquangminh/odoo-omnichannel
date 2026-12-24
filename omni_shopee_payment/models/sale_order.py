@@ -163,8 +163,7 @@ class SaleOrder(models.Model):
         if sns != {self.omni_shopee_return_sn} or escrow.currency_id != self.currency_id:
             return False
         income = detail.get('order_income') or {}
-        tolerance = escrow.store_id._shopee_payment_settings()['payment_tolerance']
-        if not return_adjustments_match(income, self.currency_id, tolerance):
+        if not return_adjustments_match(income, self.currency_id):
             return False
         release_ts = int(escrow.release_time.replace(tzinfo=timezone.utc).timestamp())
         # Shopee supplies no per-line return ID. Never pool penalties or unknown reasons into a refund.
@@ -177,7 +176,10 @@ class SaleOrder(models.Model):
         compare = self.currency_id.compare_amounts
         if not compare(recovered, total):
             return True
-        return (not compare(recovered, escrow._settlement_amount())
+        # A configurable settlement write-off isn't a refund. Allow at most one unit of fee rounding.
+        return (escrow.fee_total > 0
+                and compare(abs(escrow.difference), self.currency_id.rounding) <= 0
+                and not compare(recovered, escrow._settlement_amount())
                 and not compare(recovered + escrow.fee_total + escrow.difference, total)
                 and not escrow.line_ids.filtered(lambda line: line.fee_type == 'adjustment'))
 
@@ -197,8 +199,7 @@ class SaleOrder(models.Model):
                                   'Check the refund before creating a credit note.',
                                   difference=abs(difference))
             income = (escrow.raw_data or {}).get('order_income') or {}
-            tolerance = escrow.store_id._shopee_payment_settings()['payment_tolerance']
-            if return_adjustments_match(income, self.currency_id, tolerance):
+            if return_adjustments_match(income, self.currency_id):
                 balanced = True
         amount = self.omni_shopee_paid_amount
         if balanced or not self.currency_id.compare_amounts(amount, abs(self.amount_total)):

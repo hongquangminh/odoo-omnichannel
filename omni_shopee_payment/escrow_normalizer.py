@@ -104,7 +104,7 @@ def normalize_escrow(detail, release_ts=None, *, allow_empty=False):
     return amounts, lines
 
 
-def return_adjustments_match(income, currency, tolerance):
+def return_adjustments_match(income, currency):
     """Require independent support for the change, not the balancing fee derived from it."""
     if income.get('escrow_amount') is None or income.get('escrow_amount_after_adjustment') is None:
         return False
@@ -118,4 +118,4 @@ def return_adjustments_match(income, currency, tolerance):
             totals.append(_num(income, 'total_adjustment_amount'))
     except ShopeeResponseFormatError:
         return False
-    return currency.compare_amounts(max(totals) - min(totals), tolerance) <= 0
+    return not currency.compare_amounts(max(totals), min(totals))

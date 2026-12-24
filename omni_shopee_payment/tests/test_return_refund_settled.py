@@ -334,6 +334,23 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(returned).amount_total, 100000)
         self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_late_recovery_excludes_write_off(self):
+        self.shopee_store.shopee_payment_tolerance = 60000
+        for fee in (0, 10000):
+            with self.subTest(fee=fee):
+                sn = f'WRITEOFF-{fee}'
+                origin = self.make_origin(sn, [(100000, 1)])
+                escrow = self.sync(sn, detail=self.detail(sn, None, escrow_amount=40000, commission_fee=fee))
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                self.assertEqual(escrow.difference, 60000 - fee)
+                returned = self.make_net_return(origin, f'R-{sn}', [(0, 1, 100000)], solution='REFUND_ONLY')
+                returned._shopee_set_return_status('REFUND_PAID', 40000)
+                detail = self.detail(sn, f'R-{sn}', escrow_amount=40000, escrow_amount_after_adjustment=0,
+                                     commission_fee=fee, adjustments=[(AFTER_RELEASE, -40000, 'Refund')])
+                self.sync(sn, detail=detail)
+                self.assertFalse(returned.invoice_ids)
+
     def test_late_full_payout_recovery_with_booked_rounding(self):
         origin = self.make_origin('ROUND', [(100000, 1)])
         unit = origin.currency_id.rounding
