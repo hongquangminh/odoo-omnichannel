@@ -370,6 +370,10 @@ class ShopeeEscrow(models.Model):
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             return difference
+        # A single listed return proves the event, not that the deduction covers every credit.
+        required = sum(abs(order.amount_total) for order in orders)
+        if currency.compare_amounts(required, -self.seller_return_refund) > 0:
+            return None
         return 0.0
 
     def _try_post(self):

@@ -114,6 +114,95 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertAlmostEqual(escrow.payment_id.amount, amount)
         self.assertFalse(escrow.difference)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_conflicting_adjustments_cannot_authorize_full_credit(self):
+        for index, paid in enumerate(({}, {'refund_amount': 0}, {'refund_amount': 40000})):
+            with self.subTest(paid=paid):
+                sn = f'ADJ-CREDIT-{index}'
+                rs = f'R-{sn}'
+                origin = self.make_origin(sn, [(100000, 2)])
+                returned = self.make_net_return(origin, rs, [(0, 1, 100000)], solution='REFUND_ONLY')
+                self.shopee_store._shopee_process_return(rs, detail={
+                    'order_sn': sn, 'return_sn': rs, 'return_solution': 'REFUND_ONLY', 'status': 'REFUND_PAID', **paid,
+                })
+                self.assertFalse(returned.invoice_ids)
+                detail = self.detail(
+                    sn, rs, original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,
+                    seller_return_refund=-100000, escrow_amount=100000, escrow_amount_after_adjustment=70000,
+                    total_adjustment_amount=-30000, adjustments=[(BEFORE_RELEASE, -10000, 'Adjustment')])
+                detail['order_income']['order_adjustment'][0]['currency'] = origin.currency_id.name
+                self.sync(sn, detail=detail)
+                returned._shopee_credit_note_safely()
+                self.assertFalse(returned.invoice_ids)
+                detail['order_income']['order_adjustment'][0]['amount'] = -30000
+                self.sync(sn, detail=detail)
+                self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_unexplained_change_does_not_release_credit(self):
+        origin = self.make_origin('NO-ITEMS', [(100000, 2)])
+        returned = self.make_net_return(origin, 'R-NO-ITEMS', [(0, 1, 100000)], solution='REFUND_ONLY')
+        returned._shopee_set_return_status('REFUND_PAID')
+        detail = self.detail('NO-ITEMS', 'R-NO-ITEMS', seller_return_refund=-100000, escrow_amount=100000,
+                             escrow_amount_after_adjustment=70000)
+        income = detail['order_income']
+        for entries in (None, [], [{'amount': -30000}], [{'date': BEFORE_RELEASE}]):
+            with self.subTest(entries=entries):
+                income['order_adjustment'] = entries
+                self.sync('NO-ITEMS', detail=detail)
+                self.assertFalse(returned.invoice_ids)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_full_credit_requires_explicit_zero_balances(self):
+        origin = self.make_origin('ZERO', [(100000, 1)])
+        returned = self.make_net_return(origin, 'R-ZERO', [(0, 1, 100000)], solution='REFUND_ONLY')
+        returned._shopee_set_return_status('REFUND_PAID', 40000)
+        detail = self.detail('ZERO', 'R-ZERO', escrow_amount=0, seller_return_refund=-100000)
+        for field in ('escrow_amount_after_adjustment', 'escrow_amount'):
+            with self.subTest(field=field):
+                detail['order_income'].pop(field)
+                self.sync('ZERO', detail=detail)
+                self.assertFalse(returned.invoice_ids)
+                detail['order_income'][field] = None
+                self.sync('ZERO', detail=detail)
+                self.assertFalse(returned.invoice_ids)
+                detail['order_income'][field] = 0
+        self.sync('ZERO', detail=detail)
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_token_seller_deduction_cannot_release_full_credit(self):
+        origin = self.make_origin('SHORT', [(100000, 2)])
+        returned = self.make_net_return(origin, 'R-SHORT', [(0, 1, 100000)], solution='REFUND_ONLY')
+        returned._shopee_set_return_status('REFUND_PAID', 40000)
+        detail = self.detail('SHORT', 'R-SHORT', original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,
+                             seller_return_refund=-1, escrow_amount=100000)
+        self.sync('SHORT', detail=detail)
+        self.assertFalse(returned.invoice_ids)
+        returned.with_user(self.accountant).action_shopee_create_credit_note()
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_late_credit_requires_consistent_full_recovery(self):
+        origin = self.make_origin('LATE-SHORT', [(100000, 1)])
+        escrow = self.sync('LATE-SHORT', detail=self.detail('LATE-SHORT', None, escrow_amount=100000))
+        self.assert_posted(escrow, 100000)
+        snapshot = deepcopy(escrow.read(sorted(FROZEN_FIELDS)))
+        returned = self.make_net_return(origin, 'R-LATE-SHORT', [(0, 1, 100000)], solution='REFUND_ONLY')
+        for after, deduction in [(99999, -1), (70000, -10000), (70000, -30000), (None, -100000), (0, -100000)]:
+            with self.subTest(after=after, deduction=deduction):
+                detail = self.detail('LATE-SHORT', 'R-LATE-SHORT', escrow_amount=100000,
+                                     escrow_amount_after_adjustment=after, total_adjustment_amount=deduction,
+                                     adjustments=[(AFTER_RELEASE, deduction, 'Refund')])
+                detail['order_income']['order_adjustment'][0]['currency'] = origin.currency_id.name
+                self.sync('LATE-SHORT', detail=detail)
+                returned._shopee_credit_note_safely()
+                if after == 0:
+                    self.assertEqual(self.refunds(returned).amount_total, 100000)
+                else:
+                    self.assertFalse(returned.invoice_ids)
+                self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+
     # -- case 1: refund before completion, goods back
     def test_case1_status_accepted_goods_back_settles_from_escrow(self):
         origin = self.make_origin('SYN-CASE-1-ORDER', [(251000, 1), (305000, 1), (128000, 1)])
@@ -378,7 +467,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         Order = type(self.env['sale.order'])
         with patch.object(Order, '_shopee_credit_note_safely', autospec=True):
             escrow = self.sync('SIG-4', detail=self.detail(
-                'SIG-4', 'SIG-R4', original_cost_of_goods_sold=100000, seller_return_refund=-100000))
+                'SIG-4', 'SIG-R4', escrow_amount=0, original_cost_of_goods_sold=100000, seller_return_refund=-100000))
         self.assertEqual(escrow.state, 'ready')
         self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
         self.assertEqual(len(self.refunds(return_so)), 1)

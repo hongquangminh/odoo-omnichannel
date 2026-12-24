@@ -1,6 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 """Sale links and refund evidence ported from XEDAP P/ at 7c945c2."""
+from datetime import timezone
 import logging
 
 import psycopg2
@@ -9,6 +10,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import html2plaintext, plaintext2html
 
+from ..escrow_normalizer import post_release_adjustment, return_adjustments_match
 from ..const import COD_STATUS_KEY, COD_STATUSES, SHOPEE_NO_GOODS_LOGISTICS, _COD_STATUS_GRANT
 
 _logger = logging.getLogger(__name__)
@@ -154,6 +156,28 @@ class SaleOrder(models.Model):
         return not (self.omni_shopee_return_solution == 'REFUND_ONLY'
                     or self.omni_shopee_reverse_logistics_status in SHOPEE_NO_GOODS_LOGISTICS)
 
+    def _shopee_late_refund_matches(self, escrow):
+        """A later recovery must cover this return, gross or net of the original release fees."""
+        detail = escrow.refund_evidence or escrow.raw_data or {}
+        sns = {sn.strip() for sn in detail.get('return_order_sn_list') or [] if sn.strip()}
+        if sns != {self.omni_shopee_return_sn} or escrow.currency_id != self.currency_id:
+            return False
+        income = detail.get('order_income') or {}
+        tolerance = escrow.store_id._shopee_payment_settings()['payment_tolerance']
+        if not return_adjustments_match(income, self.currency_id, tolerance):
+            return False
+        release_ts = int(escrow.release_time.replace(tzinfo=timezone.utc).timestamp())
+        recovered = -post_release_adjustment(income, sns, release_ts)
+        if recovered <= 0:
+            return False
+        total = abs(self.amount_total)
+        compare = self.currency_id.compare_amounts
+        if not compare(recovered, total):
+            return True
+        return (not compare(recovered, escrow._settlement_amount())
+                and not compare(recovered + escrow.fee_total, total)
+                and not escrow.line_ids.filtered(lambda line: line.fee_type == 'adjustment'))
+
     def _shopee_refund_mismatch_blocker(self):
         """A buyer discount can explain a mismatch only once the seller settlement balances."""
         self.ensure_one()
@@ -169,22 +193,26 @@ class SaleOrder(models.Model):
                 return self.env._('The Shopee escrow would be out of balance by %(difference)s. '
                                   'Check the refund before creating a credit note.',
                                   difference=abs(difference))
-            balanced = True
-        if balanced:
+            income = (escrow.raw_data or {}).get('order_income') or {}
+            tolerance = escrow.store_id._shopee_payment_settings()['payment_tolerance']
+            if return_adjustments_match(income, self.currency_id, tolerance):
+                balanced = True
+        amount = self.omni_shopee_paid_amount
+        if balanced or not self.currency_id.compare_amounts(amount, abs(self.amount_total)):
             return False
-        amount = self.omni_shopee_refund_amount
-        if self.omni_shopee_refund_paid:
-            amount = self.omni_shopee_paid_amount
-            if not amount and not self.currency_id.is_zero(self.amount_total):
-                return self.env._(
-                    'No positive refund amount confirmed by Shopee. Wait for escrow reconciliation '
-                    'or ask an accountant to review and issue the credit note manually.')
-        if amount and self.currency_id.compare_amounts(amount, abs(self.amount_total)):
+        # sudo: billing triggers only inspect posted evidence for this return's origin.
+        posted = self.sudo().omni_return_origin_id.omni_shopee_escrow_ids.filtered(
+            lambda escrow: escrow.state == 'posted' and escrow.release_time)
+        if any(self._shopee_late_refund_matches(escrow) for escrow in posted):
+            return False
+        if not amount:
             return self.env._(
-                'The Shopee refund (%(refund)s) differs from the return total (%(total)s). '
-                'Wait for escrow reconciliation or ask an accountant to review and issue the credit note manually.',
-                refund=amount, total=abs(self.amount_total))
-        return False
+                'No positive refund amount confirmed by Shopee. Wait for escrow reconciliation '
+                'or ask an accountant to review and issue the credit note manually.')
+        return self.env._(
+            'The Shopee refund (%(refund)s) differs from the return total (%(total)s). '
+            'Wait for escrow reconciliation or ask an accountant to review and issue the credit note manually.',
+            refund=amount, total=abs(self.amount_total))
 
     def _shopee_credit_note_blocker(self, manual=False):
         return self._shopee_credit_note_wait_blocker(manual) or (
