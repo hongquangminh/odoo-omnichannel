@@ -446,6 +446,43 @@ class TestEscrowCronFairness(ShopeePaymentCase):
             self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertEqual(second_state.last_release_time, watermark)
 
+    def test_return_credit_note_backlog_skips_blocked_returns(self):
+        """GitHub #229: Stage C does not enqueue a credit-note job for returns blocked by the wait blocker."""
+        origin_blocked = self.make_order('SYN-ORDER-229-BLK', 100000)
+        ret_blocked = self.make_return(origin_blocked, 'RET-229-BLOCKED', status='REFUND_PAID')
+        origin_ready = self.make_order('SYN-ORDER-229-RDY', 100000)
+        self.invoice(origin_ready)
+        ret_ready = self.make_return(origin_ready, 'RET-229-READY', status='REFUND_PAID')
+        self.assertTrue(ret_blocked._shopee_refund_settled())
+        self.assertTrue(ret_blocked._shopee_credit_note_wait_blocker())
+        self.assertTrue(ret_ready._shopee_refund_settled())
+        self.assertFalse(ret_ready._shopee_credit_note_wait_blocker())
+        store = self.shopee_store.with_user(self.cron_operator)
+        store._shopee_return_credit_note_backlog()
+        self.assertFalse(self.env['queue.job'].search([('identity_key', '=', f'shopee_credit_note:{ret_blocked.id}')]))
+        self.assertEqual(
+            self.env['queue.job'].search_count([('identity_key', '=', f'shopee_credit_note:{ret_ready.id}')]), 1)
+
+    def test_discovery_skips_recently_synced_unposted_escrow_until_cooldown_elapses(self):
+        """GitHub #229: discovery skips unposted escrows written inside ESCROW_RESYNC_COOLDOWN_HOURS."""
+        order_sn = 'SYN-ORDER-229-COOL'
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id,
+            'order_sn': order_sn,
+            'state': 'to_review',
+        })
+        store = self.shopee_store.with_user(self.cron_operator)
+        item = [{'order_sn': order_sn, 'escrow_release_time': 1790916131}]
+        key = f'shopee_escrow:{store.id}:{order_sn}'
+        store._shopee_enqueue_escrows(item)
+        self.assertFalse(self.env['queue.job'].search([('identity_key', '=', key)]))
+        self.env.cr.execute(
+            "UPDATE omni_shopee_escrow SET write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '7 hours' WHERE id = %s",
+            (escrow.id,),
+        )
+        store._shopee_enqueue_escrows(item)
+        self.assertEqual(self.env['queue.job'].search_count([('identity_key', '=', key)]), 1)
+
 
 @tagged('post_install', '-at_install')
 class TestEscrowCronConcurrency(TransactionCase):

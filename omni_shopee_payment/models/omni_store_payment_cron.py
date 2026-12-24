@@ -15,7 +15,10 @@ from odoo.addons.omni_shopee import const as shopee_const
 from odoo.addons.omni_shopee import ship_cutoff
 from odoo.addons.queue_job.exception import RetryableJobError
 
-from ..const import DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, RETURN_CREDIT_NOTE_BACKLOG_DAYS
+from ..const import (
+    DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, ESCROW_RESYNC_COOLDOWN_HOURS,
+    RETURN_CREDIT_NOTE_BACKLOG_DAYS,
+)
 from .omni_store_payment import EscrowListingIncomplete, REOPEN_BUSY_ERRORS
 from .sale_order import BUSINESS_ERRORS
 
@@ -109,6 +112,18 @@ class OmniStorePaymentCron(models.Model):
             if not e.order_id or e.order_id.id not in uncredited_origin_ids
         }
 
+    def _shopee_recently_synced_escrow_sns_to_skip(self, order_sns):
+        """Return unposted escrow order_sns whose last sync write is inside the re-sync cooldown (#229)."""
+        if not order_sns:
+            return set()
+        recent_cutoff = fields.Datetime.now() - timedelta(hours=ESCROW_RESYNC_COOLDOWN_HOURS)
+        # sudo: read the sync stamp of this store's unposted escrows; discovery runs as the cron operator.
+        escrows = self.env['omni.shopee.escrow'].sudo().search([
+            ('store_id', '=', self.id), ('state', '!=', 'posted'), ('order_sn', 'in', order_sns),
+            ('write_date', '>=', recent_cutoff),
+        ])
+        return set(escrows.mapped('order_sn'))
+
     def _shopee_enqueue_escrows(self, items):
         """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
         self.ensure_one()
@@ -121,14 +136,15 @@ class OmniStorePaymentCron(models.Model):
         if unknown_count:
             _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
         complete = not unknown_count
-        skip_posted_sns = self._shopee_posted_escrow_sns_to_skip(order_sns)
+        skip_sns = (self._shopee_posted_escrow_sns_to_skip(order_sns)
+                    | self._shopee_recently_synced_escrow_sns_to_skip(order_sns))
         for item in items:
             order_sn = item.get('order_sn')
             if not order_sn:
                 _logger.warning('Shopee store %s: escrow item skipped, missing order_sn', self.id)
                 complete = False
                 continue
-            if reasons.get(order_sn) or order_sn in skip_posted_sns:
+            if reasons.get(order_sn) or order_sn in skip_sns:
                 continue
             raw_time = item.get('escrow_release_time')
             try:
@@ -377,7 +393,9 @@ class OmniStorePaymentCron(models.Model):
             ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
         ])
         settled = returns.filtered(lambda o: o._shopee_refund_settled())
-        for return_so in settled:
+        # A blocked return (goods still in transit, kit components not received, ...) cannot succeed yet: no job (#229)
+        ready = settled.filtered(lambda o: not o._shopee_credit_note_wait_blocker())
+        for return_so in ready:
             return_so.with_company(self.company_id).with_delay(
                 identity_key=f'shopee_credit_note:{return_so.id}',
                 description=f'Shopee: Credit note {return_so.name}',
