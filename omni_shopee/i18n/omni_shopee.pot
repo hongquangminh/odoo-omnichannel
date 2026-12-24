@@ -3234,3 +3234,10 @@ msgstr ""
 #: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_monitor_ir_actions_server
 msgid "Shopee: monitor webhook inbox"
 msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#, python-format
+msgid "At most %(limit)s skipped orders can be processed at once; %(count)s are selected."
+msgstr ""

@@ -3408,3 +3408,10 @@ msgstr "Shopee: chuyển sự kiện webhook sang hàng đợi xử lý"
 #: model:ir.actions.server,name:omni_shopee.ir_cron_shopee_webhook_inbox_monitor_ir_actions_server
 msgid "Shopee: monitor webhook inbox"
 msgstr "Shopee: theo dõi hàng đợi webhook"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#, python-format
+msgid "At most %(limit)s skipped orders can be processed at once; %(count)s are selected."
+msgstr "Chỉ được xử lý tối đa %(limit)s đơn bỏ qua mỗi lần; bạn đang chọn %(count)s đơn."
