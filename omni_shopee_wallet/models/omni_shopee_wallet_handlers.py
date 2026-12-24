@@ -259,19 +259,26 @@ class OmniShopeeWalletTransaction(models.Model):
             escrow._check_post_release_return()  # closes the flag and its activity when nothing is open
 
     # -- wallet-level fees and credits -------------------------------------------------------------------
+    def _entry_order_sn(self):
+        return self.order_sn or extract_order_sn(self.reason, self.description)
+
+    def _entry_order(self, ref_sn):
+        order = self.env['sale.order']
+        if not ref_sn:
+            return order
+        # sudo: accountants may not read sale orders; only the id of the mapped order is kept.
+        return order.sudo()._omni_from_external(self.store_id, ref_sn, raise_error=False)
+
     def _handle_entry(self):
         """FSF, positive adjustment and return compensation: an entry on the type's account (clearing by default).
         When cutover applies, the order must be in this store's Odoo database. The code is resolved before the
         order lock is taken, so the lock is on the code the order lookup
         (and the order import, ``_omni_create_mapping``) uses, also when it comes from the free text only."""
-        ref_sn = self.order_sn or extract_order_sn(self.reason, self.description)
+        ref_sn = self._entry_order_sn()
         self._lock_chain(order_sn=ref_sn)
         if self.state != 'new':
             return
-        order = self.env['sale.order']
-        if ref_sn:
-            # sudo: accountants may not read sale orders; only the id of the mapped order is kept.
-            order = order.sudo()._omni_from_external(self.store_id, ref_sn, raise_error=False)
+        order = self._entry_order(ref_sn)
         if self._shopee_wait_for_cutover_order(order, self.store_id._shopee_wallet_settings()['order_cutoff']):
             return
         problem = self._wallet_config_problem()

@@ -550,13 +550,16 @@ class TestPnlWallet(PnlCase):
         order = self.stock_order(SETTLED_SN)
         returned = self.partial_return(order, 1)
         before = self.row(order).net_profit
-        fee = self.make_tx(T_FSF, -12000)
-        fee.order_id = order
+        self.wallet.outbound_payment_method_line_ids[:1].payment_account_id = self.outstanding
+        fee = self.make_tx(T_FSF, -12000, order_sn=SETTLED_SN)
+        fee._process_one()
+        self.assertEqual(fee.review_kind, 'config')
+        fee.with_user(self.accountant).action_mark_manual('Booked by hand')
+        self.assertEqual(fee.order_id, order)
         compensation = self.make_tx(T_RETURN_COMP, 2000)
         compensation.order_id = returned
-        for tx in (fee, compensation):
-            tx._to_review('config', 'Check wallet configuration')
-            tx.with_user(self.accountant).action_mark_manual('Booked by hand')
+        compensation._to_review('config', 'Check wallet configuration')
+        compensation.with_user(self.accountant).action_mark_manual('Booked by hand')
 
         row = self.row(order)
         self.assertEqual((row.wallet_fsf, row.wallet_compensation), (12000, 2000))
