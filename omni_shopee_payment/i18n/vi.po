@@ -1601,6 +1601,17 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee refund (%(refund)s) differs from the return total (%(total)s). "
+"Wait for escrow reconciliation or ask an accountant to review and issue the "
+"credit note manually."
+msgstr ""
+"Số tiền Shopee hoàn (%(refund)s) khác tổng tiền đơn trả hàng (%(total)s). "
+"Chờ đối soát escrow hoặc yêu cầu kế toán kiểm tra và lập phiếu ghi có thủ công."
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 msgid "The Shopee partner must be shared or belong to company %s."
 msgstr "Đối tác Shopee phải dùng chung hoặc thuộc công ty %s."

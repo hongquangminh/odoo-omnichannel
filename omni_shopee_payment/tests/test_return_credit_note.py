@@ -726,9 +726,33 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertFalse(self._refund_mismatch_alerts(return_so))
 
-    def test_refund_amount_mismatch_without_escrow_creates_credit_note(self):
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_refund_amount_mismatch_waits_for_accountant_without_escrow(self):
         return_so = self._invoiced_return_200k('R-NO-ESCROW-223')
         return_so.omni_shopee_refund_amount = 120000
+        for _attempt in range(2):
+            return_so._shopee_credit_note_safely()
+        self.assertFalse(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund'))
+        self.assertEqual(len(self._refund_mismatch_alerts(return_so)), 1)
+        return_so.action_shopee_create_credit_note()
+        return_so._shopee_credit_note_safely()
+        self.assertEqual(len(self._refunds(return_so)), 1)
+        self.assertFalse(self._refund_mismatch_alerts(return_so))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_balanced_escrow_releases_mismatch_hold(self):
+        return_so = self._invoiced_return_200k('R-LATE-223')
+        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_credit_note_safely()
+        self.assertFalse(self._refunds(return_so))
+        escrow = self._sync_refund_escrow(return_so, seller_refund=200000)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(self._refunds(return_so).amount_total, 200000)
+        self.assertFalse(self._refund_mismatch_alerts(return_so))
+
+    def test_matching_refund_without_escrow_creates_credit_note(self):
+        return_so = self._invoiced_return_200k('R-MATCH-223')
+        return_so.omni_shopee_refund_amount = 200000
         return_so._shopee_credit_note_safely()
         self.assertEqual(len(self._refunds(return_so)), 1)
         self.assertFalse(self._refund_mismatch_alerts(return_so))

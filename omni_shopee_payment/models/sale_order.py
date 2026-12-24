@@ -155,17 +155,28 @@ class SaleOrder(models.Model):
                     or self.omni_shopee_reverse_logistics_status in SHOPEE_NO_GOODS_LOGISTICS)
 
     def _shopee_refund_mismatch_blocker(self):
-        """Block only when a released escrow proves the credit notes would leave it out of balance."""
+        """A buyer discount can explain a mismatch only once the seller settlement balances."""
         self.ensure_one()
         # The linked escrows are already elevated for triggers without accounting read access.
         escrows = self._shopee_refund_escrows().filtered(
             lambda escrow: escrow.state != 'posted' and escrow.seller_return_refund < 0)
+        balanced = False
         for escrow in escrows:
-            difference = escrow._unbalanced_return_difference()
-            if difference is not None:
+            difference = escrow._projected_return_difference()
+            if difference is None:
+                continue
+            if difference:
                 return self.env._('The Shopee escrow would be out of balance by %(difference)s. '
                                   'Check the refund before creating a credit note.',
                                   difference=abs(difference))
+            balanced = True
+        # Zero also represents an amount not supplied by Shopee.
+        amount = self.omni_shopee_refund_amount
+        if not balanced and amount and self.currency_id.compare_amounts(amount, abs(self.amount_total)):
+            return self.env._(
+                'The Shopee refund (%(refund)s) differs from the return total (%(total)s). '
+                'Wait for escrow reconciliation or ask an accountant to review and issue the credit note manually.',
+                refund=amount, total=abs(self.amount_total))
         return False
 
     def _shopee_credit_note_blocker(self, manual=False):
@@ -240,6 +251,9 @@ class SaleOrder(models.Model):
                                else fields.Date.context_today(self))
         self._shopee_mark_credit_note(refund)
         refund.action_post()  # trigger (e) re-evaluates the origin's escrows (sudo, isolated)
+        self.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == 'shopee_credit_note_creation_error'
+        ).action_feedback()
         return refund.with_env(self.env)
 
     def _shopee_mark_credit_note(self, refund):
