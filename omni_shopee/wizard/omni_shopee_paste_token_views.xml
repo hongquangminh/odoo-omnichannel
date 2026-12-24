@@ -14,7 +14,7 @@
                     <field name="expires_in_hours"/>
                     <field name="verify_with_shopee"/>
                 </group>
-                <div name="shopee_data_notice" class="alert alert-info" role="note">
+                <div name="shopee_data_notice" class="alert alert-info" role="status">
                     <strong>Data shared with Shopee Open Platform</strong>
                     <p>Verification sends your partner ID, shop ID and access token to Shopee now. If you skip verification, Odoo saves the tokens for later use.</p>
                     <p>Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled syncs send product, order and return IDs and date ranges to retrieve catalog, buyer, delivery, escrow and wallet data. Product images may be fetched from external hosts.</p>

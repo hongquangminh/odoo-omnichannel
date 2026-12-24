@@ -61,7 +61,7 @@
                     <field name="partner_key" required="1" password="True"/>
                     <field name="push_partner_key" password="True"/>
                 </group>
-                <div name="shopee_data_notice" class="alert alert-info" role="note">
+                <div name="shopee_data_notice" class="alert alert-info" role="status">
                     <strong>Data shared with Shopee Open Platform</strong>
                     <p>Continuing sends Shopee your partner ID, a signed timestamp and the Odoo callback URL with a request identifier. After approval, Odoo exchanges the authorization code and shop or account ID for tokens.</p>
                     <p>Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled syncs send product, order and return IDs and date ranges to retrieve catalog, buyer, delivery, escrow and wallet data. Product images may be fetched from external hosts.</p>
@@ -100,7 +100,7 @@
                         <button name="%(action_manage_shopee_channel_accounts)d" string="Manage Accounts"
                                 type="action" class="btn-link"/>
                     </div>
-                    <div name="shopee_data_notice" class="alert alert-info" role="note" invisible="access_granted">
+                    <div name="shopee_data_notice" class="alert alert-info" role="status" invisible="access_granted">
                         <strong>Data shared with Shopee Open Platform</strong>
                         <p>Continuing sends Shopee your partner ID, a signed timestamp and the Odoo callback URL with a request identifier. After approval, Odoo exchanges the authorization code and shop or account ID for tokens.</p>
                         <p>Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled syncs send product, order and return IDs and date ranges to retrieve catalog, buyer, delivery, escrow and wallet data. Product images may be fetched from external hosts.</p>

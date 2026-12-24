@@ -47,6 +47,7 @@ class TestVietnamese(TransactionCase):
                     arch = self.env[form.model].with_context(lang=lang).get_view(form.id, "form")["arch"]
                     root = etree.fromstring(arch)
                     notice = root.xpath("//div[@name='shopee_data_notice']")[0]
+                    self.assertEqual(notice.get("role"), "status")
                     for term in terms:
                         self.assertIn(term, "".join(notice.itertext()))
                     button = root.xpath(f"//button[@name='{method}']")[0]
