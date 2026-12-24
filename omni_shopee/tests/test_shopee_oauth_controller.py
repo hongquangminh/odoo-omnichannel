@@ -35,7 +35,7 @@ class TestShopeeOAuthController(TransactionCase):
 
     def _wizard(self, **values):
         wizard = self.Wizard.create({'channel_account_id': self.account.id, **values})
-        wizard.start_oauth()
+        wizard.with_context(shopee_data_agreed=True).start_oauth()
         return wizard
 
     def _store(self, **values):
@@ -88,7 +88,7 @@ class TestShopeeOAuthController(TransactionCase):
         reader = new_test_user(self.env, login='oauth-reader', groups='omni_core.group_omni_user')
         first.company_ids = [fields.Command.link(other.id)]
         wizard = self.Wizard.with_user(first).create({'channel_account_id': self.account.id})
-        wizard.start_oauth()
+        wizard.with_context(shopee_data_agreed=True).start_oauth()
         state = wizard.oauth_state
         for env in (self.env(user=second), wizard.with_company(other).env):
             result = self.controller._process_callback(env, code='synthetic-code', shop_id='71', state=state)
@@ -108,7 +108,7 @@ class TestShopeeOAuthController(TransactionCase):
     def test_successful_token_exchange(self):
         manager = new_test_user(self.env, login='oauth-token-manager', groups='omni_core.group_omni_manager')
         wizard = self.Wizard.with_user(manager).create({'channel_account_id': self.account.id})
-        authorize_url = wizard.start_oauth()['url']
+        authorize_url = wizard.with_context(shopee_data_agreed=True).start_oauth()['url']
         authorize_params = parse_qs(urlsplit(authorize_url).query)
         self.assertEqual(authorize_params['sign'], [hmac.digest(
             'synthetic-kéy'.encode(), f"0067/api/v2/shop/auth_partner{authorize_params['timestamp'][0]}".encode(),
@@ -345,7 +345,7 @@ class TestShopeeOAuthController(TransactionCase):
                 'channel': 'shopee', 'partner_id': '79', 'partner_key': 'synthetic-concurrent', 'api_endpoint': 'test',
             })
             wizard = setup_env['omni.shopee.auth.wizard'].create({'channel_account_id': account.id})
-            wizard.start_oauth()
+            wizard.with_context(shopee_data_agreed=True).start_oauth()
             wizard_id, account_id, state = wizard.id, account.id, wizard.oauth_state
             setup_cr.commit()
 
@@ -384,7 +384,7 @@ class TestShopeeOAuthHttp(HttpCase):
         cls.wizard = company_env['omni.shopee.auth.wizard'].create({'channel_account_id': cls.account.id})
 
     def test_http_callback_rejects_wrong_company_and_accepts_selected_company(self):
-        self.wizard.start_oauth()
+        self.wizard.with_context(shopee_data_agreed=True).start_oauth()
         state = self.wizard.oauth_state
         self.authenticate(self.manager.login, self.manager.login)
         path = f'/omni/shopee/oauth/callback?state={state}'
