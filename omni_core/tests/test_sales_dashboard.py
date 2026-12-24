@@ -130,6 +130,27 @@ class TestSalesDashboard(OmniCase):
             {"label": "2025-03-01", "amount": 24}, {"label": "2025-03-03", "amount": 12},
         ])
 
+    def test_foreign_currency_rate_uses_user_timezone_date(self):
+        """A foreign-currency order near UTC midnight uses the rate of its local date in env.tz."""
+        foreign = self.env.ref("base.EUR")
+        foreign.active = True
+        pricelist = self.env["product.pricelist"].create({
+            "name": "Dashboard TZ EUR", "currency_id": foreign.id, "company_id": self.company.id,
+        })
+        for rate_day, rate in (("2025-03-01", 2), ("2025-03-02", 4)):
+            self.env["res.currency.rate"].create({
+                "currency_id": foreign.id, "company_id": self.company.id, "name": rate_day, "rate": rate,
+            })
+        # 2025-03-02 22:00 UTC is 2025-03-03 05:00 in Asia/Ho_Chi_Minh (UTC+7);
+        # Odoo applies the 2025-03-02 rate (4) on 2025-03-03, while 2025-03-02 UTC still uses rate 2.
+        self._order(48, "2025-03-02 22:00:00", pricelist_id=pricelist.id)
+        data = self.dashboard.with_context(tz="Asia/Ho_Chi_Minh").omni_sales_dashboard_data(
+            date_from="2025-03-01", date_to="2025-03-31",
+        )
+        self.assertEqual(data["sales_over_time"], [{"label": "2025-03-03", "amount": 12}])
+        self.assertEqual(data["kpis"]["total_revenue"], 12)
+        self.assertEqual(data["top_products"][0]["revenue"], 12)
+
     def test_hidden_store_and_tied_order_values(self):
         """A hidden store contributes to neither the selector nor any aggregate."""
         self._order(90, omni_store_id=self.other_store.id)

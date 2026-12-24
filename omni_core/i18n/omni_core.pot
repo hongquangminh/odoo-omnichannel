@@ -2178,6 +2178,14 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+msgid ""
+"Gross order totals (VAT-inclusive), grouped and converted in your timezone. "
+"P&L reports use ex-VAT revenue in the store timezone."
+msgstr ""
+
+#. module: omni_core
+#. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
 msgid "Sales Revenue"
 msgstr ""
