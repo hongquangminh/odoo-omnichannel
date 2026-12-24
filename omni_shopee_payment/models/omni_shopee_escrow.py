@@ -312,9 +312,10 @@ class ShopeeEscrow(models.Model):
             order_by_sn = {order.omni_shopee_return_sn: order for order in orders}
             if any(sn not in order_by_sn for sn in sns):
                 return False
-            amounts = [order_by_sn[sn].omni_shopee_refund_amount for sn in sns]
-            if any(currency.is_zero(amt) for amt in amounts):
+            if any(order_by_sn[sn].omni_shopee_refund_amount_missing
+                   or currency.is_zero(order_by_sn[sn].omni_shopee_refund_amount) for sn in sns):
                 return False
+            amounts = [order_by_sn[sn].omni_shopee_refund_amount for sn in sns]
             return currency.compare_amounts(abs(refunded), sum(amounts)) >= 0
         return False
 

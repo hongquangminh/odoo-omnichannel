@@ -435,12 +435,15 @@ msgstr "Đơn hoàn %s đã xác nhận."
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid ""
 "Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• "
-"Reason: %(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected"
-" refund: %(amount)s %(currency)s"
+"Reason: %(reason)s<br/>• Return tracking number: %(tracking)s"
 msgstr ""
 "Đơn trả hàng được tạo từ Shopee (Mã yêu cầu: <code>%(sn)s</code>).<br/>• Lý "
-"do: %(reason)s<br/>• Mã vận đơn trả: %(tracking)s<br/>• Số tiền hoàn dự "
-"kiến: %(amount)s %(currency)s"
+"do: %(reason)s<br/>• Mã vận đơn trả: %(tracking)s"
+
+#. module: omni_shopee_return
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "<br/>• Expected refund: %(amount)s %(currency)s"
+msgstr "<br/>• Số tiền hoàn dự kiến: %(amount)s %(currency)s"
 
 #. module: omni_shopee_return
 #: model:ir.module.module,summary:base.module_omni_shopee_return
@@ -528,6 +531,11 @@ msgstr "Đơn Shopee bỏ qua khi chuyển hệ thống"
 #: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_amount
 msgid "Shopee Refund Amount"
 msgstr "Số tiền hoàn Shopee"
+
+#. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_amount_missing
+msgid "Shopee Refund Amount Missing"
+msgstr "Thiếu số tiền hoàn Shopee"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_refund_paid

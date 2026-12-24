@@ -170,9 +170,10 @@ class SaleOrder(models.Model):
                                   'Check the refund before creating a credit note.',
                                   difference=abs(difference))
             balanced = True
-        # Zero also represents an amount not supplied by Shopee.
+        # Zero or missing flag represents an amount not supplied by Shopee (existing 0.0 rows stay compatible).
         amount = self.omni_shopee_refund_amount
-        if not balanced and amount and self.currency_id.compare_amounts(amount, abs(self.amount_total)):
+        if (not balanced and not self.omni_shopee_refund_amount_missing
+                and amount and self.currency_id.compare_amounts(amount, abs(self.amount_total))):
             return self.env._(
                 'The Shopee refund (%(refund)s) differs from the return total (%(total)s). '
                 'Wait for escrow reconciliation or ask an accountant to review and issue the credit note manually.',
