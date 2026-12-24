@@ -160,56 +160,56 @@ class TestReturnNetPrice(ShopeeReturnCase):
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_voucher_share_of_two_units_comes_back(self, mock_detail):
         product = self._product('99010102', '99010102-0')
-        self._origin('SYN-CASE-4-ORDER', [(product, 3, 219000, 0)], voucher=30000)
+        self._origin('SYN-CASE-4-ORDER', [(product, 3, 224000, 0)], voucher=33000)
         mock_detail.return_value = self._detail('SYN-CASE-4-ORDER', [('99010102', '0', 2)])
         return_so = self.shopee_store._shopee_process_return('SYN-CASE-4-RET')
-        self.assertEqual(return_so.order_line.price_unit, 209000)
-        self.assertEqual(return_so.amount_total, -418000)
+        self.assertEqual(return_so.order_line.price_unit, 213000)
+        self.assertEqual(return_so.amount_total, -426000)
         self.assertEqual(return_so.omni_shopee_return_refund_type, 'RRBOC')
         self.assertEqual(return_so.omni_shopee_reverse_logistics_status, 'LOGISTICS_DELIVERY_DONE')
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case4_with_vat_keeps_the_tax_and_the_net_price(self, mock_detail):
         product = self._product('99010102', '99010102-0')
-        self._origin('SYN-CASE-4V-ORDER', [(product, 3, 219000, 0)], voucher=30000, tax=self.tax8)
+        self._origin('SYN-CASE-4V-ORDER', [(product, 3, 224000, 0)], voucher=33000, tax=self.tax8)
         mock_detail.return_value = self._detail('SYN-CASE-4V-ORDER', [('99010102', '0', 2)])
         return_so = self.shopee_store._shopee_process_return('SYN-CASE-4V-RET')
         self.assertEqual(return_so.order_line.tax_ids, self.tax8)
-        self.assertEqual(return_so.order_line.price_unit, 209000)
-        self.assertEqual(return_so.amount_total, -418000)
-        self.assertEqual(return_so.amount_tax, -30963)   # 418,000 x 8/108 = 30,962.96
+        self.assertEqual(return_so.order_line.price_unit, 213000)
+        self.assertEqual(return_so.amount_total, -426000)
+        self.assertEqual(return_so.amount_tax, -31556)   # 426,000 x 8/108 = 31,555.56
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_case5_item_discounts_and_voucher_share(self, mock_detail):
         first_product = self._product('99010101', '99010101-0')
         second_product = self._product('99010102', '99010102-0')
         third_product = self._product('99010103', '99010103-0')
-        self._origin('SYN-CASE-5-ORDER', [(first_product, 1, 299000, 5436), (second_product, 1, 219000, 3982),
-                                          (third_product, 1, 219000, 3982)], voucher=30000)
+        self._origin('SYN-CASE-5-ORDER', [(first_product, 1, 307000, 5700), (second_product, 1, 226000, 4200),
+                                          (third_product, 1, 226000, 4200)], voucher=31000)
         mock_detail.return_value = self._detail('SYN-CASE-5-ORDER', [('99010101', '0', 1), ('99010103', '0', 1)])
         return_so = self.shopee_store._shopee_process_return('SYN-CASE-5-RET')
         prices = {line.product_id: line.price_unit for line in return_so.order_line}
-        # voucher split 12,171 / 8,915 / 8,914 (rounded per line, remainder on the last line); Shopee's own split is
-        # 12,171 / 8,914 / 8,915, so the third product comes out 1 dong above Shopee's 206,103 (within the tolerance)
-        self.assertEqual(prices, {first_product: 281393, third_product: 206104})
-        self.assertEqual(return_so.amount_total, -487497)
+        # voucher split 12,539 / 9,231 / 9,230 (rounded per line, remainder on the last line); Shopee's own split is
+        # 12,539 / 9,230 / 9,231, so the third product comes out 1 dong above Shopee's 212,569 (within the tolerance)
+        self.assertEqual(prices, {first_product: 288761, third_product: 212570})
+        self.assertEqual(return_so.amount_total, -501331)
         self.assertNotIn(second_product, return_so.order_line.product_id)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     @mute_logger('odoo.addons.omni_shopee_return.models.sale_order_line_return')
     def test_draft_return_is_repriced_and_tracks_logistics_on_update(self, mock_detail):
         product = self._product('99010102', '99010102-0')
-        origin = self._origin('UPD-1', [(product, 3, 219000, 0)], voucher=30000)
+        origin = self._origin('UPD-1', [(product, 3, 224000, 0)], voucher=33000)
         return_so = self._create_order({
             'omni_is_return': True, 'omni_return_origin_id': origin.id, 'partner_id': origin.partner_id.id,
             'omni_shopee_return_sn': 'UPD-R1',
             'order_line': [(0, 0, {'omni_origin_line_id': origin.order_line[0].id, 'product_id': product.id,
-                                   'product_uom_qty': -2, 'price_unit': 219000, 'tax_ids': [(5, 0, 0)]})]})
+                                   'product_uom_qty': -2, 'price_unit': 224000, 'tax_ids': [(5, 0, 0)]})]})
         return_so._shopee_set_return_status('ACCEPTED')
         mock_detail.return_value = self._detail('UPD-1', [('99010102', '0', 2)], return_refund_type='RRAOC',
                                                 reverse_logistics_status='LOGISTICS_REQUEST_CANCELED')
         self.assertEqual(self.shopee_store._shopee_process_return('UPD-R1'), return_so)
-        self.assertEqual(return_so.order_line.price_unit, 209000)
+        self.assertEqual(return_so.order_line.price_unit, 213000)
         self.assertEqual(return_so.omni_shopee_return_refund_type, 'RRAOC')
         self.assertEqual(return_so.omni_shopee_reverse_logistics_status, 'LOGISTICS_REQUEST_CANCELED')
         return_so.action_confirm()

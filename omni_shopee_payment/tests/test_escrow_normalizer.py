@@ -59,13 +59,13 @@ class TestEscrowNormalizer(BaseCase):
         before it stays a normal adjustment."""
         release = 1789000000
         detail = {'order_sn': 'X', 'return_order_sn_list': ['R'], 'order_income': {
-            'escrow_amount': 199423, 'escrow_amount_after_adjustment': 0, 'commission_fee': 62192,
-            'service_fee': 19445, 'seller_transaction_fee': 17940,
-            'order_adjustment': [{'date': release + 86400, 'amount': -199423}, {'date': release - 60, 'amount': 5}]}}
+            'escrow_amount': 213821, 'escrow_amount_after_adjustment': 0, 'commission_fee': 62750,
+            'service_fee': 20250, 'seller_transaction_fee': 16179,
+            'order_adjustment': [{'date': release + 86400, 'amount': -213821}, {'date': release - 60, 'amount': 5}]}}
         amounts, lines = normalize_escrow(detail, release_ts=release)
-        self.assertEqual(amounts['post_release_adjustment'], -199423)
+        self.assertEqual(amounts['post_release_adjustment'], -213821)
         self.assertEqual([line['fee_type'] for line in lines], ['commission', 'service', 'transaction'])
         amounts, lines = normalize_escrow(detail)  # release unknown: everything as before
         self.assertEqual(amounts['post_release_adjustment'], 0)
         self.assertEqual(lines[-1], {'fee_type': 'adjustment', 'label': 'adjustment: escrow_amount_after_adjustment',
-                                     'amount': 199423.0})
+                                     'amount': 213821.0})
