@@ -36,11 +36,16 @@ class SaleOrderLine(models.Model):
         return kit_uom._compute_quantity(delivered, self.product_uom_id, round=False)
 
     def _omni_kit_required(self):
-        """Components this return line needs back: the stored recipe, never the current BoM."""
+        """Components this return line needs back, using return-qty rounding when the BoM is unchanged."""
         self.ensure_one()
-        recipe = self.omni_origin_line_id.omni_kit_recipe
+        origin = self.omni_origin_line_id
+        recipe = origin.omni_kit_recipe
         kit_uom = self.env["uom.uom"].browse(recipe["kit_uom_id"])
         kit_qty = self.product_uom_id._compute_quantity(abs(self.product_uom_qty), kit_uom, round=False)
+        if origin._omni_kit_bom_matches_snapshot():
+            current = origin._omni_kit_current_recipe(kit_qty=kit_qty)
+            if set(current.keys()) == {int(pid) for pid in recipe["components"]}:
+                return {pid: qty * kit_qty for pid, qty in current.items()}
         return {int(pid): data["qty"] * kit_qty for pid, data in recipe["components"].items()}
 
     def _omni_kit_received(self):
@@ -131,9 +136,7 @@ class SaleOrderLine(models.Model):
         if reason or not self._omni_is_kit_return_line():
             return reason
         origin = self.omni_origin_line_id
-        kit_uom = self.env["uom.uom"].browse(origin.omni_kit_recipe["kit_uom_id"])
-        kit_qty = self.product_uom_id._compute_quantity(abs(self.product_uom_qty), kit_uom, round=False)
-        if not origin._omni_kit_recipe_matches(origin._omni_kit_current_recipe(kit_qty=kit_qty)):
+        if not origin._omni_kit_bom_matches_snapshot():
             return self.env._("The current kit recipe differs from the recorded recipe; reconcile the return manually.")
         if origin.move_ids.filtered(
             lambda move: move.state != "cancel"

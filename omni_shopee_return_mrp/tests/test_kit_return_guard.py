@@ -265,7 +265,7 @@ class TestKitReturnGuard(KitReturnCase):
                 self._assert_manual_hold(held, "mixed over several deliveries")
 
     def test_incompatible_batch_held_before_procurement(self):
-        """A return lot Odoo would explode into a rounded recipe is held, not replaced."""
+        """GitHub #248: unchanged batch BoM allows partial return; a real BoM edit holds before procurement."""
         self.env["decimal.precision"].search([("name", "=", "Product Unit")]).digits = 2
         combo = self._make_combo("Batch Hold", self.comp_b, self.comp_c)
         combo.bom_ids.product_qty = 3.0
@@ -275,9 +275,14 @@ class TestKitReturnGuard(KitReturnCase):
         self.assertAlmostEqual(stored_b, 1.0 / 3.0, places=6)
         self._deliver(origin, {self.comp_b: 1.0, self.comp_c: 2.0})
         self.assertEqual(line._omni_kit_delivered_count(), 3.0)
-        current = line._omni_kit_current_recipe(kit_qty=1)
-        self.assertGreater(current[self.comp_b.id], stored_b)
-        self.assertFalse(line._omni_kit_recipe_matches(current))
+        self.assertTrue(line._omni_kit_bom_matches_snapshot())
+
+        unchanged_return = self._draft_return(origin, "RET-BATCH-OK")
+        unchanged_return.action_confirm()
+        self.assertEqual(unchanged_return.state, "sale")
+
+        self._set_bom_qty(combo, self.comp_b, 1.04)
+        self.assertFalse(line._omni_kit_bom_matches_snapshot())
         held = self._draft_return(origin, "RET-BATCH")
         self._assert_manual_hold(held, "current kit recipe differs")
 

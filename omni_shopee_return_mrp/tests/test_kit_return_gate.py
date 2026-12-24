@@ -210,3 +210,68 @@ class TestKitReturnGate(KitReturnCase):
             receipt = self.receive(order, {self.comp_b: 1, self.comp_c: 2})
             self.assertEqual(receipt.move_ids.origin_returned_move_id.picking_id, delivery)
             self.assertEqual({move.product_id: move.value for move in receipt.move_ids}, expected)
+
+    def _make_fractional_kit(self, comp, name, bom_qty, lines):
+        kg_uom = comp.uom_id
+        kit = self.env["product.product"].create({"name": name, "is_storable": True})
+        bom = self.env["mrp.bom"].create({
+            "product_tmpl_id": kit.product_tmpl_id.id,
+            "product_id": kit.id,
+            "product_qty": bom_qty,
+            "type": "phantom",
+            "company_id": self.company.id,
+            "bom_line_ids": [
+                (0, 0, {"product_id": comp.id, "product_qty": qty, "uom_id": kg_uom.id})
+                for qty in lines
+            ],
+        })
+        return kit, bom
+
+    def test_fractional_kit_partial_return_not_held_when_bom_unchanged(self):
+        """GitHub #248: fractional kit partial returns (including qty increases, 1/9, multi-line BoM) are not held."""
+        kg_uom = self.env.ref("uom.product_uom_kgm")
+        comp = self.env["product.product"].create({
+            "name": "Return Fractional Kg Comp", "is_storable": True, "uom_id": kg_uom.id,
+        })
+        self.receive_stock(comp, 100.0, 50000)
+
+        # 1) 1 kg / 8 kits: sell 3, return 1.
+        kit_8, bom_8 = self._make_fractional_kit(comp, "Return Fractional 8", 8.0, [1.0])
+        origin_8, _inv = self.make_kit_origin(product=kit_8, qty=3)
+        ret = self.make_kit_return(origin_8, 1)
+        self.assertEqual(ret.state, "sale")
+        self.assertFalse(ret.order_line._omni_kit_return_hold_reason())
+
+        # 2) 1 kg / 8 kits: sell 1, increase to 11, deliver all, return 10, receive all, create credit note.
+        origin, _inv = self.make_kit_origin(product=kit_8, qty=1, deliver=False, invoice=False)
+        origin.order_line.product_uom_qty = 11
+        self.validate_picking(origin.picking_ids)
+        origin._create_invoices().action_post()
+        ret = self.make_kit_return(origin, 10, confirm=False)
+        ret.write({"omni_shopee_return_sn": "RET-FRAC-INC", "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+        ret.action_confirm()
+        self.assertEqual(ret.state, "sale")
+        self.assertFalse(origin.order_line.omni_kit_recipe_mixed)
+        self.validate_picking(ret.picking_ids)
+        self.assertFalse(ret.order_line._omni_kit_shortages())
+        self.assertEqual(ret._create_invoices(final=True).move_type, "out_refund")
+
+        # 3) 1 kg / 9 kits (sell 10, return 9, receive all, create credit note) & 4) two BoM lines (sell 8, return 1).
+        for idx, spec in enumerate((
+            ("Return Fractional 9", 9.0, [1.0], 10, 9),
+            ("Return Fractional Dup", 8.0, [1.0, 1.0], 8, 1),
+        )):
+            kit, _bom = self._make_fractional_kit(comp, spec[0], spec[1], spec[2])
+            origin, _inv = self.make_kit_origin(product=kit, qty=spec[3])
+            ret = self.make_kit_return(origin, spec[4], confirm=False)
+            ret.write({"omni_shopee_return_sn": f"RET-FRAC-{idx}", "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+            ret.action_confirm()
+            self.assertEqual(ret.state, "sale")
+            self.validate_picking(ret.picking_ids)
+            self.assertFalse(ret.order_line._omni_kit_shortages())
+            self.assertEqual(ret._create_invoices(final=True).move_type, "out_refund")
+
+        # 5) Small real BoM edit (1.0 -> 1.04 kg / 8 kits) must still hold the return.
+        bom_8.bom_line_ids.product_qty = 1.04
+        held = self.make_kit_return(origin_8, 2, confirm=False)
+        self.assertIn("current kit recipe differs", held.order_line._omni_kit_return_hold_reason())
