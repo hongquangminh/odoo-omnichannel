@@ -157,28 +157,14 @@ class TestShopeeWebhooks(TransactionCase):
 
     def test_09_store_route_dispatches_successfully(self):
         """Verify store-specific endpoint verifies webhook and dispatches event."""
-        from ..controllers.webhook import ShopeeWebhook
-        controller = ShopeeWebhook()
-
         payload = json.dumps({'code': 3, 'shop_id': 123456, 'data': {'ordersn': 'SN123', 'status': 'READY_TO_SHIP'}})
-        url = f'https://odoo.example.com/omni/shopee/webhook/{self.integration.id}'
-        signature = self._generate_shopee_signature(url, payload, 'test_primary_partner_key')
-
-        builder = EnvironBuilder(
-            path=f'/omni/shopee/webhook/{self.integration.id}',
-            base_url='https://odoo.example.com',
-            method='POST',
-            data=payload,
-            headers={'Authorization': signature, 'Content-Type': 'application/json'},
+        path = f'/omni/shopee/webhook/{self.integration.id}'
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key,
         )
-        fake_request = Request(builder.get_environ())
-
-        with self._mock_request(fake_request), \
-                patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as mock_dispatch, \
+        with patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as mock_dispatch, \
                 patch.object(type(self.integration), 'get_base_url_config', return_value='https://odoo.example.com'):
-            resp = controller.receive_store_webhook(
-                store_id=self.integration.id,
-            )
+            resp = self._call_webhook(path, payload, signature)
             self.assertEqual(resp.status_code, 200)
             mock_dispatch.assert_called_once_with(3, {'ordersn': 'SN123', 'status': 'READY_TO_SHIP'})
             resp_data = json.loads(resp.get_data(as_text=True))
@@ -186,26 +172,14 @@ class TestShopeeWebhooks(TransactionCase):
 
     def test_10_app_route_dispatches_successfully(self):
         """Verify multi-shop App endpoint resolves integration by shop_id and delegates to store handler."""
-        from ..controllers.webhook import ShopeeWebhook
-        controller = ShopeeWebhook()
-
         payload = json.dumps({'code': 4, 'shop_id': 123456, 'data': {'ordersn': 'SN456', 'tracking_no': 'TRK999'}})
-        url = 'https://odoo.example.com/omni/shopee/webhook'
-        signature = self._generate_shopee_signature(url, payload, 'test_primary_partner_key')
-
-        builder = EnvironBuilder(
-            path='/omni/shopee/webhook',
-            base_url='https://odoo.example.com',
-            method='POST',
-            data=payload,
-            headers={'Authorization': signature, 'Content-Type': 'application/json'},
+        path = '/omni/shopee/webhook'
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key,
         )
-        fake_request = Request(builder.get_environ())
-
-        with self._mock_request(fake_request), \
-                patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as mock_dispatch, \
+        with patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as mock_dispatch, \
                 patch.object(type(self.integration), 'get_base_url_config', return_value='https://odoo.example.com'):
-            resp = controller.receive_app_webhook()
+            resp = self._call_webhook(path, payload, signature)
             self.assertEqual(resp.status_code, 200)
             mock_dispatch.assert_called_once_with(4, {'ordersn': 'SN456', 'tracking_no': 'TRK999'})
             resp_data = json.loads(resp.get_data(as_text=True))
@@ -485,6 +459,17 @@ class TestShopeeWebhooks(TransactionCase):
             if path == '/omni/shopee/webhook':
                 return controller.receive_app_webhook()
             return controller.receive_store_webhook(store_id=int(path.rsplit('/', 1)[1]))
+
+    def test_fractional_event_code_is_not_truncated_to_an_order_event(self):
+        path = '/omni/shopee/webhook'
+        payload = json.dumps({'code': 3.5, 'shop_id': 123456, 'data': {'ordersn': 'TEST-ORDER'}})
+        signature = self._generate_shopee_signature(
+            f'https://odoo.example.com{path}', payload, self.integration.shopee_partner_key,
+        )
+        with patch.object(type(self.integration), '_shopee_dispatch_webhook_event') as dispatch:
+            response = self._call_webhook(path, payload, signature)
+            self.assertEqual(response.status_code, 200)
+            dispatch.assert_not_called()
 
     def test_signed_verify_acknowledged_without_dispatch(self):
         payload = json.dumps({'code': 0, 'data': {'verify_info': 'Verification message'}})

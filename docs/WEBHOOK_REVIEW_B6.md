@@ -13,12 +13,12 @@ A body over the limit returns **413 before HMAC/JSON/dispatch**, identical for t
 A body exactly at the limit is still processed under the authentication contract. For a body within the limit, both routes
 use the same `401` response, the body `{"error": "Unauthorized"}` and the same controller-generated headers for:
 
-- A store that does not exist or is not Shopee; a shop that does not exist, is missing or does not match the store.
+- A store that does not exist or is not Shopee; an event push with an unknown, missing or mismatched shop.
 - An Authorization header that is missing, empty, non-ASCII, malformed, or has an invalid HMAC.
 - A store with no push key and no fallback partner key either.
 - An HMAC valid for store A's key but a payload belonging to store B, which uses a different key.
 
-Only an HMAC valid for the correct store's key together with a `shop_id` bound to the correct store can receive 2xx.
+Event pushes require a valid signature and a matching `shop_id`. Both routes also acknowledge signed Verify messages without dispatch when `shop_id` is absent, `code` is the integer zero and `data.verify_info` is a nonblank string.
 An inactive store still returns 200 but does not dispatch; ignored topics/codes keep their behavior.
 A structurally malformed JSON gets 400 only after a valid HMAC.
 

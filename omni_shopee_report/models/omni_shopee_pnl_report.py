@@ -1,6 +1,6 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,import-error,no-name-in-module
-"""Profit and loss of the Shopee stores: one row per sold order, from a PostgreSQL view."""
+"""Profit and loss of the Shopee stores: sold orders and unmatched wallet entries in a PostgreSQL view."""
 from odoo import fields, models
 from odoo.exceptions import UserError
 from odoo.tools import SQL
@@ -189,11 +189,11 @@ cogs AS (
     SELECT CASE WHEN so.omni_is_return THEN so.omni_return_origin_id ELSE so.id END AS order_id,
            -SUM(sm.value) AS net_cogs,
            COUNT(*) FILTER (WHERE sm.value <> 0) AS valued_moves,
-                       COUNT(*) FILTER (WHERE COALESCE(sm.value, 0) = 0 AND sm.is_out) AS zero_out_moves
+           COUNT(*) FILTER (WHERE COALESCE(sm.value, 0) = 0 AND sm.is_out) AS zero_out_moves
       FROM stock_move sm
       JOIN sale_order_line sol ON sol.id = sm.sale_line_id
       JOIN sale_order so ON so.id = sol.order_id
-       JOIN stock_location sl ON sl.id = sm.location_id
+      JOIN stock_location sl ON sl.id = sm.location_id
       LEFT JOIN orders o ON o.order_id = so.id
       LEFT JOIN return_orders ro ON ro.id = so.id
      WHERE sm.state = 'done' AND (sm.is_in OR sm.is_out)
@@ -289,7 +289,7 @@ PARTIAL_INDEXES = (
 
 
 class OmniShopeePnlReport(models.Model):
-    """Profit and loss in company currency, one row per sold order of a Shopee store.
+    """Profit and loss in company currency, one row per sold order or unmatched wallet entry.
 
     Revenue is without VAT; marketplace fees come from Shopee escrow (VAT-inclusive as deducted by Shopee).
     """

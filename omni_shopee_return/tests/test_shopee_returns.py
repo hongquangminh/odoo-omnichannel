@@ -823,7 +823,10 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(len(mismatch_msgs_after), 1)
 
         # Test unparseable refund amount returns None and does not overwrite existing amount
-        self.assertIsNone(self.shopee_store._shopee_normalize_refund_amount('invalid_val'))
+        for amount in ('invalid_val', 'NaN', '-Infinity', True, False, 10 ** 400):
+            with self.subTest(amount=amount):
+                self.assertIsNone(self.shopee_store._shopee_normalize_refund_amount(amount))
+        self.assertEqual(self.shopee_store._shopee_normalize_refund_amount(0), 0.0)
         mock_get_return_detail.return_value['refund_amount'] = 'invalid_val'
         self.shopee_store._shopee_process_return('RET_STR_REFUND')
         self.assertEqual(

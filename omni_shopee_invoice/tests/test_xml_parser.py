@@ -132,6 +132,16 @@ class TestXmlParserPure(BaseCase):
         data = self.parse(lines=(('commission', 1000), ('Phí quảng cáo 09/2026 demo', 500)))
         self.assertEqual([line['fee_type'] for line in data['lines']], ['commission', False])
 
+    def test_ambiguous_or_invalid_period_is_not_prefilled(self):
+        for month in ('08/2026 - 09/2026', '109/2026', '09/20260', '09/0000'):
+            with self.subTest(month=month):
+                self.assertIsNone(self.parse(month=month)['period'])
+
+    def test_values_must_remain_finite_after_conversion_to_float(self):
+        xml = build_invoice_xml(lines=(('service', 1000, 0),))
+        self._assert_refused(xml.replace(b'>1000<', b'>1E400<'), 'Invalid amount')
+        self._assert_refused(build_invoice_xml(rate='9' * 400 + '%'), 'Invalid amount')
+
     def test_period_hint_needs_one_month_on_every_line(self):
         mixed = (('Phí dịch vụ 08/2026 a (Service Fee 08/2026 a)', 1000),
                  ('Phí hoa hồng cố định 09/2026 a (Commission Fee 09/2026 a)', 1000))
