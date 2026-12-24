@@ -158,7 +158,6 @@ msgid "Authorize New Store"
 msgstr ""
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_list_shopee
 msgid "Authorize Store"
@@ -1712,13 +1711,79 @@ msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
 msgid "Save"
 msgstr ""
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
-msgid "Save & Authorize"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid "<strong>Data shared with Shopee Open Platform</strong>"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Agree & Connect to Shopee"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid "Agree & Save Token"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Agree, Save & Connect"
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid ""
+"Continuing sends Shopee your partner ID, a signed timestamp and the Odoo "
+"callback URL with a request identifier. After approval, Odoo exchanges the "
+"authorization code and shop or account ID for tokens."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled "
+"syncs send product, order and return IDs and date ranges to retrieve "
+"catalog, buyer, delivery, escrow and wallet data. Product images may be "
+"fetched from external hosts."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Review and agree to data sharing before connecting to Shopee."
+msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return a valid main account identifier."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"Verification sends your partner ID, shop ID and access token to Shopee now. "
+"If you skip verification, Odoo saves the tokens for later use."
+msgstr ""
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"When enabled, stock updates send item, variant and location IDs and "
+"quantities. Shipping sends order, pickup or drop-off details and tracking "
+"numbers."
 msgstr ""
 
 #. module: omni_shopee
@@ -3173,6 +3238,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Shopee did not return a valid main account identifier."
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#, python-format
+msgid "At most %(limit)s skipped orders can be processed at once; %(count)s are selected."
 msgstr ""

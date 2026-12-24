@@ -113,6 +113,7 @@ class SaleOrderLine(models.Model):
             # sudo: the guard in write() reserves the recipe evidence for this server-side procurement path.
             self.sudo().omni_kit_recipe = {
                 "kit_uom_id": kit_uom.id,
+                "kit_qty": kit_qty,
                 "components": {
                     str(pid): {"uom_id": uom.id, "qty": qty / kit_qty}
                     for pid, (uom, qty) in delta.items()
@@ -120,8 +121,27 @@ class SaleOrderLine(models.Model):
             }
             return
         new_recipe = {pid: qty / kit_qty for pid, (_uom, qty) in delta.items()}
-        if not self._omni_kit_recipe_matches(new_recipe):
+        total_kit_qty = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        prev_kit_qty = total_kit_qty - kit_qty if total_kit_qty > kit_qty else 0.0
+        if not self._omni_kit_matches_additional_procurement(new_recipe, kit_qty, prev_kit_qty):
             self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
+        elif not self.omni_kit_recipe_mixed:
+            self._omni_record_kit_increase(prev_kit_qty, kit_qty, delta)
+
+    def _omni_record_kit_increase(self, prev_kit_qty, kit_qty, delta):
+        """Keep the original recipe for BoM checks and each separately rounded demand for delivery."""
+        snapshot = self.omni_kit_recipe
+        increases = snapshot.get("increases", [])
+        recorded = snapshot.get("kit_qty", 0) + sum(batch["kit_qty"] for batch in increases)
+        # Do not invent missing batches for legacy orders or after a quantity reduction.
+        if not recorded or not math.isclose(recorded, prev_kit_qty):
+            return
+        batch = {
+            "kit_qty": kit_qty,
+            "demand": {str(pid): qty for pid, (_uom, qty) in delta.items()},
+        }
+        # sudo: only procurement may append to the protected recipe evidence.
+        self.sudo().omni_kit_recipe = {**snapshot, "increases": [*increases, batch]}
 
     def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
         """Compute per-kit component quantities the current BoM would procure for kit_qty."""
@@ -202,13 +222,71 @@ class SaleOrderLine(models.Model):
                 for m in done_moves
                 if m.product_id.id == pid
             )
-            ratios.append(out_done / needed)
+            ratios.append(self._omni_kit_component_count(pid_str, out_done, needed))
         if not ratios:
             return 0.0
         min_ratio = min(ratios)
         if min_ratio <= 0:
             return 0.0
         return float_round(min_ratio, precision_rounding=1.0, rounding_method="DOWN")
+
+    def _omni_kit_component_count(self, pid_str, delivered, per_kit):
+        """Consume component demand in procurement order, even when Odoo merged the moves."""
+        snapshot = self.omni_kit_recipe
+        increases = snapshot.get("increases")
+        if not increases:
+            return delivered / per_kit
+        count = snapshot["kit_qty"]
+        demand = count * per_kit
+        if delivered < demand:
+            return delivered / per_kit
+        for batch in increases:
+            # A small increment can round to zero in the component's stock UoM.
+            qty = batch["demand"].get(pid_str, 0.0)
+            if delivered < demand + qty:
+                return count + (delivered - demand) * batch["kit_qty"] / qty
+            count += batch["kit_qty"]
+            demand += qty
+        # Odoo may skip a procurement if earlier rounding already covers the increase.
+        # Only after every recorded batch is complete can that surplus cover extra kits.
+        kit_uom = self.env["uom.uom"].browse(snapshot["kit_uom_id"])
+        ordered = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        covered = max(count, min(ordered, demand / per_kit))
+        return covered + (delivered - demand) / per_kit
+
+    def _omni_kit_snapshot_qty(self, fallback_qty: float = 0.0) -> float:
+        """Return the kit quantity at which omni_kit_recipe was recorded (fallback for legacy snapshots)."""
+        self.ensure_one()
+        if not self.omni_kit_recipe:
+            return 0.0
+        recorded = self.omni_kit_recipe.get("kit_qty")
+        if recorded and recorded > 0:
+            return recorded
+        if fallback_qty and fallback_qty > 0:
+            return fallback_qty
+        kit_uom = self.env["uom.uom"].browse(self.omni_kit_recipe["kit_uom_id"])
+        return self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+
+    def _omni_kit_bom_matches_snapshot(self, fallback_qty: float = 0.0) -> bool:
+        """Compare the current BoM exploded at the snapshot quantity against omni_kit_recipe."""
+        self.ensure_one()
+        snapshot_qty = self._omni_kit_snapshot_qty(fallback_qty=fallback_qty)
+        if snapshot_qty <= 0:
+            return False
+        return self._omni_kit_recipe_matches(self._omni_kit_current_recipe(kit_qty=snapshot_qty))
+
+    def _omni_kit_matches_additional_procurement(self, new_recipe: dict, kit_qty: float, prev_kit_qty: float) -> bool:
+        """Verify an additional procurement came from the same unchanged BoM as the snapshot."""
+        self.ensure_one()
+        if self._omni_kit_recipe_matches(new_recipe):
+            return True
+        if not self._omni_kit_bom_matches_snapshot(fallback_qty=prev_kit_qty):
+            return False
+        current_delta = self._omni_kit_current_recipe(kit_qty=kit_qty)
+        return set(new_recipe.keys()) == set(current_delta.keys()) and all(
+            math.isclose(new_recipe[pid], current_delta[pid], rel_tol=1e-9, abs_tol=0.0)
+            for pid in new_recipe
+        )
 
     def _omni_kit_recipe_matches(self, recipe: dict) -> bool:
         """Compare component set and quantities against the stored snapshot using stored UoMs."""

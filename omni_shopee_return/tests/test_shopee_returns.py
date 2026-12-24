@@ -22,7 +22,7 @@ from odoo.addons.queue_job.job import Job
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from odoo.addons.omni_shopee.controllers.webhook import ShopeeWebhook
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeAuthError
 from odoo.addons.omni_shopee.tests.ship_cutoff_common import B5_CUTOFF_UTC
 
 from ..models.omni_store_return import SHOPEE_RETURN_ORIGIN_MAX_WAITS
@@ -1667,3 +1667,47 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertIn('hours_back=168', daily_cron.code)
         self.assertEqual(daily_cron.interval_number, 1)
         self.assertEqual(daily_cron.interval_type, 'days')
+
+    def test_cron_alerts_on_auth_error_and_repeated_failures_preserving_isolation(self):
+        """GitHub #147 (item 3): cron isolates store errors and creates deduplicated alerts outside savepoint."""
+        store = self.shopee_store
+        store_type = type(store)
+        cron_model = self.env['omni.store'].with_user(self.cron_operator)
+        with patch.object(store_type, 'search', return_value=store.with_user(self.cron_operator)):
+            # 1. Auth error immediately creates deduplicated shop-auth activity outside rolled-back savepoint.
+            with patch.object(store_type, '_shopee_sync_returns',
+                              side_effect=ShopeeAuthError('invalid_acceess_token')):
+                cron_model._cron_shopee_sync_returns()
+                cron_model._cron_shopee_sync_returns()
+            auth_acts = self.env['mail.activity'].sudo().search([
+                ('res_model', '=', 'omni.store'), ('res_id', '=', store.id),
+                ('omni_alert_key', '=', 'shopee_shop_auth'),
+            ])
+            self.assertEqual(len(auth_acts), 1)
+
+            # 2. Repeated generic failures alert starting on the 3rd consecutive failure, deduplicated.
+            with patch.object(store_type, '_shopee_sync_returns', side_effect=RuntimeError('transient-secret')):
+                cron_model._cron_shopee_sync_returns()
+                cron_model._cron_shopee_sync_returns()
+                sync_acts = self.env['mail.activity'].sudo().search([
+                    ('res_model', '=', 'omni.store'), ('res_id', '=', store.id),
+                    ('omni_alert_key', '=', 'shopee_return_sync_error'),
+                ])
+                self.assertEqual(len(sync_acts), 0)
+                cron_model._cron_shopee_sync_returns()
+                cron_model._cron_shopee_sync_returns()
+                sync_acts = self.env['mail.activity'].sudo().search([
+                    ('res_model', '=', 'omni.store'), ('res_id', '=', store.id),
+                    ('omni_alert_key', '=', 'shopee_return_sync_error'),
+                ])
+                self.assertEqual(len(sync_acts), 1)
+                self.assertNotIn('transient-secret', sync_acts.note or '')
+
+            # 3. A clean run resets the failure counter.
+            with patch.object(store_type, '_shopee_sync_returns', return_value=None):
+                cron_model._cron_shopee_sync_returns()
+            self.env.cr.execute(
+                'SELECT value FROM ir_config_parameter WHERE key = %s',
+                (f'omni_shopee_return.cron_fail_count.{store.id}',),
+            )
+            self.assertIsNone(self.env.cr.fetchone())

@@ -32,9 +32,18 @@ class TestIntegrationAuthShopee(TransactionCase):
             'name': 'Shopee Store Wizard Test', 'channel': 'shopee', 'channel_account_id': cls.account.id,
         })
 
+    def test_no_redirect_without_data_agreement(self):
+        wizard = self.Wizard.create({'store_id': self.store.id})
+        account = self.account.with_context(shopee_auth_wizard_id=wizard.id)
+        for action in (wizard.start_oauth, account.action_shopee_save_and_authorize):
+            with self.subTest(action=action), self.assertRaisesRegex(UserError, 'data sharing'):
+                action()
+            self.assertFalse(wizard.oauth_state)
+
     def test_start_oauth_uses_current_account_and_callback(self):
         self.env['ir.config_parameter'].sudo().set_str('web.base.url', 'http://localhost:8069/')
         wizard = self.Wizard.create({'store_id': self.store.id})
+        wizard = wizard.with_context(shopee_data_agreed=True)
         action = wizard.start_oauth()
         self.assertEqual(action['type'], 'ir.actions.act_url')
         self.assertTrue(wizard.oauth_state_created_at)
@@ -48,7 +57,7 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.assertNotEqual(wizard.oauth_state, previous_state)
 
     def test_start_oauth_rejects_incomplete_or_inactive_account(self):
-        wizard = self.Wizard.create({'store_id': self.store.id})
+        wizard = self.Wizard.with_context(shopee_data_agreed=True).create({'store_id': self.store.id})
         self.account.partner_key = False
         with self.assertRaises(UserError):
             wizard.start_oauth()
@@ -97,7 +106,9 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.assertEqual(account.name, 'Shopee - 79')
         self.assertEqual(wizard.channel_account_id, account)
         self.assertEqual(action['res_id'], wizard.id)
-        self.assertEqual(account.action_shopee_save_and_authorize()['type'], 'ir.actions.act_url')
+        self.assertFalse(wizard.oauth_state)
+        agreed = account.with_context(shopee_data_agreed=True)
+        self.assertEqual(agreed.action_shopee_save_and_authorize()['type'], 'ir.actions.act_url')
         self.assertTrue(wizard.oauth_state)
 
     def test_reset_clears_token_and_shop_without_editing_legacy_credentials(self):
@@ -117,7 +128,7 @@ class TestIntegrationAuthShopee(TransactionCase):
 
     def test_changing_account_invalidates_outstanding_authorization(self):
         wizard = self.Wizard.create({'store_id': self.store.id})
-        wizard.start_oauth()
+        wizard.with_context(shopee_data_agreed=True).start_oauth()
         self.assertTrue(wizard.oauth_state)
         wizard.channel_account_id = self.account.copy()
         self.assertFalse(wizard.oauth_state)
@@ -185,6 +196,12 @@ class TestIntegrationAuthShopee(TransactionCase):
         with self.assertRaises(AccessError):
             call_kw(wizard, 'action_save', [wizard.ids], {})
         with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            with patch.object(ShopeeAPIClient, '_shopee_request_once') as request:
+                with self.assertRaisesRegex(UserError, 'data sharing'):
+                    wizard.action_save()
+                request.assert_not_called()
+                self.assertFalse(self.store.shopee_shop_id)
+            wizard = wizard.with_context(shopee_data_agreed=True)
             with patch.object(ShopeeAPIClient, '_shopee_request_once', return_value={}):
                 with self.assertRaisesRegex(UserError, 'Shopee could not verify'):
                     wizard.action_save()
@@ -230,6 +247,9 @@ class TestIntegrationAuthShopee(TransactionCase):
                 'shopee_shop_id': other.shopee_shop_id, 'access_token': 'synthetic-offline',
                 'verify_with_shopee': False,
             })
+            with self.assertRaisesRegex(UserError, 'data sharing'):
+                wizard.action_save()
+            wizard = wizard.with_context(shopee_data_agreed=True)
             with self.assertRaises(UserError):
                 wizard.action_save()
             wizard.shopee_shop_id = '91'
@@ -247,3 +267,19 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.assertEqual(self.store.shopee_shop_id, '91')
         self.assertEqual(self.store._shopee_ensure_token().access_token, 'synthetic-offline')
         self.assertFalse(self.store._shopee_ensure_token().refresh_token)
+
+    def test_paste_token_blank_refresh_preserves_existing_refresh_token(self):
+        """GitHub #147 (item 1): leaving refresh_token blank in the paste wizard keeps the existing one."""
+        self.env.user.group_ids = [fields.Command.link(self.env.ref('base.group_no_one').id)]
+        self.store.write({'shopee_shop_id': '92', 'shopee_shop_name': 'Keep Refresh Shop'})
+        self.store._shopee_store_tokens({'key': 'old-access', 'refresh_token': 'keep-this-refresh'})
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            action = self.store.action_shopee_paste_token()
+            wizard = self.env[action['res_model']].with_context(**action['context']).create({
+                'shopee_shop_id': '92', 'access_token': 'new-access', 'refresh_token': '   ',
+                'verify_with_shopee': False,
+            })
+            wizard.action_save()
+        token = self.store._shopee_ensure_token()
+        self.assertEqual(token.access_token, 'new-access')
+        self.assertEqual(token.refresh_token, 'keep-this-refresh')

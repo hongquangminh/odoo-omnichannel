@@ -142,8 +142,7 @@ class TestKitReturnGuard(KitReturnCase):
         self.assertEqual(len(generic()), 1, "the real confirm failure is reported")
         self.assertIn("Not enough stock", generic().note)
 
-    def test_replay_after_bom_restored_closes_hold_without_blank_activity(self):
-        """GitHub #249: replaying a held return after restoring the BoM closes the hold with no blank error."""
+    def _restore_held_return(self):
         combo = self._make_combo("Hold Restored", self.comp_b, self.comp_c)
         origin, _invoice = self.make_kit_origin(product=combo)
         self._set_bom_qty(combo, self.comp_c, 3)
@@ -151,10 +150,57 @@ class TestKitReturnGuard(KitReturnCase):
         self._assert_auto_hold(return_so, "current kit recipe differs")
 
         self._set_bom_qty(combo, self.comp_c, 2)
-        self.shopee_store._shopee_after_return_sync(return_so)
+        self._import_return(origin, "RET-RESTORED", expect_hold_log=False)
+        self.assertEqual(len(return_so.activity_ids), 1)
+        reminder = return_so.activity_ids
+        self.assertEqual(reminder.omni_alert_key, f"omni_kit_confirm:{return_so.id}")
+        self.assertEqual(reminder.summary, "Kit recipe matches again; please confirm the return")
+        self.assertIn("RET-RESTORED", reminder.note)
+        return origin, return_so, reminder
 
-        self.assertFalse(self._hold_activities(return_so))
-        self.assertFalse(return_so.activity_ids)
+    def test_replay_after_bom_restored_closes_hold_without_blank_activity(self):
+        """Three replays keep one reminder until manual confirmation creates the receipt."""
+        origin, order, reminder = self._restore_held_return()
+        for _ in range(2):
+            self._import_return(origin, "RET-RESTORED", expect_hold_log=False)
+            self.assertEqual(order.activity_ids, reminder)
+        self.assertEqual(order.state, "draft")
+        self.assertFalse(order.picking_ids)
+        self._assert_no_credit_note(order)
+        order.action_confirm()
+        self.assertFalse(reminder.active)
+        self.assertEqual(order.state, "sale")
+        self.assertEqual(order.picking_ids.picking_type_code, "incoming")
+        self._assert_return_moves(order, {self.comp_b: 1.0, self.comp_c: 2.0})
+
+    def test_cancel_restored_return(self):
+        """Cancellation closes the reminder without creating a receipt."""
+        _origin, order, reminder = self._restore_held_return()
+        order.action_cancel()
+        self.assertEqual(order.state, "cancel")
+        self.assertFalse(reminder.active)
+        self.assertFalse(order.picking_ids)
+
+    def test_replay_after_second_bom_change(self):
+        """Another mismatch replaces the reminder with the current hold reason."""
+        origin, order, reminder = self._restore_held_return()
+        self._set_bom_qty(origin.order_line.product_id, self.comp_c, 3)
+        self._import_return(origin, "RET-RESTORED", expect_hold_log=False)
+        self.assertFalse(reminder.active)
+        self._assert_auto_hold(order, "current kit recipe differs")
+
+    def test_sent_kit_reminder_in_vietnamese(self):
+        """A sent quotation also needs manual confirmation after the hold clears."""
+        self.env["res.lang"]._activate_lang("vi_VN")
+        self.env["ir.module.module"]._load_module_terms(["omni_shopee_return_mrp"], ["vi_VN"], overwrite=True)
+        origin, _invoice = self.make_kit_origin()
+        self._set_bom_qty(self.combo_a, self.comp_c, 3)
+        order = self._import_return(origin, "RET-SENT")
+        order.state = "sent"
+        self._set_bom_qty(self.combo_a, self.comp_c, 2)
+        self.shopee_store._shopee_after_return_sync(order.with_context(lang="vi_VN"))
+        self.assertEqual(order.state, "sent")
+        self.assertEqual(order.activity_ids.summary, "Công thức combo đã khớp lại; vui lòng xác nhận đơn trả")
 
     def test_uneven_delivery_return_cap(self):
         """The cap is the floored delivered kit count, also after the current BoM changes."""
@@ -265,7 +311,7 @@ class TestKitReturnGuard(KitReturnCase):
                 self._assert_manual_hold(held, "mixed over several deliveries")
 
     def test_incompatible_batch_held_before_procurement(self):
-        """A return lot Odoo would explode into a rounded recipe is held, not replaced."""
+        """GitHub #248: unchanged batch BoM allows partial return; a real BoM edit holds before procurement."""
         self.env["decimal.precision"].search([("name", "=", "Product Unit")]).digits = 2
         combo = self._make_combo("Batch Hold", self.comp_b, self.comp_c)
         combo.bom_ids.product_qty = 3.0
@@ -275,9 +321,14 @@ class TestKitReturnGuard(KitReturnCase):
         self.assertAlmostEqual(stored_b, 1.0 / 3.0, places=6)
         self._deliver(origin, {self.comp_b: 1.0, self.comp_c: 2.0})
         self.assertEqual(line._omni_kit_delivered_count(), 3.0)
-        current = line._omni_kit_current_recipe(kit_qty=1)
-        self.assertGreater(current[self.comp_b.id], stored_b)
-        self.assertFalse(line._omni_kit_recipe_matches(current))
+        self.assertTrue(line._omni_kit_bom_matches_snapshot())
+
+        unchanged_return = self._draft_return(origin, "RET-BATCH-OK")
+        unchanged_return.action_confirm()
+        self.assertEqual(unchanged_return.state, "sale")
+
+        self._set_bom_qty(combo, self.comp_b, 1.04)
+        self.assertFalse(line._omni_kit_bom_matches_snapshot())
         held = self._draft_return(origin, "RET-BATCH")
         self._assert_manual_hold(held, "current kit recipe differs")
 

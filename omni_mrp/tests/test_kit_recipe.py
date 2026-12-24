@@ -206,6 +206,111 @@ class TestKitRecipe(KitInventoryCase):
         self._deliver_picking(picking, {comp_b: 1.0})
         self.assertEqual(line._omni_kit_delivered_count(), 3.0)
 
+    def test_fractional_component_rounding_does_not_flag_mixed_or_mismatch(self):
+        """GitHub #248: exploding at the recorded snapshot kit_qty avoids false mismatch and catches real edits."""
+        kg_uom = self.env.ref("uom.product_uom_kgm")
+        comp = self.env["product.product"].create({
+            "name": "Fractional Kg Comp", "is_storable": True, "uom_id": kg_uom.id,
+        })
+        kit = self._storable("Fractional Kg Kit")
+        bom = self._phantom_bom(kit, [(comp, 1.0)], qty=8.0)
+        self.set_qty(comp, 50.0, self.stock_location, log=False)
+
+        order = self._create_sale_order(kit, 3)
+        line = order.order_line
+        self.assertEqual(line.omni_kit_recipe["kit_qty"], 3.0)
+        self.assertTrue(line._omni_kit_bom_matches_snapshot())
+
+        # Repeated quantity increases (1 -> 11 -> 21) on an unchanged BoM must not set mixed.
+        inc_order = self._create_sale_order(kit, 1)
+        inc_line = inc_order.order_line
+        self.assertEqual(inc_line.omni_kit_recipe["kit_qty"], 1.0)
+        inc_line.product_uom_qty = 11
+        self.assertFalse(inc_line.omni_kit_recipe_mixed)
+        inc_line.product_uom_qty = 21
+        self.assertFalse(inc_line.omni_kit_recipe_mixed)
+        self.assertTrue(inc_line._omni_kit_bom_matches_snapshot())
+
+        # 1 kg / 9 kits: selling 9 then increasing to 10 must not set mixed.
+        kit_9 = self._storable("Fractional 9 Kit")
+        self._phantom_bom(kit_9, [(comp, 1.0)], qty=9.0)
+        order_9 = self._create_sale_order(kit_9, 9)
+        order_9.order_line.product_uom_qty = 10
+        self.assertFalse(order_9.order_line.omni_kit_recipe_mixed)
+
+        # Legacy snapshot without kit_qty falls back to order quantity, including on qty increase.
+        legacy = {k: v for k, v in line.omni_kit_recipe.items() if k != "kit_qty"}
+        line.sudo().omni_kit_recipe = legacy
+        self.assertTrue(line._omni_kit_bom_matches_snapshot())
+        line.product_uom_qty = 4
+        self.assertFalse(line.omni_kit_recipe_mixed)
+
+        # Even a small real BoM edit (1.0 -> 1.04 kg / 8 kits) is detected on the 3-kit snapshot.
+        bom.bom_line_ids.product_qty = 1.04
+        self.assertFalse(line._omni_kit_bom_matches_snapshot())
+        line.product_uom_qty = 5
+        self.assertTrue(line.omni_kit_recipe_mixed)
+        bom.bom_line_ids.product_qty = 1.05
+        self.assertFalse(inc_line._omni_kit_bom_matches_snapshot())
+
+    def test_rounded_increases_across_backorders(self):
+        """Count each procurement at its original rounding, without consulting a later BoM."""
+        comp = self._storable("Measured Component")
+        kit = self._storable("Batch Kit")
+        bom = self._phantom_bom(kit, [(comp, 1)], qty=8)
+        self.set_qty(comp, 2, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 1)
+        line = order.order_line
+        first = line.omni_kit_recipe
+        line.product_uom_qty = 3
+        line.product_uom_qty = 5
+        self._deliver_picking(order.picking_ids, {comp: 0.38})
+        self.assertEqual(line._omni_kit_delivered_count(), 3)
+        self._deliver_picking(order.picking_ids.filtered(lambda picking: picking.state != "done"))
+        bom.bom_line_ids.product_qty = 2
+        self.assertEqual(line._omni_kit_delivered_count(), 5)
+
+        # Neither historical format proves how the later batches were rounded.
+        line.sudo().omni_kit_recipe = first
+        self.assertEqual(line._omni_kit_delivered_count(), 4)
+        line.sudo().omni_kit_recipe = {key: value for key, value in first.items() if key != "kit_qty"}
+        self.assertEqual(line._omni_kit_delivered_count(), 4)
+
+    def test_increase_with_component_rounded_to_zero(self):
+        """One extra kit needs a unit but its 2.5 g round to zero in the stock UoM."""
+        comp = self._storable("Bulk")
+        comp.uom_id = self.env.ref("uom.product_uom_kgm")
+        unit = self._storable("Single")
+        kit = self._storable("Tiny increment")
+        bom = self._phantom_bom(kit, [(comp, 2.5), (unit, 1)])
+        bom.bom_line_ids.filtered(lambda item: item.product_id == comp).uom_id = self.env.ref("uom.product_uom_gram")
+        self.set_qty(comp, 1, self.stock_location, log=False)
+        self.set_qty(unit, 10, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 4)
+        line = order.order_line
+        line.product_uom_qty = 5
+        self.assertFalse(line.omni_kit_recipe_mixed)
+        line.product_uom_qty = 9
+        self._deliver_picking(order.picking_ids)
+        self.assertEqual(line._omni_kit_delivered_count(), 9)
+
+    def test_increase_covered_by_previous_rounding(self):
+        """Three rounded 0.01 demands cover seven kits without a fourth procurement."""
+        comp = self._storable("Rounded Component")
+        kit = self._storable("Rounded Kit")
+        self._phantom_bom(kit, [(comp, 0.01)], qty=3)
+        self.set_qty(comp, 1, self.stock_location, log=False)
+        for delivered, expected in ((0.03, 7), (0.04, 10)):
+            with self.subTest(delivered=delivered):
+                order = self._create_sale_order(kit, 3)
+                line = order.order_line
+                line.product_uom_qty = 4
+                line.product_uom_qty = 5
+                line.product_uom_qty = 7
+                self.assertAlmostEqual(line.move_ids.product_uom_qty, 0.03)
+                self._deliver_picking(order.picking_ids, {comp: delivered})
+                self.assertEqual(line._omni_kit_delivered_count(), expected)
+
     def test_product_uom_change_after_snapshot(self):
         """Changing component UoM after snapshot keeps stored UoM id and delivered count."""
         unit_uom = self.env.ref("uom.product_uom_unit")

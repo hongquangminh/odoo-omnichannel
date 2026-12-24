@@ -14,8 +14,15 @@
                     <field name="expires_in_hours"/>
                     <field name="verify_with_shopee"/>
                 </group>
+                <div name="shopee_data_notice" class="alert alert-info" role="status">
+                    <strong>Data shared with Shopee Open Platform</strong>
+                    <p>Verification sends your partner ID, shop ID and access token to Shopee now. If you skip verification, Odoo saves the tokens for later use.</p>
+                    <p>Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled syncs send product, order and return IDs and date ranges to retrieve catalog, buyer, delivery, escrow and wallet data. Product images may be fetched from external hosts.</p>
+                    <p class="mb-0">When enabled, stock updates send item, variant and location IDs and quantities. Shipping sends order, pickup or drop-off details and tracking numbers.</p>
+                </div>
                 <footer>
-                    <button name="action_save" type="object" string="Save" class="btn-primary"/>
+                    <button name="action_save" type="object" string="Agree &amp; Save Token" class="btn-primary"
+                            context="{'shopee_data_agreed': True}"/>
                     <button string="Cancel" special="cancel"/>
                 </footer>
             </form>

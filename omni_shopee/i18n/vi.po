@@ -118,7 +118,6 @@ msgid "Authorize New Store"
 msgstr "Ủy quyền cửa hàng mới"
 
 #. module: omni_shopee
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_kanban_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_store_list_shopee
 msgid "Authorize Store"
@@ -1461,14 +1460,92 @@ msgstr "Đơn bán hàng"
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
-#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
 msgid "Save"
 msgstr "Lưu"
 
 #. module: omni_shopee
 #: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
-msgid "Save & Authorize"
-msgstr "Lưu và ủy quyền"
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid "<strong>Data shared with Shopee Open Platform</strong>"
+msgstr "<strong>Dữ liệu chia sẻ với Shopee Open Platform</strong>"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid "Agree & Connect to Shopee"
+msgstr "Đồng ý và kết nối với Shopee"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid "Agree & Save Token"
+msgstr "Đồng ý và lưu token"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+msgid "Agree, Save & Connect"
+msgstr "Đồng ý, lưu và kết nối"
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+msgid ""
+"Continuing sends Shopee your partner ID, a signed timestamp and the Odoo "
+"callback URL with a request identifier. After approval, Odoo exchanges the "
+"authorization code and shop or account ID for tokens."
+msgstr ""
+"Khi bạn tiếp tục, Odoo gửi cho Shopee mã đối tác, dấu thời gian có chữ ký và"
+" URL gọi lại của Odoo kèm mã yêu cầu. Sau khi bạn ủy quyền, Odoo dùng mã ủy "
+"quyền và mã cửa hàng hoặc tài khoản để lấy token."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"Odoo uses shop IDs and tokens for access and renewal. Manual and scheduled "
+"syncs send product, order and return IDs and date ranges to retrieve "
+"catalog, buyer, delivery, escrow and wallet data. Product images may be "
+"fetched from external hosts."
+msgstr ""
+"Odoo dùng mã cửa hàng và token để truy cập và gia hạn quyền truy cập. Khi "
+"đồng bộ thủ công hoặc theo lịch, Odoo gửi mã sản phẩm, đơn hàng, yêu cầu trả"
+" hàng và khoảng thời gian để lấy dữ liệu về sản phẩm, người mua, giao hàng, "
+"tiền ký quỹ và ví. Odoo có thể tải ảnh sản phẩm từ máy chủ bên ngoài."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/wizard/omni_shopee_auth_wizard.py:0
+#: code:addons/omni_shopee/wizard/omni_shopee_paste_token.py:0
+msgid "Review and agree to data sharing before connecting to Shopee."
+msgstr "Vui lòng xem và đồng ý chia sẻ dữ liệu trước khi kết nối với Shopee."
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/controllers/oauth.py:0
+msgid "Shopee did not return a valid main account identifier."
+msgstr "Shopee không trả về mã tài khoản chính hợp lệ."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"Verification sends your partner ID, shop ID and access token to Shopee now. "
+"If you skip verification, Odoo saves the tokens for later use."
+msgstr ""
+"Khi xác minh, Odoo gửi ngay mã đối tác, mã cửa hàng và token truy cập cho "
+"Shopee. Nếu bạn bỏ qua bước xác minh, Odoo lưu các token để dùng sau."
+
+#. module: omni_shopee
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_channel_account_quick_create
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_auth_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee.view_omni_shopee_paste_token_form
+msgid ""
+"When enabled, stock updates send item, variant and location IDs and "
+"quantities. Shipping sends order, pickup or drop-off details and tracking "
+"numbers."
+msgstr ""
+"Khi bật cập nhật tồn kho, Odoo gửi mã sản phẩm, biến thể, địa điểm và số "
+"lượng. Khi xử lý giao hàng, Odoo gửi thông tin đơn hàng, thông tin lấy hoặc "
+"gửi hàng và mã vận đơn."
 
 #. module: omni_shopee
 #: model:ir.model.fields.selection,name:omni_shopee.selection__omni_shopee_import_hold__state__scanning
@@ -3351,6 +3428,7 @@ msgstr "Shopee: theo dõi hàng đợi webhook"
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/controllers/oauth.py:0
-msgid "Shopee did not return a valid main account identifier."
-msgstr "Shopee không trả về mã tài khoản chính hợp lệ."
+#: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
+#, python-format
+msgid "At most %(limit)s skipped orders can be processed at once; %(count)s are selected."
+msgstr "Chỉ được xử lý tối đa %(limit)s đơn bỏ qua mỗi lần; bạn đang chọn %(count)s đơn."
