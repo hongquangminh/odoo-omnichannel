@@ -372,9 +372,24 @@ class ShopeeEscrow(models.Model):
             return difference
         # A single listed return proves the event, not that the deduction covers every credit.
         required = sum(abs(order.amount_total) for order in orders)
-        if currency.compare_amounts(required, -self.seller_return_refund) > 0:
-            return None
+        if currency.compare_amounts(required, -self.seller_return_refund):
+            if not self._return_voucher_explains_excess(required, difference):
+                return None
         return 0.0
+
+    def _return_voucher_explains_excess(self, required, difference):
+        """A gross deduction may exceed net credits by the returned share of a seller voucher."""
+        self.ensure_one()
+        compare = self.currency_id.compare_amounts
+        excess = -self.seller_return_refund - required
+        discount = self.original_cost_of_goods_sold - self.order_id.amount_total
+        booked_discounts = -sum(line.price_total for line in self.order_id.order_line if line.price_total < 0)
+        if excess <= 0 or not discount > self.voucher_from_seller > 0:
+            return False
+        return (compare(discount, booked_discounts) <= 0
+                and not compare(self.original_cost_of_goods_sold - self.cost_of_goods_sold, -self.seller_return_refund)
+                and abs(difference) <= 1
+                and not compare(excess, discount - self.voucher_from_seller + difference))
 
     def _try_post(self):
         for escrow in self:

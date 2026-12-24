@@ -111,7 +111,8 @@ def return_adjustments_match(income, currency):
     entries = income.get('order_adjustment') or []
     try:
         change = _num(income, 'escrow_amount_after_adjustment') - _num(income, 'escrow_amount')
-        if any(entry.get('amount') is None or _num(entry, 'date') <= 0 for entry in entries):
+        if any(entry.get('amount') is None or not str(entry.get('date')).isdecimal() or _num(entry, 'date') <= 0
+               or entry.get('currency') != currency.name for entry in entries):
             return False
         totals = [change, sum(_num(entry, 'amount') for entry in entries)]
         if income.get('total_adjustment_amount') is not None:

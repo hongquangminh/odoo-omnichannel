@@ -95,10 +95,10 @@ class TestReturnRefundSettled(ShopeePaymentCase):
             return_so.action_confirm()
         return return_so
 
-    @staticmethod
-    def detail(order_sn, return_sn, adjustments=(), **income):
+    def detail(self, order_sn, return_sn, adjustments=(), **income):
         income.setdefault('escrow_amount_after_adjustment', income.get('escrow_amount', 0))
-        income['order_adjustment'] = [{'date': date, 'amount': amount, 'currency': 'VND', 'adjustment_reason': reason}
+        income['order_adjustment'] = [{'date': date, 'amount': amount, 'currency': self.company.currency_id.name,
+                                       'adjustment_reason': reason}
                                       for date, amount, reason in adjustments]
         sns = list(return_sn) if isinstance(return_sn, (list, tuple)) else ([return_sn] if return_sn else [])
         return {'order_sn': order_sn, 'return_order_sn_list': sns, 'order_income': income}
@@ -130,7 +130,6 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                     sn, rs, original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,
                     seller_return_refund=-100000, escrow_amount=100000, escrow_amount_after_adjustment=70000,
                     total_adjustment_amount=-30000, adjustments=[(BEFORE_RELEASE, -10000, 'Adjustment')])
-                detail['order_income']['order_adjustment'][0]['currency'] = origin.currency_id.name
                 self.sync(sn, detail=detail)
                 returned._shopee_credit_note_safely()
                 self.assertFalse(returned.invoice_ids)
@@ -183,6 +182,50 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(returned).amount_total, 100000)
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_mismatched_seller_evidence(self):
+        for case in ('currency', 'excess'):
+            with self.subTest(case=case):
+                origin = self.make_origin(case, [(100000, 2)])
+                returned = self.make_net_return(origin, f'R-{case}', [(0, 1, 100000)], solution='REFUND_ONLY')
+                returned._shopee_set_return_status('REFUND_PAID', 40000)
+                detail = self.detail(case, f'R-{case}', original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,
+                                     seller_return_refund=-160000, escrow_amount=100000)
+                income = detail['order_income']
+                if case == 'currency':
+                    income.update(seller_return_refund=-100000, escrow_amount_after_adjustment=70000,
+                                  order_adjustment=[{'date': BEFORE_RELEASE, 'amount': -30000,
+                                                     'currency': self._foreign_currency()}])
+                self.sync(case, detail=detail)
+                returned._shopee_credit_note_safely()
+                self.assertFalse(returned.invoice_ids)
+                income['seller_return_refund'] = -100000
+                for entry in income['order_adjustment']:
+                    entry['currency'] = origin.currency_id.name
+                self.sync(case, detail=detail)
+                self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    def _foreign_currency(self):
+        return 'VND' if self.company.currency_id.name != 'VND' else 'USD'
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_foreign_late_recovery_never_credits(self):
+        origin = self.make_origin('FX', [(100000, 1)])
+        escrow = self.sync('FX', detail=self.detail('FX', None, escrow_amount=100000))
+        self.assert_posted(escrow, 100000)
+        snapshot = deepcopy(escrow.read(sorted(FROZEN_FIELDS)))
+        returned = self.make_net_return(origin, 'R-FX', [(0, 1, 100000)], solution='REFUND_ONLY')
+        detail = self.detail('FX', 'R-FX', escrow_amount=100000, escrow_amount_after_adjustment=0,
+                             adjustments=[(AFTER_RELEASE, -100000, 'Refund')])
+        entry = detail['order_income']['order_adjustment'][0]
+        entry['currency'] = self._foreign_currency()
+        self.sync('FX', detail=detail)
+        self.assertFalse(returned.invoice_ids)
+        entry['currency'] = origin.currency_id.name
+        self.sync('FX', detail=detail)
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+        self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_late_credit_requires_consistent_full_recovery(self):
         origin = self.make_origin('LATE-SHORT', [(100000, 1)])
         escrow = self.sync('LATE-SHORT', detail=self.detail('LATE-SHORT', None, escrow_amount=100000))
@@ -194,7 +237,6 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                 detail = self.detail('LATE-SHORT', 'R-LATE-SHORT', escrow_amount=100000,
                                      escrow_amount_after_adjustment=after, total_adjustment_amount=deduction,
                                      adjustments=[(AFTER_RELEASE, deduction, 'Refund')])
-                detail['order_income']['order_adjustment'][0]['currency'] = origin.currency_id.name
                 self.sync('LATE-SHORT', detail=detail)
                 returned._shopee_credit_note_safely()
                 if after == 0:
@@ -307,7 +349,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         detail['return_order_sn_list'] = ['LATE-REFUND']
         detail['order_income']['escrow_amount_after_adjustment'] = 0
         detail['order_income']['order_adjustment'] = [
-            {'date': AFTER_RELEASE, 'amount': -90000, 'currency': 'VND',
+            {'date': AFTER_RELEASE, 'amount': -90000, 'currency': self.company.currency_id.name,
              'adjustment_reason': 'Trả hàng/ Hoàn tiền'}]
         return escrow, return_so, detail, snapshot
 
@@ -728,7 +770,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         detail['return_order_sn_list'] = ['T3-6-LATE-1', 'T3-6-LATE-2']
         detail['order_income']['escrow_amount_after_adjustment'] = 0
         detail['order_income']['order_adjustment'] = [
-            {'date': AFTER_RELEASE, 'amount': -90000, 'currency': 'VND',
+            {'date': AFTER_RELEASE, 'amount': -90000, 'currency': self.company.currency_id.name,
              'adjustment_reason': 'Trả hàng/ Hoàn tiền'}]
         self.sync('T3-6', detail=detail)
         self.assertFalse(return_1._shopee_refund_settled())

@@ -177,9 +177,9 @@ class SaleOrder(models.Model):
         if not compare(recovered, total):
             return True
         # A configurable settlement write-off isn't a refund. Allow at most one unit of fee rounding.
-        return (escrow.fee_total > 0
-                and compare(abs(escrow.difference), self.currency_id.rounding) <= 0
-                and not compare(recovered, escrow._settlement_amount())
+        if escrow.fee_total <= 0 or abs(escrow.difference) > self.currency_id.rounding:
+            return False
+        return (not compare(recovered, escrow._settlement_amount())
                 and not compare(recovered + escrow.fee_total + escrow.difference, total)
                 and not escrow.line_ids.filtered(lambda line: line.fee_type == 'adjustment'))
 
