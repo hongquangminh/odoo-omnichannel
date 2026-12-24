@@ -151,6 +151,27 @@ class TestReviewRegressions(ShopeePaymentCase):
         self.assertNotIn('private details', ' '.join(logged.output))
         self.assertNotIn('private details', escrow.activity_ids.note)
 
+    def test_backlog_unexpected_error_moves_to_review_and_schedules_activity(self):
+        """Unexpected non-transient errors must move the escrow to review and notify accounting."""
+        logger = 'odoo.addons.omni_shopee_payment.models.omni_shopee_escrow'
+        for error in (KeyError('secret_key'), ValueError('secret_value')):
+            with self.subTest(error=type(error).__name__):
+                escrow = self.env['omni.shopee.escrow'].create({
+                    'store_id': self.shopee_store.id,
+                    'order_sn': f'UNEXPECTED-{type(error).__name__}',
+                    'state': 'ready',
+                })
+                with patch.object(type(escrow), '_try_post', autospec=True, side_effect=error), \
+                     self.assertLogs(logger, level='WARNING') as logged:
+                    self.perform_job(escrow.with_user(self.accountant)._shopee_post_from_backlog)
+                self.assertEqual(escrow.state, 'to_review')
+                self.assertIn(type(error).__name__, escrow.review_reason)
+                self.assertEqual(len(escrow.activity_ids), 1)
+                self.assertEqual(escrow.activity_ids.user_id, self.accountant)
+                self.assertNotIn('secret_', escrow.review_reason)
+                self.assertNotIn('secret_', escrow.activity_ids.note)
+                self.assertNotIn('secret_', ' '.join(logged.output))
+
     def test_backlog_activity_goes_to_a_real_owner_not_the_cron_user(self):
         """README step 4 runs the backlog as a dedicated cron user: its tasks must reach real people."""
         cron_user = new_test_user(

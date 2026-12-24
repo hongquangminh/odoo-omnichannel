@@ -392,16 +392,18 @@ class ShopeeEscrow(models.Model):
             # Accounting failures need the shared retry classifier, without reading store credentials.
             self.env['omni.store']._omni_reraise_if_transient(ex)
             _logger.warning('Shopee escrow %s: backlog post failed [%s]', self.id, type(ex).__name__)
-            if isinstance(ex, (UserError, ValidationError, AccessError)):
-                summary = self.env._('Shopee Escrow Posting Error: %s', self.order_sn)
-                activity_type = self.env.ref('omni_shopee_payment.activity_type_escrow_posting_error')
-                if not self.activity_ids.filtered(lambda activity: activity.activity_type_id == activity_type):
-                    self.activity_schedule(
-                        'omni_shopee_payment.activity_type_escrow_posting_error',
-                        summary=summary, user_id=self._accounting_alert_user().id,
-                        note=self.env._('Check the accounting settings and documents, then retry settlement. '
-                                        'Error: %s',
-                                        type(ex).__name__))
+            summary = self.env._('Shopee Escrow Posting Error: %s', self.order_sn)
+            note = self.env._(
+                'Check the accounting settings and documents, then retry settlement. Error: %s',
+                type(ex).__name__,
+            )
+            activity_type = self.env.ref('omni_shopee_payment.activity_type_escrow_posting_error')
+            if not self.activity_ids.filtered(lambda activity: activity.activity_type_id == activity_type):
+                self.activity_schedule(
+                    'omni_shopee_payment.activity_type_escrow_posting_error',
+                    summary=summary, user_id=self._accounting_alert_user().id, note=note)
+            if not isinstance(ex, (UserError, ValidationError, AccessError)):
+                self._to_review(note)
 
     def _accounting_alert_user(self):
         """Who handles a failed posting: never the cron's service user while a real owner exists.
