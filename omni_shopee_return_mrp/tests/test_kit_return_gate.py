@@ -210,3 +210,24 @@ class TestKitReturnGate(KitReturnCase):
             receipt = self.receive(order, {self.comp_b: 1, self.comp_c: 2})
             self.assertEqual(receipt.move_ids.origin_returned_move_id.picking_id, delivery)
             self.assertEqual({move.product_id: move.value for move in receipt.move_ids}, expected)
+
+    def test_fractional_kit_partial_return_not_held_when_bom_unchanged(self):
+        """GitHub #248: selling 3 fractional kits (1 kg / 8 kits) and returning 1 is not falsely held."""
+        kg_uom = self.env.ref("uom.product_uom_kgm")
+        comp = self.env["product.product"].create({
+            "name": "Return Fractional Kg Comp", "is_storable": True, "uom_id": kg_uom.id,
+        })
+        kit = self.env["product.product"].create({"name": "Return Fractional Kg Kit", "is_storable": True})
+        self.env["mrp.bom"].create({
+            "product_tmpl_id": kit.product_tmpl_id.id,
+            "product_id": kit.id,
+            "product_qty": 8.0,
+            "type": "phantom",
+            "company_id": self.company.id,
+            "bom_line_ids": [(0, 0, {"product_id": comp.id, "product_qty": 1.0, "uom_id": kg_uom.id})],
+        })
+        self.receive_stock(comp, 10.0, 50000)
+        origin, _invoice = self.make_kit_origin(product=kit, qty=3)
+        return_so = self.make_kit_return(origin, 1)
+        self.assertEqual(return_so.state, "sale")
+        self.assertFalse(return_so.order_line._omni_kit_return_hold_reason())

@@ -206,6 +206,30 @@ class TestKitRecipe(KitInventoryCase):
         self._deliver_picking(picking, {comp_b: 1.0})
         self.assertEqual(line._omni_kit_delivered_count(), 3.0)
 
+    def test_fractional_component_rounding_does_not_flag_mixed_or_mismatch(self):
+        """GitHub #248: 1 kg per 8 kits (0.125 kg/kit) must not false-mismatch across 3-kit vs 1-kit rounding."""
+        kg_uom = self.env.ref("uom.product_uom_kgm")
+        comp = self.env["product.product"].create({
+            "name": "Fractional Kg Comp", "is_storable": True, "uom_id": kg_uom.id,
+        })
+        kit = self._storable("Fractional Kg Kit")
+        bom = self._phantom_bom(kit, [(comp, 1.0)], qty=8.0)
+        self.set_qty(comp, 10.0, self.stock_location, log=False)
+
+        order = self._create_sale_order(kit, 3)
+        line = order.order_line
+        self.assertTrue(line._omni_kit_recipe_matches(line._omni_kit_current_recipe(kit_qty=1), kit_qty=1))
+        self.assertTrue(line._omni_kit_recipe_matches(line._omni_kit_current_recipe(kit_qty=2), kit_qty=2))
+        self.assertTrue(line._omni_kit_recipe_matches(line._omni_kit_current_recipe(kit_qty=3), kit_qty=3))
+
+        # Increasing quantity by +1 kit must not mark the line as mixed when BoM is unchanged.
+        line.product_uom_qty = 4
+        self.assertFalse(line.omni_kit_recipe_mixed)
+
+        # A real BoM change (0.125 -> 0.15 kg/kit) must still mismatch.
+        bom.bom_line_ids.product_qty = 1.2
+        self.assertFalse(line._omni_kit_recipe_matches(line._omni_kit_current_recipe(kit_qty=1), kit_qty=1))
+
     def test_product_uom_change_after_snapshot(self):
         """Changing component UoM after snapshot keeps stored UoM id and delivered count."""
         unit_uom = self.env.ref("uom.product_uom_unit")

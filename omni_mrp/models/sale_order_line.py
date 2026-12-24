@@ -120,7 +120,9 @@ class SaleOrderLine(models.Model):
             }
             return
         new_recipe = {pid: qty / kit_qty for pid, (_uom, qty) in delta.items()}
-        if not self._omni_kit_recipe_matches(new_recipe):
+        total_kit_qty = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        prev_kit_qty = total_kit_qty - kit_qty if total_kit_qty > kit_qty else 0.0
+        if not self._omni_kit_recipe_matches(new_recipe, kit_qty=kit_qty, origin_qty=prev_kit_qty):
             self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
 
     def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
@@ -210,16 +212,35 @@ class SaleOrderLine(models.Model):
             return 0.0
         return float_round(min_ratio, precision_rounding=1.0, rounding_method="DOWN")
 
-    def _omni_kit_recipe_matches(self, recipe: dict) -> bool:
-        """Compare component set and quantities against the stored snapshot using stored UoMs."""
+    def _omni_kit_recipe_matches(self, recipe: dict, kit_qty: float = 0.0, origin_qty: float = 0.0) -> bool:
+        """Compare component set and quantities against the stored snapshot using stored UoMs.
+
+        When comparing two different kit quantities (e.g. a 3-kit sale against a 1-kit return or
+        quantity increase), each side's total component demand was rounded to the component UoM
+        before dividing by its kit quantity; allow the combined half-rounding-unit bound.
+        """
         self.ensure_one()
         if not self.omni_kit_recipe:
             return False
         stored = self.omni_kit_recipe.get("components", {})
         if set(recipe.keys()) != {int(pid) for pid in stored}:
             return False
+        uom_model = self.env["uom.uom"]
+        base_qty = origin_qty
+        if not base_qty and kit_qty > 0:
+            kit_uom = uom_model.browse(self.omni_kit_recipe["kit_uom_id"])
+            base_qty = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        use_rounding_tol = (
+            kit_qty > 0
+            and base_qty > 0
+            and not math.isclose(base_qty, kit_qty, rel_tol=1e-9, abs_tol=0.0)
+        )
+        abs_tol = 0.0
+        if use_rounding_tol:
+            rounding = 10.0 ** (-self.env["decimal.precision"].precision_get("Product Unit"))
+            abs_tol = 0.5 * rounding * (1.0 / base_qty + 1.0 / kit_qty)
         for pid_str, comp_data in stored.items():
             # Relative: ratios can be far below UoM rounding (1e-10); UoM conversion noise is ~1e-16.
-            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=0.0):
+            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=abs_tol):
                 return False
         return True
