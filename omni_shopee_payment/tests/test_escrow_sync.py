@@ -22,12 +22,12 @@ from .common import ShopeePaymentCase
 class TestEscrowSync(ShopeePaymentCase):
 
     def test_detail_without_release_stays_pending(self):
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8', released=False)
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16', released=False)
         self.assertEqual(escrow.state, 'pending')
         self.assertFalse(escrow.release_time)
         self.assertEqual(escrow.order_id, order)
-        self.assertEqual(escrow.escrow_amount, 267123)
+        self.assertEqual(escrow.escrow_amount, 278080)
 
     def test_invalid_escrow_details_leave_pending_record_unchanged(self):
         sn = 'TEST-ORDER'
@@ -56,52 +56,52 @@ class TestEscrowSync(ShopeePaymentCase):
         self.assertFalse(self.escrow(new_sn))
 
     def test_release_moves_pending_to_ready_once(self):
-        self.make_order('26092879W52MN8', 1)
-        self.sync('26092879W52MN8', released=False)
+        self.make_order('SYN-ORDER-16', 1)
+        self.sync('SYN-ORDER-16', released=False)
         with patch.object(type(self.env['omni.shopee.escrow']), '_try_post', return_value=None):
-            escrow = self.sync('26092879W52MN8')
+            escrow = self.sync('SYN-ORDER-16')
         self.assertEqual(escrow.state, 'ready')
         first = escrow.ready_since
         with patch.object(type(self.env['omni.shopee.escrow']), '_try_post', return_value=None):
-            self.sync('26092879W52MN8')
+            self.sync('SYN-ORDER-16')
         self.assertEqual(escrow.ready_since, first)
 
     def test_to_review_is_refreshed_but_keeps_state(self):
-        self.make_order('26092879W52MN8', 1)
-        escrow = self.sync('26092879W52MN8', released=False)
+        self.make_order('SYN-ORDER-16', 1)
+        escrow = self.sync('SYN-ORDER-16', released=False)
         escrow.write({'state': 'to_review', 'review_reason': 'x'})
-        detail = self.fixture('26092879W52MN8')
+        detail = self.fixture('SYN-ORDER-16')
         detail['order_income']['escrow_amount'] = 1
-        self.sync('26092879W52MN8', detail=detail)
+        self.sync('SYN-ORDER-16', detail=detail)
         self.assertEqual(escrow.state, 'to_review')
         self.assertEqual(escrow.escrow_amount, 1)
 
     def test_manual_skip_untouched(self):
-        self.make_order('26092879W52MN8', 1)
-        escrow = self.sync('26092879W52MN8', released=False)
+        self.make_order('SYN-ORDER-16', 1)
+        escrow = self.sync('SYN-ORDER-16', released=False)
         escrow.write({'state': 'skipped', 'skip_reason': 'manual'})
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as api:
-            self.shopee_store._shopee_sync_escrow('26092879W52MN8')
+            self.shopee_store._shopee_sync_escrow('SYN-ORDER-16')
             api.assert_not_called()
         self.assertEqual((escrow.state, escrow.skip_reason), ('skipped', 'manual'))
 
     def test_sync_after_post_keeps_state(self):
-        self.make_order('26092879W52MN8', 1)
-        escrow = self.sync('26092879W52MN8', released=False)
+        self.make_order('SYN-ORDER-16', 1)
+        escrow = self.sync('SYN-ORDER-16', released=False)
         escrow._write_posted_settlement({})
         with patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as api:
-            self.shopee_store._shopee_sync_escrow('26092879W52MN8')
+            self.shopee_store._shopee_sync_escrow('SYN-ORDER-16')
             api.assert_not_called()
         self.assertEqual(escrow.state, 'posted')
 
     def test_no_order_then_order_appears(self):
         with patch.object(type(self.env['omni.shopee.escrow']), '_try_post', autospec=True,
                           side_effect=lambda rec: rec.write({'state': 'skipped', 'skip_reason': 'no_order'})):
-            escrow = self.sync('2609263QV1C078')
+            escrow = self.sync('SYN-ORDER-11')
         self.assertEqual(escrow.skip_reason, 'no_order')
-        order = self.make_order('2609263QV1C078', 1)
+        order = self.make_order('SYN-ORDER-11', 1)
         with patch.object(type(self.env['omni.shopee.escrow']), '_try_post', return_value=None):
-            self.sync('2609263QV1C078')
+            self.sync('SYN-ORDER-11')
         self.assertEqual(escrow.state, 'ready')
         self.assertEqual(escrow.order_id, order)
 
@@ -110,39 +110,39 @@ class TestEscrowSync(ShopeePaymentCase):
             'name': 'USD Pricelist',
             'currency_id': self.env.ref('base.USD').id,
         })
-        order = self.make_order('26092879W52MN8', 1, pricelist=usd_pl)
-        escrow = self.sync('26092879W52MN8', released=False, shopee_currency='VND')
+        order = self.make_order('SYN-ORDER-16', 1, pricelist=usd_pl)
+        escrow = self.sync('SYN-ORDER-16', released=False, shopee_currency='VND')
         self.assertEqual(escrow.currency_id.name, 'VND')
         self.assertNotEqual(escrow.currency_id, order.currency_id)
 
     def test_currency_set_when_order_appears_later(self):
-        escrow = self.sync('2609263QV1C078', released=False, shopee_currency='VND')
+        escrow = self.sync('SYN-ORDER-11', released=False, shopee_currency='VND')
         self.assertFalse(escrow.order_id)
         self.assertEqual(escrow.currency_id.name, 'VND')
-        self.make_order('2609263QV1C078', 1)
-        self.sync('2609263QV1C078', released=False, shopee_currency='USD')  # not re-fetched once known
+        self.make_order('SYN-ORDER-11', 1)
+        self.sync('SYN-ORDER-11', released=False, shopee_currency='USD')  # not re-fetched once known
         self.assertEqual(escrow.currency_id.name, 'VND')
 
     def test_unknown_currency_left_empty(self):
-        escrow = self.sync('2609263QV1C078', released=False, shopee_currency='XXX')
+        escrow = self.sync('SYN-ORDER-11', released=False, shopee_currency='XXX')
         self.assertFalse(escrow.currency_id)
 
     @mute_logger('odoo.sql_db')
     def test_concurrent_create_is_transient(self):
-        self.sync('2609263QV1C078', released=False)
+        self.sync('SYN-ORDER-11', released=False)
         Escrow = type(self.env['omni.shopee.escrow'])
         real_search = Escrow.search
 
         def blind_search(records, domain, *args, **kwargs):  # simulates the other transaction's row being invisible
-            if domain and ('order_sn', '=', '2609263QV1C078') in domain:
+            if domain and ('order_sn', '=', 'SYN-ORDER-11') in domain:
                 return records.browse()
             return real_search(records, domain, *args, **kwargs)
 
         with patch.object(Escrow, 'search', autospec=True, side_effect=blind_search), \
-             patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=self.fixture('2609263QV1C078')), \
+             patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=self.fixture('SYN-ORDER-11')), \
              patch.object(ShopeeAPIClient, 'get_order_detail', return_value={'currency': 'USD'}), \
              self.assertRaises(RetryableJobError):
-            self.perform_job(self.shopee_store._shopee_sync_escrow, '2609263QV1C078')
+            self.perform_job(self.shopee_store._shopee_sync_escrow, 'SYN-ORDER-11')
 
     def test_business_error_logged_transient_raised(self):
         err = ShopeeAPIError('get_escrow_detail', 'error_not_found', 'no escrow')

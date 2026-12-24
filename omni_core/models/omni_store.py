@@ -11,6 +11,7 @@ from odoo import api, fields, models
 from odoo.addons.base.models.res_partner import _tz_get
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
+from odoo.tools import SQL
 
 from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
 
@@ -389,6 +390,27 @@ class OmniStore(models.Model):
         if not self.env.context.get("cron_id"):
             return True
         return bool(self.env["ir.cron"]._commit_progress(processed, remaining=remaining))
+
+    def _omni_sort_stores_by_last_cron(self, sync_states):
+        """Order stores: never-run first, then oldest ``last_cron_at``, tie-break by id."""
+        last_by_store = {state.store_id.id: state.last_cron_at for state in sync_states if state.last_cron_at}
+        return self.sorted(key=lambda store: (
+            store.id in last_by_store, last_by_store.get(store.id) or fields.Datetime.to_datetime('1970-01-01'),
+            store.id))
+
+    def _omni_stamp_sync_state_cron(self, state):
+        """Stamp ``last_cron_at`` unless the sync-state row is locked or changed concurrently."""
+        # Flush earlier work before handling errors from the stamp itself.
+        stamp = self.env.cr.savepoint()
+        try:
+            with stamp:
+                self.env.cr.execute(
+                    SQL("SELECT id FROM %s WHERE id = %s FOR UPDATE NOWAIT", SQL.identifier(state._table), state.id)
+                )
+                state.last_cron_at = fields.Datetime.now()
+        except (psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure):
+            return False
+        return True
 
     @api.private
     def _omni_adapter_settings(self) -> dict:

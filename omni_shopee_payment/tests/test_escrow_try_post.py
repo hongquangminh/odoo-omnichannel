@@ -9,7 +9,7 @@ from odoo import fields
 
 from .common import ShopeePaymentCase
 
-SN = '26092879W52MN8'
+SN = 'SYN-ORDER-16'
 
 
 class TestEscrowTryPost(ShopeePaymentCase):
@@ -38,7 +38,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
             escrow = self.sync(SN)
         self.assertEqual(escrow.state, 'posted')
         self.assertEqual(escrow.difference, 0)
-        self.assertEqual(escrow.receivable_at_check, 399000)
+        self.assertEqual(escrow.receivable_at_check, 412000)
 
     def test_difference_above_tolerance(self):
         order = self.make_order(SN, self.invoice_amount(SN) + 5)
@@ -58,7 +58,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'to_review')
 
     def test_two_invoices_summed(self):
-        order = self.make_order(SN, 300000)
+        order = self.make_order(SN, 313000)
         order.order_line = [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 1,
                                     'price_unit': 99000, 'tax_ids': [(5, 0, 0)]})]
         line2 = order.order_line[-1]
@@ -70,7 +70,7 @@ class TestEscrowTryPost(ShopeePaymentCase):
         self.invoice(order)
         with self._post_stub():
             escrow = self.sync(SN)
-        self.assertEqual(escrow.receivable_at_check, 399000)
+        self.assertEqual(escrow.receivable_at_check, 412000)
         self.assertEqual(escrow.state, 'posted')
 
     def test_unknown_fee_goes_to_review(self):

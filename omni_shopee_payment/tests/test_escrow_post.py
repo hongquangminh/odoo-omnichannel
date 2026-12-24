@@ -87,16 +87,16 @@ class TestEscrowPost(ShopeePaymentCase):
                 self.assertEqual(len(escrow.settlement_id.partial_snapshot), len(escrow.settlement_id.partial_ids))
 
     def test_second_try_post_is_noop(self):
-        _order, _invoice, escrow = self._settle('26092879W52MN8')
+        _order, _invoice, escrow = self._settle('SYN-ORDER-16')
         escrow._try_post()
-        self.sync('26092879W52MN8')
+        self.sync('SYN-ORDER-16')
         self.assertEqual(self.env['account.payment'].search_count(
-            [('memo', '=', '26092879W52MN8'), ('journal_id', '=', self.wallet.id)]), 1)
+            [('memo', '=', 'SYN-ORDER-16'), ('journal_id', '=', self.wallet.id)]), 1)
 
     def test_in_tolerance_difference_on_adjustment(self):
         # the smallest amount the company currency holds (1 VND, which has no decimals), within the default tolerance
         unit = self.env.company.currency_id.rounding
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn) + unit)
         invoice = self.invoice(order)
         escrow = self.sync(order_sn)
@@ -127,7 +127,7 @@ class TestEscrowPost(ShopeePaymentCase):
         self.assertEqual(invoice.amount_residual, 51)
 
     def test_negative_escrow_outbound(self):
-        order_sn = '2609261SVU4UBW'
+        order_sn = 'SYN-ORDER-09'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         return_so = self.make_return(order, self.fixture_return_sn(order_sn))
@@ -136,7 +136,7 @@ class TestEscrowPost(ShopeePaymentCase):
         escrow = self.sync(order_sn)
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.payment_id.payment_type, 'outbound')
-        self.assertEqual(escrow.payment_id.amount, 37700)
+        self.assertEqual(escrow.payment_id.amount, 38200)
 
     def test_zero_escrow_no_fees_reconcile_only(self):
         order_sn = 'ZERO1'
@@ -174,7 +174,7 @@ class TestEscrowPost(ShopeePaymentCase):
 
     def test_partial_reconcile_with_zero_sum_goes_to_review(self):
         """Open +X and -X sum to zero and some partial exists: the per-line check must still refuse."""
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         invoice = self.invoice(order)
         other = self.invoice(self.make_order('OTHER-1', 1000))
@@ -198,7 +198,7 @@ class TestEscrowPost(ShopeePaymentCase):
         self.assertEqual(invoice.payment_state, 'not_paid')
 
     def test_method_line_without_outstanding_goes_to_review(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         # edited after configuration: the constraint does not run, the preflight must catch it
@@ -210,7 +210,7 @@ class TestEscrowPost(ShopeePaymentCase):
             [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
 
     def test_failed_reconcile_check_rolls_back(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(order)
         Escrow = type(self.env['omni.shopee.escrow'])
@@ -226,7 +226,7 @@ class TestEscrowPost(ShopeePaymentCase):
         if self.env.company.currency_id == self.vnd:
             self.skipTest('company currency is VND')
         pricelist = self.env['product.pricelist'].create({'name': 'VND R', 'currency_id': self.vnd.id})
-        for order_sn in ('26092759CBNDT5', '2609250J1JEX06'):  # 4-5 fee lines each: rounding accumulates
+        for order_sn in ('SYN-ORDER-13', 'SYN-ORDER-07'):  # 4-5 fee lines each: rounding accumulates
             with self.subTest(order_sn=order_sn):
                 order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
                 invoice = self.invoice(order)
@@ -256,7 +256,7 @@ class TestEscrowPost(ShopeePaymentCase):
         if self.env.company.currency_id == self.vnd:
             self.skipTest('company currency is already VND')
         pricelist = self.env['product.pricelist'].create({'name': 'VND', 'currency_id': self.vnd.id})
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
         invoice = self.invoice(order)
         self.assertEqual(invoice.currency_id, self.vnd)
@@ -284,7 +284,7 @@ class TestEscrowPost(ShopeePaymentCase):
         self.assertEqual(self.shopee_store._shopee_day_start_utc(date(2026, 10, 2)), datetime(2026, 10, 1, 17, 0, 0))
 
     def test_payment_date_uses_shop_timezone(self):
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         invoice = self.invoice(self.make_order(order_sn, self.invoice_amount(order_sn)))
         with self.mock_shopee(order_sn):
             escrow = self.perform_job(self.shopee_store._shopee_sync_escrow, order_sn,
@@ -293,7 +293,7 @@ class TestEscrowPost(ShopeePaymentCase):
         self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
 
     def test_accountant_settles_and_handles_failure_without_store_access(self):
-        for sn, broken in [('26092879W52MN8', False), ('26092759CBNDT5', True)]:
+        for sn, broken in [('SYN-ORDER-16', False), ('SYN-ORDER-13', True)]:
             with self.subTest(sn=sn):
                 invoice = self.invoice(self.make_order(sn, self.invoice_amount(sn)))
                 escrow = self.sync(sn, released=False).with_user(self.accountant)

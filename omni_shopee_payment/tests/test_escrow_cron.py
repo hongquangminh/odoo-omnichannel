@@ -2,10 +2,11 @@
 # pylint: disable=protected-access,import-error,no-name-in-module,invalid-name
 """Cron source ports from XEDAP P/ at 7c945c2, plus slice 2 regressions."""
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
@@ -227,8 +228,8 @@ class TestEscrowCron(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_backlog_runs_when_discovery_fails(self):
         """Ready escrows still post when discovery encounters a permanent failure."""
-        order = self.make_order('26092879W52MN8', self.invoice_amount('26092879W52MN8'))
-        escrow = self.sync('26092879W52MN8')  # waits for invoice → ready
+        order = self.make_order('SYN-ORDER-16', self.invoice_amount('SYN-ORDER-16'))
+        escrow = self.sync('SYN-ORDER-16')  # waits for invoice → ready
         self.assertEqual(escrow.state, 'ready')
         self.invoice(order)
         order.user_id = self.cron_operator
@@ -271,7 +272,7 @@ class TestEscrowCron(ShopeePaymentCase):
 
     def test_discovery_and_return_trigger_share_unprivileged_identity(self):
         """Either enqueue order deduplicates to one real job with the operator's ordinary rights."""
-        order_sn = '26092879W52MN8'
+        order_sn = 'SYN-ORDER-16'
         origin = self.make_order(order_sn, self.invoice_amount(order_sn))
         self.invoice(origin)
         self.assertEqual(self.sync(order_sn).state, 'posted')
@@ -333,6 +334,117 @@ class TestEscrowCron(ShopeePaymentCase):
             with self.assertLogs(logger, level='WARNING') as logged:
                 self.perform_job(self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow)
             self.assertIn('RetryableJobError', logged.output[0])
+
+
+@tagged('post_install', '-at_install')
+class TestEscrowCronFairness(ShopeePaymentCase):
+    """GitHub #221: active shops rotate fairly when the cron time budget stops a run early."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cron_operator = new_test_user(
+            cls.env, login='sp_cron_fairness_221',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+        cls.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
+
+    def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
+        """GitHub #221: a second shop must not starve when the cron stops after the first shop."""
+        second = self.shopee_store.copy({
+            'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-221',
+            'shopee_escrow_sync_enabled': True,
+        })
+        store_type = type(self.shopee_store)
+        seen = []
+
+        def record(store):
+            seen.append(store.id)
+
+        with patch.object(store_type, '_shopee_escrow_discovery', autospec=True, side_effect=record), \
+                patch.object(store_type, '_shopee_escrow_reopen_no_order', autospec=True), \
+                patch.object(store_type, '_shopee_escrow_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_return_credit_note_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_post_release_recheck', autospec=True), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(seen, [self.shopee_store.id, second.id])
+
+    def test_escrow_discovery_commits_per_slice_and_stops_when_time_budget_ends(self):
+        """GitHub #227: multi-slice escrow discovery commits each saved slice and stops when time is up."""
+        self.shopee_store.shopee_escrow_start_date = fields.Date.today() - timedelta(days=35)
+        self.shopee_store._shopee_escrow_sync_state().sudo().write({'last_release_time': False})
+        listed = []
+
+        def fake_list(_store, time_from, time_to):
+            listed.append((time_from, time_to))
+            return [{'order_sn': f'SLICE-{len(listed)}', 'escrow_release_time': time_from + 60}]
+
+        store_type = type(self.shopee_store)
+        with patch.object(store_type, '_shopee_escrow_list_window', autospec=True, side_effect=fake_list), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            done = self.shopee_store._shopee_escrow_discovery()
+        self.assertFalse(done)
+        self.assertEqual(len(listed), 1)
+        progress.assert_called_once_with(0, remaining=0)
+        self.assertEqual(
+            self.shopee_store._shopee_escrow_sync_state().last_release_time,
+            datetime.fromtimestamp(listed[0][1], tz=timezone.utc).replace(tzinfo=None),
+        )
+        self.assertTrue(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{self.shopee_store.id}:SLICE-1'),
+        ]))
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_keeps_escrow_work_when_stamp_cannot_serialize(self):
+        """A failed fairness stamp still allows discovery to advance its watermark."""
+        store = self.shopee_store
+        state = store._shopee_escrow_sync_state()
+        watermark = datetime(2026, 10, 1)
+        real_execute = self.env.cr.execute
+
+        def execute(query, *args, **kwargs):
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_escrow_sync_state' in str(query):
+                return real_execute("DO $$ BEGIN RAISE EXCEPTION 'stamp conflict' USING ERRCODE = '40001'; END $$")
+            return real_execute(query, *args, **kwargs)
+
+        def discover(shop):
+            shop._shopee_escrow_sync_state().last_release_time = watermark
+
+        with patch.object(self.env.cr, 'execute', side_effect=execute), \
+                patch.object(type(store), '_shopee_escrow_discovery', autospec=True, side_effect=discover):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(state.last_release_time, watermark)
+        self.assertFalse(state.last_cron_at)
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_continues_after_concurrent_escrow_state_creation(self):
+        """Losing a first-time state creation race must leave the next shop runnable."""
+        first = self.shopee_store
+        second = first.copy({
+            'name': 'Second Escrow Shop', 'state': 'active', 'shopee_shop_id': 'cron-second-278',
+            'shopee_escrow_sync_enabled': True,
+        })
+        second_state = second._shopee_escrow_sync_state()
+        second_state.last_cron_at = datetime(2026, 10, 1)
+        watermark = datetime(2026, 10, 2)
+        state_model = type(second_state)
+        create = state_model.create
+
+        def create_state(model, vals):
+            if vals['store_id'] == first.id:
+                # A duplicate on INSERT follows the real state helper's transient error path.
+                model.env.cr.execute("DO $$ BEGIN RAISE EXCEPTION 'state exists' USING ERRCODE = '23505'; END $$")
+            return create(model, vals)
+
+        def discover(shop):
+            shop._shopee_escrow_sync_state().last_release_time = watermark
+
+        with patch.object(state_model, 'create', autospec=True, side_effect=create_state), \
+                patch.object(type(first), '_shopee_escrow_discovery', autospec=True, side_effect=discover):
+            self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
+        self.assertEqual(second_state.last_release_time, watermark)
 
 
 @tagged('post_install', '-at_install')

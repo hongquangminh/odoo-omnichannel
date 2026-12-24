@@ -106,7 +106,7 @@ class TestPaymentSettings(ShopeePaymentCase):
         escrow = self.env["omni.shopee.escrow"].create({
             "store_id": self.shopee_store.id, "order_sn": "COMPANY", "currency_id": self.company.currency_id.id,
         })
-        escrow._apply_escrow_detail(self.fixture("26092879W52MN8"))
+        escrow._apply_escrow_detail(self.fixture("SYN-ORDER-16"))
         history = self.env["omni.shopee.escrow.settlement"].create({
             "escrow_id": escrow.id, "settlement_type": "payment",
         })
@@ -129,14 +129,14 @@ class TestPaymentSettings(ShopeePaymentCase):
         })
         escrow._sync_state_after_apply()
         self.assertEqual(escrow.state, "pending")
-        escrow._apply_escrow_detail(self.fixture("26092879W52MN8"), release_time=datetime(2026, 9, 29))
+        escrow._apply_escrow_detail(self.fixture("SYN-ORDER-16"), release_time=datetime(2026, 9, 29))
         escrow._sync_state_after_apply()
         self.assertEqual(escrow.state, "ready")
         self.assertTrue(escrow.ready_since)
         escrow.return_order_sn_list = " A, ,B "
         self.assertEqual(escrow._return_sns(), ["A", "B"])
         escrow.post_release_adjustment = -10
-        self.assertEqual(escrow._settlement_amount(), 267133)
+        self.assertEqual(escrow._settlement_amount(), 278090)
         self.assertTrue(escrow._lock_row())
         escrow._wait_or_timeout("waiting")
         self.assertEqual(escrow.state, "ready")

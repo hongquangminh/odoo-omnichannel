@@ -302,7 +302,7 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
 
     # -- through the real Phase 7 pipeline -------------------------------------------------------------
     def test_end_to_end_with_phase_7_escrows(self):
-        sn = '26092879W52MN8'
+        sn = 'SYN-ORDER-16'
         order = self.make_order(sn, self.invoice_amount(sn))
         self.invoice(order)
         escrow = self.sync(sn)
@@ -319,7 +319,7 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
     def test_forged_rpc_context_cannot_cancel_a_settled_escrow(self):
         # H1: a client can forge `shopee_invoice_unfreeze=True` in the RPC context; the manager's
         # action_cancel_settlement reaches sudo() while keeping that context, so the partial guard must not open.
-        sn = '26092879W52MN8'
+        sn = 'SYN-ORDER-16'
         order = self.make_order(sn, self.invoice_amount(sn))
         self.invoice(order)
         escrow = self.sync(sn)

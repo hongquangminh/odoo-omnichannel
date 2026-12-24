@@ -29,19 +29,30 @@ class OmniStoreWalletCron(models.Model):
     def _cron_shopee_wallet(self):
         """Every stage of every store runs in its own savepoint, as the cron's own user (never the superuser).
 
-        A database error (``psycopg2.Error``) leaves the run: the transaction is aborted and the next cron starts
-        again. Any other error stops that stage only and is logged by class name, never by message. Missing
+        A database error (``psycopg2.Error``) in a stage ends the run and rolls back the uncommitted work.
+        Any other stage error stops that stage only and is logged by class name, never by message. Missing
         configuration is no reason to skip a store: handlers put the transactions under review with the missing
         items, and the sync itself needs no accounting setup."""
         if not self._omni_cron_user_is_safe(CRON_XMLID):
             return False
         stores = self.search([('channel', '=', 'shopee'), ('state', '=', 'active'),
                               ('shopee_wallet_sync_enabled', '=', True)])
+        # sudo: wallet sync state is internal cursor state; read-only ordering for active stores the cron user read.
+        states = self.env['omni.shopee.wallet.sync.state'].sudo().search([('store_id', 'in', stores.ids)])
+        stores = stores._omni_sort_stores_by_last_cron(states)
         for idx, store in enumerate(stores, 1):
             store = store.with_company(store.company_id)
+            remaining = len(stores) - idx
+            # sudo: wallet sync state is internal cursor state; company checked in _shopee_wallet_state().
+            store._omni_stamp_sync_state_cron(store._shopee_wallet_state().sudo())
+            # Odoo retries failed callbacks when both done and remaining are positive.
+            # Publish remaining work only when yielding successfully on the time limit.
+            self._omni_cron_commit_progress(0, remaining=0)
             for stage in CRON_STAGES:
                 store._shopee_wallet_run_stage(stage)
-            if not self._omni_cron_commit_progress(1, remaining=len(stores) - idx):
+            if not self._omni_cron_commit_progress(1, remaining=0):
+                if remaining:
+                    self._omni_cron_commit_progress(0, remaining=remaining)
                 break
         return None
 
@@ -49,8 +60,12 @@ class OmniStoreWalletCron(models.Model):
         """One stage of one store in a savepoint. Only non-database errors are contained here."""
         self.ensure_one()
         try:
-            with self.env.cr.savepoint():
-                getattr(self, stage)()
+            if stage == '_shopee_wallet_sync' and self.env.context.get('cron_id'):
+                # Wallet sync manages per-slice savepoints so each completed slice can commit progress.
+                self._shopee_wallet_sync()
+            else:
+                with self.env.cr.savepoint():
+                    getattr(self, stage)()
         except psycopg2.Error:
             raise
         except Exception as ex:  # pylint: disable=broad-exception-caught

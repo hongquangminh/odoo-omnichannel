@@ -1665,6 +1665,11 @@ msgid "Synchronize and reconcile Shopee wallet transactions"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_cron_at
+msgid "Last Cron Run"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_create_time
 msgid "Synchronized Up To"
 msgstr ""

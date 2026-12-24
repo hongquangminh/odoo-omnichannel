@@ -4,11 +4,13 @@
 """The hourly wallet cron: who runs it, what it queues, and which errors stop the run (Task 8)."""
 import time
 from contextlib import ExitStack
-from unittest.mock import patch
+from datetime import timedelta
+from unittest.mock import call, patch
 
 import psycopg2.errors
 import requests
 
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import mute_logger
 
@@ -99,9 +101,9 @@ class TestWalletCron(WalletSyncCase):
         domain = [('identity_key', '=', identity)] if identity else [('identity_key', 'like', like)]
         return self.env['queue.job'].search(domain)
 
-    def stuck_escrow_tx(self, amount=267123):
+    def stuck_escrow_tx(self, amount=278080):
         """An escrow wallet line whose wait expired before Phase 7 posted the escrow."""
-        tx = self.make_tx(T_ESCROW_ADD, amount, order_sn=self.escrow_alias(267123))
+        tx = self.make_tx(T_ESCROW_ADD, amount, order_sn=self.escrow_alias(278080))
         tx._process_one()
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'no_escrow'))
         return tx
@@ -266,6 +268,84 @@ class TestWalletCron(WalletSyncCase):
         self.assertEqual(first._shopee_wallet_state().last_create_time, before[first.id])
         self.assertFalse(self.env['queue.job'].search([('identity_key', 'like', 'shopee_wallet_tx:')]))
 
+    def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
+        """GitHub #221: a second shop must not starve when the wallet cron stops after the first shop."""
+        second = self.second_store()
+        store_type = type(self.shopee_store)
+        seen = []
+
+        def record(store):
+            seen.append(store.id)
+
+        with patch.object(store_type, '_shopee_wallet_log_config', autospec=True, side_effect=record), \
+                patch.object(store_type, '_shopee_wallet_sync', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_backlog', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_withdrawal_watch', autospec=True), \
+                patch.object(store_type, '_shopee_wallet_recompute', autospec=True), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            self.cron_env()._cron_shopee_wallet()
+            self.cron_env()._cron_shopee_wallet()
+        self.assertEqual(seen, [self.shopee_store.id, second.id])
+        self.assertEqual(progress.call_args_list, [
+            call(0, remaining=0), call(1, remaining=0), call(0, remaining=1),
+        ] * 2)
+
+    def test_wallet_sync_commits_per_slice_and_stops_when_time_budget_ends(self):
+        """GitHub #227: multi-slice wallet backfill commits each saved slice and stops when time is up."""
+        self.shopee_store.shopee_wallet_start_date = fields.Date.today() - timedelta(days=35)
+        self.shopee_store._shopee_wallet_state().sudo().write({'last_create_time': False})
+        listed = []
+
+        def fake_list(_store, time_from, time_to):
+            listed.append((time_from, time_to))
+            return []
+
+        store_type = type(self.shopee_store)
+        with patch.object(store_type, '_shopee_wallet_list_window', autospec=True, side_effect=fake_list), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            done = self.shopee_store._shopee_wallet_sync()
+        self.assertFalse(done)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(progress.call_args_list, [call(0, remaining=0)])
+        self.assertTrue(self.shopee_store._shopee_wallet_state().last_create_time)
+
+    def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
+        """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""
+        state = self.shopee_store._shopee_wallet_state().sudo()
+        state.last_cron_at = False
+        cr = self.env.cr
+        real_execute = cr.execute
+
+        def locked(query, params=None, *args, **kwargs):  # pylint: disable=keyword-arg-before-vararg
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_wallet_sync_state' in str(query):
+                raise psycopg2.errors.LockNotAvailable('row is locked')
+            return real_execute(query, params, *args, **kwargs)
+
+        with patch.object(cr, 'execute', side_effect=locked):
+            self.assertFalse(self.shopee_store._omni_stamp_sync_state_cron(state))
+        self.assertFalse(state.last_cron_at)
+
+    @mute_logger('odoo.sql_db')
+    def test_cron_keeps_wallet_work_when_stamp_cannot_serialize(self):
+        store = self.shopee_store
+        state = store._shopee_wallet_state().sudo()
+        cursor = '2026-10-01 00:00:00'
+        real_execute = self.env.cr.execute
+
+        def execute(query, *args, **kwargs):
+            if 'FOR UPDATE NOWAIT' in str(query) and 'omni_shopee_wallet_sync_state' in str(query):
+                return real_execute("DO $$ BEGIN RAISE EXCEPTION 'stamp conflict' USING ERRCODE = '40001'; END $$")
+            return real_execute(query, *args, **kwargs)
+
+        def sync(shop):
+            shop._shopee_wallet_state().sudo().last_create_time = cursor
+
+        with patch.object(self.env.cr, 'execute', side_effect=execute), \
+                patch.object(type(store), '_shopee_wallet_sync', autospec=True, side_effect=sync):
+            self.cron_env()._cron_shopee_wallet()
+        self.assertEqual(str(state.last_create_time), cursor)
+        self.assertFalse(state.last_cron_at)
+
     # -- backlog: one job per transaction, only once the ledger is open ------------------------------
     def test_backlog_enqueues_one_job_per_new_transaction(self):
         txs = self.make_tx(T_FSF, -1) | self.make_tx(T_FSF, -2)
@@ -303,7 +383,7 @@ class TestWalletCron(WalletSyncCase):
         store = self.cron_store()
         store._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))               # escrow not posted yet: nothing to rematch
-        _order, escrow = self.settle_escrow(self.escrow_alias(267123))
+        _order, escrow = self.settle_escrow(self.escrow_alias(278080))
         store._shopee_wallet_backlog()
         store._shopee_wallet_backlog()
         job = self.rematch_jobs(tx)
@@ -314,8 +394,8 @@ class TestWalletCron(WalletSyncCase):
         self.assertFalse(tx.booking_ids)
 
     def test_rematch_amount_differs_goes_to_amount_mismatch(self):
-        tx = self.stuck_escrow_tx(amount=267124)
-        self.settle_escrow(self.escrow_alias(267123))
+        tx = self.stuck_escrow_tx(amount=278081)
+        self.settle_escrow(self.escrow_alias(278080))
         self.cron_store()._shopee_wallet_backlog()
         self.perform(self.rematch_jobs(tx))
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'amount_mismatch'))
@@ -324,7 +404,7 @@ class TestWalletCron(WalletSyncCase):
     def test_rematch_without_posted_escrow_stays_and_never_books_suspense(self):
         tx = self.stuck_escrow_tx()
         self.env['omni.shopee.escrow'].create({
-            'store_id': self.shopee_store.id, 'order_sn': self.escrow_alias(267123),
+            'store_id': self.shopee_store.id, 'order_sn': self.escrow_alias(278080),
             'state': 'skipped', 'skip_reason': 'cancelled_empty'})
         self.cron_store()._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))
@@ -335,7 +415,7 @@ class TestWalletCron(WalletSyncCase):
     def test_rematch_ignores_other_review_kinds(self):
         tx = self.stuck_escrow_tx()
         tx._to_review('escrow_review', 'checked by hand')
-        self.settle_escrow(self.escrow_alias(267123))
+        self.settle_escrow(self.escrow_alias(278080))
         self.cron_store()._shopee_wallet_backlog()
         self.assertFalse(self.rematch_jobs(tx))
         tx.with_user(self.cron_operator)._shopee_wallet_rematch()
@@ -397,7 +477,7 @@ class TestWalletCron(WalletSyncCase):
     def test_balance_check_actions_open_the_right_records(self):
         self.init_opening(0)
         tx = self.make_tx(T_FSF, -1, balance=-1)
-        _order, escrow = self.settle_escrow(self.escrow_alias(267123))      # a Phase 7 payment with no wallet line
+        _order, escrow = self.settle_escrow(self.escrow_alias(278080))      # a Phase 7 payment with no wallet line
         self.wallet_state.sudo().last_create_time = escrow.release_time.replace(year=2027)   # synced past it
         check = self.env['omni.shopee.wallet.balance.check']._recompute(
             self.shopee_store, tx.local_date, tx.local_date)

@@ -11,7 +11,13 @@ import psycopg2.errors
 from odoo import api, fields, models
 
 from .. import const, order_sweep
-from ..exceptions import DenseWindowError, ShopeeAPIError, ShopeeAuthError, reraise_if_transient
+from ..exceptions import (
+    DenseWindowError,
+    ShopeeAPIError,
+    ShopeeAuthError,
+    ShopeeResponseFormatError,
+    reraise_if_transient,
+)
 from .omni_shopee_import_hold import (
     BLOCKING_OUTCOMES,
     MEMBER_OUTCOMES,
@@ -294,6 +300,18 @@ class OmniShopeeImportHoldLine(models.Model):
             vals['recovery_phase'] = 'done'
         return vals
 
+    def _shopee_fetch_classify_details(self, adapter, sns):
+        """Fetch details (with one retry for missing SNs); return ``(details, error_text)``."""
+        details = {}
+        try:
+            details = {d['order_sn']: d for d in adapter._fetch_order_details(sns) if d.get('order_sn')}
+            missing = [sn for sn in sns if sn not in details]
+            if missing:
+                details.update({d['order_sn']: d for d in adapter._fetch_order_details(missing) if d.get('order_sn')})
+        except (ShopeeAPIError, ShopeeResponseFormatError) as ex:
+            return details, self._shopee_permanent_error(ex)
+        return details, False
+
     def _shopee_classify(self, sources, budget):
         """Details of the candidates, then one outcome each. ``budget['imports']`` limits the members imported by
         this job (each costs an escrow call): a member beyond it stays pending for the next job. History
@@ -315,10 +333,7 @@ class OmniShopeeImportHoldLine(models.Model):
                 ('order_sn', 'in', sns),
             ])
         }
-        details = {d['order_sn']: d for d in adapter._fetch_order_details(sns) if d.get('order_sn')}
-        missing = [sn for sn in sns if sn not in details]
-        if missing:
-            details.update({d['order_sn']: d for d in adapter._fetch_order_details(missing) if d.get('order_sn')})
+        details, fetch_error = self._shopee_fetch_classify_details(adapter, sns)
         t0 = self.hold_id.t0
         not_member = newer = 0
         for sn in sns:
@@ -331,7 +346,9 @@ class OmniShopeeImportHoldLine(models.Model):
             detail = details.get(sn)
             if detail is None:
                 outcome, update_time, message = (
-                    'missing_detail', 0, self.env._('Shopee did not return details after two calls')
+                    ('error', 0, fetch_error)
+                    if fetch_error
+                    else ('missing_detail', 0, self.env._('Shopee did not return details after two calls'))
                 )
             elif not detail.get('update_time'):
                 outcome, update_time, message = 'error', 0, self.env._(

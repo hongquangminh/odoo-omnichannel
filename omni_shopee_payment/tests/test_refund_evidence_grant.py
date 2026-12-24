@@ -18,7 +18,7 @@ class TestRefundEvidenceGrant(ShopeePaymentCase):
             'store_id': self.shopee_store.id, 'order_sn': 'EVI1',
             'currency_id': self.env.company.currency_id.id,
         })
-        self.posted._apply_escrow_detail(self.fixture('26092879W52MN8'))
+        self.posted._apply_escrow_detail(self.fixture('SYN-ORDER-16'))
         self.posted._write_posted_settlement({})
         self.before = self.posted.refund_evidence
         self.forged_evidence = {'order_sn': 'EVI1', 'return_order_sn_list': ['FORGED']}

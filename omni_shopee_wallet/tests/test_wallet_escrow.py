@@ -31,9 +31,9 @@ class TestWalletEscrow(ShopeeWalletCase):
             [('store_id', '=', self.shopee_store.id), ('order_sn', '=', order_sn)])
 
     def test_add_matches_posted_escrow(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         tx._process_one()
         self.assertEqual((tx.state, tx.escrow_id, tx.payment_id), ('matched', escrow, escrow.payment_id))
         self.assertFalse(tx.booking_id)
@@ -41,21 +41,21 @@ class TestWalletEscrow(ShopeeWalletCase):
         self.assertEqual(tx.state, 'matched')
 
     def test_second_escrow_add_same_payment_goes_to_review(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        first = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        first = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         first._process_one()
         self.assertEqual((first.state, first.payment_id), ('matched', escrow.payment_id))
-        second = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        second = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         second._process_one()
         self.assertEqual((second.state, second.review_kind), ('to_review', 'amount_mismatch'))
         self.assertIn('already matched', second.review_reason)
         self.assertNotEqual(second.state, 'matched')
 
     def test_amount_must_match_exactly(self):  # K2
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267124, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278081, order_sn=sn)
         tx._process_one()
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'amount_mismatch'))
 
@@ -115,10 +115,10 @@ class TestWalletEscrow(ShopeeWalletCase):
         self.assertEqual((tx.state, tx.review_kind), ('to_review', 'amount_mismatch'))
 
     def test_preflight_blocks_after_suspense(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         escrow = self.sync(sn)  # no order yet: skipped/no_order
         self.assertEqual((escrow.state, escrow.skip_reason), ('skipped', 'no_order'))
-        tx = self.age(self.fresh(T_ESCROW_ADD, 267123, sn))
+        tx = self.age(self.fresh(T_ESCROW_ADD, 278080, sn))
         tx._process_one()
         self.assertEqual(tx.state, 'booked')
         order = self.make_order(sn, self.invoice_amount(sn))
@@ -146,9 +146,9 @@ class TestWalletEscrow(ShopeeWalletCase):
         self.assertEqual(tx.state, 'new')
 
     def test_lock_order_escrow_order_tx(self):
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(sn)
-        tx = self.make_tx(T_ESCROW_ADD, 267123, order_sn=sn)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, order_sn=sn)
         calls = []
         Escrow, Lock, Tx = type(escrow), type(self.env['omni.shopee.wallet.order.lock']), type(tx)
         originals = (Escrow._lock_row, Lock._acquire, Tx._lock_tx)

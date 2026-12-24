@@ -33,7 +33,7 @@ class TestRefundPairsWithPhase8(ShopeeInvoiceCase, ShopeeWalletCase):
                                                          ('parent_state', '=', 'posted')]).mapped('balance'))
 
     def test_the_adjustment_account_keeps_only_the_return_shipping(self):
-        order_sn = self.escrow_alias(267123)
+        order_sn = self.escrow_alias(278080)
         order, escrow = self.settle_escrow(order_sn)
         fees = escrow.line_ids.filtered(lambda line: line.fee_type in ('commission', 'service', 'transaction'))
         fee_total = int(sum(fees.mapped('amount')))

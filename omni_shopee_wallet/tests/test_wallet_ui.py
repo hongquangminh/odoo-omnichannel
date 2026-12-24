@@ -167,7 +167,7 @@ class TestWalletUi(ShopeeWalletCase):
     # -- FC8-02: the drill-downs of a balance check, as a pure accountant -----------------------------------
     def test_the_drill_down_actions_work_for_an_accountant_without_omnichannel(self):
         self.init_opening(0)
-        sn = self.escrow_alias(267123)
+        sn = self.escrow_alias(278080)
         self.settle_escrow(sn)                                     # a posted escrow payment without a wallet line
         pending = self.make_tx(T_FSF, -10)
         check = self._check().with_user(self.accountant)

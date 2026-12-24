@@ -1083,6 +1083,11 @@ msgid "Sales returns - return order %s"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_cron_at
+msgid "Last Cron Run"
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_release_time
 msgid "Scanned Release Checkpoint"
 msgstr ""
@@ -1501,6 +1506,15 @@ msgstr ""
 msgid ""
 "The Shopee escrow would be out of balance by %(difference)s. Check the "
 "refund before creating a credit note."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee refund (%(refund)s) differs from the return total (%(total)s). "
+"Wait for escrow reconciliation or ask an accountant to review and issue the "
+"credit note manually."
 msgstr ""
 
 #. module: omni_shopee_payment

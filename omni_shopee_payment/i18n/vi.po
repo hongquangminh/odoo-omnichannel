@@ -1040,6 +1040,11 @@ msgid "Sales returns - return order %s"
 msgstr "Hàng bán bị trả lại – đơn hoàn %s"
 
 #. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_cron_at
+msgid "Last Cron Run"
+msgstr "Lần chạy cron gần nhất"
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_release_time
 msgid "Scanned Release Checkpoint"
 msgstr "Mốc release đã quét"
@@ -1599,6 +1604,17 @@ msgid ""
 msgstr ""
 "Escrow Shopee sẽ lệch %(difference)s. Kiểm tra khoản hoàn tiền trước khi "
 "tạo credit note."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"The Shopee refund (%(refund)s) differs from the return total (%(total)s). "
+"Wait for escrow reconciliation or ask an accountant to review and issue the "
+"credit note manually."
+msgstr ""
+"Số tiền Shopee hoàn (%(refund)s) khác tổng tiền đơn trả hàng (%(total)s). "
+"Chờ đối soát escrow hoặc yêu cầu kế toán kiểm tra và lập phiếu ghi có thủ công."
 
 #. module: omni_shopee_payment
 #. odoo-python

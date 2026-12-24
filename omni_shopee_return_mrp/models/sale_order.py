@@ -63,6 +63,8 @@ class SaleOrder(models.Model):
         if activity:
             activity.action_feedback()
         if not reason:
+            if not error:
+                return None
             return super()._omni_auto_confirm_failed_activity(return_sn, error)
         self.activity_schedule(
             "mail.mail_activity_data_todo",

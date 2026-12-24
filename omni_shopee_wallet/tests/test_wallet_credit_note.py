@@ -14,7 +14,7 @@ class TestWalletCreditNote(ShopeeWalletCase):
 
     def setUp(self):
         super().setUp()
-        self.sn = self.escrow_alias(267123)
+        self.sn = self.escrow_alias(278080)
 
     @staticmethod
     def flag_activities(escrow):

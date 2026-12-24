@@ -98,10 +98,29 @@ class OmniStoreWalletSync(models.Model):
                 _logger.warning('Shopee store %s: wallet sync stopped at %s: %s in %s', self.id, slice_from,
                                 type(ex).__name__, getattr(ex, 'operation', LIST_OPERATION))
                 return False
-            if not self._shopee_wallet_store_slice(state, items, start_ts, slice_to):
-                return False
+            with self.env.cr.savepoint():
+                if not self._shopee_wallet_store_slice(state, items, start_ts, slice_to):
+                    break
             slice_from = slice_to
             step = min(step * 2, max_step)
+            if slice_from < now and not self._shopee_wallet_continue_next_slice(state):
+                break
+        if slice_from < now:
+            return False
+        self._shopee_wallet_finish_sync(state, previous_watermark)
+        return True
+
+    def _shopee_wallet_continue_next_slice(self, state):
+        """Commit the saved slice and re-acquire the sync lock before the next slice."""
+        if not self._omni_cron_commit_progress(0, remaining=0):
+            return False
+        if not state._lock():
+            _logger.info('Shopee store %s: wallet sync already running, skipped', self.id)
+            return False
+        return True
+
+    def _shopee_wallet_finish_sync(self, state, previous_watermark):
+        """Clear incomplete/break flags and resolve sync alerts after reading up to now."""
         if state.sync_incomplete or state.break_count or state.break_tx_ref:
             # sudo: the sync state is read-only for users and the sync holds its lock.
             state.sudo().write({
@@ -118,7 +137,6 @@ class OmniStoreWalletSync(models.Model):
         feedback = self.env._('The wallet sync read up to now.')
         alerts._resolve(state, ALERT_STALLED, feedback)
         alerts._resolve(state, ALERT_FORMAT, feedback)
-        return True
 
     def _shopee_wallet_mark_incomplete(self, state):
         """Record an incomplete sync and mark its watermark day dirty so balance checks turn pending."""

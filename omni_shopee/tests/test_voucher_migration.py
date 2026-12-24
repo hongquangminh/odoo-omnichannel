@@ -2,7 +2,9 @@
 """Upgrade tests for historical Shopee voucher backfill migration (20.0.1.0.12)."""
 import importlib.util
 from pathlib import Path
+from unittest.mock import patch
 
+from odoo.api import Environment
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, tagged
 
@@ -148,3 +150,35 @@ class TestHistoricalVoucherMigration(TransactionCase):
         self.assertEqual(disc_a.omni_external_id, f'legacy-line-{line_a.id}-discount')
         self.assertEqual(disc_b.omni_external_id, 'ORIG-B-discount')
         self.assertEqual(shop_voucher.omni_tax_alloc_type, 'voucher')
+
+    def test_migration_invalidates_orm_cache_after_each_batch(self):
+        """GitHub #239: each batch clears the ORM cache to prevent OOM on large databases."""
+        partner = self.env['res.partner'].create({'name': 'Batch Buyer'})
+        goods = self.env['product.product'].create({'name': 'Batch Goods', 'type': 'consu'})
+        discount = self.env['product.product'].create({'name': 'Batch Voucher', 'type': 'service'})
+        store = self.env['omni.store'].create({
+            'name': 'Batch Shopee Store',
+            'channel': 'shopee',
+            'state': 'active',
+            'discount_product_id': discount.id,
+        })
+        for idx in range(2):
+            self.env['sale.order'].create({
+                'partner_id': partner.id,
+                'omni_store_id': store.id,
+                'order_line': [
+                    Command.create({
+                        'product_id': goods.id, 'product_uom_qty': 1, 'price_unit': 100, 'sequence': 1,
+                    }),
+                    Command.create({
+                        'product_id': discount.id, 'product_uom_qty': 1, 'price_unit': -10,
+                        'name': f'Shop voucher {idx}', 'omni_tax_alloc_type': False, 'sequence': 2,
+                    }),
+                ],
+            })
+        self.env.flush_all()
+        migration = _load_migration()
+        with patch.object(migration, '_BATCH_SIZE', 1), \
+                patch.object(Environment, 'invalidate_all', autospec=True, wraps=Environment.invalidate_all) as inv:
+            migration.migrate(self.env.cr, '20.0.1.0.11')
+        self.assertGreaterEqual(inv.call_count, 2)

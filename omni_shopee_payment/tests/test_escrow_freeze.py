@@ -17,7 +17,7 @@ class TestEscrowFreeze(ShopeePaymentCase):
             'store_id': self.shopee_store.id, 'order_sn': 'FRZ1',
             'currency_id': self.env.company.currency_id.id,
         })
-        self.posted._apply_escrow_detail(self.fixture('26092879W52MN8'))
+        self.posted._apply_escrow_detail(self.fixture('SYN-ORDER-16'))
         self.posted._write_posted_settlement({})
         self.other = self.env['omni.shopee.escrow'].create({
             'store_id': self.shopee_store.id, 'order_sn': 'FRZ2',

@@ -35,9 +35,8 @@ def post_release_adjustment(income, returns, release_ts):
     """Sum of the negative adjustments Shopee made after the release of an order with returns.
 
     A refund after the order completed (``return_refund_type`` RRAOC) is not in ``seller_return_refund``:
-    Shopee pays the escrow, then takes the money back with a negative ``order_adjustment`` dated later
-    (260830N51BUE7W: +199,423 on 09/09, -199,423 on 18/09). Positive adjustments, such as the reverse
-    shipping fee Shopee gives back on a return, are not a claw-back."""
+    Shopee pays the escrow, then takes the money back with a negative ``order_adjustment`` dated later.
+    Positive adjustments, such as refunded reverse shipping, do not count as claw-backs."""
     entries = income.get('order_adjustment', [])
     if entries is None:
         return 0.0

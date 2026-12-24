@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,invalid-name,import-error,no-name-in-module,missing-function-docstring
 """Profit and loss report: AC-FIN-01 (revenue and fees), AC-FIN-02 (returns), AC-FIN-03 (COGS), access, volume."""
 import importlib.util
+import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -656,7 +657,7 @@ class TestPnlViews(PnlCase):
 
 @tagged('post_install', '-at_install')
 class TestPnlScope(PnlCase):
-    """Return, invoice and COGS CTEs must not scan or aggregate non-Shopee sales."""
+    """Check Shopee order eligibility and scope detail aggregation to the selected orders."""
 
     def test_non_shopee_orders_invoices_and_cogs_do_not_leak(self):
         self.Report._create_report_view()
@@ -685,3 +686,72 @@ class TestPnlScope(PnlCase):
         self.assertEqual(row.returns, 0)
         self.assertEqual(row.net_cogs, 126000)
         self.assertEqual(row.invoice_date, shopee.invoice_ids.invoice_date)
+
+    def test_store_and_date_filters_push_down_without_cte_scan(self):
+        self.Report._create_report_view()
+        self.env.cr.execute(
+            "EXPLAIN (COSTS OFF, VERBOSE, FORMAT JSON) SELECT * FROM omni_shopee_pnl_report "
+            "WHERE store_id = %s AND date_order >= %s",
+            (self.shopee_store.id, '2026-01-01 00:00:00'),
+        )
+
+        plans = self._plan_nodes(self.env.cr.fetchone()[0][0]['Plan'])
+        for node in plans:
+            self.assertNotEqual(node['Node Type'], 'CTE Scan', node.get('CTE Name'))
+            self.assertNotEqual(node.get('Parent Relationship'), 'SubPlan', node.get('Subplan Name'))
+
+        # Index, bitmap and sequential scans may express the same restriction in different fields.
+        scans = {(node.get('Relation Name'), node.get('Alias')): node for node in plans}
+        for relation, alias, predicates in (
+            ('sale_order', 'so', (
+                f'.omni_store_id = {self.shopee_store.id}', ".date_order >= '2026-01-01 00:00:00'",
+            )),
+            ('omni_store', 'st', ("'shopee'::text",)),
+        ):
+            with self.subTest(relation=relation):
+                self.assertIn((relation, alias), scans)
+                scan = scans[relation, alias]
+                conditions = ' '.join(scan.get(key, '') for key in ('Filter', 'Index Cond', 'Recheck Cond'))
+                for predicate in predicates:
+                    self.assertIn(predicate, conditions, f'{relation} must apply {predicate} at the scan')
+
+        self._assert_per_order_aggregates(plans)
+
+    @staticmethod
+    def _plan_nodes(root):
+        nodes = [root]
+        for node in nodes:
+            nodes.extend(node.get('Plans', []))
+        return nodes
+
+    def _assert_per_order_aggregates(self, plans):
+        # Joining on the order above an aggregate still lets that aggregate process all orders.
+        # Require the correlation in its inputs, in each arm when the input combines sales and returns.
+        detail_relations = {
+            'sale_order_line', 'account_move', 'omni_shopee_escrow', 'omni_shopee_escrow_line',
+            'omni_shopee_wallet_transaction', 'stock_move', 'sale_order',
+        }
+        order_key = r'\b\w+\.(?:order_id|omni_return_origin_id)\b'
+        order_ref = r'\bso\.id\b'
+        correlation = re.compile(rf'{order_key} = {order_ref}|{order_ref} = {order_key}')
+        condition_fields = ('Filter', 'Index Cond', 'Recheck Cond', 'Join Filter', 'Hash Cond', 'Merge Cond')
+        checked_relations = set()
+        for aggregate in (node for node in plans if node['Node Type'] == 'Aggregate'):
+            for source in aggregate.get('Plans', []):
+                input_node = source
+                while len(input_node.get('Plans', [])) == 1:
+                    input_node = input_node['Plans'][0]
+                inputs = input_node['Plans'] if input_node['Node Type'] in ('Append', 'Merge Append') else [source]
+                for branch in inputs:
+                    nodes = self._plan_nodes(branch)
+                    relations = detail_relations.intersection(node.get('Relation Name') for node in nodes)
+                    if relations:
+                        checked_relations.update(relations)
+                        with self.subTest(aggregate=aggregate.get('Output'), relations=sorted(relations)):
+                            self.assertTrue(
+                                any(
+                                    correlation.search(node.get(key, '')) for node in nodes for key in condition_fields
+                                ),
+                                f'{sorted(relations)} must be restricted to the current order below aggregation',
+                            )
+        self.assertEqual(checked_relations, detail_relations)

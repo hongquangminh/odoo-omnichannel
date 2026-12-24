@@ -65,7 +65,7 @@ class OmniStore(models.Model):
 
         Shopee deducts a returned item at its price after the item's own seller discount, and re-allocates
         the shop voucher to the items that remain; so a returned unit gives back its item discount and its
-        share of the voucher (Phase 9 acceptance, cases 4 and 5). The import writes each item discount
+        share of the voucher. The import writes each item discount
         immediately after its product line, with the same external ID plus the "-discount" suffix.
         Legacy item discounts identify that product by name or SKU. Order-level discounts are split
         proportionally over the positive values after item discounts, with the last paid line taking

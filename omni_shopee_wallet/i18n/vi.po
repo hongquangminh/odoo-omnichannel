@@ -1378,6 +1378,11 @@ msgid "Synchronize and reconcile Shopee wallet transactions"
 msgstr "Đồng bộ và đối soát giao dịch ví Shopee"
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_cron_at
+msgid "Last Cron Run"
+msgstr "Lần chạy cron gần nhất"
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_create_time
 msgid "Synchronized Up To"
 msgstr "Đã đồng bộ đến"

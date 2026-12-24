@@ -63,7 +63,7 @@ class WalletLedgerCase(ShopeeWalletCase):
         return tx, move, self._book(tx, move, cancelled=cancelled)
 
     def _matched(self):
-        order_sn = self.escrow_alias(267123)
+        order_sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(order_sn)
         payment = escrow.payment_id
         tx = self.make_tx(T_ESCROW_ADD, payment.amount, order_sn=order_sn)
@@ -216,7 +216,7 @@ class TestWalletModels(WalletLedgerCase):
             (old.state, old.review_kind, old.review_reason), ('to_review', 'no_escrow', 'after the window'))
 
     def test_find_escrow_uses_the_callers_rights(self):
-        order_sn = self.escrow_alias(267123)
+        order_sn = self.escrow_alias(278080)
         _order, escrow = self.settle_escrow(order_sn)
         tx = self.make_tx(T_ESCROW_ADD, 1.0, order_sn=order_sn)
         self.assertEqual(tx.sudo()._find_escrow(), escrow)
