@@ -142,6 +142,20 @@ class TestKitReturnGuard(KitReturnCase):
         self.assertEqual(len(generic()), 1, "the real confirm failure is reported")
         self.assertIn("Not enough stock", generic().note)
 
+    def test_replay_after_bom_restored_closes_hold_without_blank_activity(self):
+        """GitHub #249: replaying a held return after restoring the BoM closes the hold with no blank error."""
+        combo = self._make_combo("Hold Restored", self.comp_b, self.comp_c)
+        origin, _invoice = self.make_kit_origin(product=combo)
+        self._set_bom_qty(combo, self.comp_c, 3)
+        return_so = self._import_return(origin, "RET-RESTORED")
+        self._assert_auto_hold(return_so, "current kit recipe differs")
+
+        self._set_bom_qty(combo, self.comp_c, 2)
+        self.shopee_store._shopee_after_return_sync(return_so)
+
+        self.assertFalse(self._hold_activities(return_so))
+        self.assertFalse(return_so.activity_ids)
+
     def test_uneven_delivery_return_cap(self):
         """The cap is the floored delivered kit count, also after the current BoM changes."""
         for policy in ("order", "delivery"):
