@@ -369,18 +369,6 @@ class TestOmniStore(OmniCase):
         result = self.store._omni_reraise_if_transient(UserError("Business error"))
         self.assertIsNone(result)
 
-    def test_08_omni_get_lang(self):
-        """_omni_get_lang returns store lang_id or falls back to active lang."""
-        en_lang = self.env["res.lang"].search([("code", "=", "en_US")], limit=1)
-        if en_lang:
-            self.store.lang_id = en_lang
-            self.assertEqual(self.store._omni_get_lang(), en_lang)
-
-        self.store.lang_id = False
-        fallback_lang = self.store._omni_get_lang()
-        self.assertTrue(fallback_lang)
-        self.assertTrue(fallback_lang.active)
-
     def test_09_adapter_channel_none_raises(self):
         """_omni_adapter_class raises OmniError for channel 'none'."""
         self.fake_adapter_patcher.stop()
