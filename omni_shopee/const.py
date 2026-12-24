@@ -14,19 +14,6 @@ API_PATHS = {
     'test_china': 'https://openplatform.sandbox.test-stable.shopee.cn',
 }
 
-# Seller Portal URLs per market
-SELLER_PORTAL_URLS = {
-    'VN': 'https://banhang.shopee.vn',
-    'SG': 'https://seller.shopee.sg',
-    'MY': 'https://seller.shopee.com.my',
-    'TH': 'https://seller.shopee.co.th',
-    'PH': 'https://seller.shopee.ph',
-    'ID': 'https://seller.shopee.co.id',
-    'TW': 'https://seller.shopee.tw',
-    'BR': 'https://seller.shopee.com.br',
-    'CN': 'https://seller.shopee.cn',
-}
-
 # Mapping of Shopee API operations
 API_OPERATIONS_MAPPING = {
     'auth_partner': {'url_path': '/api/v2/shop/auth_partner', 'api_type': 'public'},
@@ -67,10 +54,6 @@ API_OPERATIONS_MAPPING = {
         'api_type': 'shop',
     },
     'update_stock': {'url_path': '/api/v2/product/update_stock', 'api_type': 'product'},
-    'get_category': {
-        'url_path': '/api/v2/product/get_category',
-        'api_type': 'product',
-    },
     'get_item_list': {
         'url_path': '/api/v2/product/get_item_list',
         'api_type': 'product',

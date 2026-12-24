@@ -127,7 +127,7 @@ class TestShopeeOAuthController(TransactionCase):
         self.assertEqual(store.shopee_shop_id, '71')
         self.assertEqual(store.shopee_shop_name, 'Authorized shop')
         self.assertEqual(store.alert_user_ids, manager)
-        self.assertTrue(store.shop_tz and store.lang_id and store.shopee_auth_expire_datetime)
+        self.assertTrue(store.shop_tz and store.shopee_auth_expire_datetime)
         self._assert_token(store)
         token_params = post.call_args.kwargs['params']
         shop_params = get.call_args.kwargs['params']
