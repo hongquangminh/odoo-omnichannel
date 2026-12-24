@@ -107,17 +107,5 @@ jobs:
               --body 'Raises only `.github/min_tests.json` from verified main CI counts.'
             number=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --json number --jq '.[0].number // empty')
           fi
-          # Do not request auto-merge on a branch with no enforced CI checks:
-          # GitHub could merge immediately before this maintenance PR runs CI.
-          strict_checks=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq '
-            any(.[]; .type == "required_status_checks"
-              and .parameters.strict_required_status_checks_policy == true
-              and any(.parameters.required_status_checks[]; .context == "Tests (omni_core, standalone)")
-              and any(.parameters.required_status_checks[]; .context == "Tests (omni_shopee, all)")
-              and any(.parameters.required_status_checks[];
-                .context == "Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)"))')
-          if [ -n "$number" ] && [ "$strict_checks" = true ]; then
-            gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$(git rev-parse HEAD)"
-          else
-            echo '::notice::Strict required Odoo CI checks not found in the main ruleset; leaving the maintenance PR open.'
-          fi
+          # The bot never enables auto-merge: a human or QA reviews the maintenance PR.
+          echo "Maintenance PR #${number:-unknown} is open for human/QA review; auto-merge is not enabled."
