@@ -1,9 +1,12 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,protected-access
 """Omnichannel raw input records model."""
+from datetime import timedelta
 import json
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
+
+INPUT_RAW_DATA_RETENTION_DAYS = 90  # Purge raw_data (which contains buyer PII) 90 days after order creation.
 
 
 class OmniInputRecord(models.Model):
@@ -129,6 +132,18 @@ class OmniInputRecord(models.Model):
         self.check_access("write")
         uuid_val = job.uuid if hasattr(job, "uuid") else str(job)
         models.Model.write(self, {"job_uuid": uuid_val})
+
+    @api.autovacuum
+    def _gc_old_raw_data(self):
+        """Clear raw_data on completed input records older than the retention window (#233)."""
+        cutoff = fields.Datetime.now() - timedelta(days=INPUT_RAW_DATA_RETENTION_DAYS)
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE omni_input_record SET raw_data = NULL "
+            "WHERE order_id IS NOT NULL AND raw_data IS NOT NULL AND write_date < %s",
+            (cutoff,),
+        )
+        self.invalidate_model(["raw_data"])
 
     def _to_dict(self) -> dict:
         self.ensure_one()
