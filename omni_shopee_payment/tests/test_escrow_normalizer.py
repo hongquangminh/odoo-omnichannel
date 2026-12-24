@@ -4,9 +4,7 @@
 from odoo.tests import tagged
 from odoo.tests.common import BaseCase
 
-from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
-
-from ..escrow_normalizer import normalize_escrow
+from ..escrow_normalizer import ShopeeResponseFormatError, normalize_escrow
 from .escrow_fixtures import ESCROW_FIXTURES
 
 
