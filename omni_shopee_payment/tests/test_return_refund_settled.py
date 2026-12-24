@@ -332,9 +332,9 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         origin = self.make_origin('SIG-2', [(100000, 1)])
         return_so = self.make_net_return(origin, 'SIG-R2', [(0, 1, 100000)])
         escrow = self.sync('SIG-2', detail=self.detail(
-            'SIG-2', 'SIG-R2', adjustments=[(AFTER_RELEASE, 28700, 'Trả hàng/ Hoàn tiền')],
-            original_cost_of_goods_sold=100000, escrow_amount=90000, escrow_amount_after_adjustment=118700,
-            commission_fee=10000, reverse_shipping_fee=28700))
+            'SIG-2', 'SIG-R2', adjustments=[(AFTER_RELEASE, 27100, 'Trả hàng/ Hoàn tiền')],
+            original_cost_of_goods_sold=100000, escrow_amount=90000, escrow_amount_after_adjustment=117100,
+            commission_fee=10000, reverse_shipping_fee=27100))
         self.assertFalse(escrow.post_release_adjustment)
         self.assertFalse(return_so._shopee_refund_settled())
         self.assertFalse(self.refunds(return_so))

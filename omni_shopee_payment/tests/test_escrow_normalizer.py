@@ -69,3 +69,14 @@ class TestEscrowNormalizer(BaseCase):
         self.assertEqual(amounts['post_release_adjustment'], 0)
         self.assertEqual(lines[-1], {'fee_type': 'adjustment', 'label': 'adjustment: escrow_amount_after_adjustment',
                                      'amount': 213821.0})
+
+    def test_negative_return_adjustments_at_or_before_release_are_not_post_release(self):
+        release = 60
+        for date in (release - 1, release):
+            with self.subTest(date=date):
+                detail = {
+                    'return_order_sn_list': ['SYN-RETURN-BOUNDARY'],
+                    'order_income': {'order_adjustment': [{'date': date, 'amount': -7}]},
+                }
+                amounts, _lines = normalize_escrow(detail, release_ts=release)
+                self.assertEqual(amounts['post_release_adjustment'], 0)
