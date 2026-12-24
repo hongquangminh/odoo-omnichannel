@@ -52,7 +52,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
             lambda r: r.repartition_type == 'tax').account_id = cls.vat_account
 
     def make_origin(self, order_sn, lines, tax=None):
-        """``lines``: (price, qty) for products, (price, None) for discount lines; invoiced."""
+        """Invoice (price, qty[, allocation]) lines; qty=None marks a discount product."""
         partner = self.env['res.partner'].create({
             'name': f'Buyer {order_sn}', 'property_account_receivable_id': self.receivable.id,
             'property_account_payable_id': self.payable.id})
@@ -63,8 +63,10 @@ class TestReturnRefundSettled(ShopeePaymentCase):
             'order_line': [(0, 0, {
                 'product_id': (self.product if qty else self.discount_product).id,
                 'product_uom_qty': qty or 1, 'price_unit': price,
+                'is_delivery': kind == ['shipping'],
+                'omni_tax_alloc_type': kind[0] if kind else False,
                 'tax_ids': [(6, 0, tax.ids)] if tax else [(5, 0, 0)],
-            }) for price, qty in lines],
+            }) for price, qty, *kind in lines],
         })
         order.action_confirm()
         for line in order.order_line:
@@ -467,8 +469,27 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_so))
         self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_price_difference_is_not_a_voucher(self):
+        origin = self.make_origin('NO-V', [(110000, 1), (-10000, None, 'price_difference')])
+        returned = self.make_net_return(origin, 'R-NO-V', [(0, 1, 100000)])
+        self.sync('NO-V', detail=self.detail(
+            'NO-V', 'R-NO-V', original_cost_of_goods_sold=110000, cost_of_goods_sold=0,
+            seller_return_refund=-110000, voucher_from_seller=0, escrow_amount=0))
+        self.assertFalse(returned.invoice_ids)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_unbooked_shipping_cannot_explain_excess(self):
+        origin = self.make_origin('NO-SHIP', [(110000, 2), (-20000, None, 'voucher')])
+        returned = self.make_net_return(origin, 'R-NO-SHIP', [(0, 1, 100000)])
+        self.sync('NO-SHIP', detail=self.detail(
+            'NO-SHIP', 'R-NO-SHIP', original_cost_of_goods_sold=210000, cost_of_goods_sold=100000,
+            seller_return_refund=-110000, voucher_from_seller=10000, buyer_paid_shipping_fee=10000,
+            escrow_amount=100000))
+        self.assertFalse(returned.invoice_ids)
+
     def test_full_return_uses_entire_booked_voucher(self):
-        origin = self.make_origin('FULL-V', [(110000, 1), (-10000, None)])
+        origin = self.make_origin('FULL-V', [(110000, 1), (-10000, None, 'voucher')])
         returned = self.make_net_return(origin, 'R-FULL-V', [(0, 1, 100000)])
         self.sync('FULL-V', detail=self.detail(
             'FULL-V', 'R-FULL-V', original_cost_of_goods_sold=110000, cost_of_goods_sold=0,
@@ -476,7 +497,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(returned).amount_total, 100000)
 
     def test_partial_voucher_return_preserves_paid_shipping(self):
-        origin = self.make_origin('SHIP-V', [(110000, 2), (-20000, None), (5000, 1)])
+        origin = self.make_origin('SHIP-V', [(110000, 2), (-20000, None, 'voucher'), (5000, 1, 'shipping')])
         returned = self.make_net_return(origin, 'R-SHIP-V', [(0, 1, 100000)])
         escrow = self.sync('SHIP-V', detail=self.detail(
             'SHIP-V', 'R-SHIP-V', original_cost_of_goods_sold=220000, cost_of_goods_sold=110000,
@@ -487,7 +508,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
 
     # -- case 4: 2 of 3 units back with a shop voucher
     def test_case4_partial_return_with_shop_voucher(self):
-        origin = self.make_origin('SYN-CASE-4-ORDER', [(224000, 3), (-33000, None)])
+        origin = self.make_origin('SYN-CASE-4-ORDER', [(224000, 3), (-33000, None, 'voucher')])
         return_so = self.make_net_return(origin, 'SYN-CASE-4-RET', [(0, 2, 213000)])
         escrow = self.sync('SYN-CASE-4-ORDER', detail=self.detail(
             'SYN-CASE-4-ORDER', 'SYN-CASE-4-RET',
@@ -503,7 +524,8 @@ class TestReturnRefundSettled(ShopeePaymentCase):
     # -- case 5: 2 of 3 lines back, item discounts and shop voucher
     def test_case5_item_discounts_and_voucher_share(self):
         origin = self.make_origin('SYN-CASE-5-ORDER', [
-            (307000, 1), (-5700, None), (226000, 1), (-4200, None), (226000, 1), (-4200, None), (-31000, None)])
+            (307000, 1), (-5700, None), (226000, 1), (-4200, None), (226000, 1), (-4200, None),
+            (-31000, None, 'voucher')])
         # The first and third products return at their computed net prices.
         return_so = self.make_net_return(origin, 'SYN-CASE-5-RET', [(0, 1, 288761), (4, 1, 212570)])
         escrow = self.sync('SYN-CASE-5-ORDER', detail=self.detail(

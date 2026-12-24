@@ -385,11 +385,13 @@ class ShopeeEscrow(models.Model):
         income = (self.raw_data or {}).get('order_income') or {}
         if income.get('voucher_from_seller') is None or income.get('cost_of_goods_sold') is None:
             return False
-        discount = self.original_cost_of_goods_sold + self.buyer_paid_shipping_fee - self.order_id.amount_total
-        booked_discounts = -sum(line.price_total for line in self.order_id.order_line if line.price_total < 0)
+        lines = self.order_id.order_line
+        shipping = sum(lines.filtered('is_delivery').mapped('price_total'))
+        discount = -sum(line.price_total for line in lines if line.omni_tax_alloc_type == 'voucher')
         if excess <= 0 or not discount > self.voucher_from_seller >= 0:
             return False
-        return (compare(discount, booked_discounts) <= 0
+        return (not compare(shipping, self.buyer_paid_shipping_fee)
+                and not compare(self.original_cost_of_goods_sold + shipping - discount, self.order_id.amount_total)
                 and not compare(self.original_cost_of_goods_sold - self.cost_of_goods_sold, -self.seller_return_refund)
                 and abs(difference) <= 1
                 and not compare(excess, discount - self.voucher_from_seller + difference))
