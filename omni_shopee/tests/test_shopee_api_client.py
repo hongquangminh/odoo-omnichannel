@@ -289,19 +289,19 @@ class TestShopeeAPIClient(TransactionCase):
         self.assertIn('error_param', str(cm.exception))
         self.assertIn('req-ship-1', str(cm.exception))
 
-        # Also test the error_logistics_order_status_invalid branch
+        # Also test the documented logistics.error_order_state branch
         with patch.object(client, 'get_tracking_number', return_value={}), \
                 patch.object(client, 'get_shipping_parameter', return_value={'info_needed': ['dropoff']}), \
                 patch.object(client, 'get_order_detail', return_value={'order_status': 'CANCELLED'}), \
                 patch.object(client, 'ship_order', side_effect=ShopeeAPIError(
-                    'ship_order', 'error_logistics_order_status_invalid',
+                    'ship_order', 'logistics.error_order_state',
                     f'Order cancelled with secret: {fake_token}', request_id='req-ship-2'
                 )):
             with self.assertRaises(UserError) as cm:
                 client.export_tracking('240921CANCELLED', [{'carrier': 'SPX Express'}])
         self.assertNotIn(fake_token, str(cm.exception))
         self.assertIn('CANCELLED', str(cm.exception))
-        self.assertIn('error_logistics_order_status_invalid', str(cm.exception))
+        self.assertIn('logistics.error_order_state', str(cm.exception))
         self.assertIn('req-ship-2', str(cm.exception))
 
     def test_stock_promotion_restricted_log_does_not_leak_secret_from_upstream_message(self):
