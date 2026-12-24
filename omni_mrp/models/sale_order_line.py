@@ -238,11 +238,12 @@ class SaleOrderLine(models.Model):
             return delivered / per_kit
         count = snapshot["kit_qty"]
         demand = count * per_kit
-        if delivered <= demand:
+        if delivered < demand:
             return delivered / per_kit
         for batch in increases:
-            qty = batch["demand"][pid_str]
-            if delivered <= demand + qty:
+            # A small increment can round to zero in the component's stock UoM.
+            qty = batch["demand"].get(pid_str, 0.0)
+            if delivered < demand + qty:
                 return count + (delivered - demand) * batch["kit_qty"] / qty
             count += batch["kit_qty"]
             demand += qty

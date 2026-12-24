@@ -276,6 +276,24 @@ class TestKitRecipe(KitInventoryCase):
         line.sudo().omni_kit_recipe = {key: value for key, value in first.items() if key != "kit_qty"}
         self.assertEqual(line._omni_kit_delivered_count(), 4)
 
+    def test_increase_with_component_rounded_to_zero(self):
+        """One extra kit needs a unit but its 2.5 g round to zero in the stock UoM."""
+        comp = self._storable("Bulk")
+        comp.uom_id = self.env.ref("uom.product_uom_kgm")
+        unit = self._storable("Single")
+        kit = self._storable("Tiny increment")
+        bom = self._phantom_bom(kit, [(comp, 2.5), (unit, 1)])
+        bom.bom_line_ids.filtered(lambda item: item.product_id == comp).uom_id = self.env.ref("uom.product_uom_gram")
+        self.set_qty(comp, 1, self.stock_location, log=False)
+        self.set_qty(unit, 10, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 4)
+        line = order.order_line
+        line.product_uom_qty = 5
+        self.assertFalse(line.omni_kit_recipe_mixed)
+        line.product_uom_qty = 9
+        self._deliver_picking(order.picking_ids)
+        self.assertEqual(line._omni_kit_delivered_count(), 9)
+
     def test_product_uom_change_after_snapshot(self):
         """Changing component UoM after snapshot keeps stored UoM id and delivered count."""
         unit_uom = self.env.ref("uom.product_uom_unit")
