@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Gate: a phantom kit must keep its delivered cost through the return chain."""
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
@@ -226,6 +227,66 @@ class TestKitReturnGate(KitReturnCase):
             ],
         })
         return kit, bom
+
+    def _return_during_bom_edit(self, temporary_qty, received=1.0):
+        comp = self._make_component("Fractional component", 50000, self.env.ref("uom.product_uom_kgm"))
+        self.receive_stock(comp, 10, 50000)
+        kit, bom = self._make_fractional_kit(comp, "Fractional kit", 9, [1.0])
+        kit.invoice_policy = "delivery"
+        origin, _invoice = self.make_kit_origin(product=kit, qty=10)
+        ret = self.make_kit_return(origin, 9, confirm=False)
+        ret.write({
+            "omni_shopee_return_sn": f"RET-EDIT-{origin.id}",
+            "omni_shopee_return_solution": "RETURN_AND_REFUND",
+        })
+        ret.action_confirm()
+        bom.bom_line_ids.product_qty = temporary_qty
+        self.receive(ret, {comp: received})
+        self.env.flush_all()
+        bom.bom_line_ids.product_qty = 1.0
+        return ret
+
+    def test_restored_bom_standard_credit(self):
+        """The native invoice button credits nine kits, less any quantity already credited."""
+        for temporary_qty in (2.0, 0.8):
+            with self.subTest(temporary_qty=temporary_qty):
+                ret = self._return_during_bom_edit(temporary_qty)
+                credit = ret._create_invoices(final=True)
+                self.assertEqual(credit.move_type, "out_refund")
+                self.assertEqual(credit.state, "draft")
+                self.assertEqual(credit.invoice_line_ids.quantity, 9)
+                self.assertEqual(ret.order_line.qty_delivered, -9)
+                credit.invoice_line_ids.quantity = 4
+                balance = ret._create_invoices(final=True)
+                self.assertEqual(balance.move_type, "out_refund")
+                self.assertEqual(balance.invoice_line_ids.quantity, 5)
+                self.assertEqual(ret.order_line.qty_to_invoice, 0)
+
+    def test_restored_bom_auto_credit(self):
+        """Retry after restoring the recipe posts exactly one credit and clears the warning."""
+        for temporary_qty in (2.0, 0.8):
+            with self.subTest(temporary_qty=temporary_qty):
+                ret = self._return_during_bom_edit(temporary_qty)
+                ret._shopee_set_return_status("REFUND_PAID")
+                ret._shopee_credit_note_safely()
+                ret._shopee_credit_note_safely()
+                self.assertEqual(len(ret.invoice_ids), 1)
+                self.assertEqual(ret.invoice_ids.state, "posted")
+                self.assertEqual(ret.invoice_ids.move_type, "out_refund")
+                self.assertEqual(ret.invoice_ids.invoice_line_ids.quantity, 9)
+                self.assertNotIn(f"omni_kit_missing:{ret.id}", ret.activity_ids.mapped("omni_alert_key"))
+
+    def test_restored_bom_short_receipt(self):
+        """A real shortage still holds both paths and keeps a single warning."""
+        ret = self._return_during_bom_edit(0.8, received=0.9)
+        ret._shopee_set_return_status("REFUND_PAID")
+        ret._shopee_credit_note_safely()
+        ret._shopee_credit_note_safely()
+        with self.assertRaisesRegex(UserError, "Kit components not received yet"):
+            ret._create_invoices(final=True)
+        self.assertFalse(ret.invoice_ids)
+        key = f"omni_kit_missing:{ret.id}"
+        self.assertEqual(len(ret.activity_ids.filtered(lambda act: act.omni_alert_key == key)), 1)
 
     def test_fractional_kit_partial_return_not_held_when_bom_unchanged(self):
         """GitHub #248: fractional kit partial returns (including qty increases, 1/9, multi-line BoM) are not held."""
