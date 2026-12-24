@@ -253,6 +253,29 @@ class TestKitRecipe(KitInventoryCase):
         bom.bom_line_ids.product_qty = 1.05
         self.assertFalse(inc_line._omni_kit_bom_matches_snapshot())
 
+    def test_rounded_increases_across_backorders(self):
+        """Count each procurement at its original rounding, without consulting a later BoM."""
+        comp = self._storable("Measured Component")
+        kit = self._storable("Batch Kit")
+        bom = self._phantom_bom(kit, [(comp, 1)], qty=8)
+        self.set_qty(comp, 2, self.stock_location, log=False)
+        order = self._create_sale_order(kit, 1)
+        line = order.order_line
+        first = line.omni_kit_recipe
+        line.product_uom_qty = 3
+        line.product_uom_qty = 5
+        self._deliver_picking(order.picking_ids, {comp: 0.38})
+        self.assertEqual(line._omni_kit_delivered_count(), 3)
+        self._deliver_picking(order.picking_ids.filtered(lambda picking: picking.state != "done"))
+        bom.bom_line_ids.product_qty = 2
+        self.assertEqual(line._omni_kit_delivered_count(), 5)
+
+        # Neither historical format proves how the later batches were rounded.
+        line.sudo().omni_kit_recipe = first
+        self.assertEqual(line._omni_kit_delivered_count(), 4)
+        line.sudo().omni_kit_recipe = {key: value for key, value in first.items() if key != "kit_qty"}
+        self.assertEqual(line._omni_kit_delivered_count(), 4)
+
     def test_product_uom_change_after_snapshot(self):
         """Changing component UoM after snapshot keeps stored UoM id and delivered count."""
         unit_uom = self.env.ref("uom.product_uom_unit")
