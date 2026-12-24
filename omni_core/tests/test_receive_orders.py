@@ -672,10 +672,14 @@ class TestReceiveOrdersPagination(OmniCase):
         old_done = self.env["omni.import.run"].sudo().create({
             "store_id": self.store.id, "state": "done", "ended_at": old_dt,
         })
+        recent_done = self.env["omni.import.run"].sudo().create({
+            "store_id": self.store.id, "state": "done", "ended_at": recent_dt,
+        })
         self.env["omni.import.run"]._gc_stopped_import_runs()
         self.assertFalse(old_stopped.exists())
         self.assertTrue(recent_stopped.exists())
-        self.assertTrue(old_done.exists())
+        self.assertFalse(old_done.exists())
+        self.assertTrue(recent_done.exists())
 
     def test_multipage_run_stamps_sync_date_only_at_finish(self):
         self.store.last_order_sync_datetime = False
