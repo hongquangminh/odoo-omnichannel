@@ -70,8 +70,10 @@ class OmniShopeePasteToken(models.TransientModel):
             'Shopee Shop #%(shop_id)s', shop_id=shop_id,
         )
         store.write({'shopee_shop_id': shop_id, 'shopee_shop_name': shop_name})
-        store._shopee_store_tokens({
-            'key': access_token, 'refresh_token': self.refresh_token, 'token_expire_datetime': expiry,
-        })
+        token_vals = {'key': access_token, 'token_expire_datetime': expiry}
+        refresh_token = (self.refresh_token or '').strip()
+        if refresh_token:
+            token_vals['refresh_token'] = refresh_token
+        store._shopee_store_tokens(token_vals)
         self.unlink()
         return {'type': 'ir.actions.act_window_close'}

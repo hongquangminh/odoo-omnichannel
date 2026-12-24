@@ -247,3 +247,19 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.assertEqual(self.store.shopee_shop_id, '91')
         self.assertEqual(self.store._shopee_ensure_token().access_token, 'synthetic-offline')
         self.assertFalse(self.store._shopee_ensure_token().refresh_token)
+
+    def test_paste_token_blank_refresh_preserves_existing_refresh_token(self):
+        """GitHub #147 (item 1): leaving refresh_token blank in the paste wizard keeps the existing one."""
+        self.env.user.group_ids = [fields.Command.link(self.env.ref('base.group_no_one').id)]
+        self.store.write({'shopee_shop_id': '92', 'shopee_shop_name': 'Keep Refresh Shop'})
+        self.store._shopee_store_tokens({'key': 'old-access', 'refresh_token': 'keep-this-refresh'})
+        with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
+            action = self.store.action_shopee_paste_token()
+            wizard = self.env[action['res_model']].with_context(**action['context']).create({
+                'shopee_shop_id': '92', 'access_token': 'new-access', 'refresh_token': '   ',
+                'verify_with_shopee': False,
+            })
+            wizard.action_save()
+        token = self.store._shopee_ensure_token()
+        self.assertEqual(token.access_token, 'new-access')
+        self.assertEqual(token.refresh_token, 'keep-this-refresh')
