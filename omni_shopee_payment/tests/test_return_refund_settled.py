@@ -539,6 +539,20 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_b))
         self.assertEqual(escrow.state, 'ready')
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_incomplete_escrow_does_not_clear_a_refund_mismatch(self):
+        _origin, return_a, return_b = self._two_returns_origin('T3-223')
+        return_a.omni_shopee_refund_amount = 60000
+        return_a._shopee_set_return_status('REFUND_PAID')
+        detail = self.detail(
+            'T3-223', [return_a.omni_shopee_return_sn, return_b.omni_shopee_return_sn],
+            original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,
+            seller_return_refund=-100000, escrow_amount=90000, seller_transaction_fee=10000)
+        self.sync('T3-223', detail=detail)
+        return_a._shopee_credit_note_safely()
+        self.assertFalse(self.refunds(return_a))
+        self.assertFalse(self.refunds(return_b))
+
     def test_claw_back_on_a_two_return_escrow_proves_neither(self):
         origin = self.make_origin('T3-5', [(100000, 1), (100000, 1)])
         return_a = self.make_net_return(origin, 'T3-5-RET-A', [(0, 1, 100000)], refund_type='RRAOC',

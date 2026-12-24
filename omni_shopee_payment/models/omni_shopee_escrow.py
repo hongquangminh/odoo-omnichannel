@@ -348,8 +348,8 @@ class ShopeeEscrow(models.Model):
                 return 'wait:' + return_sn
         return False
 
-    def _unbalanced_return_difference(self):
-        """Project the posting balance when all listed returns are known and settled.
+    def _projected_return_difference(self):
+        """Return zero within tolerance, or None if the balance cannot be projected.
 
         The caller reads the linked released escrow with sudo because return triggers can run without
         accounting access. Posted credit notes already contribute to the open receivable.
@@ -370,7 +370,7 @@ class ShopeeEscrow(models.Model):
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             return difference
-        return None
+        return 0.0
 
     def _try_post(self):
         for escrow in self:
