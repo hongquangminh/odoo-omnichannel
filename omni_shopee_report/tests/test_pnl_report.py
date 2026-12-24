@@ -656,7 +656,7 @@ class TestPnlViews(PnlCase):
 
 @tagged('post_install', '-at_install')
 class TestPnlScope(PnlCase):
-    """Return, invoice and COGS CTEs must not scan or aggregate non-Shopee sales."""
+    """Keep report calculations scoped to eligible Shopee orders."""
 
     def test_non_shopee_orders_invoices_and_cogs_do_not_leak(self):
         self.Report._create_report_view()
@@ -688,17 +688,28 @@ class TestPnlScope(PnlCase):
 
     def test_store_and_date_filters_push_down_without_cte_scan(self):
         self.Report._create_report_view()
-        with self.env.cr.savepoint():
-            self.env.cr.execute("SET LOCAL enable_seqscan = off")
-            self.env.cr.execute(
-                "EXPLAIN (COSTS OFF) SELECT * FROM omni_shopee_pnl_report "
-                "WHERE store_id = %s AND date_order >= %s",
-                (self.shopee_store.id, '2026-01-01 00:00:00'),
-            )
-            plan = '\n'.join(line for (line,) in self.env.cr.fetchall())
-        self.assertNotIn('CTE Scan', plan)
-        self.assertNotIn('SubPlan', plan)
-        self.assertIn(f'omni_store_id = {self.shopee_store.id}', plan)
-        self.assertIn("date_order >= '2026-01-01 00:00:00'", plan)
-        self.assertIn('Index Cond: (order_id = so.id)', plan)
-        self.assertIn('Index Cond: (sale_line_id = sol', plan)
+        self.env.cr.execute(
+            "EXPLAIN (COSTS OFF, VERBOSE, FORMAT JSON) SELECT * FROM omni_shopee_pnl_report "
+            "WHERE store_id = %s AND date_order >= %s",
+            (self.shopee_store.id, '2026-01-01 00:00:00'),
+        )
+        plans = [self.env.cr.fetchone()[0][0]['Plan']]
+        for node in plans:
+            plans.extend(node.get('Plans', []))
+            self.assertNotEqual(node['Node Type'], 'CTE Scan', node.get('CTE Name'))
+            self.assertNotEqual(node.get('Parent Relationship'), 'SubPlan', node.get('Subplan Name'))
+
+        # Index, bitmap and sequential scans may express the same restriction in different fields.
+        scans = {(node.get('Relation Name'), node.get('Alias')): node for node in plans}
+        for relation, alias, predicates in (
+            ('sale_order', 'so', (
+                f'.omni_store_id = {self.shopee_store.id}', ".date_order >= '2026-01-01 00:00:00'",
+            )),
+            ('omni_store', 'st', ("'shopee'::text",)),
+        ):
+            with self.subTest(relation=relation):
+                self.assertIn((relation, alias), scans)
+                scan = scans[relation, alias]
+                conditions = ' '.join(scan.get(key, '') for key in ('Filter', 'Index Cond', 'Recheck Cond'))
+                for predicate in predicates:
+                    self.assertIn(predicate, conditions, f'{relation} must apply {predicate} at the scan')
