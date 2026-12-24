@@ -334,6 +334,19 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(returned).amount_total, 100000)
         self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
 
+    def test_late_full_payout_recovery_with_booked_rounding(self):
+        origin = self.make_origin('ROUND', [(100000, 1)])
+        unit = origin.currency_id.rounding
+        payout = 90000 - unit
+        escrow = self.sync('ROUND', detail=self.detail('ROUND', None, escrow_amount=payout, commission_fee=10000))
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertAlmostEqual(escrow.difference, unit)
+        returned = self.make_net_return(origin, 'R-ROUND', [(0, 1, 100000)], solution='REFUND_ONLY')
+        detail = self.detail('ROUND', 'R-ROUND', escrow_amount=payout, escrow_amount_after_adjustment=0,
+                             commission_fee=10000, adjustments=[(AFTER_RELEASE, -payout, 'Refund')])
+        self.sync('ROUND', detail=detail)
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+
     def test_late_posted_escrow_refresh_creates_one_refund_without_rebooking(self):
         escrow, return_so, detail, snapshot = self._posted_before_late_return()
         payment_lines = escrow.payment_id.move_id.line_ids.read(['balance', 'amount_currency', 'account_id'])

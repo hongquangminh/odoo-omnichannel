@@ -178,7 +178,7 @@ class SaleOrder(models.Model):
         if not compare(recovered, total):
             return True
         return (not compare(recovered, escrow._settlement_amount())
-                and not compare(recovered + escrow.fee_total, total)
+                and not compare(recovered + escrow.fee_total + escrow.difference, total)
                 and not escrow.line_ids.filtered(lambda line: line.fee_type == 'adjustment'))
 
     def _shopee_refund_mismatch_blocker(self):
