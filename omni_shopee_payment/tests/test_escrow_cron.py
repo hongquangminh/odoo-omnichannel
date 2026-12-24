@@ -2,10 +2,11 @@
 # pylint: disable=protected-access,import-error,no-name-in-module,invalid-name
 """Cron source ports from XEDAP P/ at 7c945c2, plus slice 2 regressions."""
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
@@ -369,6 +370,31 @@ class TestEscrowCronFairness(ShopeePaymentCase):
             self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
             self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertEqual(seen, [self.shopee_store.id, second.id])
+
+    def test_escrow_discovery_commits_per_slice_and_stops_when_time_budget_ends(self):
+        """GitHub #227: multi-slice escrow discovery commits each saved slice and stops when time is up."""
+        self.shopee_store.shopee_escrow_start_date = fields.Date.today() - timedelta(days=35)
+        self.shopee_store._shopee_escrow_sync_state().sudo().write({'last_release_time': False})
+        listed = []
+
+        def fake_list(_store, time_from, time_to):
+            listed.append((time_from, time_to))
+            return [{'order_sn': f'SLICE-{len(listed)}', 'escrow_release_time': time_from + 60}]
+
+        store_type = type(self.shopee_store)
+        with patch.object(store_type, '_shopee_escrow_list_window', autospec=True, side_effect=fake_list), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            done = self.shopee_store._shopee_escrow_discovery()
+        self.assertFalse(done)
+        self.assertEqual(len(listed), 1)
+        progress.assert_called_once_with(0, remaining=0)
+        self.assertEqual(
+            self.shopee_store._shopee_escrow_sync_state().last_release_time,
+            datetime.fromtimestamp(listed[0][1], tz=timezone.utc).replace(tzinfo=None),
+        )
+        self.assertTrue(self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{self.shopee_store.id}:SLICE-1'),
+        ]))
 
     @mute_logger('odoo.sql_db')
     def test_cron_keeps_escrow_work_when_stamp_cannot_serialize(self):
