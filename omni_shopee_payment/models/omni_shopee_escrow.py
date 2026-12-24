@@ -423,8 +423,13 @@ class ShopeeEscrow(models.Model):
         if income.get('escrow_amount_after_adjustment') is None:
             return self.env._('Missing Shopee escrow amount after adjustment. Refresh the settlement before retrying.')
         try:
-            gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount)
-        except ShopeeResponseFormatError:
+            gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount,
+                                 currency=self.currency_id.name, has_returns=bool(self._return_sns()))
+        except ShopeeResponseFormatError as exc:
+            if exc.field == 'order_adjustment.currency':
+                return self.env._('Adjustment currency missing or different from the escrow currency.')
+            if exc.field == 'order_adjustment.date':
+                return self.env._('Cannot determine whether the return adjustment was made before or after release.')
             return self.env._('Invalid Shopee adjustment amount. Check the settlement before retrying.')
         if self.currency_id.compare_amounts(gap, tolerance) > 0:
             return self.env._('Unexplained Shopee adjustment of %(gap)s. Check the settlement before retrying.',

@@ -564,6 +564,20 @@ msgstr ""
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Adjustment currency missing or different from the escrow currency."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Cannot determine whether the return adjustment was made before or after "
+"release."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid ""
 "Invalid Shopee adjustment amount. Check the settlement before retrying."
 msgstr ""

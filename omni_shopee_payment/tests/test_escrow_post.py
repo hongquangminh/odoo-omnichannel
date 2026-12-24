@@ -17,6 +17,40 @@ PLAIN = [sn for sn, d in ESCROW_FIXTURES.items() if d['order_income'].get('cost_
 
 class TestEscrowAdjustmentEvidence(ShopeePaymentCase):
 
+    def test_return_adjustments_require_currency_and_timing(self):
+        usd = self.env.ref('base.USD')
+        prices = self.env['product.pricelist'].create({'name': 'USD release', 'currency_id': usd.id})
+        early = {'amount': -30000, 'currency': 'USD', 'date': RELEASE_TS - 60}
+        late = dict(early, date=RELEASE_TS + 60)
+        for tag, items, payment in (
+            ('foreign', [dict(early, currency='VND')], None),
+            ('mixed', [dict(early, amount=-20000), dict(late, amount=-10000, currency='VND')], None),
+            ('unknown', [dict(late, currency=None)], None),
+            ('undated', [{'amount': -30000, 'currency': 'USD'}], None),
+            ('zero-date', [dict(early, date=0)], None),
+            ('total-only', None, None),
+            ('early', [early], 70000),
+            ('late', [late], 100000),
+        ):
+            with self.subTest(tag=tag):
+                sn = 'SYN-TIMING-' + tag
+                invoice = self.invoice(self.make_order(sn, 100000, pricelist=prices))
+                income = {'escrow_amount': 100000, 'escrow_amount_after_adjustment': 70000,
+                          'total_adjustment_amount': -30000, 'order_adjustment': items}
+                detail = {'order_sn': sn, 'return_order_sn_list': ['RET-' + sn], 'order_income': income}
+                escrow = self.sync(sn, detail=detail, shopee_currency='USD')
+                if payment is None:
+                    self.assertEqual(escrow.state, 'to_review')
+                    escrow.with_user(self.accountant).action_retry()
+                    self.assertEqual(escrow.state, 'to_review')
+                    self.assertFalse(escrow.payment_id or escrow.settlement_id or escrow.line_ids.move_line_id)
+                    self.assertEqual(invoice.amount_residual, 100000)
+                else:
+                    self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                    self.assertEqual(escrow.payment_id.amount, payment)
+                    self.assertEqual(escrow.fee_total, 100000 - payment)
+                    self.assertFalse(invoice.amount_residual)
+
     def test_retry_requires_explicit_after_amount_even_for_balanced_zero(self):
         for late in (False, True):
             with self.subTest(late=late):
@@ -25,7 +59,8 @@ class TestEscrowAdjustmentEvidence(ShopeePaymentCase):
                 invoice = self.invoice(order)
                 income = {'escrow_amount': 100000 if late else 0, 'escrow_amount_after_adjustment': 0}
                 if late:
-                    income['order_adjustment'] = [{'date': RELEASE_TS + 3600, 'amount': -100000}]
+                    income['order_adjustment'] = [{'date': RELEASE_TS + 3600, 'amount': -100000,
+                                                   'currency': self.company.currency_id.name}]
                 else:
                     returned = self.make_return(order, 'RET-' + sn)
                     refund = returned._create_invoices(final=True)

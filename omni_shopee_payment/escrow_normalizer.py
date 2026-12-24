@@ -31,16 +31,29 @@ def _num(income, field):
     return amount
 
 
-def adjustment_gap(income, change):
+def adjustment_gap(income, change, *, currency, has_returns):
     """Compare the signed escrow change with each supplied total, including late wallet movements."""
     totals = []
     if income.get('total_adjustment_amount') is not None:
         totals.append(_num(income, 'total_adjustment_amount'))
     entries = income.get('order_adjustment')
+    if has_returns and change < 0 and not entries:
+        # A total alone cannot distinguish a fee from a later wallet recovery.
+        raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.date')
     if entries is not None:
-        if any(entry.get('amount') is None for entry in entries):
-            raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.amount')
-        totals.append(sum(_num(entry, 'amount') for entry in entries))
+        item_total = 0.0
+        for entry in entries:
+            if entry.get('amount') is None:
+                raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.amount')
+            amount = _num(entry, 'amount')
+            if entry.get('currency') != currency:
+                raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.currency')
+            if has_returns and amount < 0:
+                date = str(entry.get('date'))
+                if not date.isdecimal() or int(date) <= 0:
+                    raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.date')
+            item_total += amount
+        totals.append(item_total)
     if not totals:
         return abs(change)
     return max(change, *totals) - min(change, *totals)
