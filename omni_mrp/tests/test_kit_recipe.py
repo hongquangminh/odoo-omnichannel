@@ -300,14 +300,16 @@ class TestKitRecipe(KitInventoryCase):
         kit = self._storable("Rounded Kit")
         self._phantom_bom(kit, [(comp, 0.01)], qty=3)
         self.set_qty(comp, 1, self.stock_location, log=False)
-        order = self._create_sale_order(kit, 3)
-        line = order.order_line
-        line.product_uom_qty = 4
-        line.product_uom_qty = 5
-        line.product_uom_qty = 7
-        self.assertAlmostEqual(line.move_ids.product_uom_qty, 0.03)
-        self._deliver_picking(order.picking_ids)
-        self.assertEqual(line._omni_kit_delivered_count(), 7)
+        for delivered, expected in ((0.03, 7), (0.04, 10)):
+            with self.subTest(delivered=delivered):
+                order = self._create_sale_order(kit, 3)
+                line = order.order_line
+                line.product_uom_qty = 4
+                line.product_uom_qty = 5
+                line.product_uom_qty = 7
+                self.assertAlmostEqual(line.move_ids.product_uom_qty, 0.03)
+                self._deliver_picking(order.picking_ids, {comp: delivered})
+                self.assertEqual(line._omni_kit_delivered_count(), expected)
 
     def test_product_uom_change_after_snapshot(self):
         """Changing component UoM after snapshot keeps stored UoM id and delivered count."""

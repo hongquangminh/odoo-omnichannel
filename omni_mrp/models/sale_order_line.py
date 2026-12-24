@@ -251,10 +251,8 @@ class SaleOrderLine(models.Model):
         # Only after every recorded batch is complete can that surplus cover extra kits.
         kit_uom = self.env["uom.uom"].browse(snapshot["kit_uom_id"])
         ordered = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
-        covered = count + (delivered - demand) / per_kit
-        if ordered > count:
-            return min(ordered, max(covered, delivered / per_kit))
-        return covered
+        covered = max(count, min(ordered, demand / per_kit))
+        return covered + (delivered - demand) / per_kit
 
     def _omni_kit_snapshot_qty(self, fallback_qty: float = 0.0) -> float:
         """Return the kit quantity at which omni_kit_recipe was recorded (fallback for legacy snapshots)."""
