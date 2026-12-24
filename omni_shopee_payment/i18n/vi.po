@@ -743,6 +743,17 @@ msgid "Only settlement can mark an escrow as settled."
 msgstr "Chỉ quy trình quyết toán mới có thể đánh dấu escrow là đã quyết toán."
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"No positive refund amount confirmed by Shopee. Wait for escrow "
+"reconciliation or ask an accountant to review and issue the credit note "
+"manually."
+msgstr ""
+"Shopee chưa xác nhận số tiền hoàn lớn hơn 0. Chờ đối soát escrow hoặc yêu cầu "
+"kế toán kiểm tra và lập phiếu ghi có thủ công."
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__order_id
 msgid "Order"
 msgstr "Đơn"

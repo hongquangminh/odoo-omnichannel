@@ -4,7 +4,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-_REFUND_EVIDENCE_FIELDS = {'omni_shopee_refund_paid', 'omni_shopee_return_status'}
+_REFUND_EVIDENCE_FIELDS = {'omni_shopee_refund_paid', 'omni_shopee_return_status', 'omni_shopee_paid_amount'}
 _REFUND_EVIDENCE_KEY = 'shopee_refund_evidence_grant'
 _REFUND_EVIDENCE_GRANT = object()
 
@@ -53,6 +53,12 @@ class SaleOrder(models.Model):
         copy=False,
         currency_field='currency_id',
     )
+    omni_shopee_paid_amount = fields.Monetary(
+        string='Latest Shopee Paid Refund Amount',
+        readonly=True,
+        copy=False,
+        currency_field='currency_id',
+    )
     omni_shopee_return_dest_location_id = fields.Many2one(
         'stock.location',
         check_company=True,
@@ -74,11 +80,13 @@ class SaleOrder(models.Model):
                 or any(f'default_{field}' in self.env.context for field in _REFUND_EVIDENCE_FIELDS)):
             raise AccessError(self.env._('Only Shopee return synchronization can set refund evidence.'))
 
-    def _shopee_set_return_status(self, status):
+    def _shopee_set_return_status(self, status, refund_amount=None):
         """Remember a reported refund even if Shopee later closes the return."""
-        vals = {'omni_shopee_return_status': status}
+        # Unlike the displayed refund amount, never carry an earlier estimate into a paid update.
+        vals = {'omni_shopee_return_status': status, 'omni_shopee_paid_amount': 0.0}
         if status == 'REFUND_PAID':
             vals['omni_shopee_refund_paid'] = True
+            vals['omni_shopee_paid_amount'] = refund_amount or 0.0
         # Sudo only for these evidence fields from the synced return detail.
         self.sudo().with_context(**{_REFUND_EVIDENCE_KEY: _REFUND_EVIDENCE_GRANT, 'tracking_disable': True}).write(vals)
 

@@ -774,6 +774,15 @@ msgid "Only settlement can mark an escrow as settled."
 msgstr ""
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"No positive refund amount confirmed by Shopee. Wait for escrow "
+"reconciliation or ask an accountant to review and issue the credit note "
+"manually."
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__order_id
 msgid "Order"
 msgstr ""

@@ -805,6 +805,8 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertTrue(return_so)
         self.assertEqual(return_so.omni_shopee_refund_amount, 250.0)
 
+        self.assertEqual(return_so.omni_shopee_paid_amount, 250.0)
+
         # Verify mismatch warning was posted because 100 != 250.0
         mismatch_msgs = self.env['mail.message'].search([
             ('model', '=', 'sale.order'),
@@ -826,6 +828,7 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertIsNone(self.shopee_store._shopee_normalize_refund_amount('invalid_val'))
         mock_get_return_detail.return_value['refund_amount'] = 'invalid_val'
         self.shopee_store._shopee_process_return('RET_STR_REFUND')
+        self.assertFalse(return_so.omni_shopee_paid_amount)
         self.assertEqual(
             return_so.omni_shopee_refund_amount, 250.0, "Existing refund amount should not be overwritten with 0",
         )

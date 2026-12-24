@@ -90,7 +90,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                 'tax_ids': [(6, 0, tax.ids)] if tax else [(5, 0, 0)],
             }) for index, qty, price in returned],
         })
-        return_so._shopee_set_return_status(status)
+        return_so._shopee_set_return_status(status, abs(return_so.amount_total))
         if confirm:
             return_so.action_confirm()
         return return_so
@@ -532,7 +532,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(self.refunds(return_a))
         self.assertFalse(self.refunds(return_b))
         self.assertEqual(escrow.state, 'ready')
-        return_a._shopee_set_return_status('REFUND_PAID')
+        return_a._shopee_set_return_status('REFUND_PAID', return_a.omni_shopee_refund_amount)
         self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
         self.assertEqual(len(self.refunds(return_a)), 1)
         self.assertEqual(self.refunds(return_a).amount_total, 100000)
@@ -543,7 +543,7 @@ class TestReturnRefundSettled(ShopeePaymentCase):
     def test_incomplete_escrow_does_not_clear_a_refund_mismatch(self):
         _origin, return_a, return_b = self._two_returns_origin('T3-223')
         return_a.omni_shopee_refund_amount = 60000
-        return_a._shopee_set_return_status('REFUND_PAID')
+        return_a._shopee_set_return_status('REFUND_PAID', return_a.omni_shopee_refund_amount)
         detail = self.detail(
             'T3-223', [return_a.omni_shopee_return_sn, return_b.omni_shopee_return_sn],
             original_cost_of_goods_sold=200000, cost_of_goods_sold=100000,

@@ -36,7 +36,7 @@ class TestCreditNoteConcurrency(TransactionCase):
                         'price_unit': 100, 'tax_ids': [(5, 0, 0)],
                     })],
                 })
-                returned._shopee_set_return_status('REFUND_PAID')
+                returned._shopee_set_return_status('REFUND_PAID', 100)
                 returned.action_confirm()
                 return_id = returned.id
                 env.cr.commit()
