@@ -238,15 +238,17 @@ class TestKitRecipe(KitInventoryCase):
         order_9.order_line.product_uom_qty = 10
         self.assertFalse(order_9.order_line.omni_kit_recipe_mixed)
 
-        # Legacy snapshot without kit_qty falls back to order quantity.
+        # Legacy snapshot without kit_qty falls back to order quantity, including on qty increase.
         legacy = {k: v for k, v in line.omni_kit_recipe.items() if k != "kit_qty"}
         line.sudo().omni_kit_recipe = legacy
         self.assertTrue(line._omni_kit_bom_matches_snapshot())
+        line.product_uom_qty = 4
+        self.assertFalse(line.omni_kit_recipe_mixed)
 
         # Even a small real BoM edit (1.0 -> 1.04 kg / 8 kits) is detected on the 3-kit snapshot.
         bom.bom_line_ids.product_qty = 1.04
         self.assertFalse(line._omni_kit_bom_matches_snapshot())
-        line.product_uom_qty = 4
+        line.product_uom_qty = 5
         self.assertTrue(line.omni_kit_recipe_mixed)
         bom.bom_line_ids.product_qty = 1.05
         self.assertFalse(inc_line._omni_kit_bom_matches_snapshot())

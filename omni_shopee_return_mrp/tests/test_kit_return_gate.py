@@ -242,22 +242,34 @@ class TestKitReturnGate(KitReturnCase):
         self.assertEqual(ret.state, "sale")
         self.assertFalse(ret.order_line._omni_kit_return_hold_reason())
 
-        # 2) 1 kg / 8 kits: sell 1, increase to 11, deliver all, return 10.
+        # 2) 1 kg / 8 kits: sell 1, increase to 11, deliver all, return 10, receive all, create credit note.
         origin, _inv = self.make_kit_origin(product=kit_8, qty=1, deliver=False, invoice=False)
         origin.order_line.product_uom_qty = 11
         self.validate_picking(origin.picking_ids)
         origin._create_invoices().action_post()
-        self.assertEqual(self.make_kit_return(origin, 10).state, "sale")
+        ret = self.make_kit_return(origin, 10, confirm=False)
+        ret.write({"omni_shopee_return_sn": "RET-FRAC-INC", "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+        ret.action_confirm()
+        self.assertEqual(ret.state, "sale")
         self.assertFalse(origin.order_line.omni_kit_recipe_mixed)
+        self.validate_picking(ret.picking_ids)
+        self.assertFalse(ret.order_line._omni_kit_shortages())
+        self.assertEqual(ret._create_invoices(final=True).move_type, "out_refund")
 
-        # 3) 1 kg / 9 kits (sell 5, return 1) & 4) two BoM lines of same component (sell 8, return 1).
-        for spec in (
-            ("Return Fractional 9", 9.0, [1.0], 5),
-            ("Return Fractional Dup", 8.0, [1.0, 1.0], 8),
-        ):
+        # 3) 1 kg / 9 kits (sell 10, return 9, receive all, create credit note) & 4) two BoM lines (sell 8, return 1).
+        for idx, spec in enumerate((
+            ("Return Fractional 9", 9.0, [1.0], 10, 9),
+            ("Return Fractional Dup", 8.0, [1.0, 1.0], 8, 1),
+        )):
             kit, _bom = self._make_fractional_kit(comp, spec[0], spec[1], spec[2])
             origin, _inv = self.make_kit_origin(product=kit, qty=spec[3])
-            self.assertEqual(self.make_kit_return(origin, 1).state, "sale")
+            ret = self.make_kit_return(origin, spec[4], confirm=False)
+            ret.write({"omni_shopee_return_sn": f"RET-FRAC-{idx}", "omni_shopee_return_solution": "RETURN_AND_REFUND"})
+            ret.action_confirm()
+            self.assertEqual(ret.state, "sale")
+            self.validate_picking(ret.picking_ids)
+            self.assertFalse(ret.order_line._omni_kit_shortages())
+            self.assertEqual(ret._create_invoices(final=True).move_type, "out_refund")
 
         # 5) Small real BoM edit (1.0 -> 1.04 kg / 8 kits) must still hold the return.
         bom_8.bom_line_ids.product_qty = 1.04
