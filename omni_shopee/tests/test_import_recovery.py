@@ -17,7 +17,7 @@ from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
 from .. import const, order_sweep
-from ..exceptions import ShopeeAPIError
+from ..exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from ..models.omni_shopee_import_hold import BLOCKING_OUTCOMES, MEMBER_OUTCOMES
 from ..shopee_api import ShopeeAPIClient
 from .import_reliability_common import DAY, NOW, ImportCase
@@ -572,3 +572,21 @@ class TestImportRecovery(ImportCase):
         self.integration.state = 'draft'
         self.drain_recovery()
         self.assertEqual(hold.line_ids.state, 'resolved')
+
+    def test_classify_records_permanent_order_detail_fetch_errors(self):
+        hold = self.held_run()
+        line = hold.line_ids
+        for err, expected in (
+            (ShopeeAPIError('get_order_detail', 'error_param', 'Invalid order_sn'), 'error_param'),
+            (ShopeeResponseFormatError('get_order_detail', 'response.order_list'), 'response.order_list'),
+        ):
+            with self.subTest(error=type(err).__name__):
+                pass_id = f'pass-{type(err).__name__}'
+                line.sudo().write({'recovery_pass_id': pass_id})
+                with patch.object(ShopeeAPIClient, '_fetch_order_details', side_effect=err):
+                    line._shopee_classify({'TYPO-SN': {'from_pasted'}}, {'imports': 5})
+                cand = line.candidate_ids.filtered(lambda c: c.pass_id == pass_id and c.order_sn == 'TYPO-SN')
+                self.assertEqual(len(cand), 1)
+                self.assertEqual(cand.outcome, 'error')
+                self.assertIn(expected, cand.message)
+                self.assertFalse(line._shopee_pending().filtered(lambda c: c.order_sn == 'TYPO-SN'))
