@@ -10,6 +10,24 @@ from ..exceptions import ShopeeAPIError, raise_transient_error
 
 _lt = LazyTranslate(__name__, default_lang='en_US')
 
+SHIP_ORDER_ALREADY_SHIPPED_CODES = frozenset({'package_already_shipped'})
+SHIP_ORDER_STATUS_CODES = frozenset({'error_order_state', 'ship_order_not_ready_to_ship'})
+
+
+def _classify_ship_order_error(ex):
+    """Map documented Shopee v2.logistics.ship_order errors using base_code (and message for error_param)."""
+    base_code = ex.base_code
+    msg_lower = (ex.message or '').lower()
+    if base_code in SHIP_ORDER_ALREADY_SHIPPED_CODES or (
+        base_code == 'error_param' and ('already shipped' in msg_lower or 'has been shipped' in msg_lower)
+    ):
+        return 'already_shipped'
+    if base_code in SHIP_ORDER_STATUS_CODES or (
+        base_code == 'error_param' and 'not ready to ship' in msg_lower
+    ):
+        return 'order_status'
+    return None
+
 
 class ShippingMixin:
     """Shopee shipping, tracking, and shipping documents."""
@@ -125,9 +143,10 @@ class ShippingMixin:
             try:
                 self.ship_order(order_sn, dropoff=dropoff_payload, pickup=pickup_payload)
             except ShopeeAPIError as ex:
-                if ex.error_code == 'error_ship_order_already_shipped':
+                error_kind = _classify_ship_order_error(ex)
+                if error_kind == 'already_shipped':
                     pass
-                elif ex.error_code == 'error_logistics_order_status_invalid':
+                elif error_kind == 'order_status':
                     track_check = self.get_tracking_number(order_sn)
                     recovered_trk = track_check.get('tracking_number') if isinstance(track_check, dict) else False
                     if recovered_trk:

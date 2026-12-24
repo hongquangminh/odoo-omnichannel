@@ -244,27 +244,39 @@ class TestShopeeLogisticsEndpoints(TransactionCase):
     @patch.object(ShopeeAPIClient, 'get_shipping_parameter')
     @patch.object(ShopeeAPIClient, 'ship_order')
     def test_export_tracking_already_shipped_error_code_proceeds(self, mock_ship, mock_param, mock_track):
-        mock_track.side_effect = [{}, {'tracking_number': 'ALREADY_SHIPPED_TRK'}]
-        mock_param.return_value = {'info_needed': ['dropoff']}
-        mock_ship.side_effect = ShopeeAPIError('ship_order', 'error_ship_order_already_shipped', 'Already shipped')
+        for code, msg in (
+            ('logistics.package_already_shipped', 'Package already shipped'),
+            ('logistics.error_param', 'Order has been shipped'),
+        ):
+            with self.subTest(code=code):
+                mock_track.side_effect = [{}, {'tracking_number': 'ALREADY_SHIPPED_TRK'}]
+                mock_param.return_value = {'info_needed': ['dropoff']}
+                mock_ship.side_effect = ShopeeAPIError('ship_order', code, msg)
 
-        client = self._get_client()
-        res = client.export_tracking('240921TEST1', [{'carrier': 'SPX Express'}])
-        self.assertEqual(res, [{'tracking': 'ALREADY_SHIPPED_TRK', 'carrier': 'SPX Express'}])
+                client = self._get_client()
+                res = client.export_tracking('240921TEST1', [{'carrier': 'SPX Express'}])
+                self.assertEqual(res, [{'tracking': 'ALREADY_SHIPPED_TRK', 'carrier': 'SPX Express'}])
 
     @patch.object(ShopeeAPIClient, 'get_tracking_number')
     @patch.object(ShopeeAPIClient, 'get_shipping_parameter')
     @patch.object(ShopeeAPIClient, 'ship_order')
     def test_export_tracking_status_invalid_with_tracking_returns_immediately(self, mock_ship, mock_param, mock_track):
-        # mock_track called twice: 1st in pre-check (returns empty), 2nd in invalid_status recovery (returns tracking)
-        mock_track.side_effect = [{}, {'tracking_number': 'RECOVERED_TRK'}]
-        mock_param.return_value = {'info_needed': ['dropoff']}
-        mock_ship.side_effect = ShopeeAPIError('ship_order', 'error_logistics_order_status_invalid', 'Invalid status')
+        for code, msg in (
+            ('logistics.error_order_state', 'Invalid order state'),
+            ('logistics.ship_order_not_ready_to_ship', 'Order is not ready to ship'),
+            ('logistics.error_param', 'Order is not ready to ship'),
+        ):
+            with self.subTest(code=code):
+                mock_track.reset_mock()
+                # mock_track called twice: 1st in pre-check (empty), 2nd in status recovery (tracking)
+                mock_track.side_effect = [{}, {'tracking_number': 'RECOVERED_TRK'}]
+                mock_param.return_value = {'info_needed': ['dropoff']}
+                mock_ship.side_effect = ShopeeAPIError('ship_order', code, msg)
 
-        client = self._get_client()
-        res = client.export_tracking('240921TEST1', [{'carrier': 'SPX Express'}])
-        self.assertEqual(res, [{'tracking': 'RECOVERED_TRK', 'carrier': 'SPX Express'}])
-        self.assertEqual(mock_track.call_count, 2)
+                client = self._get_client()
+                res = client.export_tracking('240921TEST1', [{'carrier': 'SPX Express'}])
+                self.assertEqual(res, [{'tracking': 'RECOVERED_TRK', 'carrier': 'SPX Express'}])
+                self.assertEqual(mock_track.call_count, 2)
 
     @patch.object(ShopeeAPIClient, 'get_order_detail')
     @patch.object(ShopeeAPIClient, 'get_tracking_number')
@@ -276,7 +288,7 @@ class TestShopeeLogisticsEndpoints(TransactionCase):
         mock_track.return_value = {}  # No tracking exists
         mock_param.return_value = {'info_needed': ['dropoff']}
         mock_ship.side_effect = ShopeeAPIError(
-            'ship_order', 'error_logistics_order_status_invalid', 'Order is cancelled',
+            'ship_order', 'logistics.error_order_state', 'Order is cancelled',
         )
         mock_detail.return_value = {'order_status': 'CANCELLED'}
 
@@ -296,7 +308,7 @@ class TestShopeeLogisticsEndpoints(TransactionCase):
         mock_param.return_value = {'info_needed': ['dropoff']}
         mock_ship.side_effect = ShopeeAPIError(
             operation='ship_order',
-            error_code='error_logistics_order_status_invalid',
+            error_code='logistics.ship_order_not_ready_to_ship',
             message='Order cannot be shipped in current status',
         )
         mock_detail.return_value = {'order_status': 'PROCESSED'}
