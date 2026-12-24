@@ -5,7 +5,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from ..const import CREDIT_NOTE_KINDS, MAX_BULK_RETRY, SUSPENSE_REVIEW_KINDS, T_RR
+from ..const import CREDIT_NOTE_KINDS, ENTRY_TYPES, MAX_BULK_RETRY, SUSPENSE_REVIEW_KINDS, T_RR
 from .omni_shopee_wallet_transaction import BUSINESS_ERRORS
 
 
@@ -179,17 +179,24 @@ class OmniShopeeWalletActions(models.Model):
         if not (reason or '').strip():
             raise UserError(self.env._('A reason is required.'))
         for tx in self._wallet_action_scope():
-            tx._lock_tx()
+            ref_sn = tx._entry_order_sn() if tx.transaction_type in ENTRY_TYPES else False
+            if ref_sn:
+                tx._lock_chain(order_sn=ref_sn)
+            else:
+                tx._lock_tx()
             if tx.state != 'to_review':
                 raise UserError(self.env._('Transaction %s is not awaiting review.', tx.transaction_id))
             move = tx.env['account.move'].browse(manual_move.id) if manual_move else tx.env['account.move']
             journal = tx.store_id._shopee_payment_settings()['wallet_journal']
             if move and (move.state != 'posted' or move.journal_id != journal):
                 raise UserError(self.env._('The linked entry must be posted in the Shopee wallet journal.'))
-            tx._wallet_write({
+            vals = {
                 'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason,
                 'manual_move_id': move.id or False,
-            })
+            }
+            if ref_sn and not tx.order_id:
+                vals.update(ref_order_sn=ref_sn, order_id=tx._entry_order(ref_sn).id or False)
+            tx._wallet_write(vals)
             tx.message_post(body=self.env._(
                 'Marked as handled manually by %(user)s: %(reason)s',
                 user=self.env.user.name, reason=reason))
