@@ -60,8 +60,12 @@ class OmniStoreWalletCron(models.Model):
         """One stage of one store in a savepoint. Only non-database errors are contained here."""
         self.ensure_one()
         try:
-            with self.env.cr.savepoint():
-                getattr(self, stage)()
+            if stage == '_shopee_wallet_sync' and self.env.context.get('cron_id'):
+                # Wallet sync manages per-slice savepoints so each completed slice can commit progress.
+                self._shopee_wallet_sync()
+            else:
+                with self.env.cr.savepoint():
+                    getattr(self, stage)()
         except psycopg2.Error:
             raise
         except Exception as ex:  # pylint: disable=broad-exception-caught

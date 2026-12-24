@@ -4,11 +4,13 @@
 """The hourly wallet cron: who runs it, what it queues, and which errors stop the run (Task 8)."""
 import time
 from contextlib import ExitStack
+from datetime import timedelta
 from unittest.mock import call, patch
 
 import psycopg2.errors
 import requests
 
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import mute_logger
 
@@ -287,6 +289,25 @@ class TestWalletCron(WalletSyncCase):
         self.assertEqual(progress.call_args_list, [
             call(0, remaining=0), call(1, remaining=0), call(0, remaining=1),
         ] * 2)
+
+    def test_wallet_sync_commits_per_slice_and_stops_when_time_budget_ends(self):
+        """GitHub #227: multi-slice wallet backfill commits each saved slice and stops when time is up."""
+        self.shopee_store.shopee_wallet_start_date = fields.Date.today() - timedelta(days=35)
+        self.shopee_store._shopee_wallet_state().sudo().write({'last_create_time': False})
+        listed = []
+
+        def fake_list(_store, time_from, time_to):
+            listed.append((time_from, time_to))
+            return []
+
+        store_type = type(self.shopee_store)
+        with patch.object(store_type, '_shopee_wallet_list_window', autospec=True, side_effect=fake_list), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            done = self.shopee_store._shopee_wallet_sync()
+        self.assertFalse(done)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(progress.call_args_list, [call(0, remaining=0)])
+        self.assertTrue(self.shopee_store._shopee_wallet_state().last_create_time)
 
     def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
         """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""

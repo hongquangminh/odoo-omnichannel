@@ -57,8 +57,12 @@ class OmniStorePaymentCron(models.Model):
             for stage in ('_shopee_escrow_discovery', '_shopee_escrow_reopen_no_order', '_shopee_escrow_backlog',
                           '_shopee_return_credit_note_backlog', '_shopee_post_release_recheck'):
                 try:
-                    with self.env.cr.savepoint():
-                        getattr(store, stage)()
+                    if stage == '_shopee_escrow_discovery' and self.env.context.get('cron_id'):
+                        # Discovery manages per-slice savepoints so each completed slice can commit progress.
+                        store._shopee_escrow_discovery()
+                    else:
+                        with self.env.cr.savepoint():
+                            getattr(store, stage)()
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     # The next cron retries this stage; preserve other shops' queued work.
                     _logger.warning('Shopee store %s: escrow stage %s failed [%s]', store.id, stage, type(ex).__name__)
@@ -160,9 +164,15 @@ class OmniStorePaymentCron(models.Model):
         try:
             while slice_from < window_to:
                 slice_to = min(slice_from + step, window_to)
-                if not self._shopee_enqueue_escrows(self._shopee_escrow_list_window(slice_from, slice_to)):
-                    break  # re-scan this window until Shopee provides the missing order_sn or timestamps
+                items = self._shopee_escrow_list_window(slice_from, slice_to)
+                with self.env.cr.savepoint():
+                    if not self._shopee_enqueue_escrows(items):
+                        break  # re-scan this window until Shopee provides the missing order_sn or timestamps
+                    state.last_release_time = datetime.fromtimestamp(
+                        slice_to, tz=timezone.utc).replace(tzinfo=None)
                 completed_until = slice_from = slice_to
+                if slice_from < window_to and not self._omni_cron_commit_progress(0, remaining=0):
+                    break
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             _logger.warning('Shopee store %s: escrow discovery stopped at %s [%s]',
@@ -180,9 +190,6 @@ class OmniStorePaymentCron(models.Model):
             self.activity_ids.filtered(
                 lambda activity: activity.omni_alert_key == 'shopee_escrow_discovery_stalled'
             ).action_feedback()
-        if completed_until:
-            state.last_release_time = datetime.fromtimestamp(
-                completed_until, tz=timezone.utc).replace(tzinfo=None)
         return completed_until == window_to
 
     def _shopee_escrow_reopen_no_order(self):
