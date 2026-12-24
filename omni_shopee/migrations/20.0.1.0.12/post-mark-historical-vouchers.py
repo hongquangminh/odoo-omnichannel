@@ -136,6 +136,7 @@ def migrate(cr, version):
                 (line_ids, ext_ids),
             )
             marked_items += cr.rowcount
+        env.invalidate_all()
     _logger.info(
         'Shopee historical voucher migration: vouchers=%s, item_discounts=%s',
         marked_vouchers,
