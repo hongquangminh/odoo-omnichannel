@@ -186,6 +186,13 @@ class SaleOrder(models.Model):
     def _shopee_refund_mismatch_blocker(self):
         """A buyer discount can explain a mismatch only once the seller settlement balances."""
         self.ensure_one()
+        # sudo: detect invoice reversals even when the triggering user cannot read accounting documents.
+        moves = self.sudo().omni_return_origin_id.invoice_ids
+        invoices = moves.filtered(lambda move: move.move_type == 'out_invoice' and move.state == 'posted')
+        if (moves | invoices.reversal_move_ids).filtered(
+                lambda move: move.move_type == 'out_refund' and move.state != 'cancel'):
+            return self.env._('The original sale already has a credit note. Ask an accountant to check for '
+                              'a duplicate before issuing another credit note.')
         # The linked escrows are already elevated for triggers without accounting read access.
         escrows = self._shopee_refund_escrows().filtered(
             lambda escrow: escrow.state != 'posted' and escrow.seller_return_refund < 0)

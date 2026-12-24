@@ -184,6 +184,48 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(self.refunds(returned).amount_total, 100000)
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_manual_invoice_reversal_blocks_duplicate_in_both_orders(self):
+        for escrow_first in (False, True):
+            with self.subTest(escrow_first=escrow_first):
+                sn = f'REVERSAL-{escrow_first}'
+                rs = f'R-{sn}'
+                origin = self.make_origin(sn, [(100000, 1)])
+                returned = self.make_net_return(origin, rs, [(0, 1, 100000)], solution='REFUND_ONLY')
+                process = self.shopee_store._shopee_process_return
+                paid = {'order_sn': sn, 'return_sn': rs, 'return_solution': 'REFUND_ONLY', 'status': 'REFUND_PAID'}
+                process(rs, detail=dict(paid, refund_amount=40000))
+                invoice = origin.invoice_ids
+                reversal = invoice._reverse_moves()
+                reversal.invoice_line_ids.write({'price_unit': 40000, 'sale_line_ids': [(5, 0, 0)]})
+                reversal.action_post()
+                self.assertFalse(returned.invoice_ids)
+                snapshot = reversal.line_ids.read(['balance', 'account_id', 'amount_currency'])
+                detail = self.detail(sn, rs, escrow_amount=0, seller_return_refund=-100000)
+                if escrow_first:
+                    self.sync(sn, detail=detail)
+                process(rs, detail=dict(paid, refund_amount=100000))
+                self.assertFalse(returned.invoice_ids)
+                self.sync(sn, detail=detail)
+                returned._shopee_credit_note_safely()
+                self.assertFalse(returned.invoice_ids)
+                self.assertEqual((reversal.state, reversal.amount_total), ('posted', 40000))
+                self.assertEqual(reversal.line_ids.read(['balance', 'account_id', 'amount_currency']), snapshot)
+                self.assertEqual(len(returned.activity_ids.filtered(
+                    lambda activity: activity.omni_alert_key == 'shopee_credit_note_creation_error')), 1)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_draft_reversal_blocks_until_cancelled(self):
+        origin = self.make_origin('DRAFT-REV', [(100000, 1)])
+        reversal = origin.invoice_ids._reverse_moves()
+        returned = self.make_net_return(origin, 'R-DRAFT-REV', [(0, 1, 100000)], solution='REFUND_ONLY')
+        returned._shopee_set_return_status('REFUND_PAID', 100000)
+        returned._shopee_credit_note_safely()
+        self.assertFalse(returned.invoice_ids)
+        reversal.button_cancel()
+        returned._shopee_credit_note_safely()
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_mismatched_seller_evidence(self):
         for case in ('currency', 'excess'):
             with self.subTest(case=case):
