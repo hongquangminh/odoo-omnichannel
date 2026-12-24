@@ -113,6 +113,7 @@ class SaleOrderLine(models.Model):
             # sudo: the guard in write() reserves the recipe evidence for this server-side procurement path.
             self.sudo().omni_kit_recipe = {
                 "kit_uom_id": kit_uom.id,
+                "kit_qty": kit_qty,
                 "components": {
                     str(pid): {"uom_id": uom.id, "qty": qty / kit_qty}
                     for pid, (uom, qty) in delta.items()
@@ -122,7 +123,7 @@ class SaleOrderLine(models.Model):
         new_recipe = {pid: qty / kit_qty for pid, (_uom, qty) in delta.items()}
         total_kit_qty = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
         prev_kit_qty = total_kit_qty - kit_qty if total_kit_qty > kit_qty else 0.0
-        if not self._omni_kit_recipe_matches(new_recipe, kit_qty=kit_qty, origin_qty=prev_kit_qty):
+        if not self._omni_kit_matches_additional_procurement(new_recipe, kit_qty, prev_kit_qty):
             self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
 
     def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
@@ -212,35 +213,50 @@ class SaleOrderLine(models.Model):
             return 0.0
         return float_round(min_ratio, precision_rounding=1.0, rounding_method="DOWN")
 
-    def _omni_kit_recipe_matches(self, recipe: dict, kit_qty: float = 0.0, origin_qty: float = 0.0) -> bool:
-        """Compare component set and quantities against the stored snapshot using stored UoMs.
+    def _omni_kit_snapshot_qty(self, fallback_qty: float = 0.0) -> float:
+        """Return the kit quantity at which omni_kit_recipe was recorded (fallback for legacy snapshots)."""
+        self.ensure_one()
+        if not self.omni_kit_recipe:
+            return 0.0
+        recorded = self.omni_kit_recipe.get("kit_qty")
+        if recorded and recorded > 0:
+            return recorded
+        if fallback_qty and fallback_qty > 0:
+            return fallback_qty
+        kit_uom = self.env["uom.uom"].browse(self.omni_kit_recipe["kit_uom_id"])
+        return self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
 
-        When comparing two different kit quantities (e.g. a 3-kit sale against a 1-kit return or
-        quantity increase), each side's total component demand was rounded to the component UoM
-        before dividing by its kit quantity; allow the combined half-rounding-unit bound.
-        """
+    def _omni_kit_bom_matches_snapshot(self, fallback_qty: float = 0.0) -> bool:
+        """Compare the current BoM exploded at the snapshot quantity against omni_kit_recipe."""
+        self.ensure_one()
+        snapshot_qty = self._omni_kit_snapshot_qty(fallback_qty=fallback_qty)
+        if snapshot_qty <= 0:
+            return False
+        return self._omni_kit_recipe_matches(self._omni_kit_current_recipe(kit_qty=snapshot_qty))
+
+    def _omni_kit_matches_additional_procurement(self, new_recipe: dict, kit_qty: float, prev_kit_qty: float) -> bool:
+        """Verify an additional procurement came from the same unchanged BoM as the snapshot."""
+        self.ensure_one()
+        if self._omni_kit_recipe_matches(new_recipe):
+            return True
+        if not self._omni_kit_bom_matches_snapshot(fallback_qty=prev_kit_qty):
+            return False
+        current_delta = self._omni_kit_current_recipe(kit_qty=kit_qty)
+        return set(new_recipe.keys()) == set(current_delta.keys()) and all(
+            math.isclose(new_recipe[pid], current_delta[pid], rel_tol=1e-9, abs_tol=0.0)
+            for pid in new_recipe
+        )
+
+    def _omni_kit_recipe_matches(self, recipe: dict) -> bool:
+        """Compare component set and quantities against the stored snapshot using stored UoMs."""
         self.ensure_one()
         if not self.omni_kit_recipe:
             return False
         stored = self.omni_kit_recipe.get("components", {})
         if set(recipe.keys()) != {int(pid) for pid in stored}:
             return False
-        uom_model = self.env["uom.uom"]
-        base_qty = origin_qty
-        if not base_qty and kit_qty > 0:
-            kit_uom = uom_model.browse(self.omni_kit_recipe["kit_uom_id"])
-            base_qty = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
-        use_rounding_tol = (
-            kit_qty > 0
-            and base_qty > 0
-            and not math.isclose(base_qty, kit_qty, rel_tol=1e-9, abs_tol=0.0)
-        )
-        abs_tol = 0.0
-        if use_rounding_tol:
-            rounding = 10.0 ** (-self.env["decimal.precision"].precision_get("Product Unit"))
-            abs_tol = 0.5 * rounding * (1.0 / base_qty + 1.0 / kit_qty)
         for pid_str, comp_data in stored.items():
             # Relative: ratios can be far below UoM rounding (1e-10); UoM conversion noise is ~1e-16.
-            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=abs_tol):
+            if not math.isclose(comp_data["qty"], recipe[int(pid_str)], rel_tol=1e-9, abs_tol=0.0):
                 return False
         return True

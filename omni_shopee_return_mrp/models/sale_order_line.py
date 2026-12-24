@@ -131,9 +131,7 @@ class SaleOrderLine(models.Model):
         if reason or not self._omni_is_kit_return_line():
             return reason
         origin = self.omni_origin_line_id
-        kit_uom = self.env["uom.uom"].browse(origin.omni_kit_recipe["kit_uom_id"])
-        kit_qty = self.product_uom_id._compute_quantity(abs(self.product_uom_qty), kit_uom, round=False)
-        if not origin._omni_kit_recipe_matches(origin._omni_kit_current_recipe(kit_qty=kit_qty), kit_qty=kit_qty):
+        if not origin._omni_kit_bom_matches_snapshot():
             return self.env._("The current kit recipe differs from the recorded recipe; reconcile the return manually.")
         if origin.move_ids.filtered(
             lambda move: move.state != "cancel"
