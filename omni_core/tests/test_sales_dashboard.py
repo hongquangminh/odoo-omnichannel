@@ -374,6 +374,21 @@ class TestSalesDashboard(OmniCase):
             {"name": False, "order_count": 1, "share_pct": 20.0},
         ])
 
+    def test_top_regions_aggregates_many_buyers_in_single_sql_query(self):
+        """GitHub #234: top regions groups by region in SQL without loading every buyer partner."""
+        vn = self.env.ref("base.vn")
+        state = self.env["res.country.state"].create({"name": "Region SQL", "code": "RSQL", "country_id": vn.id})
+        order = None
+        for idx in range(5):
+            buyer = self.env["res.partner"].create({"name": f"Buyer {idx}", "state_id": state.id, "country_id": vn.id})
+            order = self._order(10, partner_id=buyer.id, partner_shipping_id=buyer.id)
+        domain = [("omni_store_id", "=", order.omni_store_id.id), ("state", "=", "sale")]
+        self.env.flush_all()
+        self.env.invalidate_all()
+        with self.assertQueryCount(1):
+            regions = getattr(self.env["omni.store"], "_omni_dashboard_top_regions")(domain, 5)
+        self.assertEqual(regions, [{"name": state.name, "order_count": 5, "share_pct": 100.0}])
+
     def test_foreign_currency_aggregates_in_sql_without_loading_orders(self):
         """Foreign-currency metrics stay constant-query as order count grows."""
         foreign = self.env.ref("base.EUR")
