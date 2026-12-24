@@ -694,13 +694,8 @@ class TestPnlScope(PnlCase):
             "WHERE store_id = %s AND date_order >= %s",
             (self.shopee_store.id, '2026-01-01 00:00:00'),
         )
-        def plan_nodes(root):
-            nodes = [root]
-            for node in nodes:
-                nodes.extend(node.get('Plans', []))
-            return nodes
 
-        plans = plan_nodes(self.env.cr.fetchone()[0][0]['Plan'])
+        plans = self._plan_nodes(self.env.cr.fetchone()[0][0]['Plan'])
         for node in plans:
             self.assertNotEqual(node['Node Type'], 'CTE Scan', node.get('CTE Name'))
             self.assertNotEqual(node.get('Parent Relationship'), 'SubPlan', node.get('Subplan Name'))
@@ -720,6 +715,16 @@ class TestPnlScope(PnlCase):
                 for predicate in predicates:
                     self.assertIn(predicate, conditions, f'{relation} must apply {predicate} at the scan')
 
+        self._assert_per_order_aggregates(plans)
+
+    @staticmethod
+    def _plan_nodes(root):
+        nodes = [root]
+        for node in nodes:
+            nodes.extend(node.get('Plans', []))
+        return nodes
+
+    def _assert_per_order_aggregates(self, plans):
         # Joining on the order above an aggregate still lets that aggregate process all orders.
         # Require the correlation in its inputs, in each arm when the input combines sales and returns.
         detail_relations = {
@@ -738,13 +743,15 @@ class TestPnlScope(PnlCase):
                     input_node = input_node['Plans'][0]
                 inputs = input_node['Plans'] if input_node['Node Type'] in ('Append', 'Merge Append') else [source]
                 for branch in inputs:
-                    nodes = plan_nodes(branch)
+                    nodes = self._plan_nodes(branch)
                     relations = detail_relations.intersection(node.get('Relation Name') for node in nodes)
                     if relations:
                         checked_relations.update(relations)
                         with self.subTest(aggregate=aggregate.get('Output'), relations=sorted(relations)):
                             self.assertTrue(
-                                any(correlation.search(node.get(key, '')) for node in nodes for key in condition_fields),
+                                any(
+                                    correlation.search(node.get(key, '')) for node in nodes for key in condition_fields
+                                ),
                                 f'{sorted(relations)} must be restricted to the current order below aggregation',
                             )
         self.assertEqual(checked_relations, detail_relations)
