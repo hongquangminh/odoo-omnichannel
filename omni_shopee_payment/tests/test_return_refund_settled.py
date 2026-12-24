@@ -311,6 +311,16 @@ class TestReturnRefundSettled(ShopeePaymentCase):
              'adjustment_reason': 'Trả hàng/ Hoàn tiền'}]
         return escrow, return_so, detail, snapshot
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_late_penalty_does_not_complete_partial_refund(self):
+        escrow, returned, detail, snapshot = self._posted_before_late_return()
+        entries = detail['order_income']['order_adjustment']
+        entries[0]['amount'] = -40000
+        entries.append(dict(entries[0], amount=-50000, adjustment_reason='Penalty'))
+        self.sync('LATE-EVIDENCE', detail=detail)
+        self.assertFalse(returned.invoice_ids)
+        self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+
     def test_late_posted_escrow_refresh_creates_one_refund_without_rebooking(self):
         escrow, return_so, detail, snapshot = self._posted_before_late_return()
         payment_lines = escrow.payment_id.move_id.line_ids.read(['balance', 'amount_currency', 'account_id'])

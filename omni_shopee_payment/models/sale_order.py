@@ -167,7 +167,10 @@ class SaleOrder(models.Model):
         if not return_adjustments_match(income, self.currency_id, tolerance):
             return False
         release_ts = int(escrow.release_time.replace(tzinfo=timezone.utc).timestamp())
-        recovered = -post_release_adjustment(income, sns, release_ts)
+        # Shopee supplies no per-line return ID. Never pool penalties or unknown reasons into a refund.
+        refunds = [entry for entry in income.get('order_adjustment') or []
+                   if str(entry.get('adjustment_reason')).strip().casefold() in {'refund', 'trả hàng/ hoàn tiền'}]
+        recovered = -post_release_adjustment({'order_adjustment': refunds}, sns, release_ts)
         if recovered <= 0:
             return False
         total = abs(self.amount_total)
