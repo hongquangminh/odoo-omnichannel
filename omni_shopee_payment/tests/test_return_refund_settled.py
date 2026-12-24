@@ -321,6 +321,19 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertFalse(returned.invoice_ids)
         self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_late_partial_retried_by_backlog(self):
+        escrow, returned, detail, snapshot = self._posted_before_late_return()
+        partial = deepcopy(detail)
+        partial['order_income']['order_adjustment'][0]['amount'] = -1
+        partial['order_income']['escrow_amount_after_adjustment'] = 89999
+        self.sync('LATE-EVIDENCE', detail=partial)
+        self.assertFalse(returned.invoice_ids)
+        with self.mock_shopee('LATE-EVIDENCE', detail=detail):
+            self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertEqual(self.refunds(returned).amount_total, 100000)
+        self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+
     def test_late_posted_escrow_refresh_creates_one_refund_without_rebooking(self):
         escrow, return_so, detail, snapshot = self._posted_before_late_return()
         payment_lines = escrow.payment_id.move_id.line_ids.read(['balance', 'amount_currency', 'account_id'])
