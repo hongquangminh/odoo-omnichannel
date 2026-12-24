@@ -135,7 +135,7 @@ export class SalesDashboard extends Component {
                             label: (ctx) => {
                                 const row = rows[ctx.dataIndex];
                                 return _t(
-                                    "%(revenue)s (%(orders)s orders, %(share)s%%)",
+                                    "%(revenue)s (%(orders)s orders, %(share)s%)",
                                     {
                                         revenue: this.money(row.revenue),
                                         orders: row.order_count,

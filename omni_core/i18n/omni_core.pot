@@ -44,7 +44,7 @@ msgstr ""
 #. module: omni_core
 #. odoo-javascript
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
-msgid "%(revenue)s (%(orders)s orders, %(share)s%%)"
+msgid "%(revenue)s (%(orders)s orders, %(share)s%)"
 msgstr ""
 
 #. module: omni_core
