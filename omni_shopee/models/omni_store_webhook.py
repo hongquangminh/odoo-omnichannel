@@ -215,9 +215,19 @@ class OmniStore(models.Model):
             date_order = None  # only the raw Shopee timestamp determines eligibility
         return super()._omni_import_order_if_eligible(code, status, date_order)
 
-    def _shopee_process_order_status_webhook(self, ordersn, status, update_time=None, *, allow_detail_fallback=True):
-        """Process incoming order status webhook notification from Shopee."""
+    def _shopee_process_order_status_webhook(
+        self, ordersn, status, update_time=None, *, allow_detail_fallback=True, polled_data=None,
+    ):
+        """Process incoming order status webhook (or queued polled status) notification from Shopee."""
         self.ensure_one()
+        if polled_data is not None:
+            existing = self.env['omni.input.record'].search([
+                ('store_id', '=', self.id),
+                ('name', '=', str(ordersn)),
+            ], limit=1)
+            if existing and existing.order_id:
+                return self._shopee_apply_polled_status(existing, status, update_time, polled_data)
+            return False
         if not ordersn or not status:
             return False
 

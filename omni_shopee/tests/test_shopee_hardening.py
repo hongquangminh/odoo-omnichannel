@@ -718,10 +718,17 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         })
 
     def _poll(self, status):
-        return self.integration._omni_create_input_record({
+        rec = self.integration._omni_create_input_record({
             'id': 'SN_POLL',
             'data': {'order_sn': 'SN_POLL', 'order_status': status},
         })
+        for job in self.env['queue.job'].search([
+            ('identity_key', '=like', f'shopee_poll_status:{self.integration.id}:%'),
+            ('state', '=', 'pending'),
+        ]):
+            Job.load(self.env, job.uuid).perform()
+            job.button_done()
+        return rec
 
     def test_polled_cancel_cancels_open_order(self):
         self.order.action_confirm()
@@ -754,10 +761,28 @@ class TestShopeePollingStatusUpdate(TransactionCase):
 
     def test_same_changed_status_handled_once(self):
         """Review Focus 2."""
-        with patch.object(type(self.integration), '_shopee_process_order_status_webhook', return_value=True) as upd:
+        with patch.object(type(self.order), '_omni_set_status', return_value=True) as upd:
             self._poll('SHIPPED')
             self._poll('SHIPPED')
         upd.assert_called_once()
+
+    def test_polled_status_enqueues_job_instead_of_running_inline(self):
+        """GitHub #231: polled status transitions enqueue _shopee_process_order_status_webhook on root.shopee."""
+        self.order.action_confirm()
+        store = self.integration.with_context(test_queue_job_no_delay=False)
+        payload = {'id': 'SN_POLL', 'data': {'order_sn': 'SN_POLL', 'order_status': 'CANCELLED'}}
+        store._omni_create_input_record(payload)
+        store._omni_create_input_record(payload)
+        key = f'shopee_poll_status:{store.id}:SN_POLL:CANCELLED'
+        jobs = self.env['queue.job'].search([('identity_key', '=', key)])
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs.method_name, '_shopee_process_order_status_webhook')
+        self.assertEqual(jobs.channel, 'root.shopee')
+        self.assertNotEqual(self.order.state, 'cancel')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'READY_TO_SHIP')
+        Job.load(self.env, jobs.uuid).perform()
+        self.assertEqual(self.order.state, 'cancel')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'CANCELLED')
 
     def test_unchanged_status_does_nothing(self):
         with patch.object(type(self.integration), '_shopee_process_order_status_webhook') as hook:
@@ -903,20 +928,14 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         with patch.object(type(self.order), 'action_confirm',
                           side_effect=ShopeeAPIError('x', 'error_server', 'busy')) as spy:
             with self.assertRaises(RetryableJobError):
-                self.integration.with_context(job_uuid='j')._omni_create_input_record({
-                    'id': 'SN_POLL',
-                    'data': {'order_sn': 'SN_POLL', 'order_status': 'SHIPPED'},
-                })
+                self._poll('SHIPPED')
             spy.assert_called()
 
     def test_transient_connection_error_is_retryable(self):
         with patch.object(type(self.order), 'action_confirm',
                           side_effect=requests.ConnectionError('Network unreachable')) as spy:
             with self.assertRaises(RetryableJobError):
-                self.integration.with_context(job_uuid='j')._omni_create_input_record({
-                    'id': 'SN_POLL',
-                    'data': {'order_sn': 'SN_POLL', 'order_status': 'SHIPPED'},
-                })
+                self._poll('SHIPPED')
             spy.assert_called()
 
 
@@ -1032,7 +1051,16 @@ class TestShopeeTask10Additional(OmniCase):
             'id': 'SN_CANCEL_POLL',
             'data': {'order_sn': 'SN_CANCEL_POLL', 'order_status': 'CANCELLED'},
         })
+        self._run_pending_poll_status_jobs()
         self.assertEqual(order2.state, 'cancel')
+
+    def _run_pending_poll_status_jobs(self):
+        for job in self.env['queue.job'].search([
+            ('identity_key', '=like', f'shopee_poll_status:{self.integration.id}:%'),
+            ('state', '=', 'pending'),
+        ]):
+            Job.load(self.env, job.uuid).perform()
+            job.button_done()
 
     def test_in_cancel_twice_creates_single_activity_order_stays_open(self):
         """IN_CANCEL twice -> 1 activity, order not cancelled."""
@@ -1079,6 +1107,7 @@ class TestShopeeTask10Additional(OmniCase):
                 'id': 'SN_FIX_POLL',
                 'data': {'order_sn': 'SN_FIX_POLL', 'order_status': 'SHIPPED'},
             })
+            self._run_pending_poll_status_jobs()
         self.assertEqual(input_rec._to_dict()['order_status'], 'READY_TO_SHIP')
 
         # Second poll after fix succeeds
@@ -1086,6 +1115,7 @@ class TestShopeeTask10Additional(OmniCase):
             'id': 'SN_FIX_POLL',
             'data': {'order_sn': 'SN_FIX_POLL', 'order_status': 'SHIPPED'},
         })
+        self._run_pending_poll_status_jobs()
         self.assertEqual(order.state, 'sale')
         self.assertEqual(input_rec._to_dict()['order_status'], 'SHIPPED')
 
@@ -1119,6 +1149,7 @@ class TestShopeeTask10Additional(OmniCase):
             'id': 'SN_TIME_TEST',
             'data': {'order_sn': 'SN_TIME_TEST', 'order_status': 'CANCELLED', 'update_time': t2},
         })
+        self._run_pending_poll_status_jobs()
         self.assertEqual(order.omni_status_time, dt2)
 
     def test_omni_user_has_read_only_access_to_hold_line(self):

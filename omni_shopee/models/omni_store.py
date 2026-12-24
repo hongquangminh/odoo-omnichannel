@@ -387,6 +387,22 @@ class OmniStore(models.Model):
             return existing
 
         update_time = (new_data or {}).get('update_time')
+        if self.env.context.get('shopee_inline_status_update'):
+            self._shopee_apply_polled_status(existing, new_status, update_time, new_data)
+            return existing
+        self.with_delay(
+            identity_key=f'shopee_poll_status:{self.id}:{existing.name}:{new_status}',
+            channel='root.shopee',
+            description=f'Shopee: Status {new_status} for {existing.name}',
+        )._shopee_process_order_status_webhook(
+            existing.name, new_status, update_time=update_time,
+            allow_detail_fallback=False, polled_data=new_data,
+        )
+        return existing
+
+    def _shopee_apply_polled_status(self, existing, new_status, update_time, new_data):
+        """Apply a polled status change in its own savepoint, updating raw_data only on success."""
+        self.ensure_one()
         status_applied = False
         try:
             with self.env.cr.savepoint():
@@ -418,8 +434,7 @@ class OmniStore(models.Model):
                     status=new_status,
                 )
                 self._shopee_flag_status_failure(existing, new_status, err)
-
-        return existing
+        return status_applied
 
     def _shopee_flag_status_failure(self, input_record, status, error):
         """Post a single activity on the order when a polled status transition fails."""
