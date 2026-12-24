@@ -546,6 +546,43 @@ class TestPnlWallet(PnlCase):
         self.assertEqual(row.wallet_compensation, 5300)
         self.assertEqual(row.net_profit, before - 7300 + 5300)
 
+    def test_manual_fee_and_return_compensation_count_once(self):
+        order = self.stock_order(SETTLED_SN)
+        returned = self.partial_return(order, 1)
+        before = self.row(order).net_profit
+        fee = self.make_tx(T_FSF, -12000)
+        fee.order_id = order
+        compensation = self.make_tx(T_RETURN_COMP, 2000)
+        compensation.order_id = returned
+        for tx in (fee, compensation):
+            tx._to_review('config', 'Check wallet configuration')
+            tx.with_user(self.accountant).action_mark_manual('Booked by hand')
+
+        row = self.row(order)
+        self.assertEqual((row.wallet_fsf, row.wallet_compensation), (12000, 2000))
+        self.assertEqual(row.net_profit, before - 12000 + 2000)
+        self.assertFalse(self.Report.search([('source', '=', 'wallet'), ('store_id', '=', self.shopee_store.id)]))
+        self.assertFalse((fee | compensation).booking_ids)
+
+    def test_manual_adjustment_without_order_counts_once(self):
+        zero = self.make_tx(T_FSF, 0)
+        zero._process_one()
+        self.assertEqual(zero.skip_reason, 'no_action')
+        tx = self.make_tx(T_ADJ_CENTER, 3300)
+        tx._to_review('config', 'Check wallet configuration')
+        move = self.env['account.move'].create({
+            'journal_id': self.wallet.id, 'date': tx.local_date,
+            'line_ids': [Command.create({'account_id': self.wallet.default_account_id.id, 'debit': 3300}),
+                         Command.create({'account_id': self.adjust.id, 'credit': 3300})],
+        })
+        move.action_post()
+        tx.with_user(self.accountant).action_mark_manual('Booked by hand', move)
+        self.env.flush_all()
+        rows = self.Report.search([('source', '=', 'wallet'), ('store_id', '=', self.shopee_store.id)])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows.net_profit, 3300)
+        self.assertFalse(tx.booking_ids)
+
     def test_escrow_verified_and_withdrawals_are_ignored(self):
         order, _escrow = self.settle_escrow(SETTLED_SN)
         before = self.row(order).net_profit
