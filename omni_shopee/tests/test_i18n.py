@@ -13,7 +13,7 @@ from odoo.tools import file_path
 from odoo.tools.translate import code_translations
 
 from odoo.addons.omni_core.tests.common import (  # pylint: disable=import-error,no-name-in-module
-    create_store_without_default_products,
+    create_store_without_default_products, manager_form_pages,
 )
 
 from .. import const
@@ -245,17 +245,8 @@ class TestVietnamese(TransactionCase):
         self.assertFalse(unrelated.omni_alert_key)
         self.assertTrue(unrelated.active)
 
-    def _manager_form_pages(self):
-        manager = self.env["res.users"].create({
-            "name": "I18N Overview Manager", "login": "i18n_overview_manager",
-            "group_ids": [(6, 0, [
-                self.env.ref("base.group_user").id, self.env.ref("omni_core.group_omni_manager").id])],
-        })
-        arch = self.env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
-        return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
-
     def test_vietnamese_shopee_tabs_and_counter(self):
-        pages = self._manager_form_pages()
+        pages = manager_form_pages(self.env)
         self.assertEqual(pages["shopee_connection"], "Kết nối")
         self.assertEqual(pages["shopee_orders"], "Đơn hàng & Giao nhận")
         self.assertEqual(self.env["omni.store"].fields_get(["shopee_held_count"])["shopee_held_count"]["string"],
