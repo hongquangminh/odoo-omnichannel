@@ -442,7 +442,7 @@ class OmniShopeeImportHoldLine(models.Model):
                     skipped = self._shopee_has_skipped_order(store, sn)
                     return ('skipped_9_1', False) if skipped else (
                         'error', self.env._('Filtered but no skipped-order record exists'))
-                store._omni_create_input_record(order_data)
+                store.with_context(shopee_inline_status_update=True)._omni_create_input_record(order_data)
         except (
             psycopg2.errors.SerializationFailure,
             psycopg2.errors.DeadlockDetected,
