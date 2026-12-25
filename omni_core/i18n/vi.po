@@ -1361,12 +1361,6 @@ msgid "Order %(name)s no longer exists on the channel."
 msgstr "Đơn %(name)s không còn trên kênh."
 
 #. module: omni_core
-#. odoo-python
-#: code:addons/omni_core/models/omni_store_receive.py:0
-msgid "Order '%(code)s' not found on channel %(channel)s"
-msgstr "Không tìm thấy đơn '%(code)s' trên kênh %(channel)s"
-
-#. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_order_state__invoice_date_source__order_date
 msgid "Order Date"
 msgstr "Ngày đặt hàng"
