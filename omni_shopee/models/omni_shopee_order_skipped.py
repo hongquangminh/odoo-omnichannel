@@ -43,7 +43,6 @@ IMPORT_STATUSES = [
     ('imported', 'Imported'),
 ]
 REOPEN_STATES = ('pending_review', 'auto_legacy')
-LEGACY_STATES = ('auto_legacy', 'confirmed_legacy', 'cutover_legacy')
 ACCOUNTANT_GROUP = 'account.group_account_user'
 REVIEW_OVERDUE_DAYS = 7
 

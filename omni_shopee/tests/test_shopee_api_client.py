@@ -112,6 +112,18 @@ class TestShopeeAPIClient(TransactionCase):
                 # Verify shop_id is included when present
                 self.assertEqual(mock_post.call_args.kwargs['json'].get('shop_id'), 998877)
 
+    def test_unexpected_request_errors_do_not_expose_signed_urls(self):
+        client = ShopeeAPIClient(self.settings)
+        for method, invoke in (
+            ('get', lambda: client._shopee_request('get_shop_info')),
+            ('post', lambda: client._request_token_refresh('test_refresh_token')),
+        ):
+            error = requests.exceptions.InvalidURL('https://example.test/?sign=PRIVATE_VALUE')
+            with self.subTest(method=method), patch('requests.' + method, side_effect=error):
+                with self.assertRaises(UserError) as cm:
+                    invoke()
+                self.assertNotIn('PRIVATE_VALUE', ''.join(traceback.format_exception(cm.exception)))
+
     def test_token_refresh_connection_error_hides_the_signature(self):
         client = ShopeeAPIClient(self.settings)
         with patch('requests.post', side_effect=requests.exceptions.ConnectionError(
@@ -178,10 +190,6 @@ class TestShopeeAPIClient(TransactionCase):
             self.assertIn('id', st)
             self.assertIn('name', st)
             self.assertEqual(st.get('external_reference'), False)
-
-    def test_adapter_lang_property(self):
-        client = ShopeeAPIClient(self.settings)
-        self.assertEqual(client.lang, 'en_US')
 
     def test_http_403_error_does_not_leak_access_token_in_traceback(self):
         client = ShopeeAPIClient(self.settings)

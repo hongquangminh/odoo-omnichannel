@@ -223,9 +223,13 @@ class ShopeeWebhook(WebhookBaseController):
         if not store.is_active:
             return self._json_response({'code': 0, 'message': 'Store inactive'}, status=200)
 
-        try:
-            code = int(code)
-        except (TypeError, ValueError):
+        # Never truncate fractional codes to a different, actionable event.
+        if isinstance(code, str):
+            try:
+                code = int(code)
+            except ValueError:
+                code = None
+        if not isinstance(code, int) or isinstance(code, bool):
             return self._json_response({'code': 0, 'message': 'Invalid code ignored'}, status=200)
 
         handlers = store._shopee_webhook_handlers()

@@ -5,6 +5,8 @@ import sys
 
 EE_MODULES = frozenset({
     'sale_shopee',
+    'sale_tiktok',
+    'sale_lazada',
     'sale_amazon',
     'account_accountant',
     'web_enterprise',
@@ -36,10 +38,10 @@ def validate_manifest(path):
         return [f'{path}: expected a manifest dictionary with a nonempty name']
 
     depends = manifest.get('depends', [])
-    if not isinstance(depends, list):
-        return [f'{path}: depends must be a list']
+    if not isinstance(depends, list) or not all(isinstance(dep, str) and dep.strip() for dep in depends):
+        return [f'{path}: depends must be a list of nonempty module names']
 
-    ee_hits = sorted(dep for dep in depends if isinstance(dep, str) and dep in EE_MODULES)
+    ee_hits = sorted(dep for dep in depends if dep in EE_MODULES)
     if ee_hits:
         errors.append(
             f"{path}: [compat-ee-depends] depends on Enterprise module(s) {', '.join(ee_hits)}; "
@@ -48,7 +50,7 @@ def validate_manifest(path):
 
     if path.parent.name == 'omni_core':
         connector_hits = sorted(
-            dep for dep in depends if isinstance(dep, str) and dep.startswith(CONNECTOR_PREFIXES)
+            dep for dep in depends if dep.startswith(CONNECTOR_PREFIXES)
         )
         if connector_hits:
             errors.append(

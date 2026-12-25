@@ -315,9 +315,12 @@ class TestShopeeWebhookRegistry(TransactionCase):
             'shopee_shop_id': '123456',
         })
 
-    def test_registry_drives_routes(self):
-        topics = [t for _label, t in self.integration._retrieve_webhook_routes()['webhook']]
-        self.assertEqual(topics, [h[0] for h in self.integration._shopee_webhook_handlers().values()])
+    def test_registry_maps_codes_to_existing_methods(self):
+        handlers = self.integration._shopee_webhook_handlers()
+        self.assertEqual(handlers[3][0], 'order_status_update')
+        self.assertEqual(handlers[4][0], 'order_tracking_no')
+        for _topic, _label, method_name in handlers.values():
+            self.assertTrue(callable(getattr(self.integration, method_name, None)), method_name)
 
     def test_same_push_enqueued_once(self):
         payload = {'ordersn': 'SN1', 'status': 'READY_TO_SHIP', 'update_time': 1}

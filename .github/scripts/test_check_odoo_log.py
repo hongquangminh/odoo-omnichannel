@@ -59,6 +59,26 @@ class TestOdooLogGate(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(message, result.stderr)
 
+    def test_failure_prints_the_failing_test_and_its_traceback_only(self):
+        failure = (
+            '2026-12-03 09:33:19,000 79 INFO omni_test odoo.tests: Starting TestX.test_y ...\n'
+            '2026-12-03 09:33:20,698 79 ERROR omni_test odoo.tests: FAIL: TestX.test_y\n'
+            'Traceback (most recent call last):\n'
+            'AssertionError: 1 != 2\n'
+            '2026-12-03 09:33:21,000 79 INFO omni_test odoo.tests: Starting TestX.test_z ...\n'
+        )
+        result, _summary = self.run_checker(failure + LOG)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('FAIL: TestX.test_y\nTraceback (most recent call last):\nAssertionError: 1 != 2', result.stderr)
+        self.assertNotIn('Starting TestX', result.stderr)
+
+    def test_long_failure_output_is_cut_and_still_fails(self):
+        error = '2026-12-03 09:33:20,698 79 ERROR omni_test odoo: test failure\n'
+        result, _summary = self.run_checker(error * 401 + LOG)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count('test failure'), 400)
+        self.assertIn('... 1 more lines', result.stderr)
+
     def test_matrix_includes_every_module_outside_the_dedicated_shopee_job(self):
         current = dict(omni_core=305, omni_shopee=10, omni_shopee_report=1, omni_new=2)
         result = self.run_matrix(current)
