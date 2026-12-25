@@ -1086,3 +1086,16 @@ msgstr ""
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Review Shopee return quantities"
 msgstr "Kiểm tra lại số lượng trả hàng Shopee"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee return sync failed repeatedly"
+msgstr "Đồng bộ trả hàng Shopee lỗi liên tiếp"
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#, python-format
+msgid "Shopee return sync failed %(count)s times in a row (%(err)s)."
+msgstr "Đồng bộ trả hàng Shopee đã lỗi %(count)s lần liên tiếp (%(err)s)."

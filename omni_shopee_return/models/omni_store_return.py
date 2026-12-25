@@ -481,7 +481,48 @@ class OmniStore(models.Model):
             except Exception as ex:  # pylint: disable=broad-exception-caught
                 # The next cron retries this shop; preserve other shops' queued work.
                 _logger.warning("Shopee return sync failed for store %s (%s).", integration.id, type(ex).__name__)
+                integration._shopee_return_cron_handle_error(ex)
+            else:
+                integration._shopee_return_cron_reset_failures()
         return None
+
+    def _shopee_return_cron_fail_key(self):
+        return f'omni_shopee_return.cron_fail_count.{self.id}'
+
+    def _shopee_return_cron_reset_failures(self):
+        """Clear the consecutive return-cron failure counter after a clean run (#147)."""
+        # sudo: technical cron failure counter stored in ir.config_parameter per store.
+        param = self.env['ir.config_parameter'].sudo().search([('key', '=', self._shopee_return_cron_fail_key())],
+                                                              limit=1)
+        if param:
+            param.unlink()
+
+    def _shopee_return_cron_handle_error(self, ex):
+        """Record deduplicated auth or repeated-failure alerts outside the rolled-back savepoint (#147)."""
+        self.ensure_one()
+        if self._shopee_is_auth_error(ex):
+            self._shopee_warn_auth_error(ex)
+            return
+        # sudo: technical cron failure counter stored in ir.config_parameter per store.
+        icp = self.env['ir.config_parameter'].sudo()
+        key = self._shopee_return_cron_fail_key()
+        param = icp.search([('key', '=', key)], limit=1)
+        raw = (param.value or '') if param else ''
+        count = (int(raw) if raw.isdecimal() else 0) + 1
+        if param:
+            param.write({'value': str(count)})
+        else:
+            icp.create({'key': key, 'value': str(count)})
+        if count >= 3:
+            self._omni_alert(
+                summary=self.env._('Shopee return sync failed repeatedly'),
+                note=self.env._(
+                    'Shopee return sync failed %(count)s times in a row (%(err)s).',
+                    count=count,
+                    err=type(ex).__name__,
+                ),
+                key='shopee_return_sync_error',
+            )
 
     def _shopee_sync_returns(self, hours_back=168, start_page=0, update_time_from=None, update_time_to=None):
         """Reconcile Shopee returns; past the page cap, a follow-up job continues over the same time window."""

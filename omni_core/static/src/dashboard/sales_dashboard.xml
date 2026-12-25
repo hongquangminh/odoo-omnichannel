@@ -3,7 +3,12 @@
     <t t-name="omni_core.SalesDashboard">
         <div class="o_omni_sales_dashboard o_action overflow-auto p-3 p-lg-4">
             <header class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
-                <h1 class="h3 mb-0">Sales Overview Dashboard</h1>
+                <div>
+                    <h1 class="h3 mb-0">Sales Overview Dashboard</h1>
+                    <p class="text-muted small mb-0">
+                        Gross order totals (VAT-inclusive), grouped and converted in your timezone. P&amp;L reports use ex-VAT revenue in the store timezone.
+                    </p>
+                </div>
                 <form t-on-submit.prevent="this.refresh">
                     <fieldset class="d-flex flex-wrap align-items-end gap-2" t-att-disabled="this.state.loading">
                         <label>

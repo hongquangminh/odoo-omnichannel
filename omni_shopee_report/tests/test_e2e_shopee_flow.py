@@ -3,9 +3,11 @@
 from odoo.fields import Command
 from odoo.tools import mute_logger
 
+from odoo.addons.omni_shopee_payment.const import FROZEN_FIELDS  # pylint: disable=import-error,no-name-in-module
+from odoo.addons.omni_shopee_payment.tests.common import RELEASE_TS  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.omni_shopee_return.tests.common import ReturnCase  # pylint: disable=import-error,no-name-in-module
 # pylint: disable-next=import-error,no-name-in-module
-from odoo.addons.omni_shopee_wallet.const import T_ESCROW_ADD, T_ESCROW_MINUS
+from odoo.addons.omni_shopee_wallet.const import ALERT_COD_FAILED_DELIVERY, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF, T_RR
 
 from .common import PnlCase
 
@@ -15,11 +17,11 @@ class TestShopeeFullFlow(PnlCase):
 
     company_currency_xmlid = 'base.VND'
 
-    def _sell(self, order_sn, price, *, shop_voucher=0):
+    def _deliver_sale(self, order_sn, price, quantity, unit_cost, *, shop_voucher=0):
         self.shopee_store.shopee_payment_tolerance = 1
-        self.receive_stock(2, 60000)
+        self.receive_stock(quantity, unit_cost)
         lines = [Command.create({
-            'product_id': self.stock_product.id, 'product_uom_qty': 2, 'price_unit': price,
+            'product_id': self.stock_product.id, 'product_uom_qty': quantity, 'price_unit': price,
             'tax_ids': [Command.clear()],
         })]
         if shop_voucher:
@@ -36,6 +38,10 @@ class TestShopeeFullFlow(PnlCase):
         order._omni_create_mapping(self.shopee_store, order_sn)  # pylint: disable=protected-access
         order.action_confirm()
         self.validate_picking(order.picking_ids)
+        return order
+
+    def _sell(self, order_sn, price, *, shop_voucher=0):
+        order = self._deliver_sale(order_sn, price, 2, 60000, shop_voucher=shop_voucher)
         invoice = self.invoice(order)
         self.assertEqual((invoice.state, invoice.amount_total), ('posted', 200000))
         self._assert_stock(0, 0)
@@ -182,3 +188,137 @@ class TestShopeeFullFlow(PnlCase):
             'gross_revenue': 200000, 'seller_discount': 0, 'returns': 200000, 'net_revenue': 0,
             'total_fees': 15000, 'net_cogs': 0, 'net_profit': -15000,
         })
+
+    def _late_refund_after_payout(self, order_sn):
+        # A refund without a receipt can auto-post only for products invoiced on ordered quantities.
+        self.stock_product.invoice_policy = 'order'
+        order = self._deliver_sale(order_sn, 150000, 1, 80000)
+        invoice = self.invoice(order)
+        self.assertEqual((invoice.state, invoice.amount_total), ('posted', 150000))
+        income = {'original_cost_of_goods_sold': 150000, 'commission_fee': 20000}
+        escrow = self._sync_escrow(order_sn, 130000, income)
+        self._assert_settled_wallet(order_sn, escrow, 130000)
+        self._assert_closed_receivables(invoice | escrow.payment_id.move_id)
+        self.assertFalse(escrow.post_release_return)
+        before = self._escrow_booking(escrow)
+
+        returned = ReturnCase.make_return(self, order, {order.order_line: 1})
+        returned.write({
+            'omni_shopee_return_sn': f'{order_sn}-RETURN',
+            'omni_shopee_return_solution': 'REFUND_ONLY',
+            'omni_shopee_return_refund_type': 'RRAOC',
+            'omni_shopee_reverse_logistics_status': 'LOGISTICS_NOT_STARTED',
+            'omni_shopee_refund_amount': 150000,
+        })
+        returned._shopee_set_return_status('ACCEPTED')  # pylint: disable=protected-access
+        returned.action_confirm()
+        self.assertFalse(returned.picking_ids.filtered(lambda picking: picking.state == 'done'))
+        self.assertFalse(self._credit_notes(returned))
+
+        self.sync(order_sn, detail={
+            'order_sn': order_sn,
+            'return_order_sn_list': [returned.omni_shopee_return_sn],
+            'order_income': {
+                **income, 'escrow_amount': 130000, 'escrow_amount_after_adjustment': -20000,
+                'order_adjustment': [{
+                    'date': RELEASE_TS + 86400, 'amount': -150000, 'currency': 'VND',
+                    'adjustment_reason': 'Trả hàng/ Hoàn tiền',
+                }],
+            },
+        })
+        refund = self._credit_notes(returned)
+        self.assertEqual(len(refund), 1)
+        self.assertEqual((refund.state, refund.amount_total, refund.amount_residual), ('posted', 150000, 150000))
+        self.assertTrue(escrow.post_release_return)
+        self.assertEqual(self._escrow_booking(escrow), before)
+        return order, escrow, refund, before
+
+    @staticmethod
+    def _escrow_booking(escrow):
+        """Snapshot the frozen escrow and its posted payment lines."""
+        return (
+            escrow.read(sorted(FROZEN_FIELDS)),
+            escrow.payment_id.move_id.line_ids.read(['balance', 'amount_currency', 'account_id']),
+        )
+
+    def test_kb3a_late_refund_with_matching_wallet_deduction(self):
+        """A full wallet deduction closes the late credit note without rebooking the payout."""
+        order_sn = 'SYN-E2E-KB3A'
+        order, escrow, refund, before = self._late_refund_after_payout(order_sn)
+
+        tx = self.make_tx(T_RR, -150000, ts=RELEASE_TS + 86400, order_sn=order_sn)
+        tx._process_one()  # pylint: disable=protected-access
+        self.assertEqual((tx.state, tx.booking_id.kind), ('booked', 'credit_note'), tx.review_reason)
+        payment = tx.booking_id.payment_id
+        self.assertEqual((tx.escrow_id, payment.amount), (escrow, 150000))
+        self.assertEqual(refund.amount_residual, 0)
+        self._assert_closed_receivables(refund | payment.move_id)
+        self.assertFalse(escrow.post_release_return)
+        self.assertEqual(self._escrow_booking(escrow), before)
+        self._assert_stock(0, 0)
+        self._assert_pnl(order, {
+            'gross_revenue': 150000, 'returns': 150000, 'net_revenue': 0,
+            'total_fees': 20000, 'net_cogs': 80000, 'net_profit': -100000,
+        })
+
+    def test_kb3b_late_refund_with_wallet_deduction_difference(self):
+        """Only the accountant's explicit write-off closes a mismatched refund."""
+        order_sn = 'SYN-E2E-KB3B'
+        _order, escrow, refund, before = self._late_refund_after_payout(order_sn)
+
+        tx = self.make_tx(T_RR, -130000, ts=RELEASE_TS + 86400, order_sn=order_sn)
+        tx._process_one()  # pylint: disable=protected-access
+        self.assertEqual((tx.state, tx.review_kind), ('to_review', 'credit_note'), tx.review_reason)
+        self.assertFalse(tx.booking_id or tx.payment_id or tx.move_id)
+        self.assertEqual(refund.amount_residual, 150000)
+        self.assertTrue(escrow.post_release_return)
+
+        tx.with_user(self.manager).action_close_credit_note_with_difference()
+        self.assertEqual((tx.state, tx.booking_id.kind), ('booked', 'credit_note_diff'))
+        payment = tx.booking_id.payment_id
+        self.assertEqual((tx.escrow_id, payment.amount), (escrow, 130000))
+        write_off = payment.move_id.line_ids.filtered(lambda line: line.account_id == self.adjust)
+        self.assertEqual((write_off.balance, write_off.amount_currency), (-20000, -20000))
+        self.assertEqual(refund.amount_residual, 0)
+        self._assert_closed_receivables(refund | payment.move_id)
+        self.assertFalse(escrow.post_release_return)
+        self.assertEqual(self._escrow_booking(escrow), before)
+        self._assert_stock(0, 0)
+
+    def test_kb4_cod_failed_delivery_before_and_after_stock_return(self):
+        """The FSF confirms a failed COD and the original shipment can be returned to stock."""
+        order_sn = 'SYN-E2E-KB4'
+        order = self._deliver_sale(order_sn, 120000, 1, 70000)
+        order.omni_payment_type = 'cod'
+        self.assertEqual(order.omni_cod_status, 'waiting_release')
+        self._assert_stock(0, 0)
+
+        self.shopee_store.alert_user_ids = [Command.set(self.accountant.ids)]
+        tx = self.make_tx(T_FSF, -25000, order_sn=order_sn)
+        tx._process_one()  # pylint: disable=protected-access
+        self.assertEqual((tx.state, tx.order_id, tx.move_id.state), ('booked', order, 'posted'), tx.review_reason)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        # The accounting activity is assigned to the configured accountant.
+        activity_domain = [
+            ('res_model', '=', 'omni.shopee.wallet.transaction'), ('res_id', '=', tx.id),
+            ('omni_alert_key', '=', ALERT_COD_FAILED_DELIVERY),
+        ]
+        activities = self.env['mail.activity'].with_user(self.accountant)
+        alert = activities.search(activity_domain)
+        self.assertEqual(len(alert), 1)
+        tx._process_one()  # pylint: disable=protected-access
+        self.assertEqual(activities.search(activity_domain), alert)
+
+        self.assertFalse(order.invoice_ids)
+        self.assertFalse(self.escrow(order_sn))
+        pnl = {'gross_revenue': 0, 'returns': 0, 'net_revenue': 0, 'net_cogs': 0, 'wallet_fsf': 25000}
+        self._assert_pnl(order, {**pnl, 'failed_loss': 70000, 'net_profit': -95000})
+
+        delivery = order.picking_ids
+        receipt = delivery.browse(delivery.action_return()['res_id'])
+        receipt.action_return_all()
+        self.validate_picking(receipt)
+        self._assert_stock(1, 70000)
+        self.assertFalse(order.invoice_ids)
+        self.assertFalse(self.escrow(order_sn))
+        self._assert_pnl(order, {**pnl, 'failed_loss': 0, 'net_profit': -25000})

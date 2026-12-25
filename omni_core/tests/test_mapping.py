@@ -148,7 +148,10 @@ class TestOmniMapping(OmniCase):
         product._omni_create_mapping(self.store, code="CODE_A")
 
         second = product._omni_create_mapping(self.store, code="CODE_B")
-        self.assertEqual(product._omni_to_externals(self.store), ["CODE_A", "CODE_B"])
+        codes = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id), ("res_model", "=", "product.product"), ("res_id", "=", product.id),
+        ], order="id").mapped("code")
+        self.assertEqual(codes, ["CODE_A", "CODE_B"])
         self.assertEqual(product._omni_create_mapping(self.store, code="CODE_B"), second)
 
         # Also external code cannot be re-mapped to another record
@@ -180,7 +183,10 @@ class TestOmniMapping(OmniCase):
         found_second = self.store._omni_find_product(code="EXT_FIND_100", sku=None)
         self.assertEqual(found_second, product)
         self.assertEqual(self.store._omni_find_product(code="EXT_FIND_SECOND", sku="SKU_MATCH_100"), product)
-        self.assertEqual(product._omni_to_externals(self.store), ["EXT_FIND_100", "EXT_FIND_SECOND"])
+        codes = self.env["omni.external.mapping"].search([
+            ("store_id", "=", self.store.id), ("res_model", "=", "product.product"), ("res_id", "=", product.id),
+        ], order="id").mapped("code")
+        self.assertEqual(codes, ["EXT_FIND_100", "EXT_FIND_SECOND"])
 
     def test_product_lookup_by_sku_leaves_external_code_unmapped(self):
         """SKU and mapped-code lookups both leave existing mapping state untouched."""

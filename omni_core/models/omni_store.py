@@ -146,7 +146,6 @@ class OmniStore(models.Model):
         default=True,
     )
     orders_cut_off_datetime = fields.Datetime()
-    lang_id = fields.Many2one("res.lang", default=lambda self: self._omni_default_lang())
     last_receive_orders_datetime = fields.Datetime()
     last_order_sync_datetime = fields.Datetime()
 
@@ -302,26 +301,6 @@ class OmniStore(models.Model):
         if not self.env.user.has_group("omni_core.group_omni_manager"):
             raise AccessError(self.env._("Only Omnichannel Managers can deactivate a store."))
         self.write({"state": "inactive"})
-
-    def _omni_get_lang(self):
-        self.ensure_one()
-        return self.lang_id or self._omni_default_lang()
-
-    def _omni_default_lang(self):
-        if self.env.user.lang:
-            lang = self.env["res.lang"].search(
-                [("code", "=", self.env.user.lang), ("active", "=", True)],
-                limit=1,
-            )
-            if lang:
-                return lang
-        lang = self.env["res.lang"].search(
-            [("code", "=", "en_US"), ("active", "=", True)],
-            limit=1,
-        )
-        if lang:
-            return lang
-        return self.env["res.lang"].search([("active", "=", True)], limit=1)
 
     def _omni_adapter_class(self):
         self.ensure_one()

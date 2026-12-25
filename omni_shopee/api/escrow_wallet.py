@@ -29,7 +29,7 @@ class FinanceMixin:
                     note=f'get_escrow_detail failed for order {order_sn} ({code or type(ex).__name__}): {ex}',
                     key=f'shopee-escrow-error-{store.id}',
                 )
-            return {}
+            raise
 
     def _attach_order_escrow(self, detail, order_sn):
         escrow = self._fetch_order_escrow(order_sn)
