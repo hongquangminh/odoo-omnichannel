@@ -18,7 +18,6 @@ from odoo.tests.common import DummyRLock, tagged
 
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
-from ..exceptions import OmniError
 from .common import FakeOmniAdapter, OmniCase, create_store_without_default_products
 
 RECEIVE_LOGGER = "odoo.addons.omni_core.models.omni_import_run"
@@ -832,11 +831,6 @@ class TestSingleOrderImportAndEligible(OmniCase):
         res = self.store._omni_import_order("NON_EXISTING_SN")
         self.assertFalse(res)
         self.assertEqual(len(res), 0)
-
-    def test_import_order_not_found_raise_error(self):
-        FakeOmniAdapter.shared_orders.clear()
-        with self.assertRaises(OmniError):
-            self.store._omni_import_order("NON_EXISTING_SN", raise_error=True)
 
     def test_import_order_filtered_out(self):
         order_dict = {"id": "FILTER_TARGET", "order_sn": "FILTER_TARGET", "data": {}}

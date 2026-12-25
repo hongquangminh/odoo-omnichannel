@@ -11,8 +11,6 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 
-from ..exceptions import OmniError
-
 _logger = logging.getLogger(__name__)
 
 RECEIVE_ORDERS_STALE_JOB_MINUTES = 30
@@ -345,21 +343,13 @@ class OmniStore(models.Model):
             },
         }
 
-    def _omni_import_order(self, code: str, raise_error=False):
+    def _omni_import_order(self, code: str):
         """Import a single order by external code."""
         self.ensure_one()
         store = self.with_company(self.company_id)
         adapter = store._omni_get_adapter()
         order = adapter.receive_order(code)
         if not order:
-            if raise_error:
-                raise OmniError(
-                    store.env._(
-                        "Order '%(code)s' not found on channel %(channel)s",
-                        code=code,
-                        channel=store.channel,
-                    )
-                )
             return self.env["omni.input.record"]
 
         filtered = store._omni_filter_received_orders([order])

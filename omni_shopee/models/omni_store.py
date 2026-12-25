@@ -485,12 +485,9 @@ class OmniStore(models.Model):
 
         messages = self._shopee_cancel_messages(order, reference)
 
-        if hasattr(order, 'picking_ids'):
-            pickings = order.picking_ids.filtered(lambda p: p.state != 'cancel')
-        else:
-            pickings = self.env['stock.picking']
+        pickings = order.picking_ids.filtered(lambda p: p.state != 'cancel')
         has_done_picking = any(p.state == 'done' for p in pickings)
-        has_posted_invoice = hasattr(order, 'invoice_ids') and any(inv.state == 'posted' for inv in order.invoice_ids)
+        has_posted_invoice = any(inv.state == 'posted' for inv in order.invoice_ids)
         if has_done_picking or has_posted_invoice:
             summary = messages['blocked_summary']
             if has_done_picking and has_posted_invoice:
@@ -532,7 +529,7 @@ class OmniStore(models.Model):
             return result
 
         pickings.action_cancel()
-        if getattr(order, 'locked', False):
+        if order.locked:
             order.action_unlock()
         order.with_context(disable_cancel_warning=True)._action_cancel()
         order.message_post(
