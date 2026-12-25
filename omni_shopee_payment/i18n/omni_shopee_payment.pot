@@ -1756,6 +1756,11 @@ msgid "No Order Checked At"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__last_escrow_sync_at
+msgid "Last Escrow Sync At"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Shopee Escrow Reopening Blocked"

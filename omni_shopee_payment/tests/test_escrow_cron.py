@@ -446,6 +446,79 @@ class TestEscrowCronFairness(ShopeePaymentCase):
             self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow()
         self.assertEqual(second_state.last_release_time, watermark)
 
+    def test_return_credit_note_backlog_skips_blocked_returns(self):
+        """GitHub #229: Stage C does not enqueue a credit-note job for returns blocked by the wait blocker."""
+        origin_blocked = self.make_order('SYN-ORDER-229-BLK', 100000)
+        ret_blocked = self.make_return(origin_blocked, 'RET-229-BLOCKED', status='REFUND_PAID')
+        origin_ready = self.make_order('SYN-ORDER-229-RDY', 100000)
+        self.invoice(origin_ready)
+        ret_ready = self.make_return(origin_ready, 'RET-229-READY', status='REFUND_PAID')
+        self.assertTrue(ret_blocked._shopee_refund_settled())
+        self.assertTrue(ret_blocked._shopee_credit_note_wait_blocker())
+        self.assertTrue(ret_ready._shopee_refund_settled())
+        self.assertFalse(ret_ready._shopee_credit_note_wait_blocker())
+        store = self.shopee_store.with_user(self.cron_operator)
+        store._shopee_return_credit_note_backlog()
+        self.assertFalse(self.env['queue.job'].search([('identity_key', '=', f'shopee_credit_note:{ret_blocked.id}')]))
+        self.assertEqual(
+            self.env['queue.job'].search_count([('identity_key', '=', f'shopee_credit_note:{ret_ready.id}')]), 1)
+
+    def _queued_sync(self, order_sn):
+        return self.env['queue.job'].search_count([
+            ('identity_key', '=', f'shopee_escrow:{self.shopee_store.id}:{order_sn}')])
+
+    def _enqueue_release(self, order_sn):
+        """One discovery pass as the cron operator; True when it queued a fresh sync job for the release."""
+        self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_escrow:{self.shopee_store.id}:{order_sn}')]).unlink()
+        self.shopee_store.with_user(self.cron_operator)._shopee_enqueue_escrows(
+            [{'order_sn': order_sn, 'escrow_release_time': 1790916131}])
+        return bool(self._queued_sync(order_sn))
+
+    def test_never_synced_escrow_is_not_skipped_by_recent_write(self):
+        """GitHub #229: without a sync stamp the escrow is never skipped, however recent its write_date is."""
+        order_sn = 'SYN-ORDER-229-NEW'
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': order_sn, 'state': 'to_review'})
+        self.assertFalse(escrow.last_escrow_sync_at)
+        self.assertTrue(self._enqueue_release(order_sn))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_no_order_recheck_writes_keep_sync_stamp(self):
+        """GitHub #229: both no_order recheck writes leave the sync stamp alone, so the escrow is still retried."""
+        order_sn = 'SYN-ORDER-229-REOPEN'
+        escrow = self.env['omni.shopee.escrow'].create({
+            'store_id': self.shopee_store.id, 'order_sn': order_sn, 'state': 'skipped', 'skip_reason': 'no_order',
+            'currency_id': self.company.currency_id.id})
+        stamp = fields.Datetime.now() - timedelta(hours=7)
+        escrow.last_escrow_sync_at = stamp
+        store = self.shopee_store.with_user(self.cron_operator)
+        store._shopee_escrow_reopen_one(escrow, False, fields.Datetime.now())
+        self.assertEqual(escrow.no_order_checked_at.date(), fields.Date.today())
+        self.assertEqual(escrow.last_escrow_sync_at, stamp)
+        self.assertTrue(self._enqueue_release(order_sn))
+
+        order = self.make_order(order_sn, 100)
+        with patch.object(type(escrow), '_shopee_reopen_blocker', autospec=True, return_value='Blocked'), \
+                patch.object(type(escrow), '_shopee_alert_reopen_blocker', autospec=True):
+            store._shopee_escrow_reopen_one(escrow, order, fields.Datetime.now())
+        self.assertEqual(escrow.review_reason, 'Blocked')
+        self.assertEqual(escrow.last_escrow_sync_at, stamp)
+        self.assertTrue(self._enqueue_release(order_sn))
+
+    def test_real_sync_stamp_gates_retry_until_cooldown_elapses(self):
+        """GitHub #229: a real Shopee detail sync sets the stamp; retry resumes once the cooldown has passed."""
+        order_sn = 'SYN-ORDER-16'
+        self.make_order(order_sn, self.invoice_amount(order_sn))
+        escrow = self.sync(order_sn)
+        self.assertTrue(escrow.last_escrow_sync_at)
+        self.assertNotEqual(escrow.state, 'posted')
+        now = fields.Datetime.now()
+        for hours, queued in ((0, False), (5, False), (7, True), (23, True)):
+            with self.subTest(hours=hours):
+                escrow.last_escrow_sync_at = now - timedelta(hours=hours)
+                self.assertEqual(self._enqueue_release(order_sn), queued)
+
 
 @tagged('post_install', '-at_install')
 class TestEscrowCronConcurrency(TransactionCase):
