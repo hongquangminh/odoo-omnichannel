@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Command
-from odoo.tests.common import tagged
+from odoo.tests.common import new_test_user, tagged
 
 from .common import OmniCase, create_store_without_default_products
 
@@ -388,6 +388,45 @@ class TestSalesDashboard(OmniCase):
         with self.assertQueryCount(1):
             regions = getattr(self.env["omni.store"], "_omni_dashboard_top_regions")(domain, 5)
         self.assertEqual(regions, [{"name": state.name, "order_count": 5, "share_pct": 100.0}])
+
+    def test_top_regions_respects_res_partner_record_rules(self):
+        """Partners hidden by res.partner multi-company rules never leak into top regions."""
+        us = self.env.ref("base.us")
+        vn = self.env.ref("base.vn")
+        jp = self.env.ref("base.jp")
+        ca = self.env["res.country.state"].create({"name": "Region Alpha", "code": "RAL", "country_id": us.id})
+        vn_state = self.env["res.country.state"].create({"name": "Region Zeta", "code": "RZT", "country_id": vn.id})
+        hidden_ship = self.env["res.partner"].create({"name": "Hidden Ship", "state_id": ca.id, "country_id": us.id})
+        hidden_bill = self.env["res.partner"].create(
+            {"name": "Hidden Bill", "state_id": vn_state.id, "country_id": vn.id})
+        visible_bill = self.env["res.partner"].create(
+            {"name": "Visible Bill", "state_id": vn_state.id, "country_id": vn.id})
+        visible_ship = self.env["res.partner"].create({"name": "Visible Ship", "country_id": jp.id})
+        visible_jp_bill = self.env["res.partner"].create({"name": "Visible JP Bill", "country_id": jp.id})
+        restricted = new_test_user(
+            self.env, login="top_regions_restricted",
+            groups="base.group_user,sales_team.group_sale_salesman,omni_core.group_omni_user",
+            company_id=self.company.id, company_ids=[Command.set([self.company.id])],
+        )
+        # Shipping hidden, billing readable -> billing state; both hidden -> False; readable pair -> country.
+        self._order(10, partner_id=visible_bill.id, partner_shipping_id=hidden_ship.id, user_id=restricted.id)
+        self._order(10, partner_id=hidden_bill.id, partner_shipping_id=hidden_ship.id, user_id=restricted.id)
+        self._order(10, partner_id=visible_jp_bill.id, partner_shipping_id=visible_ship.id, user_id=restricted.id)
+        (hidden_ship | hidden_bill).write({"company_id": self.company_b.id})
+        self.assertFalse(
+            self.env["res.partner"].with_user(restricted).search([("id", "in", [hidden_ship.id, hidden_bill.id])]))
+        domain = [("omni_store_id", "=", self.store.id), ("state", "=", "sale")]
+        restricted_regions = getattr(self.env["omni.store"].with_user(restricted), "_omni_dashboard_top_regions")
+        self.assertEqual(restricted_regions(domain, 3), [
+            {"name": jp.name, "order_count": 1, "share_pct": 33.3},
+            {"name": vn_state.name, "order_count": 1, "share_pct": 33.3},
+            {"name": False, "order_count": 1, "share_pct": 33.3},
+        ])
+        authorized_regions = getattr(self.env["omni.store"], "_omni_dashboard_top_regions")
+        self.assertEqual(authorized_regions(domain, 3), [
+            {"name": ca.name, "order_count": 2, "share_pct": 66.7},
+            {"name": jp.name, "order_count": 1, "share_pct": 33.3},
+        ])
 
     def test_foreign_currency_aggregates_in_sql_without_loading_orders(self):
         """Foreign-currency metrics stay constant-query as order count grows."""

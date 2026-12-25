@@ -472,9 +472,15 @@ class OmniStore(models.Model):
         self.env["res.country.state"].flush_model()
         self.env["res.country"].flush_model()
         query = self.env["sale.order"]._search(domain)
+        partners = self.env["res.partner"].with_context(active_test=False)
+        partners.check_access("read")
+        partner_query = partners._search([])
         lang = self.env.lang or "en_US"
         self.env.cr.execute(SQL(
             """
+            WITH allowed_partners AS (
+                SELECT allowed.id FROM (%(partner_subquery)s) AS allowed
+            )
             SELECT region_name, COUNT(*) AS order_count
               FROM (
                 SELECT COALESCE(
@@ -487,8 +493,10 @@ class OmniStore(models.Model):
                   FROM %(from_clause)s
                   LEFT JOIN res_partner ship_partner
                          ON ship_partner.id = COALESCE(sale_order.partner_shipping_id, sale_order.partner_id)
+                        AND ship_partner.id IN (SELECT id FROM allowed_partners)
                   LEFT JOIN res_partner bill_partner
                          ON bill_partner.id = sale_order.partner_id
+                        AND bill_partner.id IN (SELECT id FROM allowed_partners)
                   LEFT JOIN res_country_state ship_state ON ship_state.id = ship_partner.state_id
                   LEFT JOIN res_country_state bill_state ON bill_state.id = bill_partner.state_id
                   LEFT JOIN res_country ship_country ON ship_country.id = ship_partner.country_id
@@ -500,6 +508,7 @@ class OmniStore(models.Model):
              LIMIT 10
             """,
             lang=lang, from_clause=query.from_clause, where_clause=query.where_clause,
+            partner_subquery=partner_query.select("res_partner.id"),
         ))
         return [
             {"name": region or False, "order_count": int(count), "share_pct": round(100 * int(count) / total, 1)}
