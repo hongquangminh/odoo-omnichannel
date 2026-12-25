@@ -1,272 +1,37 @@
+# Temporary measurement workflow. Never merge. It reuses the ci.yml file name because
+# only a workflow known on the default branch can be dispatched.
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
-  schedule:
-    - cron: '0 18 * * *'  # 01:00 Vietnam time; runs on the default branch.
   workflow_dispatch:
-
 permissions:
   contents: read
   packages: read
-
 env:
   OMNI_ALL_MODULES: omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
 
-concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  changes:
-    name: Detect documentation-only change
+  stress:
+    name: stress (${{ matrix.group }}, ${{ matrix.part }})
     runs-on: ubuntu-latest
-    outputs:
-      docs_only: ${{ steps.detect.outputs.docs_only }}
-      test_matrix: ${{ steps.plan.outputs.test_matrix }}
-      shard_matrix: ${{ steps.plan.outputs.shard_matrix }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Detect documentation-only change
-        id: detect
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          # Documentation-only means every changed path matches *.md or docs/**,
-          # and docs/GUARANTEES.md is untouched (test references must be re-checked).
-          # Every other event or an unresolvable diff falls back to running all jobs.
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            # Checkout uses GitHub's PR merge commit. Its first parent is the base.
-            base="$(git rev-parse --verify HEAD^1)" || base=
-            git rev-parse --verify HEAD^2 >/dev/null 2>&1 || base=
-          elif [ "$EVENT_NAME" = "push" ]; then
-            base="$BEFORE_SHA"
-          else
-            base=
-          fi
-
-          changed="$(mktemp)"
-          docs_only=false
-          if [ -n "$base" ] && git diff --no-renames --name-only -z "$base" HEAD -- > "$changed" && [ -s "$changed" ]; then
-            docs_only=true
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                docs/GUARANTEES.md) docs_only=false; break ;;
-                *.md|docs/*) ;;
-                *) docs_only=false; break ;;
-              esac
-            done < "$changed"
-          fi
-          rm -f "$changed"
-
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-
-      - name: Verify test floors and plan cross-module tests
-        if: steps.detect.outputs.docs_only != 'true'
-        id: plan
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          case "$EVENT_NAME" in
-            pull_request) base="$(git rev-parse --verify HEAD^1)" ;;
-            push) base="$BEFORE_SHA" ;;
-            *) base= ;;
-          esac
-          args=()
-          if [ -n "$base" ]; then
-            baseline="$(mktemp)"
-            trap 'rm -f "$baseline"' EXIT
-            git show "$base:.github/min_tests.json" > "$baseline"
-            args+=("$baseline")
-          fi
-          matrix="$(python3 .github/scripts/check_odoo_log.py --matrix "${args[@]}")"
-          matrix="$(python3 .github/scripts/ci_shard_tags.py annotate <<<"$matrix")"
-          # Job outputs only expose names declared above. A one-line echo also
-          # drops anything after a newline, so write both JSON values whole.
-          {
-            echo "test_matrix<<EOF_MATRIX"
-            printf '%s\n' "$matrix"
-            echo "EOF_MATRIX"
-            echo "shard_matrix<<EOF_MATRIX"
-            python3 .github/scripts/ci_shard_tags.py expand --parts 4 <<<"$matrix"
-            echo "EOF_MATRIX"
-          } >> "$GITHUB_OUTPUT"
-
-  lint:
-    name: lint
-    runs-on: ubuntu-latest
-    # pylint-odoo needs an importable odoo package: without it pylint reports
-    # ~196 import-error plus ~60 false invalid-name/missing-function-docstring
-    # findings on a clean tree instead of the 10.00/10 it reports here.
-    container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
-      # env is not available on container.image, so the digest is written out here.
-      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-      options: --user root
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Check lint suppression baseline
-        run: |
-          python3 .github/scripts/test_check_lint_suppressions.py
-          python3 .github/scripts/check_lint_suppressions.py
-
-      - name: Check garden AST guardrails
-        run: |
-          python3 .github/scripts/test_check_orm_loop_search.py
-          python3 .github/scripts/check_orm_loop_search.py --baseline .garden/baseline.json
-          python3 .github/scripts/test_check_sudo_explained.py
-          python3 .github/scripts/check_sudo_explained.py --baseline .garden/baseline.json
-          python3 .github/scripts/test_check_odoo20_gettext.py
-          python3 .github/scripts/check_odoo20_gettext.py
-          python3 .github/scripts/test_check_sql_fstring.py
-          python3 .github/scripts/check_sql_fstring.py
-          python3 .github/scripts/test_check_manifest.py
-
-      - name: Run flake8
-        run: flake8 .
-
-      - name: Run pylint
-        run: pylint --rcfile=.pylintrc omni_core omni_shopee omni_shopee_return omni_shopee_payment omni_mrp omni_shopee_return_mrp omni_shopee_invoice omni_shopee_wallet omni_shopee_report
-
-      - name: Check Vietnamese catalogs
-        run: |
-          python3 .github/scripts/test_check_i18n.py
-          python3 .github/scripts/check_i18n.py
-
-      - name: Check guarantee test references
-        run: |
-          python3 .github/scripts/test_check_guarantee_refs.py
-          python3 .github/scripts/check_guarantee_refs.py
-
-      - name: Check Odoo log gates
-        run: |
-          python3 .github/scripts/test_check_odoo_log.py
-          python3 .github/scripts/test_ratchet_test_floors.py
-          python3 .github/scripts/test_check_cross_module_tests.py
-          python3 .github/scripts/test_ci_shard_tags.py
-          python3 .github/scripts/test_merge_odoo_logs.py
-
-  zizmor:
-    name: zizmor
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Audit GitHub Actions workflows
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          advanced-security: false
-          annotations: true
-          collect: workflows
-          online-audits: false
-          persona: regular
-          version: "1.33.1"
-
-  standalone:
-    name: Tests (omni_core, standalone)
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    env:
-      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
-    container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
-      # env is not available on container.image, so the digest is written out here.
-      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-      options: --user root
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: odoo
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        command: >
-          postgres
-          -c fsync=off
-          -c synchronous_commit=off
-          -c full_page_writes=off
-          -c shared_buffers=256MB
-          -c work_mem=16MB
-          -c maintenance_work_mem=128MB
-          -c max_wal_size=2GB
-          -c checkpoint_timeout=30min
-          -c wal_buffers=16MB
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          path: odoo-omnichannel
-
-      - name: Run Odoo tests
-        run: |
-          odoo --db_host=postgres --db_user=odoo -d omni_test \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
-            -i omni_core \
-            --test-enable --test-tags /omni_core --without-demo=True --stop-after-init \
-            --workers=0 --logfile=/tmp/odoo.log
-
-      - name: Inspect and verify Odoo test log
-        if: always()
-        env:
-          ODOO_TEST_COUNTS_OUTPUT: /tmp/standalone.json
-        run: |
-          if [ -f /tmp/odoo.log ]; then cat /tmp/odoo.log; fi
-          python3 odoo-omnichannel/.github/scripts/check_odoo_log.py /tmp/odoo.log omni_core
-
-      - name: Upload verified test counts
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-counts-standalone
-          path: /tmp/standalone.json
-          if-no-files-found: error
-          retention-days: 1
-
-  omni_shopee-shards:
-    name: Tests (omni_shopee, part ${{ matrix.part }})
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        part: ['0', '1', '2']
-    env:
-      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
+        include:
+          - {group: standalone, part: '-', modules: 'omni_core', parts: '0'}
+          - {group: shopee, part: '0', modules: 'omni_shopee', parts: '3'}
+          - {group: shopee, part: '1', modules: 'omni_shopee', parts: '3'}
+          - {group: shopee, part: '2', modules: 'omni_shopee', parts: '3'}
+          - {group: core, part: '0', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
+          - {group: core, part: '1', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
+          - {group: core, part: '2', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
+          - {group: core, part: '3', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
+          - {group: finance, part: '0', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
+          - {group: finance, part: '1', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
+          - {group: finance, part: '2', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
+          - {group: finance, part: '3', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
-      # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
@@ -296,69 +61,22 @@ jobs:
           -c checkpoint_timeout=30min
           -c wal_buffers=16MB
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           path: odoo-omnichannel
-
-      - name: Run Odoo tests
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "${{ matrix.part }}" omni_shopee "$OMNI_ALL_MODULES" 3
-
-      - name: Upload Odoo log
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: odoo-log-shopee-${{ matrix.part }}
-          path: /tmp/odoo.log
-          if-no-files-found: error
-          retention-days: 1
-
-  omni_shopee:
-    name: Tests (omni_shopee, all)
-    needs: [changes, omni_shopee-shards]
-    if: always() && needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Download shard logs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: odoo-log-shopee-*
-          path: shard-logs
-
-      - name: Inspect and verify Odoo test log
-        if: always()
+      - name: Stress
         env:
-          ODOO_TEST_COUNTS_OUTPUT: /tmp/shopee.json
-        run: bash .github/scripts/verify_sharded_logs.sh shard-logs /tmp/odoo.log omni_shopee false 3
-
-      - name: Upload verified test counts
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-counts-shopee
-          path: /tmp/shopee.json
-          if-no-files-found: error
-          retention-days: 1
-
-  cross-module-shards:
-    name: Cross-module tests (${{ matrix.group }}, part ${{ matrix.part }})
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
+          GROUP: ${{ matrix.group }}
+          PART: ${{ matrix.part }}
+          MODULES: ${{ matrix.modules }}
+          PARTS: ${{ matrix.parts }}
+        run: bash odoo-omnichannel/.github/scripts/measure_stress.sh
+  experiment:
+    name: experiment
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.shard_matrix) }}
-    env:
-      OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
+    timeout-minutes: 40
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
-      # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
@@ -373,9 +91,9 @@ jobs:
           POSTGRES_DB: postgres
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
         command: >
           postgres
           -c fsync=off
@@ -388,191 +106,33 @@ jobs:
           -c checkpoint_timeout=30min
           -c wal_buffers=16MB
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           path: odoo-omnichannel
-
-      - name: Run Odoo tests
-        env:
-          SHARD_PART: ${{ matrix.part }}
-          SHARD_MODULES: ${{ matrix.modules }}
-        run: bash odoo-omnichannel/.github/scripts/run_ci_shard.sh "$SHARD_PART" "$SHARD_MODULES" "$OMNI_ALL_MODULES" 4 .github/ci_test_weights.json
-
-      - name: Upload Odoo log
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: odoo-log-${{ matrix.key }}-${{ matrix.part }}
-          path: /tmp/odoo.log
-          if-no-files-found: error
-          retention-days: 1
-
-  other-modules:
-    name: Tests (omni_core, omni_shopee_return, omni_shopee_payment, all)
-    needs: [changes, cross-module-shards]
-    if: always() && needs.changes.outputs.docs_only != 'true'
+      - name: Template database
+        run: bash odoo-omnichannel/.github/scripts/measure_template.sh
+  pylint:
+    name: pylint
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Download core shard logs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: odoo-log-core-*
-          path: shard-logs-core
-
-      - name: Download finance shard logs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: odoo-log-finance-*
-          path: shard-logs-finance
-
-      - name: Inspect and verify both cross-module groups
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHARDS_RESULT: ${{ needs.cross-module-shards.result }}
-          TEST_MATRIX: ${{ needs.changes.outputs.test_matrix }}
-        run: |
-          set -euo pipefail
-          {
-            echo '### Cross-module test groups'
-            echo '| Check | Result |'
-            echo '| --- | --- |'
-            echo "| Documentation detection | $CHANGES_RESULT |"
-            echo "| Cross-module shards | $SHARDS_RESULT |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          status=0
-          if [ "$CHANGES_RESULT" != success ] || [ "$SHARDS_RESULT" != success ]; then
-            status=1
-          fi
-          python3 - <<'PY' > /tmp/groups.tsv
-          import json, os
-          matrix = json.loads(os.environ["TEST_MATRIX"])
-          for item in matrix["include"]:
-              gate = "true" if item.get("cross_module_gate") == "true" else "false"
-              print(f"{item['key']}\t{item['modules']}\t{gate}")
-          PY
-          index=0
-          while IFS="$(printf '\t')" read -r key modules gate; do
-            export ODOO_TEST_COUNTS_OUTPUT="/tmp/cross-${index}.json"
-            if ! bash .github/scripts/verify_sharded_logs.sh \
-              "shard-logs-${key}" "/tmp/odoo-${key}.log" "$modules" "$gate" 4; then
-              status=1
-            fi
-            index=$((index + 1))
-          done < /tmp/groups.tsv
-          if [ "$index" -ne 2 ]; then
-            echo "Expected 2 cross-module groups, verified ${index}" >&2
-            status=1
-          fi
-          exit "$status"
-
-      - name: Upload verified core-group counts
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-counts-cross-0
-          path: /tmp/cross-0.json
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Upload verified finance-group counts
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-counts-cross-1
-          path: /tmp/cross-1.json
-          if-no-files-found: error
-          retention-days: 1
-
-  inventory-upgrade:
-    name: Upgrade (legacy inventory jobs)
-    needs: changes
-    if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
-      # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
       options: --user root
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: odoo
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        command: >
-          postgres
-          -c fsync=off
-          -c synchronous_commit=off
-          -c full_page_writes=off
-          -c shared_buffers=256MB
-          -c work_mem=16MB
-          -c maintenance_work_mem=128MB
-          -c max_wal_size=2GB
-          -c checkpoint_timeout=30min
-          -c wal_buffers=16MB
     steps:
-      - name: Checkout current modules
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          path: odoo-omnichannel
-
-      - name: Checkout last version before the inventory dispatcher
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          ref: 3bc8f0fb5965a6f5cb356554273a3a016523bc11
-          path: legacy
-
-      - name: Checkout last version before COD-01
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          ref: e5886cd5a09724349134e4026f3b88a38f6c77e7
-          path: pre-cod
-
-      - name: Install, queue legacy jobs, and upgrade the same database
+      - name: Pylint with 1 and 4 workers
         run: |
-          old="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/legacy"
-          new="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
-          db="--db_host=postgres --db_user=odoo -d omni_upgrade"
-          odoo $db --addons-path="$old" -i omni_core --without-demo=True --stop-after-init --no-http
-          odoo shell $db --addons-path="$old" --no-http < odoo-omnichannel/.github/scripts/seed_inventory_upgrade.py
-          odoo $db --addons-path="$new" -u omni_core --stop-after-init --no-http
-          odoo shell $db --addons-path="$new" --no-http < odoo-omnichannel/.github/scripts/check_inventory_upgrade.py
-
-      - name: Upgrade payment and wallet from the version before COD-01 with old data
-        run: |
-          old="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/pre-cod"
-          new="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel"
-          db="--db_host=postgres --db_user=odoo -d omni_upgrade_cod"
-          mods=omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_shopee_wallet
-          odoo $db --addons-path="$old" -i $mods --without-demo=True --stop-after-init --no-http
-          odoo shell $db --addons-path="$old" --no-http < odoo-omnichannel/.github/scripts/seed_cod_upgrade.py
-          odoo $db --addons-path="$new" -u omni_core,omni_shopee_payment,omni_shopee_wallet --stop-after-init --no-http \
-            --logfile=/tmp/upgrade_cod.log
-          cat /tmp/upgrade_cod.log
-          grep -q "COD-01 backfill finished: 12 Shopee orders classified" /tmp/upgrade_cod.log
-          grep -q "COD-01: 1 COD orders marked as failed deliveries" /tmp/upgrade_cod.log
-          grep -q "COD-01: 1 fees booked before their order linked to it" /tmp/upgrade_cod.log
-          if grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:,]+ [0-9]+ (ERROR|CRITICAL) ' /tmp/upgrade_cod.log; then exit 1; fi
-          odoo shell $db --addons-path="$new" --no-http < odoo-omnichannel/.github/scripts/check_cod_upgrade.py
-          OMNI_REPO="$GITHUB_WORKSPACE/odoo-omnichannel" odoo shell $db --addons-path="$new" --no-http \
-            < odoo-omnichannel/.github/scripts/rerun_cod_upgrade.py
-          odoo shell $db --addons-path="$new" --no-http < odoo-omnichannel/.github/scripts/check_cod_upgrade.py
+          nproc
+          mods="${OMNI_ALL_MODULES//,/ }"
+          for j in 1 4 1 4; do
+            s=$(date +%s); rc=0
+            pylint -j $j --rcfile=.pylintrc $mods > /tmp/p$j.txt || rc=$?
+            echo "PYLINT j=$j rc=$rc seconds=$(( $(date +%s)-s )) lines=$(wc -l < /tmp/p$j.txt)"
+            tail -4 /tmp/p$j.txt
+          done
