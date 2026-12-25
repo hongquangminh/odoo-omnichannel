@@ -73,6 +73,8 @@ FROZEN_FIELDS = frozenset(
 # Discovery (spec §4.4)
 DISCOVERY_OVERLAP_SECONDS = 24 * 3600
 DISCOVERY_MIN_SLICE_SECONDS = 3600  # below this a slice that still hits the page limit fails discovery
+# Discovery re-queues an unposted escrow only once its last sync write (write_date) is older than this (#229)
+ESCROW_RESYNC_COOLDOWN_HOURS = 6
 RETURN_CREDIT_NOTE_BACKLOG_DAYS = 90
 # Return shipping that brings no goods back (get_return_detail.reverse_logistics_status): the credit note is
 # a price allowance ("giảm giá hàng bán, khách giữ hàng"), not a sales return (chief accountant, 2026-10-09)
