@@ -70,7 +70,7 @@ class OmniStore(models.Model):
         groups='omni_core.group_omni_manager',
     )
     channel_account_display_name = fields.Char(
-        string='Channel Account', compute='_compute_channel_account_display_name',
+        string='Channel Account Name', compute='_compute_channel_account_display_name',
     )
     state = fields.Selection(
         selection=[
@@ -557,7 +557,7 @@ class OmniStore(models.Model):
             products = self.env["product.product"].search([
                 ("default_code", "=", sku),
                 ("company_id", "in", [self.company_id.id, False]),
-            ])
+            ], limit=2)  # Two matches already make the SKU ambiguous.
             if len(products) == 1:
                 return products
         return None

@@ -18,19 +18,19 @@ msgstr ""
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid "%(count)s product code(s) refused: %(codes)s"
 msgstr "%(count)s mã sản phẩm bị từ chối: %(codes)s"
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid "%(more)s more not listed."
 msgstr "%(more)s mã khác không được liệt kê."
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid ""
 "%(pending)s product(s) still waiting, %(delivered)s pushed late, worst delay"
 " %(delay)s minute(s)."
@@ -179,6 +179,7 @@ msgstr "Kênh"
 #. module: omni_core
 #. odoo-python
 #: code:addons/omni_core/models/res_partner.py:0
+#: code:addons/omni_core/tests/test_order_builder.py:0
 msgid "Channel Customer"
 msgstr "Khách hàng trên kênh"
 
@@ -384,6 +385,7 @@ msgstr "Tên hiển thị"
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__done
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_input_record__state__done
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Done"
 msgstr "Xong"
 
@@ -862,7 +864,7 @@ msgstr "Cập nhật lần cuối vào"
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid "Last error: %(error)s"
 msgstr "Lỗi gần nhất: %(error)s"
 
@@ -1315,13 +1317,13 @@ msgstr "Vị trí cửa hàng Omnichannel"
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid "Omnichannel inventory push is late"
 msgstr "Đẩy tồn Omnichannel bị trễ"
 
 #. module: omni_core
 #. odoo-python
-#: code:addons/omni_core/models/omni_store_inventory.py:0
+#: code:addons/omni_core/models/omni_store_inventory_dispatch.py:0
 msgid "Omnichannel inventory push was refused"
 msgstr "Đẩy tồn Omnichannel bị từ chối"
 
@@ -1649,6 +1651,7 @@ msgstr "Bản sửa đổi"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__running
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Running"
 msgstr "Đang chạy"
 
@@ -1712,6 +1715,7 @@ msgstr "Bỏ qua"
 
 #. module: omni_core
 #: model:ir.model.fields,field_description:omni_core.field_omni_import_run__started_at
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Started At"
 msgstr "Bắt đầu lúc"
 
@@ -1764,6 +1768,7 @@ msgstr "Lý do dừng"
 
 #. module: omni_core
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_import_run__state__stopped
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Stopped"
 msgstr "Đã dừng"
 
@@ -1776,6 +1781,7 @@ msgstr "Đã dừng"
 #: model:ir.model.fields,field_description:omni_core.field_omni_inventory_queue__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_order_state__store_id
 #: model:ir.model.fields,field_description:omni_core.field_omni_store_location__store_id
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_input_record_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
@@ -1821,6 +1827,8 @@ msgid "Store Locations"
 msgstr "Vị trí cửa hàng"
 
 #. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_store_form
 msgid "Store Name"
 msgstr "Tên cửa hàng"
@@ -1989,7 +1997,6 @@ msgstr ""
 
 #. module: omni_core
 #: model:ir.model,name:omni_core.model_omni_channel_account
-#: model:ir.model.fields,field_description:omni_core.field_omni_store__channel_account_display_name
 #: model:ir.model.fields,field_description:omni_core.field_omni_store__channel_account_id
 msgid "Channel Account"
 msgstr "Tài khoản kênh"
@@ -2144,14 +2151,21 @@ msgstr "Vào sổ HĐ"
 msgid "Sync Status & Alerts"
 msgstr "Trạng thái đồng bộ & Cảnh báo"
 
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Started Date"
 msgstr "Ngày bắt đầu"
 
+#. module: omni_core
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_search
 msgid "Status"
 msgstr "Trạng thái"
 
+#. module: omni_core
+#. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
+#: model:ir.ui.menu,name:omni_core.menu_omni_mapping_orders
+#: model_terms:ir.ui.view,arch_db:omni_core.view_omni_external_mapping_search
 #: model_terms:ir.ui.view,arch_db:omni_core.view_omni_import_run_list
 msgid "Orders"
 msgstr "Số đơn"
@@ -2724,6 +2738,7 @@ msgstr "Khách hàng quay lại"
 
 #. module: omni_core
 #. odoo-javascript
+#: code:addons/omni_core/static/src/dashboard/sales_dashboard.js:0
 #: code:addons/omni_core/static/src/dashboard/sales_dashboard.xml:0
 msgid "Revenue"
 msgstr "Doanh thu"
@@ -2791,3 +2806,8 @@ msgid ""
 msgstr ""
 "Các địa điểm kho không được chồng lấn giữa các kho ngoài trong cùng một cửa "
 "hàng."
+
+#. module: omni_core
+#: model:ir.model.fields,field_description:omni_core.field_omni_store__channel_account_display_name
+msgid "Channel Account Name"
+msgstr "Tên tài khoản kênh"

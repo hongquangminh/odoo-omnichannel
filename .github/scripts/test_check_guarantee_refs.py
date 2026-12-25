@@ -22,11 +22,12 @@ class TestGuaranteeReferences(unittest.TestCase):
                 ('missing.py::Proof::test_real', 1),
                 ('sample.py::Missing::test_real', 1),
                 ('sample.py::Proof::test_stale', 1),
+                ('no references', 1),
             ]:
                 with self.subTest(reference=reference):
                     (root / 'docs' / 'GUARANTEES.md').write_text(f'`{reference}`\n')
                     result = subprocess.run(
-                        [sys.executable, str(CHECKER)], cwd=root, capture_output=True, text=True, check=False,
+                        [sys.executable, '-O', str(CHECKER)], cwd=root, capture_output=True, text=True, check=False,
                     )
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 

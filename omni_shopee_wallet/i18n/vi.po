@@ -131,6 +131,7 @@ msgstr "Tài khoản %s không thuộc công ty của cửa hàng."
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__shopee_wallet_account_ids
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
 msgid "Accounts per Wallet Transaction Type"
 msgstr "Tài khoản theo loại giao dịch ví"
 
@@ -519,9 +520,11 @@ msgid "Difference from Different Days"
 msgstr "Chênh lệch do khác ngày"
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_journal__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__display_name
@@ -532,7 +535,7 @@ msgstr "Chênh lệch do khác ngày"
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__display_name
-#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__display_name
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_sale_order__display_name
 msgid "Display Name"
 msgstr "Tên hiển thị"
 
@@ -654,9 +657,11 @@ msgid "Has Opening Gap"
 msgstr "Có chênh lệch đầu kỳ"
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_journal__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_alert__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__id
@@ -667,7 +672,7 @@ msgstr "Có chênh lệch đầu kỳ"
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_store__id
-#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__id
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_sale_order__id
 msgid "ID"
 msgstr "ID"
 
@@ -2019,7 +2024,7 @@ msgid "Review required:"
 msgstr "Cần rà soát:"
 
 #. module: omni_shopee_wallet
-#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_accepted_gap__order_id
+#: model:ir.model,name:omni_shopee_wallet.model_sale_order
 msgid "Sales Order"
 msgstr "Đơn bán hàng"
 
@@ -2028,18 +2033,22 @@ msgstr "Đơn bán hàng"
 msgid "Sync Settings"
 msgstr "Cài đặt đồng bộ"
 
+#. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
 msgid "Opening Gap"
 msgstr "Chênh lệch đầu kỳ"
 
+#. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
 msgid "Orphans"
 msgstr "Lẻ ví"
 
+#. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
 msgid "Wallet Review"
 msgstr "Ví cần xem xét"
 
+#. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
 msgid "Unexplained"
 msgstr "Chưa giải thích"
@@ -2309,3 +2318,19 @@ msgstr "Mỗi cửa hàng đồng bộ ví trong cùng công ty phải có tài 
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
 msgid "A completed withdrawal must have a zero amount."
 msgstr "Giao dịch hoàn tất rút tiền phải có số tiền bằng 0."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Payment %s is already matched to another wallet transaction."
+msgstr "Khoản thanh toán %s đã được ghép với một giao dịch ví khác."
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_journal
+msgid "Journal"
+msgstr "Sổ nhật ký"
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__sync_incomplete
+msgid "Sync Incomplete"
+msgstr "Đồng bộ chưa hoàn tất"

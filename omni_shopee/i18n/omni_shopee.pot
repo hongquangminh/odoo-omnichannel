@@ -17,7 +17,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "\"Shop First Order Date\" is not set."
 msgstr ""
 
@@ -37,7 +37,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "%(members)s orders in the window, %(not_member)s outside the window, "
 "%(newer)s changed after the run"
@@ -231,7 +231,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Cannot find the input file after import"
 msgstr ""
 
@@ -384,7 +384,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Could not process: %s"
 msgstr ""
 
@@ -454,7 +454,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open \"Recover Dense Windows\" for details."
 msgstr ""
@@ -474,7 +474,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "Detail is missing update_time: cannot determine whether the order belongs to"
 " the window"
@@ -658,7 +658,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_webhook.py:0
 msgid "Export tracking expects pickings from a single sales order."
 msgstr ""
 
@@ -696,7 +696,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Filtered but no skipped-order record exists"
 msgstr ""
 
@@ -913,7 +913,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Incomplete history scan: %s"
 msgstr ""
 
@@ -1336,7 +1336,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "Orders in the window found only via the secondary source, contradicting the "
 "history scan: %s"
@@ -1428,13 +1428,13 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid "Product not found."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "Product with SKU '%(reference)s' is already mapped to another Shopee "
 "listing."
@@ -1679,7 +1679,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "SKU: %(sku)s, name: %(name)s, Shopee code: %(code)s, reason: %(reason)s"
 msgstr ""
@@ -1808,7 +1808,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Secondary source (cursor) error: %s; click \"Continue\" to scan again."
 msgstr ""
 
@@ -1862,7 +1862,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "Settings changed after this recovery attempt started; click \"Continue\" to "
 "start a new attempt."
@@ -2255,7 +2255,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Shopee did not return details after two calls"
 msgstr ""
 
@@ -2332,13 +2332,13 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid "Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "Shopee product %(code)s (SKU \"%(sku)s\") could not be created in Odoo: "
 "%(reason)s"
@@ -2346,14 +2346,14 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "Shopee product %(code)s is being created by another job; retry in a moment."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "Shopee product %(code)s was just created by another job; retry in a moment."
 msgstr ""
@@ -2361,6 +2361,7 @@ msgstr ""
 #. module: omni_shopee
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "Shopee product %(code)s%(sku)s has no matching Odoo product and automatic "
 "product creation is off."
@@ -2411,7 +2412,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_webhook.py:0
 msgid "Shopee status could not be verified for order %s"
 msgstr ""
 
@@ -2447,7 +2448,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_webhook.py:0
 msgid "Shopee tracking number updated to <code>%s</code> via webhook."
 msgstr ""
 
@@ -2565,7 +2566,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "Some candidates are not classified yet."
 msgstr ""
 
@@ -2709,13 +2710,13 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid "Tax %(tax)s does not belong to company %(co)s."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid ""
 "Tax %(tax)s is missing a tax account on an invoice or refund repartition "
 "line: duplicate the verified 8%% tax instead of creating a new one."
@@ -2723,19 +2724,19 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid "Tax %(tax)s must be a sales tax."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid "Tax %(tax)s must be included in the price: Shopee prices include tax."
 msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_tax.py:0
 msgid "Tax %(tax)s must be percentage-based."
 msgstr ""
 
@@ -2817,7 +2818,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "The history scan is incomplete; click \"Continue\" to retry the stopped "
 "window."
@@ -2825,7 +2826,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid "The input file still has status %(old)s; Shopee has %(new)s"
 msgstr ""
 
@@ -2837,7 +2838,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store.py:0
+#: code:addons/omni_shopee/models/omni_store_webhook.py:0
 msgid ""
 "The order status was kept. Check the current status in Shopee Seller Center."
 msgstr ""
@@ -2890,7 +2891,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_shopee_import_hold.py:0
+#: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
 "There is no evidence that Shopee returns complete history from the shop's "
 "first order date."
@@ -2898,7 +2899,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "These order lines use the fallback product because no Odoo product could be "
 "matched or created from Shopee. Fix the cause, then replace the product on "
@@ -3107,7 +3108,7 @@ msgstr ""
 
 #. module: omni_shopee
 #. odoo-python
-#: code:addons/omni_shopee/models/omni_store_product.py:0
+#: code:addons/omni_shopee/models/omni_store_product_order.py:0
 msgid ""
 "the model SKU%(sku)s is already used by another Shopee listing; SKUs must be"
 " unique across all Shopee listings."
