@@ -1226,8 +1226,8 @@ class TestShopeeReturns(ShopeeReturnCase):
             return controller.receive_store_webhook(store_id=self.shopee_store.id)
 
     def test_return_webhook_route_listed(self):
-        self.assertIn(('Return Updates', 'return_updates'),
-                      self.shopee_store._retrieve_webhook_routes()['webhook'])
+        self.assertIn(('return_updates', 'Return Updates'),
+                      [handler[:2] for handler in self.shopee_store._shopee_webhook_handlers().values()])
 
     def test_t02_webhook_handler_and_dispatch(self):
         handlers = self.shopee_store._shopee_webhook_handlers()

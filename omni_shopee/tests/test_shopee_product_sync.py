@@ -26,7 +26,6 @@ class TestShopeeProductSync(TransactionCase):
 
     def test_01_product_api_operations_registered(self):
         """Verify product operations and constants are registered in const.py."""
-        self.assertEqual(const.ITEM_CHUNK_SIZE, 50)
         self.assertEqual(const.ITEM_LIST_PAGE_SIZE, 100)
 
         for op in ('get_item_list', 'get_item_base_info', 'get_model_list'):

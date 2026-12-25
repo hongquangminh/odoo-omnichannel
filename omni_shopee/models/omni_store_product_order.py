@@ -197,9 +197,6 @@ class OmniStore(models.Model):
                 sku=sku,
             ))
 
-        if hasattr(super(), '_try_get_odoo_product'):
-            return super()._try_get_odoo_product(product_data, force_create=force_create)
-
         code = product_data.get('product_id') or product_data.get('product_code') or ''
         sku = product_data.get('reference') or product_data.get('sku') or ''
         product = self._omni_find_product(code, sku)

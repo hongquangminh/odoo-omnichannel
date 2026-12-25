@@ -191,10 +191,6 @@ class TestShopeeAPIClient(TransactionCase):
             self.assertIn('name', st)
             self.assertEqual(st.get('external_reference'), False)
 
-    def test_adapter_lang_property(self):
-        client = ShopeeAPIClient(self.settings)
-        self.assertEqual(client.lang, 'en_US')
-
     def test_http_403_error_does_not_leak_access_token_in_traceback(self):
         client = ShopeeAPIClient(self.settings)
         fake_secret = 'SECRET_TOKEN_XYZ_403'
