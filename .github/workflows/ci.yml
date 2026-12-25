@@ -11,7 +11,11 @@ env:
 
 jobs:
   experiment:
-    name: experiment
+    name: template (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["0", "1", "2"]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     container:
@@ -49,29 +53,6 @@ jobs:
           persist-credentials: false
           path: odoo-omnichannel
       - name: Template database
+        env:
+          PART: ${{ matrix.part }}
         run: bash odoo-omnichannel/.github/scripts/measure_template.sh
-  pylint:
-    name: pylint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container:
-      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-      options: --user root
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - name: Pylint with 1 and 4 workers
-        shell: bash
-        run: |
-          nproc
-          mods="${OMNI_ALL_MODULES//,/ }"
-          for j in 1 4 1 4; do
-            s=$(date +%s); rc=0
-            pylint -j $j --rcfile=.pylintrc $mods > /tmp/p$j.txt || rc=$?
-            echo "PYLINT j=$j rc=$rc seconds=$(( $(date +%s)-s )) lines=$(wc -l < /tmp/p$j.txt)"
-            tail -4 /tmp/p$j.txt
-          done
