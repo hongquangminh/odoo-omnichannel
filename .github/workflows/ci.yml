@@ -11,11 +11,14 @@ env:
 
 jobs:
   experiment:
-    name: template (${{ matrix.part }})
+    name: template (${{ matrix.group }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        part: ["0", "1", "2"]
+        include:
+          - {part: '1', group: shopee, modules: 'omni_shopee', parts: '3', w: '', modes: 'A B C'}
+          - {part: '1', group: core, modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4', w: .github/ci_test_weights.json, modes: 'A B'}
+          - {part: '0', group: finance, modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4', w: .github/ci_test_weights.json, modes: 'A B'}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     container:
@@ -55,4 +58,9 @@ jobs:
       - name: Template database
         env:
           PART: ${{ matrix.part }}
+          MODULES: ${{ matrix.modules }}
+          PARTS: ${{ matrix.parts }}
+          W: ${{ matrix.w }}
+          MODES: ${{ matrix.modes }}
+          OMNI_FUZZ_RUNS: '25'
         run: bash odoo-omnichannel/.github/scripts/measure_template.sh
