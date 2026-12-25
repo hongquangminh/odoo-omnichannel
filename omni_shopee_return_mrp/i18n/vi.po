@@ -49,6 +49,12 @@ msgid "Kit components not received yet: %s"
 msgstr "Chưa nhận đủ thành phần combo: %s"
 
 #. module: omni_shopee_return_mrp
+#. odoo-python
+#: code:addons/omni_shopee_return_mrp/models/sale_order.py:0
+msgid "Kit recipe matches again; please confirm the return"
+msgstr "Công thức combo đã khớp lại; vui lòng xác nhận đơn trả"
+
+#. module: omni_shopee_return_mrp
 #: model:ir.module.module,summary:base.module_omni_shopee_return_mrp
 msgid "Kit return gate for Shopee return orders"
 msgstr "Chốt trả combo cho đơn trả Shopee"

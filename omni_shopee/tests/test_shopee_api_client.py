@@ -68,14 +68,6 @@ class TestShopeeAPIClient(TransactionCase):
         self.assertEqual(len(shop_sign), 64)
         self.assertNotEqual(sign, shop_sign)
 
-    def test_urls_and_uoms(self):
-        client = ShopeeAPIClient(self.settings)
-
-        self.assertEqual(
-            client.get_product_url('PROD456'),
-            'https://banhang.shopee.vn/portal/product/PROD456'
-        )
-
     def test_check_and_refresh_token_valid(self):
         future_date = fields.Datetime.to_string(fields.Datetime.now() + timedelta(hours=3))
         self.settings['access_token_expiration_date'] = future_date

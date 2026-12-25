@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Gate: a phantom kit must keep its delivered cost through the return chain."""
 from odoo import fields
+from odoo.exceptions import ValidationError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 
@@ -226,6 +227,27 @@ class TestKitReturnGate(KitReturnCase):
             ],
         })
         return kit, bom
+
+    def test_fractional_kit_return_limit_after_increase(self):
+        """Only a complete delivery of both rounded procurements permits returning all three kits."""
+        comp = self._make_component("Measured component", 50000, self.env.ref("uom.product_uom_kgm"))
+        self.receive_stock(comp, 2, 50000)
+        kit, _bom = self._make_fractional_kit(comp, "Measured kit", 8, [1])
+        for delivered, expected in ((0.37, 2), (0.38, 3)):
+            with self.subTest(delivered=delivered):
+                origin, _invoice = self.make_kit_origin(product=kit, deliver=False, invoice=False)
+                line = origin.order_line
+                self.assertAlmostEqual(line.move_ids.product_uom_qty, 0.13)
+                line.product_uom_qty = 3
+                self.assertAlmostEqual(line.move_ids.product_uom_qty, 0.38)
+                self._deliver(origin, {comp: delivered})
+                self.assertEqual(line._omni_kit_delivered_count(), expected)
+                self.assertEqual(line._omni_returnable_basis(), expected)
+                if expected == 3:
+                    self.assertEqual(self.make_kit_return(origin, 3).state, "sale")
+                else:
+                    with self.assertRaisesRegex(ValidationError, r"returnable: 2\.0"):
+                        self.make_kit_return(origin, 3)
 
     def test_fractional_kit_partial_return_not_held_when_bom_unchanged(self):
         """GitHub #248: fractional kit partial returns (including qty increases, 1/9, multi-line BoM) are not held."""

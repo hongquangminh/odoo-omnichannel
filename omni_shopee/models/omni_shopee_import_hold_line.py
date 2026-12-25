@@ -119,6 +119,13 @@ class OmniShopeeImportHoldLine(models.Model):
         self.check_access('read')            # the company rule, before anything runs with sudo
         # sudo: hold lines are read-only for users; technical write after manager & company read checks.
         lines = self.sudo().filtered(lambda line: line.state == 'open' and line.hold_id.state == 'held')
+        group_max_hi = {}
+        for line in lines:
+            scope = line._shopee_scope()
+            if not (line.recovery_pass_id and (line.pin_orders_since, line.pin_history_floor) == scope):
+                key = (line.hold_id.id, line.order_status)
+                group_max_hi[key] = max(group_max_hi.get(key, line.hi), line.hi)
+        assigned_scan = set()
         for index, line in enumerate(lines):
             scope = line._shopee_scope()
             same_pass = bool(line.recovery_pass_id) and (line.pin_orders_since, line.pin_history_floor) == scope
@@ -145,11 +152,15 @@ class OmniShopeeImportHoldLine(models.Model):
                     })
             else:
                 line.candidate_ids.unlink()
-                provable = bool(scope[0] and scope[1] and scope[1] <= scope[0])
+                key = (line.hold_id.id, line.order_status)
+                is_scan_leader = key not in assigned_scan
+                assigned_scan.add(key)
+                provable = is_scan_leader and bool(scope[0] and scope[1] and scope[1] <= scope[0])
                 # L after the window: no order of the window can exist before L, so there is no history to scan
                 scan_from = order_sweep.shop_day_start_ts(scope[0], line.store_id.shop_tz) if provable else None
-                start = order_sweep.first_state(uuid.uuid4().hex, scan_from, line.hi) \
-                    if provable and scan_from <= line.hi else None
+                scan_hi = group_max_hi[key]
+                start = order_sweep.first_state(uuid.uuid4().hex, scan_from, scan_hi) \
+                    if provable and scan_from <= scan_hi else None
                 vals.update({
                     'recovery_pass_id': uuid.uuid4().hex,
                     'pin_orders_since': scope[0],
@@ -272,6 +283,17 @@ class OmniShopeeImportHoldLine(models.Model):
             return {}
         return {'recovery_phase': 'history' if self.recovery_scan_state and not self.history_error else 'done'}
 
+    def _shopee_history_peers(self):
+        """Sibling open lines of the same hold/status/scope sharing this line's history scan (#243)."""
+        self.ensure_one()
+        scope = (self.pin_orders_since, self.pin_history_floor)
+        return self.hold_id.line_ids.filtered(
+            lambda line: line != self and line.state == 'open'
+            and line.order_status == self.order_status
+            and line.recovery_pass_id and not line.recovery_scan_state
+            and (line.pin_orders_since, line.pin_history_floor) == scope
+        )
+
     def _shopee_recovery_history(self):
         """A few sweep calls, then their candidates are classified at once. A window that cannot be split is not
         a dead end: the checkpoint stays on it (``recovery_scan_state``), the error is recorded, and "Tiếp tục"
@@ -287,13 +309,22 @@ class OmniShopeeImportHoldLine(models.Model):
                 found.update(dict.fromkeys(sns or ()))
         except (DenseWindowError, ShopeeAPIError, ShopeeAuthError) as ex:
             error = self._shopee_permanent_error(ex)      # ``state`` still points at the window that failed
-        self._shopee_classify({sn: {'from_history'} for sn in found}, {'imports': self._RECOVERY_IMPORTS})
+        peers = self._shopee_history_peers()
+        if found:
+            sources = {sn: {'from_history'} for sn in found}
+            budget = {'imports': self._RECOVERY_IMPORTS}
+            prefetched = self._shopee_fetch_classify_details(adapter, list(found)) if peers else None
+            self._shopee_classify(sources, budget, prefetched=prefetched)
+            for peer in peers:
+                peer._shopee_classify(sources, budget, prefetched=prefetched)
         vals = {
             'recovery_list_calls': self.recovery_list_calls + calls,
             'recovery_scan_state': order_sweep.encode(state) if state is not None else False,
         }
         if error:
             vals['history_error'] = error
+            if peers:
+                peers.write({'history_error': error})
         if self._shopee_pending():
             vals['recovery_phase'] = 'classify'          # members beyond this job's import budget
         elif error or state is None:
@@ -312,7 +343,7 @@ class OmniShopeeImportHoldLine(models.Model):
             return details, self._shopee_permanent_error(ex)
         return details, False
 
-    def _shopee_classify(self, sources, budget):
+    def _shopee_classify(self, sources, budget, prefetched=None):
         """Details of the candidates, then one outcome each. ``budget['imports']`` limits the members imported by
         this job (each costs an escrow call): a member beyond it stays pending for the next job. History
         candidates outside the window are only counted (there can be hundreds of thousands); every other
@@ -333,7 +364,9 @@ class OmniShopeeImportHoldLine(models.Model):
                 ('order_sn', 'in', sns),
             ])
         }
-        details, fetch_error = self._shopee_fetch_classify_details(adapter, sns)
+        details, fetch_error = (
+            prefetched if prefetched is not None else self._shopee_fetch_classify_details(adapter, sns)
+        )
         t0 = self.hold_id.t0
         not_member = newer = 0
         for sn in sns:

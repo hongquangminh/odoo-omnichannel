@@ -125,6 +125,23 @@ class SaleOrderLine(models.Model):
         prev_kit_qty = total_kit_qty - kit_qty if total_kit_qty > kit_qty else 0.0
         if not self._omni_kit_matches_additional_procurement(new_recipe, kit_qty, prev_kit_qty):
             self.sudo().omni_kit_recipe_mixed = True  # sudo: see the guard in write()
+        elif not self.omni_kit_recipe_mixed:
+            self._omni_record_kit_increase(prev_kit_qty, kit_qty, delta)
+
+    def _omni_record_kit_increase(self, prev_kit_qty, kit_qty, delta):
+        """Keep the original recipe for BoM checks and each separately rounded demand for delivery."""
+        snapshot = self.omni_kit_recipe
+        increases = snapshot.get("increases", [])
+        recorded = snapshot.get("kit_qty", 0) + sum(batch["kit_qty"] for batch in increases)
+        # Do not invent missing batches for legacy orders or after a quantity reduction.
+        if not recorded or not math.isclose(recorded, prev_kit_qty):
+            return
+        batch = {
+            "kit_qty": kit_qty,
+            "demand": {str(pid): qty for pid, (_uom, qty) in delta.items()},
+        }
+        # sudo: only procurement may append to the protected recipe evidence.
+        self.sudo().omni_kit_recipe = {**snapshot, "increases": [*increases, batch]}
 
     def _omni_kit_current_recipe(self, kit_qty=1) -> dict[int, float]:
         """Compute per-kit component quantities the current BoM would procure for kit_qty."""
@@ -205,13 +222,37 @@ class SaleOrderLine(models.Model):
                 for m in done_moves
                 if m.product_id.id == pid
             )
-            ratios.append(out_done / needed)
+            ratios.append(self._omni_kit_component_count(pid_str, out_done, needed))
         if not ratios:
             return 0.0
         min_ratio = min(ratios)
         if min_ratio <= 0:
             return 0.0
         return float_round(min_ratio, precision_rounding=1.0, rounding_method="DOWN")
+
+    def _omni_kit_component_count(self, pid_str, delivered, per_kit):
+        """Consume component demand in procurement order, even when Odoo merged the moves."""
+        snapshot = self.omni_kit_recipe
+        increases = snapshot.get("increases")
+        if not increases:
+            return delivered / per_kit
+        count = snapshot["kit_qty"]
+        demand = count * per_kit
+        if delivered < demand:
+            return delivered / per_kit
+        for batch in increases:
+            # A small increment can round to zero in the component's stock UoM.
+            qty = batch["demand"].get(pid_str, 0.0)
+            if delivered < demand + qty:
+                return count + (delivered - demand) * batch["kit_qty"] / qty
+            count += batch["kit_qty"]
+            demand += qty
+        # Odoo may skip a procurement if earlier rounding already covers the increase.
+        # Only after every recorded batch is complete can that surplus cover extra kits.
+        kit_uom = self.env["uom.uom"].browse(snapshot["kit_uom_id"])
+        ordered = self.product_uom_id._compute_quantity(self.product_uom_qty, kit_uom, round=False)
+        covered = max(count, min(ordered, demand / per_kit))
+        return covered + (delivered - demand) / per_kit
 
     def _omni_kit_snapshot_qty(self, fallback_qty: float = 0.0) -> float:
         """Return the kit quantity at which omni_kit_recipe was recorded (fallback for legacy snapshots)."""

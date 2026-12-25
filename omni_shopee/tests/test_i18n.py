@@ -32,6 +32,29 @@ class TestVietnamese(TransactionCase):
         cls.env["ir.module.module"]._load_module_terms(["omni_shopee"], ["vi_VN"], overwrite=True)
         cls.env = cls.env(context=dict(cls.env.context, lang="vi_VN"))
 
+    def test_shopee_connection_choices(self):
+        for view, method in (
+            ("view_omni_shopee_auth_wizard_form", "start_oauth"),
+            ("view_channel_account_quick_create", "action_shopee_save_and_authorize"),
+            ("view_omni_shopee_paste_token_form", "action_save"),
+        ):
+            form = self.env.ref("omni_shopee." + view)
+            for lang, agree, terms in (
+                ("en_US", "Agree", ("Shopee Open Platform", "order", "stock", "tracking")),
+                ("vi_VN", "Đồng ý", ("Shopee Open Platform", "đơn hàng", "tồn kho", "vận đơn")),
+            ):
+                with self.subTest(view=view, lang=lang):
+                    arch = self.env[form.model].with_context(lang=lang).get_view(form.id, "form")["arch"]
+                    root = etree.fromstring(arch)
+                    notice = root.xpath("//div[@name='shopee_data_notice']")[0]
+                    self.assertEqual(notice.get("role"), "status")
+                    for term in terms:
+                        self.assertIn(term, "".join(notice.itertext()))
+                    button = root.xpath(f"//button[@name='{method}']")[0]
+                    self.assertIn(agree, button.get("string"))
+                    self.assertEqual(button.get("context"), "{'shopee_data_agreed': True}")
+                    self.assertTrue(root.xpath("//button[@special='cancel']"))
+
     def test_vietnamese_authorization_error(self):
         store = self.env["omni.store"].create({"name": "I18N Store", "channel": "none"})
         with self.assertRaises(UserError) as caught:
