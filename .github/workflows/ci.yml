@@ -10,68 +10,6 @@ env:
   OMNI_ALL_MODULES: omni_core,omni_shopee,omni_shopee_return,omni_shopee_payment,omni_mrp,omni_shopee_return_mrp,omni_shopee_invoice,omni_shopee_wallet,omni_shopee_report
 
 jobs:
-  stress:
-    name: stress (${{ matrix.group }}, ${{ matrix.part }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include:
-          - {group: standalone, part: '-', modules: 'omni_core', parts: '0'}
-          - {group: shopee, part: '0', modules: 'omni_shopee', parts: '3'}
-          - {group: shopee, part: '1', modules: 'omni_shopee', parts: '3'}
-          - {group: shopee, part: '2', modules: 'omni_shopee', parts: '3'}
-          - {group: core, part: '0', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
-          - {group: core, part: '1', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
-          - {group: core, part: '2', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
-          - {group: core, part: '3', modules: 'omni_core,omni_mrp,omni_shopee_payment,omni_shopee_return,omni_shopee_return_mrp', parts: '4'}
-          - {group: finance, part: '0', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
-          - {group: finance, part: '1', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
-          - {group: finance, part: '2', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
-          - {group: finance, part: '3', modules: 'omni_shopee_invoice,omni_shopee_report,omni_shopee_wallet', parts: '4'}
-    container:
-      image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:f01c94cd6191944abd3216147b7867579def8457013d791b35f7eed6c771034e
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-      options: --user root
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: odoo
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        command: >
-          postgres
-          -c fsync=off
-          -c synchronous_commit=off
-          -c full_page_writes=off
-          -c shared_buffers=256MB
-          -c work_mem=16MB
-          -c maintenance_work_mem=128MB
-          -c max_wal_size=2GB
-          -c checkpoint_timeout=30min
-          -c wal_buffers=16MB
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          path: odoo-omnichannel
-      - name: Stress
-        env:
-          GROUP: ${{ matrix.group }}
-          PART: ${{ matrix.part }}
-          MODULES: ${{ matrix.modules }}
-          PARTS: ${{ matrix.parts }}
-        run: bash odoo-omnichannel/.github/scripts/measure_stress.sh
   experiment:
     name: experiment
     runs-on: ubuntu-latest
@@ -127,6 +65,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Pylint with 1 and 4 workers
+        shell: bash
         run: |
           nproc
           mods="${OMNI_ALL_MODULES//,/ }"
