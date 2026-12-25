@@ -291,14 +291,12 @@ class OmniStorePaymentCron(models.Model):
         for record in inputs:
             if record.order_id != resolved[record.name]:
                 continue
-            if record.raw_data:
-                detail = self._omni_unwrap_order_data(record.raw_data)
-                keep = isinstance(detail, dict) and ship_cutoff.decide_creation(detail, cutoff).keep
-            elif record.shopee_create_time > 0:
-                # raw_data was purged by retention (#233); the verified create_time was stamped before the purge.
-                keep = ship_cutoff.decide_creation({'create_time': record.shopee_create_time}, cutoff).keep
-            else:
-                keep = False  # never fall back to Odoo's create_date
+            detail = self._omni_unwrap_order_data(record.raw_data) if record.raw_data else None
+            created = ship_cutoff.creation_epoch(detail) if isinstance(detail, dict) else 0
+            if not created and record.shopee_create_time > 0:
+                # #233 stamp survives the #319 minimal polling payload, which omits create_time.
+                created = record.shopee_create_time
+            keep = ship_cutoff.decide_creation({'create_time': created}, cutoff).keep if created else False
             if keep:
                 eligible[record.name] = resolved[record.name]
         return eligible
