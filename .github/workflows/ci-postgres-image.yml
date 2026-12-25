@@ -1,0 +1,64 @@
+name: CI PostgreSQL image
+
+# Copies the official PostgreSQL image from Docker Hub to this repository's GHCR.
+# CI runs 13 PostgreSQL containers per run, and anonymous Docker Hub pulls are
+# sometimes refused. ci.yml uses the copy by digest.
+#
+# To move to a newer PostgreSQL: change SOURCE_DIGEST and TAG here and push the
+# branch, then put the digest from the job output into ci.yml.
+
+on:
+  push:
+    paths:
+      - .github/workflows/ci-postgres-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-postgres-image
+  cancel-in-progress: false
+
+env:
+  TARGET: ghcr.io/hongquangminh/odoo-omnichannel-postgres
+  TAG: "16.16"
+  # postgres:16 on Docker Hub, 2026-12-25 (multi-platform index).
+  SOURCE_DIGEST: sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+
+jobs:
+  copy:
+    name: Copy PostgreSQL image to GHCR
+    if: github.repository == 'hongquangminh/odoo-omnichannel'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy the linux/amd64 image unless the tag already exists
+        run: |
+          set -euo pipefail
+          source="docker.io/library/postgres@${SOURCE_DIGEST}"
+          digest=$(docker buildx imagetools inspect --raw "$source" \
+            | jq -er '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")][0].digest')
+          if existing=$(docker buildx imagetools inspect --raw "${TARGET}:${TAG}" 2>/dev/null | sha256sum); then
+            if [ "sha256:${existing%% *}" != "$digest" ]; then
+              echo "::error::${TARGET}:${TAG} already holds another image. Use a new TAG."
+              exit 1
+            fi
+            echo "${TARGET}:${TAG} is already published."
+          else
+            docker buildx imagetools create --prefer-index=false \
+              --tag "${TARGET}:${TAG}" "docker.io/library/postgres@${digest}"
+          fi
+          # Pull from GHCR by digest: fails unless the copy is byte-identical.
+          docker pull "${TARGET}@${digest}"
+          docker run --rm "${TARGET}@${digest}" postgres --version
+          echo "Image for ci.yml: ${TARGET}@${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
