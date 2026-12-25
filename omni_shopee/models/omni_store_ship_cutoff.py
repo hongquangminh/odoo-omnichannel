@@ -10,7 +10,6 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .. import ship_cutoff
-from .omni_shopee_order_skipped import LEGACY_STATES
 
 
 class OmniStore(models.Model):
@@ -204,14 +203,3 @@ class OmniStore(models.Model):
             | set(orders.mapped('omni_external_ref'))
             | set(orders.mapped('client_order_ref'))
         )
-
-    @api.private
-    def _shopee_legacy_order_sources(self):
-        """Orders that belong to the legacy system: order_sn -> 'auto' or 'confirmed'."""
-        self.ensure_one()
-        self.sudo(False).check_access('read')
-        # sudo: skipped orders are read-only for users; read legacy rows after verifying store read access.
-        rows = self.env['omni.shopee.order.skipped'].sudo().search([
-            ('store_id', '=', self.id), ('state', 'in', LEGACY_STATES),
-        ])
-        return {row.order_sn: 'confirmed' if row.state == 'confirmed_legacy' else 'auto' for row in rows}

@@ -24,7 +24,7 @@ Include what is needed to reproduce: affected module and version, Odoo version, 
 ## What we treat as a security issue
 
 - **Authentication and authorization:** bypassing login, session or role checks; privilege escalation.
-- **Odoo ACL and record rules:** missing or permissive `ir.model.access`, record rules that do not filter by company or user, groups that expose more than intended.
+- **Odoo ACL and record rules:** missing or permissive `ir.access`, record rules that do not filter by company or user, groups that expose more than intended.
 - **`sudo()` abuse:** calls without a business check, or calls that widen what the caller can read or write.
 - **Cross-company leakage:** records from another company being visible or writable, missing `company_id` filters.
 - **Injection and web:** SQL injection, unsafe `eval`, XSS in controllers, templates or reports, CSRF exemptions, unrestricted RPC endpoints.

@@ -64,6 +64,15 @@ class TestEscrowNormalizer(BaseCase):
         self.assertEqual(sorted((line['fee_type'], line['amount']) for line in lines),
                          [('other', 5.0), ('other', 10.0)])
 
+    def test_malformed_return_list_is_not_treated_as_no_returns(self):
+        detail = {'order_income': {'escrow_amount': 1000}}
+        for value in ({}, False, 0, '', ['R1,R2']):
+            with self.subTest(value=value), self.assertRaises(ShopeeResponseFormatError):
+                normalize_escrow(dict(detail, return_order_sn_list=value))
+        for value in (None, []):
+            amounts, _lines = normalize_escrow(dict(detail, return_order_sn_list=value))
+            self.assertEqual(amounts['return_order_sn_list'], '')
+
     def test_return_list_joined(self):
         amounts, _lines = normalize_escrow(ESCROW_FIXTURES['SYN-ORDER-14'])
         self.assertEqual(amounts['return_order_sn_list'], 'SYN-RETURN-09')

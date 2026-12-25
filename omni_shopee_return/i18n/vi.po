@@ -58,7 +58,7 @@ msgstr "Tự động xác nhận đơn trả hàng nếu hợp lệ."
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Cannot create the return order: no request items match original order %s; "
 "see activities on the original order."
@@ -287,7 +287,7 @@ msgstr "Hoá đơn gốc của đơn hoàn"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Original order %s is cancelled in Odoo; an accountant must review the return"
 " request."
@@ -295,7 +295,7 @@ msgstr "Đơn gốc %s đã huỷ trong Odoo; cần KT kiểm tra yêu cầu ho�
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Original order %s is not yet in Odoo."
 msgstr "Chưa có đơn gốc %s trong Odoo."
 
@@ -420,13 +420,13 @@ msgstr "Dòng trả hàng phải có số lượng âm."
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Return order %(order)s is still in draft; action needed: %(todo)s"
 msgstr "Đơn hoàn %(order)s còn ở trạng thái nháp; cần xử lý: %(todo)s"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Return order %s is confirmed."
 msgstr "Đơn hoàn %s đã xác nhận."
 
@@ -469,7 +469,7 @@ msgstr "Mã lý do hoàn phải duy nhất."
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Return request status \"%s\" is not supported yet; click \"Reprocess\" after"
 " Shopee updates it."
@@ -494,6 +494,7 @@ msgstr "Trả hàng"
 
 #. module: omni_shopee_return
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__return_awaiting_count
+#: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_form_shopee_return
 msgid "Returns Awaiting"
 msgstr "Yêu cầu hoàn đang chờ"
 
@@ -854,7 +855,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee cancelled the return request but return order %s could not be "
 "cancelled; see activities on the order."
@@ -864,7 +865,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee cancelled the return request; no return order exists, so no action is"
 " needed."
@@ -872,7 +873,7 @@ msgstr "Shopee đã huỷ yêu cầu hoàn; chưa có đơn hoàn nên không c�
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Shopee cancelled the return request; return order %s is cancelled."
 msgstr "Shopee đã huỷ yêu cầu hoàn; đơn hoàn %s đã huỷ."
 
@@ -896,7 +897,7 @@ msgstr "Shopee đã xác nhận hoàn tiền: %(amount)s %(currency)s"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee has not returned details for return request %s; try again later."
 msgstr "Shopee chưa trả chi tiết yêu cầu hoàn %s; thử lại sau."
@@ -973,7 +974,7 @@ msgstr "Sản phẩm và đơn vị tính trả hàng phải khớp dòng gốc.
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "The return request does not belong to this store."
 msgstr "Yêu cầu hoàn không thuộc cửa hàng này."
 
@@ -1007,13 +1008,13 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "confirm the return order"
 msgstr "xác nhận đơn hoàn"
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "empty"
 msgstr "trống"
 
@@ -1035,7 +1036,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_pricing.py:0
 msgid ""
 "⚠️ <b>REFUND AMOUNT MISMATCH WARNING:</b> Shopee's refund (%(refund)s "
 "%(currency)s) differs from the return order total (%(total)s %(currency)s). "
@@ -1067,18 +1068,24 @@ msgstr ""
 "<code>%s</code>), nhưng Phiếu nhập hàng trả đã HOÀN THÀNH. Vui lòng kiểm tra"
 " khẩn cấp và xử lý kiện hàng!"
 
+#. module: omni_shopee_return
 #: model_terms:ir.actions.act_window,help:omni_shopee_return.action_shopee_order_skipped_return
 msgid "Clear the Unresolved filter to view processed return requests."
 msgstr "Xoá bộ lọc Chưa xử lý để xem các yêu cầu hoàn đã xử lý."
 
+#. module: omni_shopee_return
 #: model_terms:ir.actions.act_window,help:omni_shopee_return.action_shopee_order_skipped_return
 msgid "No return requests awaiting their original order."
 msgstr "Không có yêu cầu hoàn nào đang chờ đơn gốc."
 
+#. module: omni_shopee_return
+#. odoo-python
 #: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
 msgid "Reprocess Return Requests"
 msgstr "Xử lý lại yêu cầu hoàn"
 
+#. module: omni_shopee_return
+#. odoo-python
 #: code:addons/omni_shopee_return/models/omni_shopee_order_skipped_return.py:0
 msgid ""
 "%(replayed)s return(s) reprocessed; %(unresolved)s still pending; %(failed)s"

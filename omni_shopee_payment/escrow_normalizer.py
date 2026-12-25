@@ -75,8 +75,10 @@ def normalize_escrow(detail, release_ts=None, *, allow_empty=False):
         # Missing is not zero: a default 0 would book the whole escrow as a fabricated adjustment.
         raise ShopeeResponseFormatError(_OPERATION, 'escrow_amount_after_adjustment')
     amounts = {field: _num(income, field) for field in AMOUNT_FIELDS}
-    returns = detail.get('return_order_sn_list') or []
-    if not isinstance(returns, list) or any(not isinstance(sn, str) for sn in returns):
+    returns = detail.get('return_order_sn_list')
+    if returns is None:
+        returns = []
+    if not isinstance(returns, list) or any(not isinstance(sn, str) or ',' in sn for sn in returns):
         raise ShopeeResponseFormatError(_OPERATION, 'return_order_sn_list')
     returns = [sn for sn in returns if sn]
     amounts['return_order_sn_list'] = ','.join(returns)

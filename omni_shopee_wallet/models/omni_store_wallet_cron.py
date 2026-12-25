@@ -17,6 +17,7 @@ CRON_STAGES = ('_shopee_wallet_log_config', '_shopee_wallet_sync', '_shopee_wall
                '_shopee_wallet_withdrawal_watch', '_shopee_wallet_recompute')
 JOB_CHANNEL = 'root.shopee'
 BACKLOG_BATCH_LIMIT = 200
+CRON_COMMIT_STAGES = ('_shopee_wallet_sync', '_shopee_wallet_backlog')
 ACTIVE_JOB_STATES = ('pending', 'enqueued', 'started')
 
 
@@ -60,9 +61,9 @@ class OmniStoreWalletCron(models.Model):
         """One stage of one store in a savepoint. Only non-database errors are contained here."""
         self.ensure_one()
         try:
-            if stage == '_shopee_wallet_sync' and self.env.context.get('cron_id'):
-                # Wallet sync manages per-slice savepoints so each completed slice can commit progress.
-                self._shopee_wallet_sync()
+            if stage in CRON_COMMIT_STAGES and self.env.context.get('cron_id'):
+                # Sync and backlog manage their own savepoints so each completed slice or batch can commit progress.
+                getattr(self, stage)()
             else:
                 with self.env.cr.savepoint():
                     getattr(self, stage)()
@@ -94,9 +95,9 @@ class OmniStoreWalletCron(models.Model):
         return pending
 
     def _shopee_wallet_backlog(self):
-        """One job per ``new`` transaction, capped per store per run while skipping already-queued rows.
-        Also one rematch job per escrow transaction left under review (``no_escrow``) whose escrow has been
-        posted since."""
+        """One job per ``new`` transaction, drained in ``BACKLOG_BATCH_LIMIT`` batches until empty or time is up,
+        while skipping already-queued rows. Also one rematch job per escrow transaction left under review
+        (``no_escrow``) whose escrow has been posted since."""
         self.ensure_one()
         if not self._shopee_wallet_state().opening_set:
             return
@@ -105,36 +106,63 @@ class OmniStoreWalletCron(models.Model):
         domain = [('store_id', '=', self.id), ('state', '=', 'new'), ('pre_start', '=', False)]
         if pending_tx_ids:
             domain.append(('id', 'not in', list(pending_tx_ids)))
-        transactions = self.env['omni.shopee.wallet.transaction']
         cursor_key = f'omni_shopee_wallet.backlog_last_tx_id.{self.id}'
+        if not self._shopee_wallet_backlog_queue(domain, tx_prefix, cursor_key):
+            return
+        with self.env.cr.savepoint():
+            rematch_prefix = f'shopee_wallet_rematch:{self.id}:'
+            pending_rematch_ids = self._shopee_wallet_pending_tx_ids(rematch_prefix)
+            rematch_txs = self._shopee_wallet_rematch_candidates()
+            if pending_rematch_ids:
+                rematch_txs = rematch_txs.filtered(lambda tx: tx.id not in pending_rematch_ids)
+            for tx in rematch_txs.sorted('id')[:BACKLOG_BATCH_LIMIT]:
+                self._shopee_wallet_enqueue(
+                    tx, '_shopee_wallet_rematch', f'{rematch_prefix}{tx.id}', 'Shopee wallet rematch')
+
+    def _shopee_wallet_backlog_queue(self, domain, tx_prefix, cursor_key):
+        """Queue batches after the saved cursor, then wrap once up to the starting cursor. Every batch commits with
+        its cursor. Returns False if the cron time budget is spent before draining."""
+        start = self._shopee_wallet_backlog_cursor(cursor_key)
+        low, high, wrapped = start, None, not start
+        while True:
+            batch = self._shopee_wallet_backlog_batch(domain, low, high)
+            if not batch:
+                if wrapped:
+                    return True
+                low, high, wrapped = 0, start, True
+                continue
+            with self.env.cr.savepoint():
+                for tx in batch:
+                    self._shopee_wallet_enqueue(tx, '_shopee_wallet_process', f'{tx_prefix}{tx.id}', 'Shopee wallet')
+                self._shopee_wallet_backlog_save_cursor(cursor_key, batch[-1].id)
+            low = batch[-1].id
+            if not self._omni_cron_commit_progress(0, remaining=0):
+                return False
+
+    def _shopee_wallet_backlog_cursor(self, cursor_key):
+        """The last queued transaction ID, or 0 when none is saved yet."""
         # Read and write the technical cursor directly, in the same transaction as the jobs.
         self.env.cr.execute('SELECT value FROM ir_config_parameter WHERE key = %s', (cursor_key,))
         cursor_row = self.env.cr.fetchone()
         raw_cursor = cursor_row[0] if cursor_row else ''
-        last_id = int(raw_cursor) if raw_cursor and raw_cursor.isdecimal() else 0
-        batch = transactions.search(domain + [('id', '>', last_id)], order='id', limit=BACKLOG_BATCH_LIMIT)
-        remaining = BACKLOG_BATCH_LIMIT - len(batch)
-        if last_id and remaining:
-            batch += transactions.search(domain + [('id', '<=', last_id)], order='id', limit=remaining)
-        for tx in batch:
-            self._shopee_wallet_enqueue(tx, '_shopee_wallet_process', f'{tx_prefix}{tx.id}', 'Shopee wallet')
-        if batch:
-            self.env.cr.execute(
-                "INSERT INTO ir_config_parameter "
-                "(key, value, create_uid, write_uid, create_date, write_date) "
-                "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
-                "ON CONFLICT (key) DO UPDATE "
-                "SET value = EXCLUDED.value, write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
-                (cursor_key, str(batch[-1].id), self.env.uid, self.env.uid),
-            )
-        rematch_prefix = f'shopee_wallet_rematch:{self.id}:'
-        pending_rematch_ids = self._shopee_wallet_pending_tx_ids(rematch_prefix)
-        rematch_txs = self._shopee_wallet_rematch_candidates()
-        if pending_rematch_ids:
-            rematch_txs = rematch_txs.filtered(lambda tx: tx.id not in pending_rematch_ids)
-        for tx in rematch_txs.sorted('id')[:BACKLOG_BATCH_LIMIT]:
-            self._shopee_wallet_enqueue(
-                tx, '_shopee_wallet_rematch', f'{rematch_prefix}{tx.id}', 'Shopee wallet rematch')
+        return int(raw_cursor) if raw_cursor and raw_cursor.isdecimal() else 0
+
+    def _shopee_wallet_backlog_batch(self, domain, low, high):
+        """Up to ``BACKLOG_BATCH_LIMIT`` eligible transactions with ``low < id`` (and ``id <= high`` when given)."""
+        bounds = [('id', '>', low)] + ([('id', '<=', high)] if high is not None else [])
+        return self.env['omni.shopee.wallet.transaction'].search(
+            domain + bounds, order='id', limit=BACKLOG_BATCH_LIMIT)
+
+    def _shopee_wallet_backlog_save_cursor(self, cursor_key, tx_id):
+        """Store the last queued transaction ID in the technical cursor."""
+        self.env.cr.execute(
+            "INSERT INTO ir_config_parameter "
+            "(key, value, create_uid, write_uid, create_date, write_date) "
+            "VALUES (%s, %s, %s, %s, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC') "
+            "ON CONFLICT (key) DO UPDATE "
+            "SET value = EXCLUDED.value, write_uid = EXCLUDED.write_uid, write_date = EXCLUDED.write_date",
+            (cursor_key, str(tx_id), self.env.uid, self.env.uid),
+        )
 
     def _shopee_wallet_enqueue(self, tx, method, identity_key, label):
         """Queue ``method`` for one transaction: its own record set in its own company, never superuser."""

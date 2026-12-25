@@ -5,10 +5,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from merge_odoo_logs import merge
+
 SCRIPT = Path(__file__).with_name('merge_odoo_logs.py')
 
 
 class TestMergeOdooLogs(unittest.TestCase):
+    def test_truncated_shard_does_not_hide_next_error(self):
+        error = '2026-12-17 16:30:01,000 1 ERROR db odoo.tests: failure'
+        self.assertEqual(merge(['partial line', error]), f'partial line\n{error}\n')
+
     def test_sums_stats_and_keeps_error_lines(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

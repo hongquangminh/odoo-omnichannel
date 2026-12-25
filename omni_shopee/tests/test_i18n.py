@@ -13,7 +13,7 @@ from odoo.tools import file_path
 from odoo.tools.translate import code_translations
 
 from odoo.addons.omni_core.tests.common import (  # pylint: disable=import-error,no-name-in-module
-    create_store_without_default_products,
+    create_store_without_default_products, manager_form_pages,
 )
 
 from .. import const
@@ -54,6 +54,24 @@ class TestVietnamese(TransactionCase):
                     self.assertIn(agree, button.get("string"))
                     self.assertEqual(button.get("context"), "{'shopee_data_agreed': True}")
                     self.assertTrue(root.xpath("//button[@special='cancel']"))
+
+    def test_linked_store_hides_legacy_endpoint(self):
+        account = self.env["omni.channel.account"].create({
+            "channel": "shopee", "partner_id": "test-app", "partner_key": "dummy", "api_endpoint": "test",
+        })
+        store = self.env["omni.store"].create({
+            "name": "Sandbox", "channel": "shopee", "channel_account_id": account.id,
+        })
+        self.assertEqual(store.shopee_endpoint, "production_singapore")
+        self.assertEqual(store._omni_get_adapter()._get_base_url(), const.API_PATHS["test"])
+        view = self.env.ref("omni_shopee.view_omni_store_form_shopee")
+        for lang, label in (("en_US", "Test"), ("vi_VN", "Kiểm thử")):
+            with self.subTest(lang=lang):
+                metadata = account.with_context(lang=lang).fields_get(["api_endpoint"])
+                self.assertEqual(dict(metadata["api_endpoint"]["selection"])[account.api_endpoint], label)
+                arch = etree.fromstring(view.with_context(lang=lang).arch_db)
+                endpoint = arch.find(".//field[@name='shopee_endpoint']")
+                self.assertEqual(endpoint.get("invisible"), "channel_account_id")
 
     def test_vietnamese_authorization_error(self):
         store = self.env["omni.store"].create({"name": "I18N Store", "channel": "none"})
@@ -227,17 +245,8 @@ class TestVietnamese(TransactionCase):
         self.assertFalse(unrelated.omni_alert_key)
         self.assertTrue(unrelated.active)
 
-    def _manager_form_pages(self):
-        manager = self.env["res.users"].create({
-            "name": "I18N Overview Manager", "login": "i18n_overview_manager",
-            "group_ids": [(6, 0, [
-                self.env.ref("base.group_user").id, self.env.ref("omni_core.group_omni_manager").id])],
-        })
-        arch = self.env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
-        return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
-
     def test_vietnamese_shopee_tabs_and_counter(self):
-        pages = self._manager_form_pages()
+        pages = manager_form_pages(self.env)
         self.assertEqual(pages["shopee_connection"], "Kết nối")
         self.assertEqual(pages["shopee_orders"], "Đơn hàng & Giao nhận")
         self.assertEqual(self.env["omni.store"].fields_get(["shopee_held_count"])["shopee_held_count"]["string"],

@@ -823,7 +823,10 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(len(mismatch_msgs_after), 1)
 
         # Test unparseable refund amount returns None and does not overwrite existing amount
-        self.assertIsNone(self.shopee_store._shopee_normalize_refund_amount('invalid_val'))
+        for amount in ('invalid_val', 'NaN', '-Infinity', True, False, 10 ** 400):
+            with self.subTest(amount=amount):
+                self.assertIsNone(self.shopee_store._shopee_normalize_refund_amount(amount))
+        self.assertEqual(self.shopee_store._shopee_normalize_refund_amount(0), 0.0)
         mock_get_return_detail.return_value['refund_amount'] = 'invalid_val'
         self.shopee_store._shopee_process_return('RET_STR_REFUND')
         self.assertEqual(
@@ -1289,8 +1292,8 @@ class TestShopeeReturns(ShopeeReturnCase):
             return controller.receive_store_webhook(store_id=self.shopee_store.id)
 
     def test_return_webhook_route_listed(self):
-        self.assertIn(('Return Updates', 'return_updates'),
-                      self.shopee_store._retrieve_webhook_routes()['webhook'])
+        self.assertIn(('return_updates', 'Return Updates'),
+                      [handler[:2] for handler in self.shopee_store._shopee_webhook_handlers().values()])
 
     def test_t02_webhook_handler_and_dispatch(self):
         handlers = self.shopee_store._shopee_webhook_handlers()
