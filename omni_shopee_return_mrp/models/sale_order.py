@@ -108,12 +108,33 @@ class SaleOrder(models.Model):
     def _omni_kit_missing_text(self, missing):
         return ", ".join(f"{product.display_name}: {quantity:g}" for _line, product, quantity in missing)
 
+    def _omni_refresh_kit_delivery(self):
+        """A restored BoM can clear shortages without invalidating stored delivery quantities."""
+        if self.state != "sale" or not self._shopee_is_return() or not self._shopee_goods_expected():
+            return
+        stale = self.order_line.filtered(
+            lambda line: line.qty_delivered_method == "stock_move"
+            and (line.omni_origin_line_id.omni_kit_recipe or {}).get("components")
+            and not line.omni_origin_line_id.omni_kit_recipe_mixed
+            and line.qty_delivered != line.product_uom_qty
+            and not line._omni_kit_shortages()
+        )
+        if stale:
+            # Queue delivery and its dependents so Sales deducts earlier credits from qty_to_invoice.
+            self.env.add_to_compute(stale._fields["qty_delivered"], stale)
+            stale.modified(["qty_delivered"])
+
+    def _shopee_credit_note_wait_blocker(self, manual=False):
+        self._omni_refresh_kit_delivery()
+        return super()._shopee_credit_note_wait_blocker(manual)
+
     def _create_invoices(self, final=False, grouped=False):
         # The base return module dispatches batches containing returns to this method one order at a time.
         if len(self) == 1 and self._shopee_is_return():
             blocker = self._omni_kit_credit_note_blocker()
             if blocker:
                 raise UserError(blocker)
+            self._omni_refresh_kit_delivery()
         return super()._create_invoices(final=final, grouped=grouped)
 
     def _shopee_credit_note_blocker(self, manual=False):
