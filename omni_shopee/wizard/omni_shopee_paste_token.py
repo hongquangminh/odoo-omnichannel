@@ -34,6 +34,8 @@ class OmniShopeePasteToken(models.TransientModel):
         self.check_access('write')
         store = self.store_id
         store._check_shopee_uat_access()
+        if self.env.context.get('shopee_data_agreed') is not True:
+            raise UserError(self.env._('Review and agree to data sharing before connecting to Shopee.'))
         client = store.channel_account_id._shopee_authorization_client()
         access_token = (self.access_token or '').strip()
         if not access_token:
@@ -70,8 +72,10 @@ class OmniShopeePasteToken(models.TransientModel):
             'Shopee Shop #%(shop_id)s', shop_id=shop_id,
         )
         store.write({'shopee_shop_id': shop_id, 'shopee_shop_name': shop_name})
-        store._shopee_store_tokens({
-            'key': access_token, 'refresh_token': self.refresh_token, 'token_expire_datetime': expiry,
-        })
+        token_vals = {'key': access_token, 'token_expire_datetime': expiry}
+        refresh_token = (self.refresh_token or '').strip()
+        if refresh_token:
+            token_vals['refresh_token'] = refresh_token
+        store._shopee_store_tokens(token_vals)
         self.unlink()
         return {'type': 'ir.actions.act_window_close'}

@@ -1,6 +1,7 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Parse Shopee fee invoice XML without database access."""
 
+import math
 import re
 import unicodedata
 from datetime import datetime, timezone
@@ -87,7 +88,7 @@ def _decimal(text, tag, *, line=None):
         value = Decimal(text.strip())
     except InvalidOperation:
         value = None
-    if value is not None and value.is_finite():
+    if value is not None and value.is_finite() and math.isfinite(float(value)):
         return value
     if line is not None:
         raise InvoiceXmlError(_lt('Invalid amount in %(tag)s on invoice line %(line)s.', tag=tag, line=line))
@@ -130,7 +131,7 @@ def _parse_lines(root):
             'name': name,
             'fee_type': classify_fee_line(name),
             'amount_untaxed': _decimal(_text(item, 'ThTien', line=index), 'ThTien', line=index),
-            'tax_rate': Decimal(match.group(1)),
+            'tax_rate': _decimal(match.group(1), 'TSuat', line=index),
             'amount_tax': _decimal(tax_text, TAX_TAG, line=index),
         })
     if not lines:
@@ -157,13 +158,13 @@ def _check_totals(root, lines):
 def _infer_period(lines):
     months = set()
     for line in lines:
-        found = re.search(r'(\d{2})/(\d{4})', line['name'])
+        found = re.findall(r'(?<!\d)(\d{2})/(\d{4})(?!\d)', line['name'])
         if not found:
             return None
-        months.add((int(found.group(2)), int(found.group(1))))
+        months.update((int(year), int(month)) for month, year in found)
     if len(months) == 1:
         year, month = months.pop()
-        if 1 <= month <= 12:
+        if year and 1 <= month <= 12:
             return year, month
     return None
 

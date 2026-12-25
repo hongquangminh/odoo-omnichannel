@@ -147,12 +147,9 @@ class OmniStore(models.Model):
                         )
                     raise
             elif sku:
-                products = self.env['product.product'].search([
-                    ('default_code', '=', sku),
-                    ('company_id', 'in', [self.company_id.id, False]),
-                ])
-                if len(products) == 1:
-                    return products
+                product = self._omni_find_product_by_sku(sku)
+                if product:
+                    return product
 
             # 2. Check if product creation is allowed
             if not (force_create or self.auto_create_products):

@@ -81,11 +81,11 @@ class AuthMixin:
                 'Shopee token refresh error: HTTP %(value)s',
                 value=getattr(response, 'status_code', 0),
             ))) from None
-        except ValueError as ex:
+        except (ValueError, requests.exceptions.RequestException) as ex:
             raise UserError(self._translate(_lt(
                 'Shopee token refresh error: %(ex)s',
-                ex=ex,
-            ))) from ex
+                ex=type(ex).__name__,
+            ))) from None
 
         res_data = data.get('response') or data
         if not res_data.get('access_token'):

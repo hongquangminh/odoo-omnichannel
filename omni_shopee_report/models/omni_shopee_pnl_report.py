@@ -57,7 +57,7 @@ def _company_amount(amount, rounding=SQL("cc.rounding")):
 # Anti double counting (spec 1.4): escrow fee lines are the only source of marketplace fees (never the monthly fee
 # invoice); returns come from the return orders only (never escrow ``seller_return_refund`` or the wallet claw-back);
 # the wallet contributes only FSF, positive adjustment and return compensation (never ESCROW_VERIFIED_*, WITHDRAWAL_*,
-# rows before the opening date or skipped rows); ``omni.shopee.escrow.cost_of_goods_sold`` is Shopee's goods value,
+# rows before the opening date or non-manual skips); ``omni.shopee.escrow.cost_of_goods_sold`` is Shopee's goods value,
 # not the stock cost, and is never read.
 REPORT_QUERY = """
 SELECT r.*,
@@ -206,8 +206,7 @@ SELECT r.*,
                       JOIN res_company co ON co.id = t.company_id
                       %(wallet_exchange)s
                      WHERE t.order_id = o.order_id
-                       AND t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
-                       AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
+                       AND %(wallet_filter)s
                     UNION ALL
                     SELECT CASE WHEN t.transaction_type = %(fsf)s THEN -(%(wallet_amount)s) ELSE 0 END AS wallet_fsf,
                            CASE WHEN t.transaction_type = %(fsf)s THEN 0 ELSE %(wallet_amount)s END
@@ -217,8 +216,7 @@ SELECT r.*,
                       JOIN res_company co ON co.id = t.company_id
                       %(wallet_exchange)s
                      WHERE ro.omni_return_origin_id = o.order_id AND ro.omni_is_return
-                       AND t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
-                       AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
+                       AND %(wallet_filter)s
                   ) w_rows
               ) w ON TRUE
               LEFT JOIN LATERAL (
@@ -264,8 +262,7 @@ SELECT r.*,
       LEFT JOIN sale_order wo ON wo.id = t.order_id
       JOIN res_company co ON co.id = t.company_id
       %(wallet_exchange)s
-     WHERE t.transaction_type IN (%(fsf)s, %(adj_center)s, %(return_comp)s)
-       AND NOT COALESCE(t.pre_start, FALSE) AND t.state <> 'skipped'
+     WHERE %(wallet_filter)s
        AND NOT EXISTS (
            SELECT 1
              FROM sale_order so
@@ -380,7 +377,12 @@ class OmniShopeePnlReport(models.Model):
             create_index(self.env.cr, name, table, list(columns), where=where)
         self.env.cr.execute(SQL(
             'CREATE VIEW %s AS (%s)', SQL.identifier(self._table),
-            SQL(REPORT_QUERY, fsf=T_FSF, adj_center=T_ADJ_CENTER, return_comp=T_RETURN_COMP,
+            SQL(REPORT_QUERY, fsf=T_FSF,
+                wallet_filter=SQL("""
+                    t.transaction_type IN (%s, %s, %s)
+                    AND NOT COALESCE(t.pre_start, FALSE)
+                    AND (t.state <> 'skipped' OR t.skip_reason = 'manual')
+                """, T_FSF, T_ADJ_CENTER, T_RETURN_COMP),
                 offset=WALLET_ROW_OFFSET, production_filter=production_filter,
                 order_exchange=_exchange_join(SQL('o.currency_id'), SQL(
                     "(o.date_order AT TIME ZONE 'UTC' AT TIME ZONE o.tz)::date")),

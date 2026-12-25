@@ -12,7 +12,7 @@ from odoo.tests.common import BaseCase
 
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.exceptions import (
-    ShopeeAuthError, ShopeeHTTPError, ShopeeResponseFormatError,
+    ShopeeAPIError, ShopeeAuthError, ShopeeHTTPError, ShopeeResponseFormatError,
 )
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
@@ -86,7 +86,8 @@ class TestShopeeEscrowApi(BaseCase):
         self.assertEqual(const.API_OPERATIONS_MAPPING['get_escrow_list']['url_path'],
                          '/api/v2/payment/get_escrow_list')
 
-    def test_fetch_order_escrow_returns_empty_and_alerts_on_bad_payload(self):
+    def test_fetch_order_escrow_raises_and_alerts_on_bad_payload(self):
+        """Only ``error_not_found`` means "escrow not generated yet"; every other failure must fail the job."""
         mock_store = MagicMock()
         response = MagicMock()
         response.status_code = 200
@@ -95,21 +96,66 @@ class TestShopeeEscrowApi(BaseCase):
         failures = (
             ShopeeResponseFormatError('get_escrow_detail', 'order_sn'),
             ShopeeHTTPError('Shopee API HTTP 403 (get_escrow_detail)'),
+            ShopeeAPIError('get_escrow_detail', 'error_param', 'Wrong parameters'),
         )
         for ex in failures:
             with self.subTest(error=type(ex).__name__), \
                     patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=ex), \
                     patch.object(self.client, 'store', new=mock_store):
                 mock_store._omni_alert.reset_mock()
-                self.assertEqual(self.client._fetch_order_escrow('SN1'), {})
+                with self.assertRaises(type(ex)):
+                    self.client._fetch_order_escrow('SN1')
                 mock_store._omni_alert.assert_called_once()
 
         with patch.object(ShopeeAPIClient, 'check_and_refresh_token', return_value=True), \
                 patch('odoo.addons.omni_shopee.api.transport.requests.get', return_value=response), \
                 patch.object(self.client, 'store', new=mock_store):
             mock_store._omni_alert.reset_mock()
-            self.assertEqual(self.client._fetch_order_escrow('SN1'), {})
+            with self.assertRaises(ShopeeResponseFormatError):
+                self.client._fetch_order_escrow('SN1')
             mock_store._omni_alert.assert_called_once()
+
+    @patch.object(ShopeeAPIClient, '_fetch_order_details')
+    def test_attach_order_escrow_raises_without_zeroing_fields(self, mock_details):
+        """A failing escrow fetch must not leave ``order_income``/``buyer_payment_info`` at zero."""
+        mock_details.return_value = [{
+            'order_sn': 'SN001',
+            'order_status': 'READY_TO_SHIP',
+            'update_time': 1726568000,
+            'create_time': 1726567200,
+        }]
+        errors = (
+            ShopeeAPIError('get_escrow_detail', 'error_param', 'Wrong parameters'),
+            ShopeeResponseFormatError('get_escrow_detail', 'order_sn'),
+            ShopeeHTTPError('Shopee API HTTP 403 (get_escrow_detail)'),
+        )
+        for ex in errors:
+            with self.subTest(error=type(ex).__name__), \
+                    patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=ex):
+                with self.assertRaises(type(ex)):
+                    self.client.receive_order('SN001')
+
+    @patch.object(ShopeeAPIClient, '_shopee_request')
+    def test_error_not_found_allows_provisional_order_and_reimport(self, mock_request):
+        """``error_not_found`` is the one API error that means "escrow not generated yet"."""
+        order = {
+            'order_sn': 'SN001', 'order_status': 'READY_TO_SHIP',
+            'update_time': 1726568000, 'create_time': 1726567200,
+        }
+        # The first import proceeds with no escrow. After escrow is generated, a subsequent
+        # import fetches the actual fee/subsidy details for the same order identifier.
+        mock_request.side_effect = [
+            ShopeeAPIError('get_escrow_detail', 'error_not_found', 'Escrow not ready'),
+            {'order_sn': 'SN001', 'order_income': {'coins': 300.0},
+             'buyer_payment_info': {'shopeevip_subtotal': 79000.0}},
+        ]
+        with patch.object(ShopeeAPIClient, '_fetch_order_details', side_effect=lambda *_a, **_kw: [dict(order)]):
+            provisional = self.client.receive_order('SN001')
+            enriched = self.client.receive_order('SN001')
+        self.assertEqual(provisional['id'], enriched['id'])
+        self.assertEqual(provisional['data']['order_income'], {})
+        self.assertEqual(enriched['data']['order_income'], {'coins': 300.0})
+        self.assertEqual(enriched['data']['buyer_payment_info'], {'shopeevip_subtotal': 79000.0})
 
     def test_fetch_order_escrow_still_reraises_transient_error(self):
         mock_store = MagicMock()

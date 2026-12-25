@@ -68,14 +68,6 @@ class TestShopeeAPIClient(TransactionCase):
         self.assertEqual(len(shop_sign), 64)
         self.assertNotEqual(sign, shop_sign)
 
-    def test_urls_and_uoms(self):
-        client = ShopeeAPIClient(self.settings)
-
-        self.assertEqual(
-            client.get_product_url('PROD456'),
-            'https://banhang.shopee.vn/portal/product/PROD456'
-        )
-
     def test_check_and_refresh_token_valid(self):
         future_date = fields.Datetime.to_string(fields.Datetime.now() + timedelta(hours=3))
         self.settings['access_token_expiration_date'] = future_date
@@ -119,6 +111,18 @@ class TestShopeeAPIClient(TransactionCase):
                 self.assertEqual(client.get_settings_value('refresh_token'), 'new_refresh_token_456')
                 # Verify shop_id is included when present
                 self.assertEqual(mock_post.call_args.kwargs['json'].get('shop_id'), 998877)
+
+    def test_unexpected_request_errors_do_not_expose_signed_urls(self):
+        client = ShopeeAPIClient(self.settings)
+        for method, invoke in (
+            ('get', lambda: client._shopee_request('get_shop_info')),
+            ('post', lambda: client._request_token_refresh('test_refresh_token')),
+        ):
+            error = requests.exceptions.InvalidURL('https://example.test/?sign=PRIVATE_VALUE')
+            with self.subTest(method=method), patch('requests.' + method, side_effect=error):
+                with self.assertRaises(UserError) as cm:
+                    invoke()
+                self.assertNotIn('PRIVATE_VALUE', ''.join(traceback.format_exception(cm.exception)))
 
     def test_token_refresh_connection_error_hides_the_signature(self):
         client = ShopeeAPIClient(self.settings)

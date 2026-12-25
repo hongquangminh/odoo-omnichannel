@@ -90,6 +90,22 @@ class TestShopeeOrderParser(BaseCase):
             with self.subTest(qty=qty), self.assertRaises(ValidationError):
                 ShopeeOrderParser(self.sample_order, self.settings).parse()
 
+    def test_invalid_numeric_inputs_are_not_order_values(self):
+        item = self.sample_order['item_list'][0]
+        for value in (True, 'NaN', 'Infinity', 'not-a-price', 10 ** 400):
+            item['model_quantity_purchased'] = value
+            with self.subTest(quantity=value), self.assertRaises(ValidationError):
+                ShopeeOrderParser(self.sample_order, self.settings).parse()
+            item['model_quantity_purchased'] = 2
+            for fields, key in ((item, 'model_original_price'), (self.sample_order, 'total_amount')):
+                original = fields[key]
+                fields[key] = value
+                with self.subTest(field=key, value=value):
+                    with self.assertRaises(ValueError) as error:
+                        ShopeeOrderParser(self.sample_order, self.settings).parse()
+                    self.assertNotIn(str(value), str(error.exception))
+                fields[key] = original
+
     def test_parse_defaults_absent_quantity(self):
         item = self.sample_order['item_list'][0]
         del item['model_quantity_purchased']
