@@ -55,6 +55,24 @@ class TestVietnamese(TransactionCase):
                     self.assertEqual(button.get("context"), "{'shopee_data_agreed': True}")
                     self.assertTrue(root.xpath("//button[@special='cancel']"))
 
+    def test_linked_store_hides_legacy_endpoint(self):
+        account = self.env["omni.channel.account"].create({
+            "channel": "shopee", "partner_id": "test-app", "partner_key": "dummy", "api_endpoint": "test",
+        })
+        store = self.env["omni.store"].create({
+            "name": "Sandbox", "channel": "shopee", "channel_account_id": account.id,
+        })
+        self.assertEqual(store.shopee_endpoint, "production_singapore")
+        self.assertEqual(store._omni_get_adapter()._get_base_url(), const.API_PATHS["test"])
+        view = self.env.ref("omni_shopee.view_omni_store_form_shopee")
+        for lang, label in (("en_US", "Test"), ("vi_VN", "Kiểm thử")):
+            with self.subTest(lang=lang):
+                metadata = account.with_context(lang=lang).fields_get(["api_endpoint"])
+                self.assertEqual(dict(metadata["api_endpoint"]["selection"])[account.api_endpoint], label)
+                arch = etree.fromstring(view.with_context(lang=lang).arch_db)
+                endpoint = arch.find(".//field[@name='shopee_endpoint']")
+                self.assertEqual(endpoint.get("invisible"), "channel_account_id")
+
     def test_vietnamese_authorization_error(self):
         store = self.env["omni.store"].create({"name": "I18N Store", "channel": "none"})
         with self.assertRaises(UserError) as caught:
