@@ -275,7 +275,9 @@ class TestIntegrationAuthShopee(TransactionCase):
         self.store._shopee_store_tokens({'key': 'old-access', 'refresh_token': 'keep-this-refresh'})
         with patch('odoo.addons.base.models.res_users.request', SimpleNamespace(session=SimpleNamespace(debug='1'))):
             action = self.store.action_shopee_paste_token()
-            wizard = self.env[action['res_model']].with_context(**action['context']).create({
+            wizard = self.env[action['res_model']].with_context(
+                **action['context'], shopee_data_agreed=True,
+            ).create({
                 'shopee_shop_id': '92', 'access_token': 'new-access', 'refresh_token': '   ',
                 'verify_with_shopee': False,
             })

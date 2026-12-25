@@ -64,7 +64,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Cannot create the return order: no request items match original order %s; "
 "see activities on the original order."
@@ -303,7 +303,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Original order %s is cancelled in Odoo; an accountant must review the return"
 " request."
@@ -311,7 +311,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Original order %s is not yet in Odoo."
 msgstr ""
 
@@ -440,13 +440,13 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Return order %(order)s is still in draft; action needed: %(todo)s"
 msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Return order %s is confirmed."
 msgstr ""
 
@@ -483,7 +483,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Return request status \"%s\" is not supported yet; click \"Reprocess\" after"
 " Shopee updates it."
@@ -750,7 +750,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee cancelled the return request but return order %s could not be "
 "cancelled; see activities on the order."
@@ -758,7 +758,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee cancelled the return request; no return order exists, so no action is"
 " needed."
@@ -766,7 +766,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "Shopee cancelled the return request; return order %s is cancelled."
 msgstr ""
 
@@ -784,7 +784,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid ""
 "Shopee has not returned details for return request %s; try again later."
 msgstr ""
@@ -857,7 +857,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "The return request does not belong to this store."
 msgstr ""
 
@@ -889,13 +889,13 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "confirm the return order"
 msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_webhook.py:0
 msgid "empty"
 msgstr ""
 
@@ -915,7 +915,7 @@ msgstr ""
 
 #. module: omni_shopee_return
 #. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+#: code:addons/omni_shopee_return/models/omni_store_return_pricing.py:0
 msgid ""
 "⚠️ <b>REFUND AMOUNT MISMATCH WARNING:</b> Shopee's refund (%(refund)s "
 "%(currency)s) differs from the return order total (%(total)s %(currency)s). "

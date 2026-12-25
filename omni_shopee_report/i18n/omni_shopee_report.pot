@@ -429,3 +429,10 @@ msgstr ""
 #: model:ir.model.fields.selection,name:omni_shopee_report.selection__omni_shopee_pnl_report__source__wallet
 msgid "Wallet Entry without Order"
 msgstr ""
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__total_fees
+msgid ""
+"Total marketplace fees from Shopee escrow (VAT-inclusive as deducted by "
+"Shopee)."
+msgstr ""

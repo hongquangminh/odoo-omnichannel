@@ -71,7 +71,7 @@
                             <field name="shopee_partner_id" readonly="1"/>
                             <field name="shopee_partner_key" password="True" readonly="1"/>
                             <field name="shopee_push_partner_key" password="True" readonly="1"/>
-                            <field name="shopee_endpoint" readonly="1"/>
+                            <field name="shopee_endpoint" readonly="1" invisible="channel_account_id"/>
                         </group>
                     </group>
                     <group name="shopee_webhooks" string="Webhooks" groups="omni_core.group_omni_manager">

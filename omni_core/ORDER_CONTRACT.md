@@ -7,7 +7,7 @@ The Omnichannel Order Contract defines the standard dictionary structure returne
 (`omni.store._omni_create_order_from_input`).
 
 This contract abstracts marketplace-specific nuances (Shopee, Lazada, TikTok Shop, etc.) into a consistent,
-strongly-typed format that Odoo standard models (`sale.order`, `sale.order.line`, `res.partner`) can process
+dictionary format that Odoo standard models (`sale.order`, `sale.order.line`, `res.partner`) can process
 deterministically.
 
 ---
@@ -87,7 +87,7 @@ An order dictionary conforming to this contract contains the following keys:
   "is_cancelled": false,
   "channel_data": {
     "order_sn": "241104ABC12345",
-    "shopee_fulfillment_type": "seller"
+    "shopee_fulfillment_type": "fbm"
   }
 }
 ```
@@ -110,7 +110,7 @@ An order dictionary conforming to this contract contains the following keys:
 | `lines` | `list[dict]` | Yes | List of order line items (see Line Schema below). |
 | `delivery` | `dict` | No | Shipping carrier and delivery fee paid by buyer. |
 | `discounts` | `list[dict]` | No | Order-level discount lines (e.g. seller-funded vouchers). |
-| `amount_total` | `float` | Yes | Final order total amount charged to the buyer. |
+| `amount_total` | `float` | Yes | Target order total for reconciliation after channel adjustments. It can differ from the buyer payment. |
 | `payment_method` | `str` | No | Payment method label (e.g. `"COD"`, `"ShopeePay"`). |
 | `payment_type` | `str` | No | Classification assigned by the channel parser: `"cod"`, `"online"` or `"unknown"`. Absent or any other value leaves `sale.order.omni_payment_type` empty (not classified). |
 | `status` | `str` | Yes | Channel status code (e.g. `"READY_TO_SHIP"`, `"CANCELLED"`). |

@@ -38,6 +38,11 @@ def main():
         assert res.returncode == 1, f'Expected fail for EE depends, got {res.returncode}: {res.stderr}'
         assert 'compat-ee-depends' in res.stderr, f'Missing compat-ee-depends: {res.stderr}'
 
+        for dependency in ('sale_tiktok', 'sale_lazada', None, '', 42):
+            ee_manifest.write_text(repr({'name': 'Demo', 'depends': [dependency]}), encoding='utf-8')
+            res = run([ee_manifest])
+            assert res.returncode == 1, f'Unexpected result for {dependency!r}: {res.stderr}'
+
         bad_core_dir = tmp / 'bad' / 'omni_core'
         bad_core_dir.mkdir(parents=True)
         bad_core_manifest = bad_core_dir / '__manifest__.py'
@@ -52,7 +57,7 @@ def main():
     assert manifests, 'Expected addon manifests in repository'
     res = run(manifests)
     assert res.returncode == 0, f'Repo manifests failed: {res.stderr}'
-    print(f'OK: test_check_manifest passed (3 fixture cases + {len(manifests)} repo manifests).')
+    print(f'OK: test_check_manifest passed (fixture cases + {len(manifests)} repo manifests).')
     return 0
 
 

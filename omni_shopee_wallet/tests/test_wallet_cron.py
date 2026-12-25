@@ -357,6 +357,15 @@ class TestWalletCron(WalletSyncCase):
                          sorted(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}' for tx in txs))
         self.assertEqual(set(jobs.mapped('channel')), {'root.shopee'})
 
+    def test_backlog_stops_when_only_pending_transactions_remain(self):
+        txs = self.make_tx(T_FSF, -1) | self.make_tx(T_FSF, -2) | self.make_tx(T_FSF, -3)
+        store_type = type(self.shopee_store)
+        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 2), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=True):
+            self.cron_store()._shopee_wallet_backlog()
+            self.cron_store()._shopee_wallet_backlog()
+        self.assertEqual(len(self.jobs(like=f'shopee_wallet_tx:{self.shopee_store.id}:%')), len(txs))
+
     def test_backlog_waits_for_opening(self):
         tx = self.make_tx(T_FSF, -1)
         self.wallet_state.sudo().opening_set = False
@@ -435,19 +444,32 @@ class TestWalletCron(WalletSyncCase):
             self.assertEqual(Job.load(self.env, job.uuid).recordset, tx)
             self.assertEqual(job.company_id, self.company)
 
-    def test_backlog_caps_per_store_and_skips_already_pending_jobs(self):
-        """Per-store backlog cap must skip already-queued rows so newer transactions are not starved."""
+    def test_backlog_drains_multiple_batches_and_stops_when_time_budget_ends(self):
+        """GitHub #228: backlog loops in BACKLOG_BATCH_LIMIT batches until empty or cron time runs out."""
         txs = [self.make_tx(T_FSF, -(idx + 1)) for idx in range(5)]
+        store = self.cron_store()
         with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 2):
-            self.cron_store()._shopee_wallet_backlog()
+            store._shopee_wallet_backlog()
+            queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
+            self.assertEqual(queued, txs)
+
+    def test_backlog_stops_on_time_budget_and_resumes_from_cursor_skipping_pending(self):
+        """GitHub #228: when cron time ends after a batch, cursor is saved and next run resumes cleanly."""
+        txs = [self.make_tx(T_FSF, -(idx + 1)) for idx in range(5)]
+        store = self.cron_store()
+        store_type = type(store)
+        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 2), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False) as progress:
+            store._shopee_wallet_backlog()
             queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
             self.assertEqual(queued, txs[:2])
+            self.assertEqual(progress.call_args_list, [call(0, remaining=0)])
 
-            self.cron_store()._shopee_wallet_backlog()
+            store._shopee_wallet_backlog()
             queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
             self.assertEqual(queued, txs[:4])
 
-            self.cron_store()._shopee_wallet_backlog()
+            store._shopee_wallet_backlog()
             queued = [tx for tx in txs if self.jobs(f'shopee_wallet_tx:{self.shopee_store.id}:{tx.id}')]
             self.assertEqual(queued, txs)
 
@@ -459,7 +481,8 @@ class TestWalletCron(WalletSyncCase):
         prefix = f'shopee_wallet_tx:{store.id}:'
         finished = self.env['queue.job']
 
-        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 1):
+        with patch.object(omni_store_wallet_cron, 'BACKLOG_BATCH_LIMIT', 1), \
+                patch.object(type(store), '_omni_cron_commit_progress', return_value=False):
             for tx in (tx1, tx2):
                 store._shopee_wallet_backlog()
                 job = self.jobs(like=f'{prefix}%') - finished
