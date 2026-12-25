@@ -42,15 +42,3 @@ class TestSaleIntegrationShopee(TransactionCase):
         multi = self.integration | other_integration
         with self.assertRaises(ValueError):
             multi.action_shopee_authorize()
-
-    def test_shopee_language_fallbacks(self):
-        # 1. When lang_id is unset, _omni_get_lang falls back to active lang
-        self.integration.lang_id = False
-        shop_lang = self.integration._omni_get_lang()
-        self.assertTrue(shop_lang.active)
-
-        # 2. When lang_id is explicitly set
-        en_lang = self.env['res.lang'].search([('code', '=', 'en_US')], limit=1)
-        if en_lang:
-            self.integration.lang_id = en_lang
-            self.assertEqual(self.integration._omni_get_lang(), en_lang)

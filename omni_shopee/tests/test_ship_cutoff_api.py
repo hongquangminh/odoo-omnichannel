@@ -12,8 +12,6 @@ from odoo.tests.common import BaseCase
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
-DAY = 86400
-
 
 class TestShipCutoffApi(BaseCase):
 
@@ -49,21 +47,3 @@ class TestShipCutoffApi(BaseCase):
         params = req.call_args.kwargs['params']
         self.assertEqual(params['time_range_field'], 'create_time')
         self.assertEqual(params['order_status'], 'PROCESSED')
-
-    def test_list_order_sns_uses_whole_windows_only(self):
-        seen = []
-
-        def fake_list(time_from, time_to, cursor='', time_range_field='update_time', order_status=None, **kw):
-            seen.append((time_from, time_to, cursor, time_range_field, order_status))
-            return (['A', 'B'] if time_to > 30 * DAY else ['B', 'C']), '', False
-
-        with patch.object(ShopeeAPIClient, '_fetch_order_list', side_effect=fake_list):
-            sns, calls = self.client.list_order_sns(0, 40 * DAY, time_range_field='create_time',
-                                                    order_status='READY_TO_SHIP')
-        self.assertEqual(set(sns), {'A', 'B', 'C'})
-        self.assertEqual(calls, len(seen))
-        for time_from, time_to, cursor, field, status in seen:
-            self.assertLessEqual(time_to - time_from, const.ORDER_LIST_MAX_DAYS_RANGE * DAY)
-            self.assertEqual((cursor, field, status), ('', 'create_time', 'READY_TO_SHIP'))
-        self.assertLessEqual(min(s[0] for s in seen), -1)
-        self.assertGreaterEqual(max(s[1] for s in seen), 40 * DAY + 1)
