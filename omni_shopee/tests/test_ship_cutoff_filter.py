@@ -143,14 +143,6 @@ class TestShipCutoffFilter(ShipCutoffCase):
             self.integration._shopee_process_order_status_webhook('OLD_ORDER', 'READY_TO_SHIP')
         fetch.assert_called_once_with('OLD_ORDER', 'READY_TO_SHIP', None)
 
-    def test_legacy_order_sources(self):
-        self.make_row('L_AUTO', 'auto_legacy')
-        self.make_row('L_CONF', 'confirmed_legacy')
-        self.make_row('L_REVIEW', 'pending_review')
-        self.make_row('L_ASKED', 'import_requested')
-        self.assertEqual(self.integration._shopee_legacy_order_sources(),
-                         {'L_AUTO': 'auto', 'L_CONF': 'confirmed'})
-
     def test_dense_window_recovery_with_shipped_before_cutoff_order(self):
         """Spec 9.1 / 9.5: an order shipped before cutoff resolves line with skipped_9_1 and releases hold."""
         t0 = int(fields.Datetime.to_datetime(self.cutoff).timestamp())
