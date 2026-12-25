@@ -272,8 +272,15 @@ class OmniStorePaymentCron(models.Model):
         for record in inputs:
             if record.order_id != resolved[record.name]:
                 continue
-            detail = self._omni_unwrap_order_data(record.raw_data)
-            if isinstance(detail, dict) and ship_cutoff.decide_creation(detail, cutoff).keep:
+            if record.raw_data:
+                detail = self._omni_unwrap_order_data(record.raw_data)
+                keep = isinstance(detail, dict) and ship_cutoff.decide_creation(detail, cutoff).keep
+            elif record.shopee_create_time > 0:
+                # raw_data was purged by retention (#233); the verified create_time was stamped before the purge.
+                keep = ship_cutoff.decide_creation({'create_time': record.shopee_create_time}, cutoff).keep
+            else:
+                keep = False  # never fall back to Odoo's create_date
+            if keep:
                 eligible[record.name] = resolved[record.name]
         return eligible
 
@@ -420,3 +427,37 @@ class OmniStorePaymentCron(models.Model):
                 description=f'{self.name}: Shopee refund evidence {escrow.order_sn}',
                 channel='root.shopee',
             )._shopee_sync_escrow(escrow.order_sn)
+
+
+class OmniInputRecordShopee(models.Model):
+    """Preserve verified Shopee create_time before raw_data retention purges it (#233)."""
+
+    _inherit = 'omni.input.record'
+
+    shopee_create_time = fields.Integer(readonly=True, copy=False)
+
+    def _omni_before_gc_raw_data(self, cutoff):
+        """Stamp verified Shopee create_time on rows whose raw_data is about to be cleared."""
+        res = super()._omni_before_gc_raw_data(cutoff)
+        self.env.cr.execute(
+            """SELECT record.id FROM omni_input_record record
+               JOIN omni_store store ON store.id = record.store_id
+               WHERE store.channel = 'shopee' AND record.order_id IS NOT NULL
+                     AND record.raw_data IS NOT NULL
+                     AND (record.shopee_create_time IS NULL OR record.shopee_create_time = 0)
+                     AND record.write_date < %s""",
+            (cutoff,),
+        )
+        # sudo: autovacuum has no user; read only Shopee import rows the purge is about to clear.
+        records = self.sudo().browse([row[0] for row in self.env.cr.fetchall()])
+        for record in records:
+            detail = record.store_id._omni_unwrap_order_data(record.raw_data)
+            created = ship_cutoff.creation_epoch(detail) if isinstance(detail, dict) else 0
+            if created:
+                # Raw SQL keeps write_date unchanged, so the purge still selects this row.
+                self.env.cr.execute(
+                    "UPDATE omni_input_record SET shopee_create_time = %s WHERE id = %s",
+                    (created, record.id),
+                )
+        self.invalidate_model(['shopee_create_time'])
+        return res

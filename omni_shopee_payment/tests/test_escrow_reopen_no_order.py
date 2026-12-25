@@ -128,6 +128,36 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
         for name in set(cases) - {'equal', 'after'}:
             self.assertFalse(cases[name].order_id)
 
+    def test_gc_keeps_verified_create_time_before_reopen(self):
+        """Reopen from the stamped create_time after retention purges raw_data (#233)."""
+        cutoff = fields.Datetime.to_datetime(self.shopee_store.shopee_escrow_start_date)
+        self.shopee_store.orders_cut_off_datetime = cutoff
+        boundary = self.shopee_store._shopee_cutoff_ts(cutoff)
+        cases = {}
+        for label, raw in (
+            ('before', {'data': {'create_time': boundary - 1}}),
+            ('equal', {'data': {'create_time': boundary}}),
+            ('after', {'data': {'create_time': boundary + 1}}),
+            ('missing', {'data': {'order_sn': 'REOPEN-GC-MISSING'}}),
+            ('invalid', {'data': {'create_time': str(boundary)}}),
+            ('blank', {'data': {'create_time': False}}),
+        ):
+            escrow = self.candidate(f'REOPEN-GC-{label}')
+            order = self.make_order(escrow.order_sn, 100)
+            cases[label] = (escrow, self.evidence(escrow.order_sn, order, raw))
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE omni_input_record SET write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '100 days' "
+            "WHERE id IN %s",
+            (tuple(record.id for _escrow, record in cases.values()),),
+        )
+        self.env.invalidate_all()
+        self.env['omni.input.record']._gc_old_raw_data()
+        self.assertFalse(any(record.raw_data for _escrow, record in cases.values()))
+        self.reopen()
+        self.assertEqual({label for label, (escrow, _record) in cases.items() if escrow.state == 'ready'},
+                         {'equal', 'after'})
+
     def test_mapping_scope_missing_deleted_duplicate_and_return(self):
         """Refuse inconsistent mappings and isolate storefronts."""
         # pylint: disable=too-many-locals

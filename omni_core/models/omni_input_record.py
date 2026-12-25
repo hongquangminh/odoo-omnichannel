@@ -6,7 +6,8 @@ import json
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-INPUT_RAW_DATA_RETENTION_DAYS = 90  # Purge raw_data (which contains buyer PII) 90 days after order creation.
+# Purge raw_data (which contains buyer PII) 90 days after the last write (write_date).
+INPUT_RAW_DATA_RETENTION_DAYS = 90
 
 
 class OmniInputRecord(models.Model):
@@ -133,11 +134,16 @@ class OmniInputRecord(models.Model):
         uuid_val = job.uuid if hasattr(job, "uuid") else str(job)
         models.Model.write(self, {"job_uuid": uuid_val})
 
+    def _omni_before_gc_raw_data(self, cutoff):
+        """Hook run before raw_data is purged, so channel modules can preserve verified metadata (#233)."""
+        del cutoff  # Default: nothing to preserve.
+
     @api.autovacuum
     def _gc_old_raw_data(self):
         """Clear raw_data on completed input records older than the retention window (#233)."""
         cutoff = fields.Datetime.now() - timedelta(days=INPUT_RAW_DATA_RETENTION_DAYS)
         self.env.flush_all()
+        self._omni_before_gc_raw_data(cutoff)
         self.env.cr.execute(
             "UPDATE omni_input_record SET raw_data = NULL "
             "WHERE order_id IS NOT NULL AND raw_data IS NOT NULL AND write_date < %s",
