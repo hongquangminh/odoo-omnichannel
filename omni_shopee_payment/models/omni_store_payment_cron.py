@@ -113,14 +113,17 @@ class OmniStorePaymentCron(models.Model):
         }
 
     def _shopee_recently_synced_escrow_sns_to_skip(self, order_sns):
-        """Return unposted escrow order_sns whose last sync write is inside the re-sync cooldown (#229)."""
+        """Return unposted escrow order_sns whose last Shopee detail sync is inside the re-sync cooldown.
+
+        Only ``last_escrow_sync_at`` counts: a NULL stamp (never synced) never matches, so it is not skipped (#229).
+        """
         if not order_sns:
             return set()
         recent_cutoff = fields.Datetime.now() - timedelta(hours=ESCROW_RESYNC_COOLDOWN_HOURS)
         # sudo: read the sync stamp of this store's unposted escrows; discovery runs as the cron operator.
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '!=', 'posted'), ('order_sn', 'in', order_sns),
-            ('write_date', '>=', recent_cutoff),
+            ('last_escrow_sync_at', '>=', recent_cutoff),
         ])
         return set(escrows.mapped('order_sn'))
 
