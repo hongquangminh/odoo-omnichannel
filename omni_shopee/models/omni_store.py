@@ -409,9 +409,10 @@ class OmniStore(models.Model):
             with self.env.cr.savepoint():
                 order = existing.order_id
                 dt = self._shopee_format_status_time(update_time)
-                status_ok, accepted = self._shopee_process_order_status_webhook(
-                    existing.name, new_status, update_time=update_time,
-                    allow_detail_fallback=False, return_accepted=True,
+                status_ok, accepted = self.with_context(
+                    shopee_return_status_accepted=True,
+                )._shopee_process_order_status_webhook(
+                    existing.name, new_status, update_time=update_time, allow_detail_fallback=False,
                 )
                 # Also sync raw_data if the order already matches this exact (status, time) without error
                 # (e.g. webhook applied it before polling ran), while never overwriting with stale data.
