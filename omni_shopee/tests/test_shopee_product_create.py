@@ -117,15 +117,6 @@ class TestShopeeItemBuilder(TransactionCase):
         tmpl = self.adapter._shopee_build_item(VARIANT_ITEM, VARIANT_MODELS, complex_variant_ids=False)
         self.assertEqual([v['id'] for v in tmpl['variants']], ['9001', '9002'])
 
-    def test_get_product_templates_uses_builder(self):
-        with patch.object(ShopeeAPIClient, 'get_item_base_info',
-                          return_value={'item_list': [VARIANT_ITEM], 'failure_list': []}), \
-                patch.object(ShopeeAPIClient, 'get_model_list', return_value=VARIANT_MODELS):
-            data, failed, _errors = self.adapter.get_product_templates(['3001'])
-        self.assertEqual(failed, [])
-        self.assertEqual(data['3001']['variants'][0]['attribute_value_ids'],
-                         ['shopee-attr-value-mau sac-do', 'shopee-attr-value-size-l'])
-
 
 class TestShopeeProductForImport(TransactionCase):
 

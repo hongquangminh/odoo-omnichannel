@@ -205,8 +205,8 @@ class TestShopeeOrderPipeline(TransactionCase):
                 f"No mapping should be created when product_id is {empty_product_id!r}",
             )
 
-    def test_shopee_fulfillment_type_persisted_on_order_create_and_update(self):
-        """Verify prepare order vals sets fulfillment_type and order applies updates."""
+    def test_shopee_fulfillment_type_persisted_on_order_create(self):
+        """Verify prepare order vals sets fulfillment_type and the order stores it."""
         vals = self.integration._omni_prepare_order_vals({
             'id': 'ORD-TEST-001',
             'shopee_fulfillment_type': 'fbs',
@@ -223,9 +223,6 @@ class TestShopeeOrderPipeline(TransactionCase):
         })
         self.assertEqual(order.omni_shopee_fulfillment_type, 'fbm')
         self.assertFalse(order.omni_shopee_tracking_ref)
-
-        order._apply_values_from_external({'shopee_fulfillment_type': 'fbs'})
-        self.assertEqual(order.omni_shopee_fulfillment_type, 'fbs')
 
     def test_fallback_product_warnings_scope_to_single_order_build(self):
         """F3: When Order A's first line falls back and second line raises, warnings do not leak

@@ -190,6 +190,20 @@ class TestShipCutoffSkipped(ShipCutoffCase):
         with self.assertRaises(AccessError):
             row.with_user(outsider).read(['order_sn'])
 
+    def test_bulk_import_and_retry_refuse_above_cap(self):
+        """GitHub #242: Import/Retry buttons refuse selections above MAX_BULK_ACTION without touching rows."""
+        rows = self.make_row('SN_CAP_1', 'pending_review') | self.make_row('SN_CAP_2', 'pending_review') | \
+            self.make_row('SN_CAP_3', 'pending_review')
+        cap_path = 'odoo.addons.omni_shopee.models.omni_shopee_order_skipped.MAX_BULK_ACTION'
+        with patch(cap_path, 2):
+            with self.assertRaisesRegex(UserError, 'At most 2 skipped orders can be processed at once; 3 are selected'):
+                rows.action_import_order()
+            with self.assertRaisesRegex(UserError, 'At most 2 skipped orders can be processed at once; 3 are selected'):
+                rows.action_retry_import()
+            self.assertEqual(set(rows.mapped('state')), {'pending_review'})
+            result = rows[:2].action_retry_import()
+        self.assertEqual(result['tag'], 'display_notification')
+
 
 class TestTwoSkippedRows(TestImportTwoTransactions):
 

@@ -551,6 +551,7 @@ msgid "Difference from Different Days"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_journal__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__display_name
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__display_name
@@ -701,6 +702,7 @@ msgid "Has Opening Gap"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_journal__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_move__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_account_payment__id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_escrow__id
@@ -2222,4 +2224,20 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
 msgid "A completed withdrawal must have a zero amount."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Payment %s is already matched to another wallet transaction."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_journal
+msgid "Journal"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__sync_incomplete
+msgid "Sync Incomplete"
 msgstr ""

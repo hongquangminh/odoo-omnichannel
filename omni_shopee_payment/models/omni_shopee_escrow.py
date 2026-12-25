@@ -216,19 +216,14 @@ class ShopeeEscrow(models.Model):
             omni_alert_key='shopee_escrow_reopen_blocked',
         )
 
-    def _lock_row(self, nowait=True):
+    def _lock_row(self):
         """Row lock for one escrow; busy → transient (job retry / UI message)."""
         self.ensure_one()
         try:
             with self.env.cr.savepoint(flush=False):
-                if nowait:
-                    self.env.cr.execute(
-                        'SELECT id FROM omni_shopee_escrow WHERE id = %s FOR UPDATE NOWAIT', [self.id]
-                    )
-                else:
-                    self.env.cr.execute(
-                        'SELECT id FROM omni_shopee_escrow WHERE id = %s FOR UPDATE', [self.id]
-                    )
+                self.env.cr.execute(
+                    'SELECT id FROM omni_shopee_escrow WHERE id = %s FOR UPDATE NOWAIT', [self.id]
+                )
         except psycopg2.errors.LockNotAvailable:
             raise_transient_error(
                 self.env, self.env._('Escrow %s is being processed; try again later.', self.order_sn), seconds=30)

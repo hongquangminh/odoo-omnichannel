@@ -118,7 +118,6 @@
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="auto_create_products"/>
                             <field name="shop_tz"/>
-                            <field name="lang_id" string="Language"/>
                         </group>
                         <group string="Sales &amp; Logistics">
                             <field name="warehouse_id"/>

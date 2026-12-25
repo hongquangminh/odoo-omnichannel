@@ -440,3 +440,12 @@ msgstr "Thiếu giá vốn"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_report.view_omni_shopee_pnl_report_list
 msgid "Unsettled"
 msgstr "Chưa đối soát"
+
+#. module: omni_shopee_report
+#: model:ir.model.fields,help:omni_shopee_report.field_omni_shopee_pnl_report__total_fees
+msgid ""
+"Total marketplace fees from Shopee escrow (VAT-inclusive as deducted by "
+"Shopee)."
+msgstr ""
+"Tổng phí sàn trong khoản giải ngân Shopee (đã bao gồm thuế GTGT theo số "
+"Shopee khấu trừ)."

@@ -26,15 +26,6 @@ class OmniMappingMixin(models.AbstractModel):
         ], limit=1)
         return mapping.code if mapping else False
 
-    def _omni_to_externals(self, store) -> list[str]:
-        """Find all external codes mapped to this record for the given store."""
-        self.ensure_one()
-        return self.env["omni.external.mapping"].search([
-            ("store_id", "=", store.id),
-            ("res_model", "=", self._name),
-            ("res_id", "=", self.id),
-        ], order="id").mapped("code")
-
     @api.model
     def _omni_from_external(self, store, code: str, raise_error: bool = False):
         """Find the Odoo record mapped to the given external code on the store."""

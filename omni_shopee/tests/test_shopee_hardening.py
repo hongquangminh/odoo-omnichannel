@@ -97,13 +97,6 @@ class TestShopeeErrorClassification(TransactionCase):
             with self.assertRaises(RetryableJobError):
                 adapter.get_locations()
 
-    def test_get_categories_transient_error_is_retried(self):
-        adapter = self.integration.with_context(job_uuid='job-err').adapter
-        with patch.object(ShopeeAPIClient, 'get_category',
-                          side_effect=ShopeeAPIError('op', 'error_server', 'busy')):
-            with self.assertRaises(RetryableJobError):
-                adapter.get_categories()
-
     def test_get_locations_permanent_error_falls_back(self):
         with self.assertLogs('odoo.addons.omni_shopee.shopee_api', level='WARNING') as cm:
             with patch.object(ShopeeAPIClient, 'get_warehouse_detail',
@@ -241,7 +234,7 @@ class TestShopeeHardening(TransactionCase):
         with patch.object(ShopeeAPIClient, 'get_item_base_info', return_value=base_info), \
                 patch.object(ShopeeAPIClient, 'get_model_list', side_effect=RetryableJobError('HTTP 503')):
             with self.assertRaises(RetryableJobError):
-                self._job_adapter().get_product_templates(['3001'])
+                self._job_adapter().get_product_for_import('3001')
 
     def test_cancel_webhook_cancels_locked_order(self):
         partner = self.env['res.partner'].create({'name': 'Locked Buyer'})
@@ -322,9 +315,12 @@ class TestShopeeWebhookRegistry(TransactionCase):
             'shopee_shop_id': '123456',
         })
 
-    def test_registry_drives_routes(self):
-        topics = [t for _label, t in self.integration._retrieve_webhook_routes()['webhook']]
-        self.assertEqual(topics, [h[0] for h in self.integration._shopee_webhook_handlers().values()])
+    def test_registry_maps_codes_to_existing_methods(self):
+        handlers = self.integration._shopee_webhook_handlers()
+        self.assertEqual(handlers[3][0], 'order_status_update')
+        self.assertEqual(handlers[4][0], 'order_tracking_no')
+        for _topic, _label, method_name in handlers.values():
+            self.assertTrue(callable(getattr(self.integration, method_name, None)), method_name)
 
     def test_same_push_enqueued_once(self):
         payload = {'ordersn': 'SN1', 'status': 'READY_TO_SHIP', 'update_time': 1}

@@ -3,7 +3,7 @@
 """Synthetic benchmark of a September-sized fee invoice (18,880 itemised rows, invented data only).
 
 Excluded from every normal run (``-standard``): start it by hand, on a separate database, with
-``--test-tags /omni_shopee_invoice:omni_invoice_bench``. The test reports wall time, SQL query count and the
+``--test-tags omni_invoice_bench/omni_shopee_invoice``. The test reports wall time, SQL query count and the
 process peak resident memory after each step; it fails (stopping the run) when a step needs more than 300 s or the
 process more than 2 GB, so a regression is not optimised blindly.
 """

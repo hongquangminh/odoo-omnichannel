@@ -33,6 +33,7 @@ STATES = [
     ('cutover_legacy', 'Legacy System (Order Cutoff)'),
     ('import_requested', 'Import into Odoo Requested'),
 ]
+MAX_BULK_ACTION = 50
 IMPORT_STATUSES = [
     ('waiting', 'Waiting for Data'),
     ('fetch_failed', 'Data Fetch Error'),
@@ -42,7 +43,6 @@ IMPORT_STATUSES = [
     ('imported', 'Imported'),
 ]
 REOPEN_STATES = ('pending_review', 'auto_legacy')
-LEGACY_STATES = ('auto_legacy', 'confirmed_legacy', 'cutover_legacy')
 ACCOUNTANT_GROUP = 'account.group_account_user'
 REVIEW_OVERDUE_DAYS = 7
 
@@ -234,9 +234,18 @@ class OmniShopeeOrderSkipped(models.Model):
             rec.message_post(body=self.env._('Legacy-system confirmation undone. Reason: %s') % reason,
                              author_id=self.env.user.partner_id.id)
 
+    def _shopee_check_bulk_limit(self):
+        if len(self) > MAX_BULK_ACTION:
+            raise UserError(self.env._(
+                'At most %(limit)s skipped orders can be processed at once; %(count)s are selected.',
+                limit=MAX_BULK_ACTION,
+                count=len(self),
+            ))
+
     def action_import_order(self):
         """Operational: import this skipped order into Odoo."""
         self._shopee_check_operational()
+        self._shopee_check_bulk_limit()
         locked = self.filtered(lambda r: r.state == 'confirmed_legacy')
         if locked:
             raise UserError(self.env._(
@@ -278,6 +287,7 @@ class OmniShopeeOrderSkipped(models.Model):
     def action_retry_import(self):
         """Re-run the step that failed."""
         self._shopee_check_operational()
+        self._shopee_check_bulk_limit()
         retried, failed, skipped = 0, 0, 0
         for rec in self:
             status = rec.import_status

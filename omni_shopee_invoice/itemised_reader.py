@@ -12,11 +12,11 @@ from openpyxl.utils.exceptions import InvalidFileException
 
 from odoo.tools.translate import LazyTranslate
 
+from .const import MAX_ITEMISED_BYTES
 from .xml_parser import classify_fee_line
 
 _lt = LazyTranslate(__name__)
 
-MAX_BYTES = 20 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_ROWS = 500_000
 _AMOUNT = re.compile(r'-?\d{1,3}(?:,\d{3})+|-?\d+')
@@ -117,7 +117,10 @@ def _read_sheet(sheet):
         cells += (None,) * (width - len(cells))  # Read-only rows may be shorter than the header.
         if all(_blank(cell) for cell in cells):
             continue
-        if any('tổng cộng' in _norm(cell) or '(total)' in _norm(cell) for cell in cells):
+        # A numbered fee line can mention (Total) in its description.
+        if not _norm(cells[columns['seq']]).isdecimal() and any(
+            'tổng cộng' in _norm(cell) or '(total)' in _norm(cell) for cell in cells
+        ):
             total = parse_amount(cells[columns['amount']], _lt('Row %(row)s (Total)', row=number))
             break
         row = _read_data_row(cells, columns, number)
@@ -137,7 +140,7 @@ def read_itemised_billing(content: bytes) -> dict:
 
     Reset the worksheet dimensions because exported dimensions can undercount the actual rows.
     """
-    if len(content) > MAX_BYTES:
+    if len(content) > MAX_ITEMISED_BYTES:
         raise ItemisedError(_lt('The itemised billing file is too large (maximum 20 MB).'))
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:

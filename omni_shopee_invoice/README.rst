@@ -20,10 +20,10 @@ Configuration
      expense account per fee type.
    * ``shopee_invoice_refund_account_id`` — optional income account for fee
      refunds; when empty the Shopee adjustment account is used.
-   * ``shopee_invoice_tax_ids`` — the input VAT taxes to match the invoice
-     lines by rate. The e-invoice VAT rate is currently **8%** (assumed valid
-     until 31/12/2026); from 1/2027 it may move to 10%. The accountant checks
-     the rate on each received invoice and keeps both rates configured.
+   * ``shopee_invoice_tax_ids`` — configure one price-excluded purchase
+     percentage tax per applicable VAT rate for the store company. Check the
+     rate on each invoice. The XML parser expects a percentage and bill
+     creation requires a matching configured rate.
    * ``shopee_invoice_tolerance`` — rounding tolerance in VND (default 10).
 
 2. The remaining settings come from the Shopee payment configuration of slice
@@ -77,7 +77,7 @@ How an invoice moves
 
     draft → billed → settling → settled
 
-1. **Import Fee Invoice** reads the XML and the itemised list together and
+1. **Import Fee Invoice** reads the XML and an optional itemised list and
    creates the invoice in ``draft``. Load or reload the itemised file while the
    invoice is ``draft`` or ``billed``.
 2. **Create Draft Bill** (``draft`` → ``billed``) creates the vendor bill. The
@@ -108,7 +108,7 @@ imported twice. The import is refused, with a message, when the file is not vali
 XML, is larger than 5 MB, has a DOCTYPE or a root other than ``HDon``, has a
 missing or unsupported version (``PBan``), is a replacement or adjustment
 invoice, is not in VND, has no lines or two lines of the same fee type, has a
-line for an unsupported service, an unsupported tax rate or an amount that does
+line for an unsupported service, a malformed tax rate or an amount that does
 not add up (line sum, tax or total).
 
 Manual entry
@@ -123,11 +123,9 @@ When the invoice must still offset the fees that Odoo recorded with the escrow:
 * Keep the *Invoice Lines* tab as usual: the expense account (641/642) and the
   input VAT account (1331).
 * On the *Journal Items* tab change only the payable line of the Shopee partner,
-  from 331 to the **Shopee Provisional Payable Account** (in Vietnamese "TK phải
-  trả Shopee tạm tính", the field of the Shopee payment settings of the store;
-  it is the same account that this module calls the provisional fee account). The
-  entry is then a credit on that account, which is reconciled against the debit
-  lines recorded by the escrow of Slice 2.
+  from 331 to the **Shopee Provisional Payable Account** configured on the store
+  (``shopee_fee_clearing_account_id``). Reconcile the credit on that account
+  against the debit lines recorded by the escrow of Slice 2.
 * Never choose the provisional account on a goods or service line. The expense
   would be missing and the provisional account would be debited twice.
 
@@ -157,8 +155,8 @@ accounting date, before and after posting (decision D1).
 Replacement, adjustment and unsupported invoices
 ------------------------------------------------
 
-Replacement and adjustment invoices are refused and must be entered as a
-regular vendor bill. The XML version (``PBan``) must be in the confirmed list
+For replacement and adjustment invoices, follow **Manual entry** above.
+The XML version (``PBan``) must be in the confirmed list
 (``2.1.0``). Version ``2.1.1`` is refused until its layout is confirmed with
 real invoices; enter such an invoice manually.
 Only VND invoices are supported.
