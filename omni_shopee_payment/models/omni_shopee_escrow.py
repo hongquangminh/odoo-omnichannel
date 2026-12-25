@@ -43,6 +43,7 @@ class ShopeeEscrow(models.Model):
     release_time = fields.Datetime()
     ready_since = fields.Datetime()
     no_order_checked_at = fields.Datetime(copy=False)
+    last_escrow_sync_at = fields.Datetime(readonly=True, copy=False)
     escrow_amount = fields.Monetary()
     escrow_amount_after_adjustment = fields.Monetary()
     cost_of_goods_sold = fields.Monetary()
@@ -100,6 +101,8 @@ class ShopeeEscrow(models.Model):
         vals['return_order_sn_list'] = amounts['return_order_sn_list']
         vals['post_release_adjustment'] = amounts['post_release_adjustment']
         vals['raw_data'] = detail
+        # Only a successful Shopee detail sync stamps this (#229): not creation, other writes or no_order rechecks.
+        vals['last_escrow_sync_at'] = fields.Datetime.now()
         if release_time:
             vals['release_time'] = release_time
         vals['line_ids'] = [(5, 0, 0)] + [
