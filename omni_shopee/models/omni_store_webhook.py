@@ -48,11 +48,6 @@ class OmniStore(models.Model):
             4: ('order_tracking_no', 'Order Tracking No', '_shopee_process_tracking_webhook'),
         }
 
-    def _retrieve_webhook_routes(self):
-        if self.channel == 'shopee':
-            return {'webhook': [(label, topic) for topic, label, _method in self._shopee_webhook_handlers().values()]}
-        return {'webhook': []}
-
     def _shopee_webhook_topic_muted(self, code):
         """Return True when this store ignores pushes of the given supported code."""
         self.ensure_one()
