@@ -590,3 +590,23 @@ class TestImportRecovery(ImportCase):
                 self.assertEqual(cand.outcome, 'error')
                 self.assertIn(expected, cand.message)
                 self.assertFalse(line._shopee_pending().filtered(lambda c: c.order_sn == 'TYPO-SN'))
+
+    def test_multiple_dense_lines_same_status_share_one_history_scan(self):
+        """GitHub #243: two dense lines of the same status share a single create_time history scan."""
+        hold = self.held_run()
+        second_dense = self.DENSE - 100
+        self.fake.add('S001', second_dense, status='READY_TO_SHIP', create_time=NOW - 5 * DAY - 20)
+        self.fake.add('S002', second_dense, status='READY_TO_SHIP', create_time=NOW - 5 * DAY - 21)
+        hold.sudo()._shopee_add_line(second_dense, second_dense + 1, 'READY_TO_SHIP')
+        # Simulate a fresh recovery start on a multi-line hold (before any line ran a pass).
+        hold.line_ids.sudo().write({'recovery_pass_id': False, 'recovery_scan_state': False})
+        self.fake.calls.clear()
+        lines = self.recover(hold).sorted('id')
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(set(lines.mapped('state')), {'resolved'})
+        self.assertEqual(hold.state, 'resolved')
+        self.assertGreater(lines[0].recovery_list_calls, 3)
+        # Sibling line only runs its 3 cursor walks; it never restarts the create_time history scan.
+        self.assertEqual(lines[1].recovery_list_calls, 3)
+        imported = set(self.env['omni.input.record'].search([('store_id', '=', self.integration.id)]).mapped('name'))
+        self.assertTrue({'S001', 'S002'}.issubset(imported))

@@ -22,35 +22,6 @@ class ProductType:
 class CatalogMixin:
     """Shopee catalog queries and product import."""
 
-    def get_category(self):
-        """Fetch the category tree."""
-        return self._shopee_request('get_category', method='GET')
-
-    def get_categories(self):
-        """Convert the Shopee category tree to adapter records."""
-        _logger.info('Shopee "%s": get_categories()', self._store_name)
-        try:
-            res = self.get_category()
-            cat_list = res.get('category_list') or []
-            results = []
-            for cat in cat_list:
-                cat_id = str(cat.get('category_id'))
-                name = cat.get('display_category_name') or cat.get('original_category_name') or cat_id
-                parent_id = cat.get('parent_category_id')
-                parent_id_str = str(parent_id) if parent_id and parent_id != 0 else False
-
-                results.append({
-                    'id': cat_id,
-                    'name': name,
-                    'id_parent': parent_id_str,
-                    'parent_id': parent_id_str,
-                })
-            return results
-        except Exception as ex:  # pylint: disable=broad-exception-caught
-            reraise_if_transient(self._bound_env(), ex)
-            _logger.warning('Shopee "%s": failed to fetch categories: %s', self._store_name, ex)
-            return []
-
     def get_item_list(self, offset=0, page_size=const.ITEM_LIST_PAGE_SIZE, item_status_list=None):
         """Fetch a page of item identifiers by listing status."""
         params = {
@@ -174,55 +145,6 @@ class CatalogMixin:
             '_shopee_image_urls': image_urls,
         }
 
-    # pylint: disable-next=too-many-locals
-    def get_product_templates(self, template_ids, **kw):
-        """Build product templates and variants for the given Shopee items."""
-        del kw
-        _logger.info('Shopee "%s": get_product_templates for %d templates', self._store_name, len(template_ids))
-        ext_templates_data = {}
-        failed_external_template_ids = []
-        errors = []
-
-        if not template_ids:
-            return ext_templates_data, failed_external_template_ids, errors
-
-        template_ids = [str(x) for x in template_ids]
-
-        for i in range(0, len(template_ids), const.ITEM_CHUNK_SIZE):
-            chunk = template_ids[i:i + const.ITEM_CHUNK_SIZE]
-            try:
-                res = self.get_item_base_info(chunk)
-            except Exception as ex:  # pylint: disable=broad-exception-caught
-                reraise_if_transient(self._bound_env(), ex)
-                failed_external_template_ids.extend(chunk)
-                errors.append(str(ex))
-                continue
-
-            for fail_entry in (res.get('failure_list') or []):
-                f_id = str(fail_entry.get('item_id'))
-                f_reason = fail_entry.get('failed_reason') or 'Unknown Shopee failure'
-                failed_external_template_ids.append(f_id)
-                errors.append(f'Shopee item {f_id}: {f_reason}')
-
-            for item in (res.get('item_list') or []):
-                item_id = str(item.get('item_id'))
-                model_res = None
-                if item.get('has_model'):
-                    try:
-                        model_res = self.get_model_list(item_id)
-                    except Exception as model_ex:  # pylint: disable=broad-exception-caught
-                        reraise_if_transient(self._bound_env(), model_ex)
-                        _logger.warning(
-                            'Shopee "%s": failed to fetch model list for item %s: %s',
-                            self._store_name, item_id, model_ex,
-                        )
-                        failed_external_template_ids.append(item_id)
-                        errors.append(f'Shopee item {item_id}: {model_ex}')
-                        continue
-                ext_templates_data[item_id] = self._shopee_build_item(item, model_res)
-
-        return ext_templates_data, list(set(failed_external_template_ids)), errors
-
     def get_product_for_import(self, external_template_id, *args, **kw):
         """Build a single listing and its variants for import."""
         del args, kw
@@ -244,11 +166,6 @@ class CatalogMixin:
         template = self._shopee_build_item(item, model_res, complex_variant_ids=False)
         variants = template.pop('variants')
         return template, variants, [], self._shopee_external_images(template, variants)
-
-    def get_product_url(self, external_product_code):
-        """Return the seller portal link for a Shopee product."""
-        portal = const.SELLER_PORTAL_URLS.get('VN', 'https://banhang.shopee.vn')
-        return f'{portal}/portal/product/{external_product_code}'
 
     def _shopee_external_images(self, template, variants):
         item_id = template['id']

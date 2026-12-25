@@ -14,19 +14,6 @@ API_PATHS = {
     'test_china': 'https://openplatform.sandbox.test-stable.shopee.cn',
 }
 
-# Seller Portal URLs per market
-SELLER_PORTAL_URLS = {
-    'VN': 'https://banhang.shopee.vn',
-    'SG': 'https://seller.shopee.sg',
-    'MY': 'https://seller.shopee.com.my',
-    'TH': 'https://seller.shopee.co.th',
-    'PH': 'https://seller.shopee.ph',
-    'ID': 'https://seller.shopee.co.id',
-    'TW': 'https://seller.shopee.tw',
-    'BR': 'https://seller.shopee.com.br',
-    'CN': 'https://seller.shopee.cn',
-}
-
 # Mapping of Shopee API operations
 API_OPERATIONS_MAPPING = {
     'auth_partner': {'url_path': '/api/v2/shop/auth_partner', 'api_type': 'public'},
@@ -67,10 +54,6 @@ API_OPERATIONS_MAPPING = {
         'api_type': 'shop',
     },
     'update_stock': {'url_path': '/api/v2/product/update_stock', 'api_type': 'product'},
-    'get_category': {
-        'url_path': '/api/v2/product/get_category',
-        'api_type': 'product',
-    },
     'get_item_list': {
         'url_path': '/api/v2/product/get_item_list',
         'api_type': 'product',
@@ -111,7 +94,6 @@ TRANSIENT_ERROR_CODES = frozenset({
 })
 
 # Product synchronization constants
-ITEM_CHUNK_SIZE = 50
 ITEM_LIST_PAGE_SIZE = 100
 
 # Inventory synchronization constants
@@ -156,7 +138,6 @@ ORDER_LIST_FILTER_STATUSES = [
 SHIPPED_ORDER_STATUSES = ('SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED', 'TO_RETURN')
 PACKAGE_NOT_PICKED_STATUSES = ('LOGISTICS_NOT_START', 'LOGISTICS_READY', 'LOGISTICS_REQUEST_CREATED')
 PACKAGE_CANCELLED_STATUSES = ('LOGISTICS_INVALID', 'LOGISTICS_REQUEST_CANCELED')
-PACKAGE_PICKED_STATUSES = ('LOGISTICS_PICKUP_DONE', 'LOGISTICS_DELIVERY_DONE', 'LOGISTICS_DELIVERY_FAILED')
 
 SHOPEE_ORDER_STATUSES = [
     {'id': 'READY_TO_SHIP', 'name': 'Ready to Ship', 'external_reference': False},

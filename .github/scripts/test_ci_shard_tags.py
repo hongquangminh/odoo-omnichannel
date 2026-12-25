@@ -1,9 +1,10 @@
-"""The two shard tag strings name each imported test file once and only once."""
+"""The shard tag strings name each imported test file once and only once."""
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name('ci_shard_tags.py')
@@ -65,6 +66,10 @@ class TestShardTags(unittest.TestCase):
                     self.assertTrue(spec)
                     for term in spec.split(','):
                         self.assertIsNotNone(TAG_RE.match(term), term)
+
+    def test_file_tag_requires_a_literal_py_extension(self):
+        from ci_shard_tags import TAG_RE
+        self.assertIsNone(TAG_RE.fullmatch('/alpha/tests/test_badXpy'))
 
     def test_matrix_annotation_keeps_order_and_adds_two_parts(self):
         matrix = {'include': [
@@ -148,22 +153,23 @@ class TestShardTags(unittest.TestCase):
             ['omni_core', 'omni_mrp', 'omni_shopee_payment', 'omni_shopee_return', 'omni_shopee_return_mrp'],
             ['omni_shopee_invoice', 'omni_shopee_report', 'omni_shopee_wallet'],
         )
-        for modules in groups:
-            with self.subTest(modules=modules):
+        # Retain the three-part budget and exercise the four parts used by CI.
+        for parts, modules in product((3, 4), groups):
+            with self.subTest(parts=parts, modules=modules):
                 files = []
                 for module in modules:
                     files.extend(imported_test_files(REPO, module))
-                bins = pack_files(files, parts=3, weights=weights, root=REPO)
+                bins = pack_files(files, parts=parts, weights=weights, root=REPO)
                 seen = []
                 totals = []
-                for index in range(3):
+                for index in range(parts):
                     self.assertTrue(bins[index])
                     seen.extend(bins[index])
                     totals.append(sum(file_weight(REPO, path, weights) for path in bins[index]))
                 self.assertEqual(len(seen), len(set(seen)))
                 self.assertEqual(set(seen), set(files))
-                self.assertLessEqual(max(totals), 145)
-                self.assertGreaterEqual(min(totals), 90)
+                self.assertLessEqual(max(totals), 145 * 3 / parts)
+                self.assertGreaterEqual(min(totals), 90 * 3 / parts)
                 self.assertLessEqual(max(totals) - min(totals), 25)
 
 

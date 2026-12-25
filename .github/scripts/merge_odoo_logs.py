@@ -16,10 +16,10 @@ def merge(logs):
     order = []
     kept = []
     for text in logs:
-        for line in text.splitlines(keepends=True):
+        for line in text.splitlines():
             match = STATS.search(line)
             if not match:
-                kept.append(line)
+                kept.append(line + '\n')
                 continue
             module, count, elapsed = match.group(1), int(match.group(2)), float(match.group(3))
             if module not in counts:
@@ -27,8 +27,6 @@ def merge(logs):
             counts[module] = counts.get(module, 0) + count
             seconds[module] = seconds.get(module, 0.0) + elapsed
     body = ''.join(kept)
-    if body and not body.endswith('\n'):
-        body += '\n'
     for module in order:
         body += (
             f'2026-01-01 00:00:00,000 1 INFO ci odoo.tests.stats: '

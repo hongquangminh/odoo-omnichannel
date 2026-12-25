@@ -234,7 +234,7 @@ class SaleOrderState(models.Model):
                     key=f"order-status-{self.id}",
                 )
             return
-        if getattr(self, "locked", False):
+        if self.locked:
             self.write({"locked": False})
         self.with_context(disable_cancel_warning=True)._action_cancel()
 
