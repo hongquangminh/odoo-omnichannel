@@ -860,9 +860,13 @@ class TestShopeeReturns(ShopeeReturnCase):
         chatter_missing = ' '.join(return_missing.message_ids.mapped('body'))
         self.assertNotIn('Expected refund:', chatter_missing)
 
-        # Updating with still-missing refund preserves the missing flag.
+        # Updating with still-missing refund preserves the missing flag, and REFUND_PAID omits bogus 0.0.
+        mock_get_return_detail.return_value['status'] = 'REFUND_PAID'
         self.shopee_store._shopee_process_return('RET_MISSING_REFUND')
         self.assertTrue(return_missing.omni_shopee_refund_amount_missing)
+        chatter_paid_missing = ' '.join(return_missing.message_ids.mapped('body'))
+        self.assertIn('Shopee confirmed the refund (amount not provided).', chatter_paid_missing)
+        self.assertNotIn('Shopee confirmed the refund: 0', chatter_paid_missing)
 
         # Updating later with a real refund amount clears the flag and stores the value.
         mock_get_return_detail.return_value['refund_amount'] = 100.0

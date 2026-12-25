@@ -885,6 +885,12 @@ msgstr "Shopee đã đóng yêu cầu hoàn %s, chưa báo hoàn tiền."
 #. module: omni_shopee_return
 #. odoo-python
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee confirmed the refund (amount not provided)."
+msgstr "Shopee đã xác nhận hoàn tiền (không cung cấp số tiền)."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid "Shopee confirmed the refund: %(amount)s %(currency)s"
 msgstr "Shopee đã xác nhận hoàn tiền: %(amount)s %(currency)s"
 

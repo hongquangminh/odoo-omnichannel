@@ -104,12 +104,16 @@ class OmniStore(models.Model):
             return existing
 
         if status == 'REFUND_PAID' and not was_refund_paid:
-            disp_amount = refund_amount if refund_amount is not None else existing.omni_shopee_refund_amount
-            existing.message_post(
-                body=self.env._(
+            if refund_amount is None and existing.omni_shopee_refund_amount_missing:
+                body = self.env._('Shopee confirmed the refund (amount not provided).')
+            else:
+                disp_amount = refund_amount if refund_amount is not None else existing.omni_shopee_refund_amount
+                body = self.env._(
                     'Shopee confirmed the refund: %(amount)s %(currency)s',
                     amount=disp_amount, currency=existing.currency_id.name,
-                ),
+                )
+            existing.message_post(
+                body=body,
                 message_type='notification',
                 subtype_xmlid='mail.mt_comment',
             )
