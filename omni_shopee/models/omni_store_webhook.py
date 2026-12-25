@@ -216,20 +216,22 @@ class OmniStore(models.Model):
         return super()._omni_import_order_if_eligible(code, status, date_order)
 
     def _shopee_process_order_status_webhook(
-        self, ordersn, status, update_time=None, *, allow_detail_fallback=True, polled_data=None,
+        self, ordersn, status, update_time=None, *, allow_detail_fallback=True,
+        from_polling=False, return_accepted=False,
     ):
         """Process incoming order status webhook (or queued polled status) notification from Shopee."""
         self.ensure_one()
-        if polled_data is not None:
+        empty = (False, False) if return_accepted else False
+        if not ordersn or not status:
+            return empty
+        if from_polling:
             existing = self.env['omni.input.record'].search([
                 ('store_id', '=', self.id),
                 ('name', '=', str(ordersn)),
             ], limit=1)
-            if existing and existing.order_id:
-                return self._shopee_apply_polled_status(existing, status, update_time, polled_data)
-            return False
-        if not ordersn or not status:
-            return False
+            if not existing or not existing.order_id:
+                return empty
+            return self._shopee_apply_polled_status(existing, status, update_time)
 
         order = self.env['sale.order'].search([
             ('omni_store_id', '=', self.id),
@@ -247,10 +249,10 @@ class OmniStore(models.Model):
 
         if not order:
             if not self.is_order_import_enabled or not self._omni_is_importable_status(status):
-                return False
+                return empty
             # Preserve webhook acknowledgement regardless of the import eligibility outcome.
             self._omni_import_order_if_eligible(ordersn, status, None)
-            return False
+            return empty
 
         if not order.omni_store_id:
             order.omni_store_id = self.id
@@ -260,7 +262,9 @@ class OmniStore(models.Model):
         if allow_detail_fallback and not dt and order.omni_status_time:
             status, dt = self._shopee_resolve_untimed_status(order, ordersn)
             if not dt:
-                return False
+                return empty
+        if return_accepted:
+            return order.with_context(omni_external_ref=ordersn)._omni_set_status_result(status, dt)
         return order.with_context(omni_external_ref=ordersn)._omni_set_status(status, dt)
 
     def _shopee_resolve_untimed_status(self, order, ordersn):

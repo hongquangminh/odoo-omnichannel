@@ -91,27 +91,28 @@ class SaleOrderState(models.Model):
                 invoice_vals["journal_id"] = journal.id
         return invoice_vals
 
-    def _omni_set_status(self, code: str, status_time=None) -> bool:
-        """Apply events in timestamp order, keeping the first status at a given timestamp."""
+    def _omni_set_status_result(self, code: str, status_time=None) -> tuple[bool, bool]:
+        """Return (success, accepted), keeping events ordered under the order row lock."""
         self.ensure_one()
         dt = fields.Datetime.to_datetime(status_time) if status_time else False
         self.env.cr.execute(SQL("SELECT id FROM sale_order WHERE id = %s FOR NO KEY UPDATE", self.id))
         self.invalidate_recordset(["omni_status_code", "omni_status_time", "omni_state_error"])
         previous_time = self.omni_status_time
-        # Untimed events can move an untimed order, but cannot replace a dated status.
         if previous_time and (not dt or dt < previous_time):
-            return True
+            return True, False
         if dt == previous_time:
             if code == self.omni_status_code:
-                # Preserve retry of workflow steps that did not finish on the first delivery.
-                return self._omni_apply_status() if self.omni_state_error else True
+                if self.omni_state_error:
+                    return self._omni_apply_status(), True
+                return True, True
             if previous_time:
-                return True
-        self.write({
-            "omni_status_code": code,
-            "omni_status_time": dt,
-        })
-        return self._omni_apply_status()
+                return True, False
+        self.write({"omni_status_code": code, "omni_status_time": dt})
+        return self._omni_apply_status(), True
+
+    def _omni_set_status(self, code: str, status_time=None) -> bool:
+        """Apply events in timestamp order, keeping the first status at a given timestamp."""
+        return self._omni_set_status_result(code, status_time)[0]
 
     def action_omni_retry_status(self) -> bool:
         """Action button to retry applying the current omnichannel status."""

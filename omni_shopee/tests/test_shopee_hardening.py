@@ -723,6 +723,37 @@ class TestShopeePollingStatusUpdate(TransactionCase):
             job.button_done()
         return rec
 
+    def _poll_at(self, status, update_time=None):
+        """Enqueue a polled status (not executed) the same way production polling does."""
+        store = self.integration.with_context(test_queue_job_no_delay=False)
+        data = {'order_sn': 'SN_POLL', 'order_status': status}
+        if update_time is not None:
+            data['update_time'] = update_time
+        return store._omni_create_input_record({'id': 'SN_POLL', 'data': data})
+
+    def _poll_jobs(self, status='%', state='pending'):
+        return self.env['queue.job'].search([
+            ('identity_key', '=like', f'shopee_poll_status:{self.integration.id}:SN_POLL:{status}:%'),
+            ('state', '=', state),
+        ], order='id')
+
+    def _job_for(self, status, update_time):
+        key_time = fields.Datetime.to_string(update_time) if update_time else 'none'
+        return self.env['queue.job'].search([
+            ('identity_key', '=', f'shopee_poll_status:{self.integration.id}:SN_POLL:{status}:{key_time}'),
+        ], limit=1)
+
+    def _run_poll_job(self, job):
+        Job.load(self.env, job.uuid).perform()
+        job.button_done()
+
+    def _error_activity_count(self):
+        return self.env['mail.activity'].search_count([
+            ('res_model', '=', 'sale.order'),
+            ('res_id', '=', self.order.id),
+            ('omni_alert_key', '=', 'shopee_status_update_error'),
+        ])
+
     def test_polled_cancel_cancels_open_order(self):
         self.order.action_confirm()
         self._poll('CANCELLED')
@@ -754,7 +785,7 @@ class TestShopeePollingStatusUpdate(TransactionCase):
 
     def test_same_changed_status_handled_once(self):
         """Review Focus 2."""
-        with patch.object(type(self.order), '_omni_set_status', return_value=True) as upd:
+        with patch.object(type(self.order), '_omni_set_status_result', return_value=(True, True)) as upd:
             self._poll('SHIPPED')
             self._poll('SHIPPED')
         upd.assert_called_once()
@@ -763,19 +794,86 @@ class TestShopeePollingStatusUpdate(TransactionCase):
         """GitHub #231: polled status transitions enqueue _shopee_process_order_status_webhook on root.shopee."""
         self.order.action_confirm()
         store = self.integration.with_context(test_queue_job_no_delay=False)
-        payload = {'id': 'SN_POLL', 'data': {'order_sn': 'SN_POLL', 'order_status': 'CANCELLED'}}
+        payload = {'id': 'SN_POLL', 'data': {
+            'order_sn': 'SN_POLL',
+            'order_status': 'CANCELLED',
+            'buyer_username': 'pii_buyer_name',
+            'recipient_address': {'name': 'PII Receiver', 'phone': '0909123456', 'full_address': '1 PII Street'},
+        }}
         store._omni_create_input_record(payload)
         store._omni_create_input_record(payload)
-        key = f'shopee_poll_status:{store.id}:SN_POLL:CANCELLED'
+        key = f'shopee_poll_status:{store.id}:SN_POLL:CANCELLED:none'
         jobs = self.env['queue.job'].search([('identity_key', '=', key)])
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs.method_name, '_shopee_process_order_status_webhook')
         self.assertEqual(jobs.channel, 'root.shopee')
+        leaked = str(jobs.args) + str(jobs.kwargs) + str(jobs.name)
+        for pii in ('pii_buyer_name', 'PII Receiver', '0909123456', '1 PII Street'):
+            self.assertNotIn(pii, leaked)
         self.assertNotEqual(self.order.state, 'cancel')
         self.assertEqual(self.input_record._to_dict()['order_status'], 'READY_TO_SHIP')
         Job.load(self.env, jobs.uuid).perform()
         self.assertEqual(self.order.state, 'cancel')
         self.assertEqual(self.input_record._to_dict()['order_status'], 'CANCELLED')
+
+    def test_out_of_order_stale_poll_job_does_not_overwrite_newer_raw_data(self):
+        t1 = datetime(2024, 1, 1, 10, 0)
+        t2 = datetime(2024, 1, 1, 11, 0)
+        self._poll_at('SHIPPED', t1)
+        self._poll_at('COMPLETED', t2)
+        self._run_poll_job(self._job_for('COMPLETED', t2))
+        self._run_poll_job(self._job_for('SHIPPED', t1))
+        self.assertEqual(self.order.omni_status_code, 'COMPLETED')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'COMPLETED')
+        self.assertEqual(self._error_activity_count(), 0)
+
+    def test_untimed_and_same_timestamp_conflict_do_not_overwrite_raw_data(self):
+        t1 = datetime(2024, 1, 2, 10, 0)
+        self.order.write({'omni_status_code': 'SHIPPED', 'omni_status_time': t1})
+        self.input_record.raw_data = {
+            'order_sn': 'SN_POLL', 'order_status': 'SHIPPED', 'update_time': t1,
+        }
+        self._poll_at('CANCELLED')
+        self._poll_at('COMPLETED', t1)
+        self._run_poll_job(self._job_for('CANCELLED', None))
+        self._run_poll_job(self._job_for('COMPLETED', t1))
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'SHIPPED')
+        self.assertEqual(self._error_activity_count(), 0)
+
+    def test_same_status_different_timestamps_do_not_collapse_jobs(self):
+        t1 = datetime(2024, 1, 3, 10, 0)
+        t2 = datetime(2024, 1, 3, 11, 0)
+        self._poll_at('SHIPPED', t1)
+        self._poll_at('SHIPPED', t2)
+        jobs = self._poll_jobs('SHIPPED')
+        self.assertEqual(len(jobs), 2)
+        self.assertNotEqual(jobs[0].identity_key, jobs[1].identity_key)
+        self._run_poll_job(self._job_for('SHIPPED', t1))
+        self._run_poll_job(self._job_for('SHIPPED', t2))
+        self.assertEqual(self.order.omni_status_time, t2)
+
+        t3 = datetime(2024, 1, 3, 12, 0)
+        t4 = datetime(2024, 1, 3, 13, 0)
+        self.order.write({'omni_status_code': 'READY_TO_SHIP', 'omni_status_time': False})
+        self.input_record.raw_data = {'order_sn': 'SN_POLL', 'order_status': 'READY_TO_SHIP'}
+        self._poll_at('SHIPPED', t3)
+        self._poll_at('SHIPPED', t4)
+        self._run_poll_job(self._job_for('SHIPPED', t4))
+        self._run_poll_job(self._job_for('SHIPPED', t3))
+        self.assertEqual(self.order.omni_status_time, t4)
+
+    def test_polling_while_job_pending_deduplicates_same_event_and_enqueues_newer(self):
+        t1 = datetime(2024, 1, 4, 10, 0)
+        t2 = datetime(2024, 1, 4, 11, 0)
+        self._poll_at('SHIPPED', t1)
+        self._poll_at('SHIPPED', t1)
+        self.assertEqual(len(self._poll_jobs('SHIPPED')), 1)
+        self._poll_at('COMPLETED', t2)
+        self.assertEqual(len(self._poll_jobs()), 2)
+        for job in self._poll_jobs():
+            self._run_poll_job(job)
+        self.assertEqual(self.order.omni_status_code, 'COMPLETED')
+        self.assertEqual(self.input_record._to_dict()['order_status'], 'COMPLETED')
 
     def test_unchanged_status_does_nothing(self):
         with patch.object(type(self.integration), '_shopee_process_order_status_webhook') as hook:

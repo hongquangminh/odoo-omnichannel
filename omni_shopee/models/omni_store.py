@@ -390,25 +390,46 @@ class OmniStore(models.Model):
         if self.env.context.get('shopee_inline_status_update'):
             self._shopee_apply_polled_status(existing, new_status, update_time, new_data)
             return existing
+        formatted_dt = self._shopee_format_status_time(update_time)
+        update_key = fields.Datetime.to_string(formatted_dt) if formatted_dt else 'none'
         self.with_delay(
-            identity_key=f'shopee_poll_status:{self.id}:{existing.name}:{new_status}',
+            identity_key=f'shopee_poll_status:{self.id}:{existing.name}:{new_status}:{update_key}',
             channel='root.shopee',
             description=f'Shopee: Status {new_status} for {existing.name}',
         )._shopee_process_order_status_webhook(
             existing.name, new_status, update_time=update_time,
-            allow_detail_fallback=False, polled_data=new_data,
+            allow_detail_fallback=False, from_polling=True,
         )
         return existing
 
-    def _shopee_apply_polled_status(self, existing, new_status, update_time, new_data):
-        """Apply a polled status change in its own savepoint, updating raw_data only on success."""
+    def _shopee_apply_polled_status(self, existing, new_status, update_time, new_data=None):
+        """Apply a polled status, persisting only accepted status metadata under the order lock."""
         self.ensure_one()
-        status_applied = False
         try:
             with self.env.cr.savepoint():
-                status_applied = self._shopee_process_order_status_webhook(
-                    existing.name, new_status, update_time=update_time, allow_detail_fallback=False,
+                order = existing.order_id
+                dt = self._shopee_format_status_time(update_time)
+                status_ok, accepted = self._shopee_process_order_status_webhook(
+                    existing.name, new_status, update_time=update_time,
+                    allow_detail_fallback=False, return_accepted=True,
                 )
+                # Also sync raw_data if the order already matches this exact (status, time) without error
+                # (e.g. webhook applied it before polling ran), while never overwriting with stale data.
+                matches_current = (
+                    status_ok
+                    and not order.omni_state_error
+                    and order.omni_status_code == new_status
+                    and order.omni_status_time == dt
+                )
+                if status_ok and (accepted or matches_current):
+                    if new_data is not None:
+                        existing.raw_data = new_data
+                    else:
+                        minimal_data = existing._to_dict().copy()
+                        minimal_data['order_status'] = new_status
+                        if update_time is not None:
+                            minimal_data['update_time'] = update_time
+                        existing.raw_data = minimal_data
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             if isinstance(ex, (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable,
@@ -419,22 +440,18 @@ class OmniStore(models.Model):
                 self.name, new_status, existing.name,
             )
             self._shopee_flag_status_failure(existing, new_status, ex)
-            status_applied = False
+            status_ok = False
 
-        if status_applied:
-            existing.raw_data = new_data
-        else:
-            if not self.env['mail.activity'].search_count([
-                ('res_model', '=', existing.order_id._name),
-                ('res_id', '=', existing.order_id.id),
-                ('omni_alert_key', '=', 'shopee_status_update_error'),
-            ]):
-                err = existing.order_id.omni_state_error or self.env._(
-                    'Could not apply Shopee status %(status)s',
-                    status=new_status,
-                )
-                self._shopee_flag_status_failure(existing, new_status, err)
-        return status_applied
+        if not status_ok and not self.env['mail.activity'].search_count([
+            ('res_model', '=', existing.order_id._name),
+            ('res_id', '=', existing.order_id.id),
+            ('omni_alert_key', '=', 'shopee_status_update_error'),
+        ]):
+            err = existing.order_id.omni_state_error or self.env._(
+                'Could not apply Shopee status %(status)s', status=new_status,
+            )
+            self._shopee_flag_status_failure(existing, new_status, err)
+        return status_ok
 
     def _shopee_flag_status_failure(self, input_record, status, error):
         """Post a single activity on the order when a polled status transition fails."""
