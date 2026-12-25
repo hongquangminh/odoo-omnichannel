@@ -8,6 +8,8 @@ import sys
 MIN_TESTS = Path(__file__).resolve().parents[1] / 'min_tests.json'
 FINANCE_GROUP = {'omni_shopee_invoice', 'omni_shopee_wallet', 'omni_shopee_report'}
 ERROR_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} [0-9:,]+ \d+ (ERROR|CRITICAL) .+', re.MULTILINE)
+LOG_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} [0-9:,]+ \d+ [A-Z]+ ')
+MAX_FAILURE_LINES = 400
 STATS_LINE = re.compile(r'odoo\.tests\.stats: (\w+): (\d+) tests? ([\d.]+)s\b')
 
 
@@ -54,6 +56,18 @@ def test_matrix(baseline=None):
     return matrix
 
 
+def failure_blocks(log):
+    """Return each ERROR or CRITICAL log line with the traceback that follows it."""
+    kept = []
+    inside = False
+    for line in log.splitlines():
+        if LOG_LINE.match(line):
+            inside = bool(ERROR_LINE.match(line))
+        if inside:
+            kept.append(line)
+    return kept
+
+
 def main(logfile, modules, counts_output=None):
     try:
         log = Path(logfile).read_text(errors='replace')
@@ -65,6 +79,10 @@ def main(logfile, modules, counts_output=None):
     errors = ERROR_LINE.findall(log)
     if errors:
         print(f'Check failed: found ERROR or CRITICAL log lines in {logfile}', file=sys.stderr)
+        blocks = failure_blocks(log)
+        print('\n'.join(blocks[:MAX_FAILURE_LINES]), file=sys.stderr)
+        if len(blocks) > MAX_FAILURE_LINES:
+            print(f'... {len(blocks) - MAX_FAILURE_LINES} more lines in the Odoo log artifact', file=sys.stderr)
 
     stats = {}
     for module, count, seconds in STATS_LINE.findall(log):

@@ -51,9 +51,21 @@ def payment_type_of(payment_method):
     return 'unknown'
 
 
+def _number(value, key):
+    """Reject invalid channel values without echoing raw input in errors."""
+    error = f'Invalid Shopee number: {key}'
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(error) from None
+    if isinstance(value, bool) or not math.isfinite(number):
+        raise ValueError(error)
+    return number
+
+
 def _amount(data, key):
-    """Safely extract float amount from dict."""
-    return float((data or {}).get(key) or 0.0)
+    value = (data or {}).get(key)
+    return 0.0 if value is None or value == '' else _number(value, key)
 
 
 def is_returned(order_income, buyer_payment_info):
@@ -251,19 +263,22 @@ class ShopeeOrderParser:
             name = f'{item_name} - {model_name}' if model_name else item_name
 
             raw_qty = item.get('model_quantity_purchased')
-            qty = float(raw_qty) if raw_qty is not None else 1.0
+            try:
+                qty = _number(raw_qty, 'model_quantity_purchased') if raw_qty is not None else 1.0
+            except ValueError:
+                qty = 0.0
             if qty <= 0:
                 term = _lt('Order line quantity must be greater than zero.')
                 raise ValidationError(self._env._(term) if self._env is not None else str(term))
-            orig_price = float(item.get('model_original_price') or 0.0)
+            orig_price = _amount(item, 'model_original_price')
             disc_raw = item.get('model_discounted_price')
-            disc_price = float(disc_raw) if disc_raw is not None else orig_price
+            disc_price = _number(disc_raw, 'model_discounted_price') if disc_raw is not None else orig_price
             discount_total = (orig_price - disc_price) * qty
             if item.get('promotion_type') == 'bundle_deal' and not disc_price:
                 escrow_items = bundle_items.get((item_id, model_id, item.get('promotion_id')))
                 discount_total = 0.0
                 if escrow_items:
-                    discount_total = orig_price * qty - float(escrow_items.pop(0).get('discounted_price') or 0.0)
+                    discount_total = orig_price * qty - _amount(escrow_items.pop(0), 'discounted_price')
             elif disc_raw == 0 and orig_price > 0:
                 discount_total = orig_price * qty
 
@@ -320,11 +335,11 @@ class ShopeeOrderParser:
         if is_returned(income, payment):
             shipping_cost = _amount(payment, 'shipping_fee')
         elif income.get('buyer_paid_shipping_fee') is not None:
-            shipping_cost = float(income.get('buyer_paid_shipping_fee') or 0.0)
+            shipping_cost = _amount(income, 'buyer_paid_shipping_fee')
         elif self.raw_data.get('actual_shipping_fee_confirmed'):
-            shipping_cost = float(self.raw_data.get('actual_shipping_fee') or 0.0)
+            shipping_cost = _amount(self.raw_data, 'actual_shipping_fee')
         else:
-            shipping_cost = float(self.raw_data.get('estimated_shipping_fee') or 0.0)
+            shipping_cost = _amount(self.raw_data, 'estimated_shipping_fee')
 
         delivery_dict = {
             'carrier': carrier_name,

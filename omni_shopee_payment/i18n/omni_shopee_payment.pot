@@ -23,7 +23,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "A difference of %s remains within tolerance; left open on the receivable."
 msgstr ""
@@ -205,7 +205,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Cannot settle: %s"
 msgstr ""
 
@@ -247,7 +247,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Could not create receivable reconciliation."
 msgstr ""
 
@@ -286,7 +286,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "Credit note %s is still open; Shopee's deduction will be handled in wallet "
 "reconciliation."
@@ -339,13 +339,13 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Enter a cancellation reason."
 msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Enter a reason."
 msgstr ""
 
@@ -378,7 +378,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Escrow %s is not settled."
 msgstr ""
 
@@ -410,7 +410,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
 msgid ""
 "Escrow discovery is blocked at UTC timestamp %(timestamp)s because the "
 "smallest window still exceeds the page limit. Contact technical support to "
@@ -419,7 +419,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Escrow is settled: cancel the settlement first."
 msgstr ""
 
@@ -431,7 +431,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Escrow settled (%s)."
 msgstr ""
 
@@ -467,7 +467,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Fee lines without an account: %s"
 msgstr ""
 
@@ -679,7 +679,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Marked as handled manually: %s"
 msgstr ""
 
@@ -700,7 +700,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Missing settings: %s"
 msgstr ""
 
@@ -791,7 +791,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Only accounting managers may perform this action."
 msgstr ""
 
@@ -839,7 +839,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "Part of the escrow reconciliation was removed manually: manual handling is "
 "required."
@@ -860,7 +860,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Payment %s did not generate a posted entry."
 msgstr ""
 
@@ -872,7 +872,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "Payment method \"%s\" on the Shopee wallet journal is missing an outstanding"
 " account."
@@ -943,7 +943,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Receivable remains open after reconciliation: %s"
 msgstr ""
 
@@ -991,7 +991,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Reopened by %s"
 msgstr ""
 
@@ -1032,7 +1032,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Return after escrow %s was settled"
 msgstr ""
 
@@ -1069,7 +1069,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Rounding Difference"
 msgstr ""
 
@@ -1174,7 +1174,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Settlement cancelled by %(user)s: %(reason)s"
 msgstr ""
 
@@ -1223,8 +1223,11 @@ msgid ""
 "   Legacy Orders Review is not ported because slice 2 has no migration/backfill.\n"
 "   Steps 4–6 are new guidance for cron permissions and slice 2 deployment.\n"
 "\n"
-"1. Create a **Shopee Wallet** bank journal. Every inbound/outbound payment\n"
-"   method needs ``payment_account_id`` (outstanding). Configure the Shopee vendor,\n"
+"1. Create a **Shopee Wallet** bank journal. Before running slice 2 escrow,\n"
+"   set the journal's Incoming Payments and Outgoing Payments accounts\n"
+"   (``payment_account_id`` on each payment method) to the journal's default\n"
+"   account (``1122`` in the Vietnamese deployment) so that slice 3B can reconcile\n"
+"   the posted payments from the same start date. Configure the Shopee vendor,\n"
 "   a **Shopee Provisional Payable** account of type ``liability_payable`` with\n"
 "   reconciliation enabled, and an adjustment expense account. Separate fixed,\n"
 "   service, transaction, AMS, shipping, return shipping and other fee accounts\n"
@@ -1446,13 +1449,13 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Shopee escrow %s is settled."
 msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
 msgid "Shopee escrow discovery needs attention"
 msgstr ""
 
@@ -1471,7 +1474,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "Shopee reclaimed %(amount)s after the release date (return after order "
 "completion): this amount is outside the settled release; the return credit "
@@ -1566,7 +1569,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "The Shopee wallet journal has no %s payment method."
 msgstr ""
 
@@ -1584,7 +1587,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "The credit note for the return after settlement is closed."
 msgstr ""
 
@@ -1616,13 +1619,13 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "The payment entry has an incorrect wallet cash flow line."
 msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "The payment entry is missing fee line \"%s\"."
 msgstr ""
 
@@ -1634,7 +1637,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid ""
 "The payment was reconciled with another document (%s): manual handling is "
 "required."
@@ -1679,7 +1682,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
 msgid "Too many escrows in %s seconds; cannot scan them all."
 msgstr ""
 
@@ -1745,7 +1748,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "inbound"
 msgstr ""
 
@@ -1763,7 +1766,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "outbound"
 msgstr ""
 

@@ -367,23 +367,6 @@ class SaleOrder(models.Model):
         self._shopee_retax(allow_retax_write=self.env['account.move'].has_access('create'))
         return super()._create_invoices(final=final, grouped=grouped)
 
-    def _apply_values_from_external(self, external_data: dict):
-        """Update order fields from external data dictionary."""
-        self.ensure_one()
-        vals = {}
-        if 'shopee_fulfillment_type' in external_data:
-            vals['omni_shopee_fulfillment_type'] = external_data['shopee_fulfillment_type']
-        if 'shopee_tracking_ref' in external_data:
-            vals['omni_shopee_tracking_ref'] = external_data['shopee_tracking_ref']
-        if vals:
-            self.write(vals)
-
-        states = external_data.get('order_workflow_states') or []
-        status = external_data.get('order_status') or (states[0] if states else False)
-        if self.omni_shopee_fulfillment_type == 'fbs' and status in ('SHIPPED', 'COMPLETED'):
-            self._shopee_sync_fbs_tracking()
-        return self
-
 
 class SaleOrderLine(models.Model):
     """Keep how the VAT of a Shopee line was resolved and how order-level amounts were split."""

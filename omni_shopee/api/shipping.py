@@ -36,15 +36,13 @@ class ShippingMixin:
         """Fetch the available shipping parameters for an order."""
         return self._shopee_request('get_shipping_parameter', method='GET', params={'order_sn': str(order_sn)})
 
-    def ship_order(self, order_sn, dropoff=None, pickup=None, non_integrated=None):
+    def ship_order(self, order_sn, dropoff=None, pickup=None):
         """Submit the requested fulfillment options to Shopee."""
         body = {'order_sn': str(order_sn)}
         if dropoff is not None:
             body['dropoff'] = dropoff
         if pickup is not None:
             body['pickup'] = pickup
-        if non_integrated is not None:
-            body['non_integrated'] = non_integrated
         return self._shopee_request('ship_order', method='POST', body=body)
 
     def get_tracking_number(self, order_sn, *, package_number=None, timeout=None):
