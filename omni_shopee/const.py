@@ -94,7 +94,6 @@ TRANSIENT_ERROR_CODES = frozenset({
 })
 
 # Product synchronization constants
-ITEM_CHUNK_SIZE = 50
 ITEM_LIST_PAGE_SIZE = 100
 
 # Inventory synchronization constants

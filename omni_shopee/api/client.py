@@ -44,11 +44,6 @@ class ShopeeAPIClient(  # pylint: disable=too-many-ancestors
         self._run_end = None
         self._run_held = False
 
-    @property
-    def lang(self):
-        """Return the default language for the adapter."""
-        return 'en_US'
-
     def _translate(self, term):
         """Resolve a module-owned term for bound UI calls or settings-only clients."""
         env = self._bound_env()
