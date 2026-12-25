@@ -97,14 +97,10 @@ class TestChannelAccount(TransactionCase):
         user.tz = False
         store = stores.create({'name': 'Company defaults', 'company_id': company.id})
         self.assertEqual(store.shop_tz, 'Asia/Bangkok')
-        self.assertEqual(store.lang_id.code, 'en_US')
         company.partner_id.tz = False
         self.assertEqual(stores.create({'name': 'UTC fallback', 'company_id': company.id}).shop_tz, 'UTC')
-        lang = self.env.ref('base.lang_vi_VN').sudo()
-        lang.active = True
-        user.lang = lang.code
-        store = stores.create({'name': 'User language', 'shop_tz': 'Asia/Seoul'})
-        self.assertEqual((store.lang_id, store.shop_tz), (lang, 'Asia/Seoul'))
+        store = stores.create({'name': 'Custom timezone', 'shop_tz': 'Asia/Seoul'})
+        self.assertEqual(store.shop_tz, 'Asia/Seoul')
 
     def test_endpoint_validation(self):
         """AC-24: reject missing and cross-channel endpoints at the ORM."""

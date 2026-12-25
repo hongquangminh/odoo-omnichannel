@@ -4,6 +4,8 @@
 # pylint: disable=too-many-return-statements
 # pylint: disable=import-error,no-name-in-module
 """Shopee return refund-amount, net pricing, and quantity-allocation helpers."""
+import math
+
 from markupsafe import Markup
 
 from odoo import Command, models
@@ -19,12 +21,13 @@ class OmniStore(models.Model):
 
     def _shopee_normalize_refund_amount(self, raw_amount):
         """Safely convert Shopee refund_amount to float or None."""
-        if raw_amount is None:
+        if raw_amount is None or isinstance(raw_amount, bool):
             return None
         try:
-            return float(raw_amount)
-        except (ValueError, TypeError):
+            amount = float(raw_amount)
+        except (ValueError, TypeError, OverflowError):
             return None
+        return amount if math.isfinite(amount) else None
 
     def _shopee_normalize_return_solution(self, raw_solution):
         if str(raw_solution) in ('RETURN_AND_REFUND', '0'):

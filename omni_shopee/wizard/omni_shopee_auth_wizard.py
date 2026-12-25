@@ -72,6 +72,8 @@ class OmniShopeeAuthWizard(models.TransientModel):
         """Sign the Shopee authorization URL and bind a fresh state to this wizard."""
         self.ensure_one()
         self.check_access('write')
+        if self.env.context.get('shopee_data_agreed') is not True:
+            raise ValidationError(self.env._('Review and agree to data sharing before connecting to Shopee.'))
         client = self._oauth_client()
         now = fields.Datetime.now()
         state = secrets.token_urlsafe(32)

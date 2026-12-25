@@ -1,13 +1,12 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=protected-access,missing-function-docstring,duplicate-code
-# pylint: disable=c-extension-no-member
 """Vietnamese acceptance through real ORM errors, field metadata and menus."""
-from lxml import etree
-
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools.misc import file_open
 from odoo.tools.translate import code_translations
+
+from .common import manager_form_pages
 
 
 @tagged("post_install", "-at_install", "omni_i18n")
@@ -48,21 +47,12 @@ class TestVietnamese(TransactionCase):
         self.assertEqual(self.env.ref("omni_core.menu_omni_store").name, "Cửa hàng")
         self.assertEqual(self.env.ref("omni_core.menu_omni_channel_account").name, "Tài khoản kênh")
 
-    def _manager_form_pages(self):
-        manager = self.env["res.users"].create({
-            "name": "I18N Overview Manager", "login": "i18n_overview_manager",
-            "group_ids": [(6, 0, [
-                self.env.ref("base.group_user").id, self.env.ref("omni_core.group_omni_manager").id])],
-        })
-        arch = self.env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
-        return {page.get("name"): page.get("string") for page in etree.fromstring(arch).xpath("//notebook/page")}
-
     def test_vietnamese_overview_menus_and_tabs(self):
         self.assertEqual(self.env.ref("omni_core.menu_omni_overview").name, "Tổng quan")
         self.assertEqual(self.env.ref("omni_core.menu_omni_exceptions").name, "Ngoại lệ")
         self.assertEqual(self.env.ref("omni_core.menu_omni_finance").name, "Tài chính")
         self.assertEqual(self.env.ref("omni_core.menu_omni_technical").name, "Kỹ thuật")
-        pages = self._manager_form_pages()
+        pages = manager_form_pages(self.env)
         self.assertEqual(pages["products"], "Sản phẩm & Mặc định")
         self.assertEqual(pages["checkpoints"], "Đồng bộ & Cảnh báo")
 
