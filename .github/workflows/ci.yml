@@ -200,7 +200,7 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -274,7 +274,7 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -366,7 +366,7 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -505,7 +505,7 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
