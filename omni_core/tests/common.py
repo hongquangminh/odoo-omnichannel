@@ -5,6 +5,8 @@ import contextlib
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from lxml import etree
+
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase
@@ -29,6 +31,18 @@ def fixture_server_action_ids(store):
         if action:
             ids.append(action.id)
     return ids
+
+
+def manager_form_pages(env):
+    """Return the store form tabs an Omnichannel manager sees, as ``{name: label}`` in the env language."""
+    manager = env["res.users"].create({
+        "name": "I18N Overview Manager", "login": "i18n_overview_manager",
+        "group_ids": [Command.set([
+            env.ref("base.group_user").id, env.ref("omni_core.group_omni_manager").id])],
+    })
+    arch = env["omni.store"].with_user(manager).get_view(view_type="form")["arch"]
+    root = etree.fromstring(arch)  # pylint: disable=c-extension-no-member
+    return {page.get("name"): page.get("string") for page in root.xpath("//notebook/page")}
 
 
 class FakeClock:

@@ -65,6 +65,12 @@ class TestItemisedReader(TransactionCase):
     def test_bad_date_names_the_row(self):
         self._assert_refused(build_itemised_xlsx([('P9A0005', 'commission', 1000, '2026-09-01')]), 'Row 9')
 
+    def test_total_in_a_description_does_not_end_the_sheet(self):
+        rows = [('P9A0001', 'Phí dịch vụ (Service Fee) (Total)', 2000), ('P9A0002', 'commission', 3000)]
+        data = self._read_rows(rows)
+        self.assertEqual([row['order_sn'] for row in data['rows']], ['P9A0001', 'P9A0002'])
+        self.assertEqual(data['total'], 5000)
+
     def test_missing_total_row(self):
         self._assert_refused(build_itemised_xlsx(ROWS, total_row=False), 'Total row')
 

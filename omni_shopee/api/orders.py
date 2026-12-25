@@ -60,19 +60,6 @@ class OrdersMixin:
             return None, narrowed
         return sns, order_sweep.after_complete(state, lo, len(sns))
 
-    def list_order_sns(self, time_from, time_to, time_range_field='update_time', order_status=None):
-        """Collect order identifiers within the requested time range."""
-        found, calls = {}, 0
-        if int(time_from) > int(time_to):
-            return [], 0
-        state = order_sweep.first_state('', time_from, time_to)
-        while state is not None:
-            sns, state = self.sweep_order_sns_step(state, time_range_field, order_status)
-            calls += 1
-            if sns:
-                found.update(dict.fromkeys(sns))
-        return list(found), calls
-
     def _fetch_order_details(self, order_sn_list):
         if not order_sn_list:
             return []

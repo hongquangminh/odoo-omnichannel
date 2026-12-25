@@ -132,6 +132,13 @@ class TransportMixin:
                 status_code=status_code,
                 operation=operation,
             ))) from None
+        except requests.exceptions.RequestException as ex:
+            # requests may include the full signed URL even for local request errors.
+            raise ShopeeHTTPError(self._translate(_lt(
+                'Shopee API connection error (%(operation)s): %(__name__)s',
+                operation=operation,
+                __name__=type(ex).__name__,
+            ))) from None
 
         headers = getattr(resp, 'headers', None)
         content_type = ''

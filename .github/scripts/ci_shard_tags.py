@@ -6,10 +6,10 @@ import re
 import sys
 from pathlib import Path
 
-# Odoo 20 TagsSelector spec, one comma-separated term. Copied from the CI image
+# Odoo 20 TagsSelector grammar with a literal .py suffix for generated file paths. Based on
 # odoo:20.0-20261102 (odoo/tests/tag_selector.py) so a bad path fails before Odoo starts.
 TAG_RE = re.compile(
-    r'^([+-]?)(\*|\w*)(/[\w/.-]+.py)?(?:/(\w+))?(?::(\w*))?(?:\.(\w*))?(?:\[(.*)\])?$'
+    r'^([+-]?)(\*|\w*)(/[\w/.-]+\.py)?(?:/(\w+))?(?::(\w*))?(?:\.(\w*))?(?:\[(.*)\])?$'
 )
 
 
