@@ -267,7 +267,7 @@ class TestKitReturnGate(KitReturnCase):
         for temporary_qty in (2.0, 0.8):
             with self.subTest(temporary_qty=temporary_qty):
                 ret = self._return_during_bom_edit(temporary_qty)
-                ret._shopee_set_return_status("REFUND_PAID")
+                ret._shopee_set_return_status("REFUND_PAID", abs(ret.amount_total))
                 ret._shopee_credit_note_safely()
                 ret._shopee_credit_note_safely()
                 self.assertEqual(len(ret.invoice_ids), 1)
@@ -279,7 +279,7 @@ class TestKitReturnGate(KitReturnCase):
     def test_restored_bom_short_receipt(self):
         """A real shortage still holds both paths and keeps a single warning."""
         ret = self._return_during_bom_edit(0.8, received=0.9)
-        ret._shopee_set_return_status("REFUND_PAID")
+        ret._shopee_set_return_status("REFUND_PAID", abs(ret.amount_total))
         ret._shopee_credit_note_safely()
         ret._shopee_credit_note_safely()
         with self.assertRaisesRegex(UserError, "Kit components not received yet"):

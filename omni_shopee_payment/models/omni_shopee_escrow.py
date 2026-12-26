@@ -368,7 +368,31 @@ class ShopeeEscrow(models.Model):
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             return difference
+        # A single listed return proves the event, not that the deduction covers every credit.
+        required = sum(abs(order.amount_total) for order in orders)
+        if currency.compare_amounts(required, -self.seller_return_refund):
+            if not self._return_voucher_explains_excess(required, difference):
+                return None
         return 0.0
+
+    def _return_voucher_explains_excess(self, required, difference):
+        """A gross deduction may exceed net credits by the returned share of a seller voucher."""
+        self.ensure_one()
+        compare = self.currency_id.compare_amounts
+        excess = -self.seller_return_refund - required
+        income = (self.raw_data or {}).get('order_income') or {}
+        if income.get('voucher_from_seller') is None or income.get('cost_of_goods_sold') is None:
+            return False
+        lines = self.order_id.order_line
+        shipping = sum(lines.filtered('is_delivery').mapped('price_total'))
+        discount = -sum(line.price_total for line in lines if line.omni_tax_alloc_type == 'voucher')
+        if excess <= 0 or not discount > self.voucher_from_seller >= 0:
+            return False
+        return (not compare(shipping, self.buyer_paid_shipping_fee)
+                and not compare(self.original_cost_of_goods_sold + shipping - discount, self.order_id.amount_total)
+                and not compare(self.original_cost_of_goods_sold - self.cost_of_goods_sold, -self.seller_return_refund)
+                and abs(difference) <= 1
+                and not compare(excess, discount - self.voucher_from_seller + difference))
 
     def _try_post(self):
         for escrow in self:
