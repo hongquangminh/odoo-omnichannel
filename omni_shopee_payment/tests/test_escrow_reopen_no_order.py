@@ -132,6 +132,88 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
         for name in set(cases) - {'equal', 'after'}:
             self.assertFalse(cases[name].order_id)
 
+    def test_gc_keeps_verified_create_time_before_reopen(self):
+        """Reopen from the stamped create_time after retention purges raw_data (#233)."""
+        cutoff = fields.Datetime.to_datetime(self.shopee_store.shopee_escrow_start_date)
+        self.shopee_store.orders_cut_off_datetime = cutoff
+        boundary = self.shopee_store._shopee_cutoff_ts(cutoff)
+        cases = {}
+        for label, raw in (
+            ('before', {'data': {'create_time': boundary - 1}}),
+            ('equal', {'data': {'create_time': boundary}}),
+            ('after', {'data': {'create_time': boundary + 1}}),
+            ('missing', {'data': {'order_sn': 'REOPEN-GC-MISSING'}}),
+            ('invalid', {'data': {'create_time': str(boundary)}}),
+            ('blank', {'data': {'create_time': False}}),
+        ):
+            escrow = self.candidate(f'REOPEN-GC-{label}')
+            order = self.make_order(escrow.order_sn, 100)
+            cases[label] = (escrow, self.evidence(escrow.order_sn, order, raw))
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE omni_input_record SET write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '100 days' "
+            "WHERE id IN %s",
+            (tuple(record.id for _escrow, record in cases.values()),),
+        )
+        self.env.invalidate_all()
+        self.env['omni.input.record']._gc_old_raw_data()
+        self.assertFalse(any(record.raw_data for _escrow, record in cases.values()))
+        self.reopen()
+        self.assertEqual({label for label, (escrow, _record) in cases.items() if escrow.state == 'ready'},
+                         {'equal', 'after'})
+
+    def test_gc_then_polling_still_reopens_from_stamped_create_time(self):
+        """Minimal #319 polling payload written after #233 GC must not block reopen from shopee_create_time."""
+        cutoff = fields.Datetime.to_datetime(self.shopee_store.shopee_escrow_start_date)
+        self.shopee_store.orders_cut_off_datetime = cutoff
+        boundary = self.shopee_store._shopee_cutoff_ts(cutoff)
+        cases = {}
+        for label, created_ts in (
+            ('before', boundary - 1), ('equal', boundary), ('after', boundary + 1), ('missing', None),
+        ):
+            escrow = self.candidate(f'REOPEN-POLL-{label}')
+            data = {'order_sn': escrow.order_sn, 'order_status': 'READY_TO_SHIP'}
+            if created_ts is not None:
+                data['create_time'] = created_ts
+            record = self.evidence(escrow.order_sn, self.make_order(escrow.order_sn, 100), {'data': data})
+            cases[label] = (escrow, record, created_ts)
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE omni_input_record SET write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '100 days' "
+            "WHERE id IN %s",
+            (tuple(item[1].id for item in cases.values()),),
+        )
+        self.env.invalidate_all()
+        self.env['omni.input.record']._gc_old_raw_data()
+        for escrow, record, created_ts in cases.values():
+            self.assertFalse(record.raw_data)
+            self.assertEqual(record.shopee_create_time, created_ts or 0)
+            poll_data = {'order_sn': escrow.order_sn, 'order_status': 'COMPLETED', 'update_time': boundary + 100}
+            if created_ts is not None:
+                poll_data['create_time'] = created_ts
+            self.shopee_store.with_context(test_queue_job_no_delay=False)._omni_create_input_record(
+                {'id': escrow.order_sn, 'data': poll_data})
+        poll_jobs = self.env['queue.job'].sudo().search([
+            ('identity_key', '=like', f'shopee_poll_status:{self.shopee_store.id}:%'),
+            ('state', '=', 'pending'),
+        ])
+        self.assertEqual(len(poll_jobs), 2)
+        for job in poll_jobs:
+            Job.load(self.env, job.uuid).perform()
+            job.button_done()
+        for label in ('equal', 'after'):
+            self.assertEqual(cases[label][1].raw_data.get('order_status'), 'COMPLETED')
+            self.assertNotIn('create_time', cases[label][1].raw_data)
+        for label in ('before', 'missing'):
+            # Simulate a minimal status-only payload even on pre-cutoff / missing-evidence rows.
+            self.assertFalse(cases[label][1].raw_data)
+            cases[label][1].raw_data = {'order_status': 'COMPLETED', 'update_time': boundary + 100}
+        self.reopen()
+        self.assertEqual({label for label, item in cases.items() if item[0].state == 'ready'}, {'equal', 'after'})
+        for label in ('before', 'missing'):
+            self.assertEqual(cases[label][0].state, 'skipped')
+            self.assertFalse(cases[label][0].order_id)
+
     def test_mapping_scope_missing_deleted_duplicate_and_return(self):
         """Refuse inconsistent mappings and isolate storefronts."""
         # pylint: disable=too-many-locals
