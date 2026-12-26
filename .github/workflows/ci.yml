@@ -111,7 +111,7 @@ jobs:
     # ~196 import-error plus ~60 false invalid-name/missing-function-docstring
     # findings on a clean tree instead of the 10.00/10 it reports here.
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # sha-41fd09feb59ad4070f4a9aa2c091293513684d5a, run 51977562186. Not a floating tag.
       # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:dcce0d578deec3590e0953ce58f507c3a72e3b50392dbbc3d99799af0b96e2df
       credentials:
@@ -194,7 +194,7 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # sha-41fd09feb59ad4070f4a9aa2c091293513684d5a, run 51977562186. Not a floating tag.
       # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:dcce0d578deec3590e0953ce58f507c3a72e3b50392dbbc3d99799af0b96e2df
       credentials:
@@ -273,7 +273,7 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # sha-41fd09feb59ad4070f4a9aa2c091293513684d5a, run 51977562186. Not a floating tag.
       # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:dcce0d578deec3590e0953ce58f507c3a72e3b50392dbbc3d99799af0b96e2df
       credentials:
@@ -369,7 +369,7 @@ jobs:
     env:
       OMNI_FUZZ_RUNS: ${{ github.event_name == 'schedule' && '200' || '25' }}
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # sha-41fd09feb59ad4070f4a9aa2c091293513684d5a, run 51977562186. Not a floating tag.
       # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:dcce0d578deec3590e0953ce58f507c3a72e3b50392dbbc3d99799af0b96e2df
       credentials:
@@ -512,7 +512,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     container:
-      # sha-e45a0acc3a2ff45dd09a5399ce67b782779194ed, run 50239268454. Not a floating tag.
+      # sha-41fd09feb59ad4070f4a9aa2c091293513684d5a, run 51977562186. Not a floating tag.
       # env is not available on container.image, so the digest is written out here.
       image: ghcr.io/hongquangminh/odoo-omnichannel-ci@sha256:dcce0d578deec3590e0953ce58f507c3a72e3b50392dbbc3d99799af0b96e2df
       credentials:
