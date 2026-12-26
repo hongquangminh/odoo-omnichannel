@@ -65,7 +65,7 @@ class TestEscrowNormalizer(BaseCase):
                          [('other', 5.0), ('other', 10.0)])
 
     def test_malformed_return_list_is_not_treated_as_no_returns(self):
-        detail = {'order_income': {'escrow_amount': 1000}}
+        detail = {'order_income': {'escrow_amount': 1000, 'escrow_amount_after_adjustment': 1000}}
         for value in ({}, False, 0, '', ['R1,R2']):
             with self.subTest(value=value), self.assertRaises(ShopeeResponseFormatError):
                 normalize_escrow(dict(detail, return_order_sn_list=value))
