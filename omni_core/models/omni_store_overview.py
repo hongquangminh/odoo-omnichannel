@@ -468,24 +468,55 @@ class OmniStore(models.Model):
         ]
 
     def _omni_dashboard_top_regions(self, domain, total):
-        """Return up to 10 shipping states/regions ranked by order count."""
+        """Return up to 10 shipping states/regions ranked by order count using a single SQL join (#234)."""
         if not total:
             return []
-        rows = self.env["sale.order"]._read_group(
-            domain, ["partner_shipping_id", "partner_id"], ["__count"],
-        )
-        counts = Counter()
-        for shipping, partner, count in rows:
-            shipping = shipping or partner
-            region = (
-                shipping.state_id.name or partner.state_id.name
-                or shipping.country_id.name or partner.country_id.name or ""
+        self.env["sale.order"].flush_model()
+        self.env["res.partner"].flush_model()
+        self.env["res.country.state"].flush_model()
+        self.env["res.country"].flush_model()
+        query = self.env["sale.order"]._search(domain)
+        partners = self.env["res.partner"].with_context(active_test=False)
+        partners.check_access("read")
+        partner_query = partners._search([])
+        lang = self.env.lang or "en_US"
+        self.env.cr.execute(SQL(
+            """
+            WITH allowed_partners AS (
+                SELECT allowed.id FROM (%(partner_subquery)s) AS allowed
             )
-            counts[region] += count
-        ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0] or "\uffff"))[:10]
+            SELECT region_name, COUNT(*) AS order_count
+              FROM (
+                SELECT COALESCE(
+                    NULLIF(ship_state.name, ''),
+                    NULLIF(bill_state.name, ''),
+                    NULLIF(COALESCE(ship_country.name->>%(lang)s, ship_country.name->>'en_US'), ''),
+                    NULLIF(COALESCE(bill_country.name->>%(lang)s, bill_country.name->>'en_US'), ''),
+                    ''
+                ) AS region_name
+                  FROM %(from_clause)s
+                  LEFT JOIN res_partner ship_partner
+                         ON ship_partner.id = COALESCE(sale_order.partner_shipping_id, sale_order.partner_id)
+                        AND ship_partner.id IN (SELECT id FROM allowed_partners)
+                  LEFT JOIN res_partner bill_partner
+                         ON bill_partner.id = sale_order.partner_id
+                        AND bill_partner.id IN (SELECT id FROM allowed_partners)
+                  LEFT JOIN res_country_state ship_state ON ship_state.id = ship_partner.state_id
+                  LEFT JOIN res_country_state bill_state ON bill_state.id = bill_partner.state_id
+                  LEFT JOIN res_country ship_country ON ship_country.id = ship_partner.country_id
+                  LEFT JOIN res_country bill_country ON bill_country.id = bill_partner.country_id
+                 WHERE %(where_clause)s
+              ) AS region_rows
+             GROUP BY region_name
+             ORDER BY order_count DESC, (region_name = '') ASC, region_name ASC
+             LIMIT 10
+            """,
+            lang=lang, from_clause=query.from_clause, where_clause=query.where_clause,
+            partner_subquery=partner_query.select("res_partner.id"),
+        ))
         return [
-            {"name": region or False, "order_count": count, "share_pct": round(100 * count / total, 1)}
-            for region, count in ranked
+            {"name": region or False, "order_count": int(count), "share_pct": round(100 * int(count) / total, 1)}
+            for region, count in self.env.cr.fetchall()
         ]
 
     def _omni_systray_store_status(self):
