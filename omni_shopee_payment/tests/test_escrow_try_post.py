@@ -148,7 +148,8 @@ class TestEscrowTryPost(ShopeePaymentCase):
         order = self.make_order(SN, 37700)
         self.invoice(order)
         detail = {'order_sn': SN, 'return_order_sn_list': [],
-                  'order_income': {'original_cost_of_goods_sold': 37700, 'commission_fee': 37700}}
+                  'order_income': {'original_cost_of_goods_sold': 37700, 'commission_fee': 37700,
+                                   'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}}
         escrow = self.sync(SN, detail=detail)
         self.assertEqual(escrow.state, 'to_review')
         self.assertIn('zero', escrow.review_reason)

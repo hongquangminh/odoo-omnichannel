@@ -15,7 +15,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import new_test_user
 from odoo.tools import mute_logger
 
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
@@ -162,10 +162,18 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         for field in ('escrow_amount_after_adjustment', 'escrow_amount'):
             with self.subTest(field=field):
                 detail['order_income'].pop(field)
-                self.sync('ZERO', detail=detail)
+                if field == 'escrow_amount_after_adjustment':
+                    with self.assertRaises(ShopeeResponseFormatError):
+                        self.sync('ZERO', detail=detail)
+                else:
+                    self.sync('ZERO', detail=detail)
                 self.assertFalse(returned.invoice_ids)
                 detail['order_income'][field] = None
-                self.sync('ZERO', detail=detail)
+                if field == 'escrow_amount_after_adjustment':
+                    with self.assertRaises(ShopeeResponseFormatError):
+                        self.sync('ZERO', detail=detail)
+                else:
+                    self.sync('ZERO', detail=detail)
                 self.assertFalse(returned.invoice_ids)
                 detail['order_income'][field] = 0
         self.sync('ZERO', detail=detail)
@@ -281,6 +289,12 @@ class TestReturnRefundSettled(ShopeePaymentCase):
                 detail = self.detail('LATE-SHORT', 'R-LATE-SHORT', escrow_amount=100000,
                                      escrow_amount_after_adjustment=after, total_adjustment_amount=deduction,
                                      adjustments=[(AFTER_RELEASE, deduction, 'Refund')])
+                if after is None:
+                    with self.assertRaises(ShopeeResponseFormatError):
+                        self.sync('LATE-SHORT', detail=detail)
+                    self.assertFalse(returned.invoice_ids)
+                    self.assertEqual(escrow.read(sorted(FROZEN_FIELDS)), snapshot)
+                    continue
                 self.sync('LATE-SHORT', detail=detail)
                 returned._shopee_credit_note_safely()
                 if after == 0:

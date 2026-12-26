@@ -123,7 +123,8 @@ class TestEscrowConcurrency(TransactionCase):
                 first = env_a['omni.shopee.escrow'].browse(escrow_id)
                 second = env_b['omni.shopee.escrow'].browse(escrow_id)
                 first._lock_row()
-                detail = {'order_sn': first.order_sn, 'order_income': {'escrow_amount': 999}}
+                detail = {'order_sn': first.order_sn,
+                          'order_income': {'escrow_amount': 999, 'escrow_amount_after_adjustment': 999}}
                 job = Job(second.store_id._shopee_sync_escrow, args=(second.order_sn,), channel='root.shopee')
                 job.store()
                 with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=detail), \

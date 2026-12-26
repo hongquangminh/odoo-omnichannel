@@ -31,7 +31,7 @@ class TestEscrowSync(ShopeePaymentCase):
 
     def test_invalid_escrow_details_leave_pending_record_unchanged(self):
         sn = 'TEST-ORDER'
-        good = {'order_sn': sn, 'order_income': {'escrow_amount': 12}}
+        good = {'order_sn': sn, 'order_income': {'escrow_amount': 12, 'escrow_amount_after_adjustment': 12}}
         escrow = self.sync(sn, detail=good, released=False)
         bad_details = [
             dict(good, order_sn='OTHER-ORDER'),
@@ -234,7 +234,7 @@ class TestEscrowCutover(ShopeePaymentCase):
     def test_boundary_release_is_reopened_when_order_arrives(self):
         """Retain the existing accounting pipeline for in-scope releases that arrive first."""
         sn = 'B5-ESCROW-AT'
-        detail = {'order_sn': sn, 'order_income': {'escrow_amount': 11}}
+        detail = {'order_sn': sn, 'order_income': {'escrow_amount': 11, 'escrow_amount_after_adjustment': 11}}
         with patch.object(ShopeeAPIClient, '_fetch_order_details',
                           return_value=[{'order_sn': sn, 'create_time': 1798736400}]):
             escrow = self.sync(sn, detail=detail)

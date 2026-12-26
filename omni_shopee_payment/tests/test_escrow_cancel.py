@@ -87,8 +87,8 @@ class TestEscrowCancel(ShopeePaymentCase):
         return_so = self.make_return(order, 'RZERO2')
         return_so._create_invoices(final=True).action_post()
         escrow = self.sync('ZERO2', detail={'order_sn': 'ZERO2', 'return_order_sn_list': ['RZERO2'], 'order_income': {
-            'escrow_amount': 0, 'escrow_amount_after_adjustment': 0,
-            'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}})
+            'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000,
+            'escrow_amount': 0, 'escrow_amount_after_adjustment': 0}})
         self.assertEqual(escrow.settlement_type, 'reconcile')
         escrow.with_user(self.manager).action_cancel_settlement('x')
         self.assertEqual(invoice.amount_residual, 100000)
@@ -108,7 +108,7 @@ class TestEscrowCancel(ShopeePaymentCase):
 
     def test_mark_manual_rechecks_state_under_lock(self):
         escrow = self.sync('TEST-MANUAL-RACE', detail={
-            'order_sn': 'TEST-MANUAL-RACE', 'order_income': {'escrow_amount': 10},
+            'order_sn': 'TEST-MANUAL-RACE', 'order_income': {'escrow_amount': 10, 'escrow_amount_after_adjustment': 10},
         }, released=False)
         lock_row = type(escrow)._lock_row
 

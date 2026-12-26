@@ -101,6 +101,10 @@ def normalize_escrow(detail, release_ts=None, *, allow_empty=False):
     income = detail.get('order_income')
     if not isinstance(income, dict):
         raise ShopeeResponseFormatError(_OPERATION, 'order_income')
+    if any(income.get(field) is not None for field in AMOUNT_FIELDS) \
+            and income.get('escrow_amount_after_adjustment') is None:
+        # Missing is not zero: a default 0 would book the whole escrow as a fabricated adjustment.
+        raise ShopeeResponseFormatError(_OPERATION, 'escrow_amount_after_adjustment')
     amounts = {field: _num(income, field) for field in AMOUNT_FIELDS}
     returns = detail.get('return_order_sn_list')
     if returns is None:
