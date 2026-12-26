@@ -200,7 +200,11 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        # PostgreSQL 16.16, copied from Docker Hub by ci-postgres-image.yml.
+        image: ghcr.io/hongquangminh/odoo-omnichannel-postgres@sha256:73e58c1416f6a41db12def341b6ae0b2da6f279e7a8474c866ea7f81c5634986
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -274,7 +278,11 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        # PostgreSQL 16.16, copied from Docker Hub by ci-postgres-image.yml.
+        image: ghcr.io/hongquangminh/odoo-omnichannel-postgres@sha256:73e58c1416f6a41db12def341b6ae0b2da6f279e7a8474c866ea7f81c5634986
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -366,7 +374,11 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        # PostgreSQL 16.16, copied from Docker Hub by ci-postgres-image.yml.
+        image: ghcr.io/hongquangminh/odoo-omnichannel-postgres@sha256:73e58c1416f6a41db12def341b6ae0b2da6f279e7a8474c866ea7f81c5634986
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -505,7 +517,11 @@ jobs:
       options: --user root
     services:
       postgres:
-        image: postgres:16
+        # PostgreSQL 16.16, copied from Docker Hub by ci-postgres-image.yml.
+        image: ghcr.io/hongquangminh/odoo-omnichannel-postgres@sha256:73e58c1416f6a41db12def341b6ae0b2da6f279e7a8474c866ea7f81c5634986
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: odoo
           POSTGRES_HOST_AUTH_METHOD: trust
