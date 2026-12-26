@@ -31,6 +31,37 @@ def _num(income, field):
     return amount
 
 
+def adjustment_gap(income, change, *, currency, has_returns):
+    """Compare the signed escrow change with each supplied total, including late wallet movements."""
+    totals = []
+    if income.get('total_adjustment_amount') is not None:
+        totals.append(_num(income, 'total_adjustment_amount'))
+    entries = income.get('order_adjustment')
+    if has_returns and change < 0 and not entries:
+        # A total alone cannot distinguish a fee from a later wallet recovery.
+        raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.date')
+    if entries is not None:
+        item_total = 0.0
+        for entry in entries:
+            if entry.get('amount') is None:
+                raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.amount')
+            amount = _num(entry, 'amount')
+            if entry.get('currency') != currency:
+                raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.currency')
+            reason = str(entry.get('adjustment_reason')).strip().casefold()
+            if amount < 0 and not has_returns and reason in {'refund', 'trả hàng/ hoàn tiền'}:
+                raise ShopeeResponseFormatError(_OPERATION, 'return_order_sn_list')
+            if has_returns and amount < 0:
+                date = str(entry.get('date'))
+                if not date.isdecimal() or int(date) <= 0:
+                    raise ShopeeResponseFormatError(_OPERATION, 'order_adjustment.date')
+            item_total += amount
+        totals.append(item_total)
+    if not totals:
+        return abs(change)
+    return max(change, *totals) - min(change, *totals)
+
+
 def post_release_adjustment(income, returns, release_ts):
     """Sum of the negative adjustments Shopee made after the release of an order with returns.
 
