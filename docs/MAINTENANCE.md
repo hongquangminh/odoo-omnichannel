@@ -2,7 +2,7 @@
 
 ## Test floor automation
 
-To enable the ratchet job, create the environment `test-floor-ratchet` restricted to the `main` branch only, then configure the environment secret `TEST_FLOOR_RATCHET_TOKEN` (not a repository secret) for a bot limited to this repo with Contents: write and Pull requests: write permissions (for example a fine-grained PAT of a bot account). A separate token lets the maintenance PR run CI on its own. The workflow can request auto-merge for its own maintenance PR when strict checks are configured. Make the Odoo CI checks required and require PR branches to be up to date with `main` and never grant permission to bypass branch protection. Until the secret exists, CI only checks and shows the floor increase, and writes nothing to GitHub.
+To enable the ratchet job, create the environment `test-floor-ratchet` restricted to the `main` branch only, then configure the environment secret `TEST_FLOOR_RATCHET_TOKEN` (not a repository secret) for a bot limited to this repo with Contents: write and Pull requests: write permissions (for example a fine-grained PAT of a bot account). A separate token lets the maintenance PR run CI on its own. Make the Odoo CI checks required and require PR branches to be up to date with `main` and never grant permission to bypass branch protection. The maintenance PR is merged by a human after review (never enable GitHub auto-merge, see the Merge gate in `AGENTS.md`). Until the secret exists, CI only checks and shows the floor increase, and writes nothing to GitHub.
 
 ## Real-data scan gate (GATE-01)
 
@@ -17,7 +17,7 @@ How to run (the reference source lives outside the repo and is never committed):
 export OMNI_REAL_DATA_REPO='/path/to/reference' OMNI_REAL_DATA_REV='COMMIT_SHA'
 export OMNI_REAL_DATA_PATTERN='(^|/)integration_shopee_(wallet|invoice|payment)/.*\.py$'   # source files to read
 python3 .github/scripts/scan_real_data.py --base origin/main            # diff base...HEAD
-python3 .github/scripts/scan_real_data.py --worktree                    # tracked changes vs HEAD (excludes untracked files)
+python3 .github/scripts/scan_real_data.py --worktree                    # uncommitted changes vs HEAD and untracked non-ignored files
 ```
 
 Options: `--deny-file` (forbidden real values, kept outside the repo), `--allow-file` (approved false positives), `--all-identifiers` (drops the has-a-digit condition, for small-fix diffs), `--show-values` (only on your own machine's terminal).
