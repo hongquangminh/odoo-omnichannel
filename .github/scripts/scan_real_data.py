@@ -26,7 +26,8 @@ import re
 import subprocess
 import sys
 
-SCANNED_SUFFIXES = ('.py', '.xml', '.csv', '.json', '.po', '.pot', '.rst', '.md', '.yml', '.yaml', '.sql', '.txt')
+SCANNED_SUFFIXES = ('.py', '.xml', '.csv', '.json', '.po', '.pot', '.rst', '.md', '.yml', '.yaml', '.sql', '.txt',
+                    '.js', '.html', '.sh', '.conf')
 TRIVIAL_NUMBERS = {str(number) for number in range(1000)} | {'1000', '2000', '3000', '10.0', '5.0'}
 NUMBER_RE = re.compile(r'(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])')
 STRING_RE = re.compile(r"'([^'\n]{4,})'|\"([^\"\n]{4,})\"")
@@ -64,8 +65,11 @@ def reference_text(ref_repo, ref_rev, ref_pattern):
 
 
 def added_lines(repo, base, worktree):
-    """Added lines of the diff, limited to scanned file types; deleted files and binaries are skipped."""
-    args = ['diff', '-U0', '--no-color', '--diff-filter=d']
+    """Added lines of the diff, limited to scanned file types; deleted files and binaries are skipped.
+
+    With worktree, untracked non-ignored files are scanned as added lines too.
+    """
+    args = ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--diff-filter=d']
     args += ['HEAD'] if worktree else [f'{base}...HEAD']
     lines, current = [], None
     for line in git(repo, *args).split('\n'):
@@ -73,6 +77,33 @@ def added_lines(repo, base, worktree):
             current = line[4:].removeprefix('b/') if line != '+++ /dev/null' else None
         elif line.startswith('+') and current and current.endswith(SCANNED_SUFFIXES):
             lines.append(line[1:])
+    if worktree:
+        lines += untracked_lines(repo)
+    return lines
+
+
+def untracked_lines(repo):
+    """Lines of untracked, non-ignored files of scanned types; binary, missing or unreadable files are skipped."""
+    output = subprocess.run(
+        ['git', '-C', str(repo), 'ls-files', '--others', '--exclude-standard', '-z'],
+        capture_output=True, check=False)
+    if output.returncode:
+        raise ScanError(f'git ls-files failed in {repo}: {output.stderr.decode(errors="replace").strip()}')
+    lines = []
+    for raw_name in output.stdout.split(b'\0'):
+        if not raw_name:
+            continue
+        name = os.fsdecode(raw_name)
+        path = Path(repo) / name
+        if not name.endswith(SCANNED_SUFFIXES) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        if b'\0' in data:
+            continue
+        lines.extend(data.decode('utf-8', errors='replace').splitlines())
     return lines
 
 
@@ -110,7 +141,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--repo', default='.', help='repository holding the diff (default: current directory)')
     parser.add_argument('--base', default='origin/main', help='diff base; scans base...HEAD (default: origin/main)')
-    parser.add_argument('--worktree', action='store_true', help='scan uncommitted changes (git diff HEAD) instead')
+    parser.add_argument('--worktree', action='store_true',
+                        help='scan uncommitted changes (git diff HEAD) and untracked non-ignored files instead')
     parser.add_argument('--ref-repo', default=os.environ.get('OMNI_REAL_DATA_REPO'), help='private reference repo')
     parser.add_argument('--ref-rev', default=os.environ.get('OMNI_REAL_DATA_REV'), help='reference revision')
     parser.add_argument('--ref-pattern', default=os.environ.get('OMNI_REAL_DATA_PATTERN', r'\.py$'),
