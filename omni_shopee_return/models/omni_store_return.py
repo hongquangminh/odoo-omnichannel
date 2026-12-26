@@ -90,6 +90,7 @@ class OmniStore(models.Model):
         }
         if refund_amount is not None:
             write_vals['omni_shopee_refund_amount'] = refund_amount
+            write_vals['omni_shopee_refund_amount_missing'] = False
         existing.write(write_vals)
         existing._shopee_set_return_status(status)
         if isinstance(detail.get('item'), list):
@@ -103,12 +104,16 @@ class OmniStore(models.Model):
             return existing
 
         if status == 'REFUND_PAID' and not was_refund_paid:
-            disp_amount = refund_amount if refund_amount is not None else existing.omni_shopee_refund_amount
-            existing.message_post(
-                body=self.env._(
+            if refund_amount is None and existing.omni_shopee_refund_amount_missing:
+                body = self.env._('Shopee confirmed the refund (amount not provided).')
+            else:
+                disp_amount = refund_amount if refund_amount is not None else existing.omni_shopee_refund_amount
+                body = self.env._(
                     'Shopee confirmed the refund: %(amount)s %(currency)s',
                     amount=disp_amount, currency=existing.currency_id.name,
-                ),
+                )
+            existing.message_post(
+                body=body,
                 message_type='notification',
                 subtype_xmlid='mail.mt_comment',
             )
@@ -342,6 +347,7 @@ class OmniStore(models.Model):
             'omni_shopee_return_sn': str(return_sn),
             'omni_shopee_return_solution': solution,
             'omni_shopee_refund_amount': refund_amount if refund_amount is not None else 0.0,
+            'omni_shopee_refund_amount_missing': refund_amount is None,
             **self._shopee_return_tracking_vals(detail),
             'omni_store_id': False,
             'order_line': [
@@ -388,15 +394,18 @@ class OmniStore(models.Model):
         )
         chatter_body = Markup(self.env._(
             'Return order created from Shopee (Request code: <code>%(sn)s</code>).<br/>• Reason: '
-            '%(reason)s<br/>• Return tracking number: %(tracking)s<br/>• Expected refund: %(amount)s '
-            '%(currency)s'
+            '%(reason)s<br/>• Return tracking number: %(tracking)s'
         )) % {
             'sn': return_sn,
             'reason': text_reason or self.env._('None'),
             'tracking': tracking_number or self.env._('None'),
-            'amount': refund_amount if refund_amount is not None else 0.0,
-            'currency': return_so.currency_id.name,
         }
+        if refund_amount is not None:
+            # An unknown amount is left out rather than shown as "Expected refund: 0".
+            chatter_body += Markup(self.env._('<br/>• Expected refund: %(amount)s %(currency)s')) % {
+                'amount': refund_amount,
+                'currency': return_so.currency_id.name,
+            }
         return_so.message_post(body=chatter_body)
         origin.message_post(
             body=Markup(self.env._(

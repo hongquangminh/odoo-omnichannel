@@ -44,6 +44,20 @@ class TestEscrowNormalizer(BaseCase):
         self.assertEqual(lines, [{'fee_type': 'adjustment', 'label': 'adjustment: escrow_amount_after_adjustment',
                                   'amount': -200.0}])
 
+    def test_missing_escrow_after_adjustment_is_rejected_without_fabricated_adjustment(self):
+        for income in ({'escrow_amount': 1000}, {'escrow_amount': 1000, 'escrow_amount_after_adjustment': None}):
+            with self.subTest(income=income), self.assertRaises(ShopeeResponseFormatError):
+                normalize_escrow({'order_income': income})
+
+    def test_explicit_zero_escrow_after_adjustment_still_computes_adjustment(self):
+        for zero in (0, 0.0, '0'):
+            with self.subTest(zero=zero):
+                _amounts, lines = normalize_escrow({'order_income': {
+                    'escrow_amount': 1000, 'escrow_amount_after_adjustment': zero}})
+                self.assertEqual(lines, [{'fee_type': 'adjustment',
+                                          'label': 'adjustment: escrow_amount_after_adjustment',
+                                          'amount': 1000.0}])
+
     def test_other_fee_one_line_per_field(self):
         detail = {'order_income': {'campaign_fee': 10, 'withholding_vat_tax': 5}}
         _amounts, lines = normalize_escrow(detail)
@@ -51,7 +65,7 @@ class TestEscrowNormalizer(BaseCase):
                          [('other', 5.0), ('other', 10.0)])
 
     def test_malformed_return_list_is_not_treated_as_no_returns(self):
-        detail = {'order_income': {'escrow_amount': 1000}}
+        detail = {'order_income': {'escrow_amount': 1000, 'escrow_amount_after_adjustment': 1000}}
         for value in ({}, False, 0, '', ['R1,R2']):
             with self.subTest(value=value), self.assertRaises(ShopeeResponseFormatError):
                 normalize_escrow(dict(detail, return_order_sn_list=value))
@@ -89,3 +103,23 @@ class TestEscrowNormalizer(BaseCase):
                 }
                 amounts, _lines = normalize_escrow(detail, release_ts=release)
                 self.assertEqual(amounts['post_release_adjustment'], 0)
+
+    def test_post_release_adjustment_with_escrow_after_adjustment_present(self):
+        """Late refund: the claw-back after release is split out, and the adjustment line still computes."""
+        release = 1789000000
+        detail = {'order_sn': 'X', 'return_order_sn_list': ['R'], 'order_income': {
+            'escrow_amount': 1000, 'escrow_amount_after_adjustment': 0, 'commission_fee': 100,
+            'order_adjustment': [{'date': release + 60, 'amount': -900}]}}
+        amounts, lines = normalize_escrow(detail, release_ts=release)
+        self.assertEqual(amounts['post_release_adjustment'], -900)
+        self.assertEqual(lines, [{'fee_type': 'commission', 'label': 'commission: commission_fee', 'amount': 100.0},
+                                 {'fee_type': 'adjustment', 'label': 'adjustment: escrow_amount_after_adjustment',
+                                  'amount': 100.0}])
+
+    def test_post_release_adjustment_without_escrow_after_adjustment_is_rejected(self):
+        release = 1789000000
+        detail = {'order_sn': 'X', 'return_order_sn_list': ['R'], 'order_income': {
+            'escrow_amount': 1000, 'commission_fee': 100,
+            'order_adjustment': [{'date': release + 60, 'amount': -900}]}}
+        with self.assertRaises(ShopeeResponseFormatError):
+            normalize_escrow(detail, release_ts=release)

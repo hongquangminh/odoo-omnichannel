@@ -832,6 +832,72 @@ class TestShopeeReturns(ShopeeReturnCase):
         self.assertEqual(
             return_so.omni_shopee_refund_amount, 250.0, "Existing refund amount should not be overwritten with 0",
         )
+        self.assertFalse(return_so.omni_shopee_refund_amount_missing)
+
+    @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
+    def test_create_return_distinguishes_missing_refund_from_zero(self, mock_get_return_detail):
+        """Missing refund_amount on create flags the return instead of pretending Shopee refunded 0."""
+        partner = self.env['res.partner'].create({'name': 'Shopee Customer'})
+        product = self.env['product.product'].create({'name': 'P1', 'type': 'consu'})
+        self._create_product_mapping(product, 'item-missing-1')
+
+        origin_missing = self._create_order({
+            'partner_id': partner.id,
+            'omni_store_id': self.shopee_store.id,
+            'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100})],
+        })
+        origin_missing.action_confirm()
+        origin_missing.order_line.qty_delivered = 1
+        self._create_order_mapping(origin_missing, 'ORDER_MISSING_REFUND')
+
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_MISSING_REFUND',
+            'status': 'ACCEPTED',
+            'return_solution': 'RETURN_AND_REFUND',
+            'refund_amount': None,
+            'item': [{'item_id': 'item-missing', 'model_id': '1', 'amount': 1}],
+        }
+        return_missing = self.shopee_store._shopee_process_return('RET_MISSING_REFUND')
+        self.assertTrue(return_missing.omni_shopee_refund_amount_missing)
+        self.assertEqual(return_missing.omni_shopee_refund_amount, 0.0)
+        chatter_missing = ' '.join(return_missing.message_ids.mapped('body'))
+        self.assertNotIn('Expected refund:', chatter_missing)
+
+        # Updating with still-missing refund preserves the missing flag, and REFUND_PAID omits bogus 0.0.
+        mock_get_return_detail.return_value['status'] = 'REFUND_PAID'
+        self.shopee_store._shopee_process_return('RET_MISSING_REFUND')
+        self.assertTrue(return_missing.omni_shopee_refund_amount_missing)
+        chatter_paid_missing = ' '.join(return_missing.message_ids.mapped('body'))
+        self.assertIn('Shopee confirmed the refund (amount not provided).', chatter_paid_missing)
+        self.assertNotIn('Shopee confirmed the refund: 0', chatter_paid_missing)
+
+        # Updating later with a real refund amount clears the flag and stores the value.
+        mock_get_return_detail.return_value['refund_amount'] = 100.0
+        self.shopee_store._shopee_process_return('RET_MISSING_REFUND')
+        self.assertFalse(return_missing.omni_shopee_refund_amount_missing)
+        self.assertEqual(return_missing.omni_shopee_refund_amount, 100.0)
+
+        # Explicit 0.0 on create is recorded as known (not missing) and shown in chatter.
+        origin_zero = self._create_order({
+            'partner_id': partner.id,
+            'omni_store_id': self.shopee_store.id,
+            'order_line': [(0, 0, {'product_id': product.id, 'product_uom_qty': 1, 'price_unit': 100})],
+        })
+        origin_zero.action_confirm()
+        origin_zero.order_line.qty_delivered = 1
+        self._create_order_mapping(origin_zero, 'ORDER_ZERO_REFUND')
+        mock_get_return_detail.return_value = {
+            'order_sn': 'ORDER_ZERO_REFUND',
+            'status': 'ACCEPTED',
+            'return_solution': 'RETURN_AND_REFUND',
+            'refund_amount': 0.0,
+            'item': [{'item_id': 'item-missing', 'model_id': '1', 'amount': 1}],
+        }
+        return_zero = self.shopee_store._shopee_process_return('RET_ZERO_REFUND')
+        self.assertFalse(return_zero.omni_shopee_refund_amount_missing)
+        self.assertEqual(return_zero.omni_shopee_refund_amount, 0.0)
+        chatter_zero = ' '.join(return_zero.message_ids.mapped('body'))
+        self.assertIn('Expected refund:', chatter_zero)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_draft_activity_when_auto_confirm_disabled(self, mock_get_return_detail):

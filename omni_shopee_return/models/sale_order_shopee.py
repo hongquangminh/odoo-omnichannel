@@ -53,6 +53,12 @@ class SaleOrder(models.Model):
         copy=False,
         currency_field='currency_id',
     )
+    # Monetary coerces None to 0.0, so the flag tells "Shopee gave no amount" apart from an explicit 0.0.
+    omni_shopee_refund_amount_missing = fields.Boolean(
+        string='Shopee Refund Amount Missing',
+        copy=False,
+        default=False,
+    )
     omni_shopee_return_dest_location_id = fields.Many2one(
         'stock.location',
         check_company=True,
