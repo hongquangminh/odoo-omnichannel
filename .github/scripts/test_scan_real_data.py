@@ -88,6 +88,50 @@ class TestScanRealData(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('SCAN NOT RUN', result.stderr)
 
+    def test_worktree_scans_untracked_new_file(self):
+        (self.repo / 'untracked.py').write_text("CODE = 'SYNTH_ORDER_CODE_77'\n")
+        result = self.run_scan('--worktree')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('set A (identifiers): 1 hit', result.stdout)
+        self.assertNotIn('SYNTH_ORDER_CODE_77', result.stdout)
+        # Without --worktree the uncommitted file is outside base...HEAD and is not scanned.
+        self.assertEqual(self.run_scan().returncode, 0)
+
+    def test_worktree_skips_gitignored_file(self):
+        commit(self.repo, {'.gitignore': 'ignored.py\n'}, 'ignore')
+        (self.repo / 'ignored.py').write_text("CODE = 'SYNTH_ORDER_CODE_77'\n")
+        self.assertEqual(self.run_scan('--worktree').returncode, 0)
+
+    def test_worktree_scans_unicode_filename(self):
+        (self.repo / 'bản_ghi_mới.py').write_text("CODE = 'SYNTH_ORDER_CODE_77'\n", encoding='utf-8')
+        result = self.run_scan('--worktree')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('set A (identifiers): 1 hit', result.stdout)
+
+    def test_committed_unicode_filename_is_scanned_in_diff(self):
+        commit(self.repo, {'bản_ghi_mới.py': "CODE = 'SYNTH_ORDER_CODE_77'\n"}, 'c')
+        self.assertEqual(self.run_scan().returncode, 1)
+
+    def test_worktree_skips_binary_untracked_file(self):
+        (self.repo / 'blob.py').write_bytes(b"CODE = 'SYNTH_ORDER_CODE_77'\x00\n")
+        self.assertEqual(self.run_scan('--worktree').returncode, 0)
+
+    def test_js_and_conf_files_are_scanned(self):
+        commit(self.repo, {'app.js': "const code = 'SYNTH_ORDER_CODE_77';\n"}, 'js')
+        self.assertEqual(self.run_scan().returncode, 1)
+        git(self.repo, 'reset', '-q', '--hard', 'base')
+        commit(self.repo, {'nginx.conf': 'set $code "SYNTH_ORDER_CODE_77";\n'}, 'conf')
+        self.assertEqual(self.run_scan().returncode, 1)
+
+    def test_html_and_sh_files_are_scanned(self):
+        commit(self.repo, {'page.html': '<p data-code="SYNTH_ORDER_CODE_77"></p>\n'}, 'html')
+        result = self.run_scan()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('set A (identifiers): 1 hit', result.stdout)
+        git(self.repo, 'reset', '-q', '--hard', 'base')
+        commit(self.repo, {'run.sh': 'echo "SYNTH_ORDER_CODE_77"\n'}, 'sh')
+        self.assertEqual(self.run_scan().returncode, 1)
+
 
 if __name__ == '__main__':
     unittest.main()
