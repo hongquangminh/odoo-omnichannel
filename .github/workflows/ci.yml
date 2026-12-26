@@ -214,9 +214,9 @@ jobs:
           POSTGRES_DB: postgres
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
         command: >
           postgres
           -c fsync=off
@@ -292,9 +292,9 @@ jobs:
           POSTGRES_DB: postgres
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
         command: >
           postgres
           -c fsync=off
@@ -388,9 +388,9 @@ jobs:
           POSTGRES_DB: postgres
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
         command: >
           postgres
           -c fsync=off
@@ -531,9 +531,9 @@ jobs:
           POSTGRES_DB: postgres
         options: >-
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
         command: >
           postgres
           -c fsync=off
