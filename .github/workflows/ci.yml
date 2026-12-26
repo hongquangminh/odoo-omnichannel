@@ -237,6 +237,7 @@ jobs:
 
       - name: Run Odoo tests
         run: |
+          bash odoo-omnichannel/.github/scripts/load_template_db.sh omni_test core
           odoo --db_host=postgres --db_user=odoo -d omni_test \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,$GITHUB_WORKSPACE/odoo-omnichannel \
             -i omni_core \

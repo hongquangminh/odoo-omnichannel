@@ -20,6 +20,8 @@ if [ -n "$weights" ]; then
 fi
 tags="$(python3 "$root/.github/scripts/ci_shard_tags.py" "${tag_args[@]}")"
 
+bash "$root/.github/scripts/load_template_db.sh" "omni_test_${part}" all
+
 exec odoo \
   --db_host=postgres --db_user=odoo -d "omni_test_${part}" \
   --addons-path="/usr/lib/python3/dist-packages/odoo/addons,/opt/oca-queue,${root}" \
