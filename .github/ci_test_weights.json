@@ -1,5 +1,5 @@
 {
-  "source": "GitHub Actions run 50210970829. Seconds are wall time from the first Starting line of a test file to the first Starting line of the next file, measured inside each shard log.",
+  "source": "GitHub Actions run 50210970829 (updated with run 51937462928 for newly added non-benchmark test files). Seconds are wall time from the first Starting line of a test file to the first Starting line of the next file, measured inside each shard log.",
   "fallback_seconds": 1.0,
   "seconds": {
     "omni_core/tests/test_external_mapping_views.py": 0.19,
@@ -66,11 +66,13 @@
     "omni_shopee_payment/tests/test_return_refund_settled.py": 14.46,
     "omni_shopee_payment/tests/test_review_regressions.py": 3.39,
     "omni_shopee_payment/tests/test_store_overview.py": 0.39,
+    "omni_shopee_report/tests/test_e2e_shopee_flow.py": 8.93,
     "omni_shopee_report/tests/test_pnl_report.py": 31.98,
     "omni_shopee_return/tests/test_i18n.py": 2.16,
     "omni_shopee_return/tests/test_return_detail_identity.py": 0.96,
     "omni_shopee_return/tests/test_return_foundation.py": 8.74,
     "omni_shopee_return/tests/test_return_net_price.py": 2.17,
+    "omni_shopee_return/tests/test_return_quantity_updates.py": 1.43,
     "omni_shopee_return/tests/test_returnable_basis.py": 1.89,
     "omni_shopee_return/tests/test_ship_cutoff_returns.py": 7.24,
     "omni_shopee_return/tests/test_shopee_returns.py": 6.19,
