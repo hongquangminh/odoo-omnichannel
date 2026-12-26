@@ -197,7 +197,8 @@ class TestWalletEscrow(ShopeeWalletCase):
         sn = 'REOPEN-WALLET-REMATCH'
         escrow = self.escrow_record(
             sn, state='skipped', skip_reason='no_order', currency_id=self.company.currency_id.id,
-            release_time=fields.Datetime.now(), escrow_amount_after_adjustment=100,
+            release_time=fields.Datetime.now(), escrow_amount=100, escrow_amount_after_adjustment=100,
+            raw_data={'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}},
         )
         tx = self.age(self.fresh(T_ESCROW_ADD, 100, sn))
         tx._to_review('no_escrow', 'Waiting for escrow')
