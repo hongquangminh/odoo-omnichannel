@@ -530,6 +530,34 @@ msgstr ""
 #. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Refund adjustment without a Shopee return reference. Check the settlement."
+msgstr "Khoản điều chỉnh hoàn tiền thiếu mã trả hàng Shopee. Hãy kiểm tra đối soát."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Adjustment currency missing or different from the escrow currency."
+msgstr "Khoản điều chỉnh thiếu loại tiền hoặc khác loại tiền của khoản đối soát."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Cannot determine whether the return adjustment was made before or after "
+"release."
+msgstr "Không xác định được khoản điều chỉnh trả hàng phát sinh trước hay sau khi giải ngân."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Invalid Shopee adjustment amount. Check the settlement before retrying."
+msgstr "Số tiền điều chỉnh Shopee không hợp lệ. Kiểm tra đối soát trước khi thử lại."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Invoice currency differs from escrow currency (%s)."
 msgstr "Tiền tệ hoá đơn khác tiền tệ escrow (%s)."
 
@@ -1495,6 +1523,22 @@ msgstr "Journal ví Shopee"
 #: model:ir.model.fields,help:omni_shopee_payment.field_omni_shopee_escrow_line__currency_id
 msgid "Shopee currency of the order (from get_order_detail)."
 msgstr "Tiền tệ Shopee của đơn (từ get_order_detail)."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Missing Shopee escrow amount after adjustment. Refresh the settlement before"
+" retrying."
+msgstr "Thiếu số tiền escrow Shopee sau điều chỉnh. Cập nhật đối soát trước khi thử lại."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Unexplained Shopee adjustment of %(gap)s. Check the settlement before "
+"retrying."
+msgstr "Khoản điều chỉnh Shopee chưa có căn cứ: %(gap)s. Kiểm tra đối soát trước khi thử lại."
 
 #. module: omni_shopee_payment
 #. odoo-python

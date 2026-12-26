@@ -87,6 +87,7 @@ class TestEscrowCancel(ShopeePaymentCase):
         return_so = self.make_return(order, 'RZERO2')
         return_so._create_invoices(final=True).action_post()
         escrow = self.sync('ZERO2', detail={'order_sn': 'ZERO2', 'return_order_sn_list': ['RZERO2'], 'order_income': {
+            'escrow_amount': 0, 'escrow_amount_after_adjustment': 0,
             'original_cost_of_goods_sold': 100000, 'seller_return_refund': -100000}})
         self.assertEqual(escrow.settlement_type, 'reconcile')
         escrow.with_user(self.manager).action_cancel_settlement('x')

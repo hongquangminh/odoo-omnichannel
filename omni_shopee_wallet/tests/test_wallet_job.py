@@ -138,6 +138,7 @@ class CommittedWallet:
         escrow = self.env['omni.shopee.escrow'].create({
             'store_id': self.store.id, 'order_sn': order_sn, 'state': 'skipped', 'skip_reason': 'no_order',
             'currency_id': self.company.currency_id.id, 'release_time': '2026-11-10 17:30:00',
+            'raw_data': {'order_income': {'escrow_amount': amount, 'escrow_amount_after_adjustment': amount}},
             'escrow_amount': amount, 'escrow_amount_after_adjustment': amount})
         return order, invoice, escrow
 

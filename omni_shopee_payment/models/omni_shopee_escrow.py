@@ -10,13 +10,13 @@ import psycopg2
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from odoo.addons.omni_shopee.exceptions import raise_transient_error
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError, raise_transient_error
 
 from ..const import (
     AMOUNT_FIELDS, COD_DERIVED_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES,
     SKIP_REASONS, UNFREEZE_KEY, _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
 )
-from ..escrow_normalizer import normalize_escrow, post_release_adjustment
+from ..escrow_normalizer import adjustment_gap, normalize_escrow, post_release_adjustment
 
 
 _logger = logging.getLogger(__name__)
@@ -414,6 +414,28 @@ class ShopeeEscrow(models.Model):
                 or self.sudo().order_id.user_id.filtered('active')
                 or store.user_id.filtered('active') or self.env.user)
 
+    def _adjustment_review_reason(self, tolerance):
+        # The derived fee cancels the escrow change in the receivable check, even for conflicting amounts.
+        # sudo: retry can run without raw payload access. Only return a reconciliation reason.
+        income = (self.sudo().raw_data or {}).get('order_income') or {}
+        if income.get('escrow_amount_after_adjustment') is None:
+            return self.env._('Missing Shopee escrow amount after adjustment. Refresh the settlement before retrying.')
+        try:
+            gap = adjustment_gap(income, self.escrow_amount_after_adjustment - self.escrow_amount,
+                                 currency=self.currency_id.name, has_returns=bool(self._return_sns()))
+        except ShopeeResponseFormatError as exc:
+            if exc.field == 'return_order_sn_list':
+                return self.env._('Refund adjustment without a Shopee return reference. Check the settlement.')
+            if exc.field == 'order_adjustment.currency':
+                return self.env._('Adjustment currency missing or different from the escrow currency.')
+            if exc.field == 'order_adjustment.date':
+                return self.env._('Cannot determine whether the return adjustment was made before or after release.')
+            return self.env._('Invalid Shopee adjustment amount. Check the settlement before retrying.')
+        if self.currency_id.compare_amounts(gap, tolerance) > 0:
+            return self.env._('Unexplained Shopee adjustment of %(gap)s. Check the settlement before retrying.',
+                              gap=gap)
+        return False
+
     def _try_post_one(self):
         self.ensure_one()
         currency = self.currency_id
@@ -472,5 +494,9 @@ class ShopeeEscrow(models.Model):
             return
         if currency.is_zero(self._settlement_amount()) and self.line_ids:
             self._to_review(self.env._('Escrow is zero but has fees; handle manually.'))
+            return
+        reason = self._adjustment_review_reason(tolerance)
+        if reason:
+            self._to_review(reason)
             return
         self._post_settlement(lines)

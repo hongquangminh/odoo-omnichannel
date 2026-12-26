@@ -95,10 +95,10 @@ class TestReturnRefundSettled(ShopeePaymentCase):
             return_so.action_confirm()
         return return_so
 
-    @staticmethod
-    def detail(order_sn, return_sn, adjustments=(), **income):
+    def detail(self, order_sn, return_sn, adjustments=(), **income):
         income.setdefault('escrow_amount_after_adjustment', income.get('escrow_amount', 0))
-        income['order_adjustment'] = [{'date': date, 'amount': amount, 'currency': 'VND', 'adjustment_reason': reason}
+        income['order_adjustment'] = [{'date': date, 'amount': amount, 'currency': self.company.currency_id.name,
+                                       'adjustment_reason': reason}
                                       for date, amount, reason in adjustments]
         sns = list(return_sn) if isinstance(return_sn, (list, tuple)) else ([return_sn] if return_sn else [])
         return {'order_sn': order_sn, 'return_order_sn_list': sns, 'order_income': income}

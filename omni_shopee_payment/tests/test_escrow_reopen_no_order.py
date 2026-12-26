@@ -37,6 +37,10 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
 
     def candidate(self, sn, **values):
         """An old skipped escrow with no order."""
+        if 'escrow_amount_after_adjustment' in values:
+            amount = values['escrow_amount_after_adjustment']
+            values['escrow_amount'] = amount
+            values['raw_data'] = {'order_income': {'escrow_amount': amount, 'escrow_amount_after_adjustment': amount}}
         return self.env['omni.shopee.escrow'].create({
             'store_id': self.shopee_store.id, 'order_sn': sn, 'state': 'skipped', 'skip_reason': 'no_order',
             'currency_id': self.company.currency_id.id, 'release_time': RELEASED,
@@ -269,7 +273,8 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
         posted = self.env['omni.shopee.escrow'].create({
             'store_id': self.shopee_store.id, 'order_sn': 'REOPEN-MARKER-ORDER',
             'order_id': order.id, 'state': 'ready', 'currency_id': self.company.currency_id.id,
-            'release_time': RELEASED, 'escrow_amount_after_adjustment': 100,
+            'release_time': RELEASED, 'escrow_amount': 100, 'escrow_amount_after_adjustment': 100,
+            'raw_data': {'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}},
         })
         posted._try_post()
         self.assertTrue(posted.payment_id)
