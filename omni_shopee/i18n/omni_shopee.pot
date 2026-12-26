@@ -456,7 +456,8 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_import_hold_line.py:0
 msgid ""
-"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open \"Recover Dense Windows\" for details."
+"Dense window %(lo)s..%(hi)s (%(status)s) has not been proven complete. Open "
+"\"Recover Dense Windows\" for details."
 msgstr ""
 
 #. module: omni_shopee
@@ -3240,5 +3241,39 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee/models/omni_shopee_order_skipped.py:0
 #, python-format
-msgid "At most %(limit)s skipped orders can be processed at once; %(count)s are selected."
+msgid ""
+"At most %(limit)s skipped orders can be processed at once; %(count)s are "
+"selected."
+msgstr ""
+
+#. module: omni_shopee
+#: model:ir.module.module,description:base.module_omni_shopee
+msgid ""
+"Omnichannel Shopee\n"
+"==================\n"
+"\n"
+"Shopee marketplace connector built on ``omni_core`` for Odoo 20 Community (also runs on Enterprise without depending on ``sale_shopee``).\n"
+"\n"
+"Scope\n"
+"-----\n"
+"\n"
+"- OAuth connection, token refresh and debug-only token paste wizard (requires explicit data-sharing agreement).\n"
+"- Order import (webhooks and polling), skipped-order review and dense-window recovery holds.\n"
+"- Product sync, shipping/tracking updates and event-driven inventory push via ``omni_core``.\n"
+"\n"
+"Coexistence with Enterprise ``sale_shopee``\n"
+"-------------------------------------------\n"
+"\n"
+"Installing alongside ``sale_shopee`` causes no model/field errors because core extension fields use the ``omni_`` prefix. However, **never let ``sale_shopee`` and ``omni_shopee`` sync the same shop at the same time**.\n"
+"\n"
+"``omni_shopee`` blocks activating a store if the optional model ``shopee.shop`` has a record with the same ``shop_identifier`` and ``active=True``, regardless of company or Shopee status. Archive the shop in ``sale_shopee`` before activating ``omni_shopee``.\n"
+"\n"
+"**Limitation:** The block runs only when the ``omni_shopee`` configuration changes. Re-enabling a shop on the ``sale_shopee`` side afterwards, pre-existing conflicting records, or simultaneous activation in both connectors are not blocked automatically.\n"
+"\n"
+"Webhooks, queues and crons\n"
+"--------------------------\n"
+"\n"
+"- Store-level and app-level webhooks cap bodies at 1 MiB (``413``), verify HMAC before parsing JSON, and return ``401`` on auth failures. Deployment details: ``docs/DEPLOY_WEBHOOK_OPS.md`` and ``docs/WEBHOOK_REVIEW_B6.md``.\n"
+"- Polled status updates are enqueued on ``root.shopee`` without customer PII in ``queue.job`` arguments and ordered by ``update_time`` under the sale-order row lock.\n"
+"- Periodic order-import crons start as ``omni_core.user_omni_sync`` (``base.main_company`` only); grant additional companies explicitly before enabling multi-company import.\n"
 msgstr ""
