@@ -28,7 +28,10 @@ RUN apt-get update \
 FROM runtime AS template
 
 COPY build_template_db.sh /usr/local/bin/
-RUN apt-get update \
+# The base image keeps the PGDG key but not its source list. Its PostgreSQL client
+# packages come from PGDG, so the server must too.
+RUN echo 'deb http://apt.postgresql.org/pub/repos/apt/ noble-pgdg main' > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-16 \
     && bash /usr/local/bin/build_template_db.sh /opt/ci-template
 
