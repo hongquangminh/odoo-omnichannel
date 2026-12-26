@@ -511,3 +511,56 @@ class TestOmniInputRecord(OmniCase):
             "data": {"order_sn": "ORD_14", "amount": 100.0},
         })
         self.assertEqual(record._to_dict(), {"order_sn": "ORD_14", "amount": 100.0})
+
+    def test_15_autovacuum_purges_old_raw_data_with_order_only(self):
+        """GitHub #233: autovacuum clears raw_data only on ordered records older than retention."""
+        partner = self.env["res.partner"].create({"name": "GC Buyer"})
+        order = self.env["sale.order"].create({"partner_id": partner.id, "company_id": self.store.company_id.id})
+        old_ordered = self.env["omni.input.record"].create({
+            "store_id": self.store.id,
+            "name": "ORD_15_OLD_DONE",
+            "order_id": order.id,
+            "raw_data": {"buyer": "Alice", "phone": "0900000001"},
+        })
+        old_unlinked = self.env["omni.input.record"].create({
+            "store_id": self.store.id,
+            "name": "ORD_15_OLD_OPEN",
+            "raw_data": {"buyer": "Bob"},
+        })
+        recent_ordered = self.env["omni.input.record"].create({
+            "store_id": self.store.id,
+            "name": "ORD_15_RECENT",
+            "order_id": order.id,
+            "raw_data": {"buyer": "Carol"},
+        })
+        self.env.flush_all()
+        self.env.cr.execute(
+            "UPDATE omni_input_record SET write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '100 days' "
+            "WHERE id IN %s",
+            ((old_ordered.id, old_unlinked.id),),
+        )
+        self.env.invalidate_all()
+        self.env["omni.input.record"]._gc_old_raw_data()
+        self.assertFalse(old_ordered.raw_data)
+        self.assertEqual(old_ordered.order_id, order)
+        self.assertEqual(old_unlinked.raw_data, {"buyer": "Bob"})
+        self.assertEqual(recent_ordered.raw_data, {"buyer": "Carol"})
+
+    def test_16_autovacuum_purges_old_done_and_stopped_import_runs(self):
+        """GitHub #233: autovacuum removes both done and stopped import runs past retention, keeping running."""
+        run_model = self.env["omni.import.run"].sudo()
+        old_done = run_model.create({"store_id": self.store.id, "state": "done"})
+        old_stopped = run_model.create({"store_id": self.store.id, "state": "stopped"})
+        old_running = run_model.create({"store_id": self.store.id, "state": "running"})
+        recent_done = run_model.create({"store_id": self.store.id, "state": "done"})
+        self.env.cr.execute(
+            "UPDATE omni_import_run SET ended_at = NOW() AT TIME ZONE 'UTC' - INTERVAL '45 days', "
+            "write_date = NOW() AT TIME ZONE 'UTC' - INTERVAL '45 days' WHERE id IN %s",
+            ((old_done.id, old_stopped.id, old_running.id),),
+        )
+        self.env.invalidate_all()
+        run_model._gc_stopped_import_runs()
+        self.assertFalse(old_done.exists())
+        self.assertFalse(old_stopped.exists())
+        self.assertTrue(old_running.exists())
+        self.assertTrue(recent_done.exists())
