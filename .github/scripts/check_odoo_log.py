@@ -9,6 +9,12 @@ MIN_TESTS = Path(__file__).resolve().parents[1] / 'min_tests.json'
 FINANCE_GROUP = {'omni_shopee_invoice', 'omni_shopee_wallet', 'omni_shopee_report'}
 ERROR_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} [0-9:,]+ \d+ (ERROR|CRITICAL) .+', re.MULTILINE)
 LOG_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} [0-9:,]+ \d+ [A-Z]+ ')
+# An Odoo registry reload can leave positive module stats but reset the result to zero.
+# Check every summary, including those retained from individual shards.
+EMPTY_RESULT = re.compile(
+    r'^\S+ \S+ \d+ (?:INFO|WARNING) \S+ odoo\.tests\.result: 0 failed, 0 error\(s\) of 0 tests\b',
+    re.MULTILINE,
+)
 MAX_FAILURE_LINES = 400
 STATS_LINE = re.compile(r'odoo\.tests\.stats: (\w+): (\d+) tests? ([\d.]+)s\b')
 
@@ -84,11 +90,15 @@ def main(logfile, modules, counts_output=None):
         if len(blocks) > MAX_FAILURE_LINES:
             print(f'... {len(blocks) - MAX_FAILURE_LINES} more lines in the Odoo log artifact', file=sys.stderr)
 
+    empty_results = EMPTY_RESULT.findall(log)
+    for result in empty_results:
+        print(f'Check failed: {result}. Run tests separately from module upgrades.', file=sys.stderr)
+
     stats = {}
     for module, count, seconds in STATS_LINE.findall(log):
         stats.setdefault(module, (int(count), seconds))
     rows = ['| Module | Tests | Minimum | Test time | Result |', '| --- | ---: | ---: | ---: | --- |']
-    passed = not errors
+    passed = not errors and not empty_results
     for module in modules:
         minimum = minimums.get(module) if isinstance(minimums, dict) else None
         count, seconds = stats.get(module, (None, None))
@@ -104,7 +114,7 @@ def main(logfile, modules, counts_output=None):
         if problem:
             print(f'Check failed: {problem}', file=sys.stderr)
         passed = passed and not problem
-        result = 'FAIL' if problem or errors else 'PASS'
+        result = 'FAIL' if problem or errors or empty_results else 'PASS'
         time = f'{seconds}s' if seconds is not None else '-'
         rows.append(f'| {module} | {count if count is not None else "-"} | '
                     f'{minimum if valid_minimum else "-"} | {time} | {result} |')
