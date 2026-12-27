@@ -146,7 +146,7 @@ class ShopeePaymentCase(ReturnCase):
             "omni_shopee_return_sn": return_sn,
             "omni_shopee_return_solution": "RETURN_AND_REFUND",
         })
-        order._shopee_set_return_status(status)
+        order._shopee_set_return_status(status, abs(order.amount_total))
         if confirm:
             order.action_confirm()
         return order
