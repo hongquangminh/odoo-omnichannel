@@ -457,6 +457,7 @@ class OmniInputRecordShopee(models.Model):
 
     _inherit = 'omni.input.record'
 
+    _INT4_MAX = 2147483647
     shopee_create_time = fields.Integer(readonly=True, copy=False)
 
     def _omni_before_gc_raw_data(self, cutoff):
@@ -476,6 +477,10 @@ class OmniInputRecordShopee(models.Model):
         for record in records:
             detail = record.store_id._omni_unwrap_order_data(record.raw_data)
             created = ship_cutoff.creation_epoch(detail) if isinstance(detail, dict) else 0
+            # shopee_create_time is PostgreSQL int4 (max 2038-01-19); skip wider epochs so GC cannot abort.
+            if created > self._INT4_MAX:
+                _logger.warning('Shopee input record %s: create_time exceeds int4 range, skipping stamp', record.id)
+                continue
             if created:
                 # Raw SQL keeps write_date unchanged, so the purge still selects this row.
                 self.env.cr.execute(
