@@ -95,7 +95,7 @@ class TestWalletSync(WalletSyncCase):
         self.assertEqual(state.break_info, (
             f"Transaction {stored[0]['transaction_id']} ({self.utc(stored[0]['create_time'])}) is already stored "
             'with amount -30.0, balance 970.0 and fee 0.0, but Shopee now returns amount -10.0, '
-            'balance 990.0 and fee 0.0.'))
+            'balance 990.0 and fee 0.0. Changed fields: amount, current_balance.'))
         self.assertTrue(state.break_stored_mismatch)  # the re-read mismatch, not a plain balance break
 
     def test_a_changed_amount_or_balance_is_a_mismatch_in_either_direction(self):
@@ -112,9 +112,11 @@ class TestWalletSync(WalletSyncCase):
                 state = self.wallet_state
                 self.assertEqual((state.break_count, state.break_tx_ref, state.break_stored_mismatch),
                                  (run, str(tx_id), True))
+                field = 'current_balance' if amount == -30.0 else 'amount'
                 self.assertEqual(state.break_info, (
                     f'Transaction {tx_id} ({created}) is already stored with amount -30.0, balance 970.0 '
-                    f'and fee 0.0, but Shopee now returns amount {amount}, balance {balance} and fee 0.0.'))
+                    f'and fee 0.0, but Shopee now returns amount {amount}, balance {balance} and fee 0.0. '
+                    f'Changed fields: {field}.'))
 
     def test_the_same_transaction_id_in_another_store_is_not_a_stored_transaction(self):
         twin = self.env['omni.store'].create({
@@ -325,6 +327,99 @@ class TestWalletSync(WalletSyncCase):
             self.assertIsInstance(vals, list)
         self.assertEqual(len(created_batches[0][1]), 1)
         self.assertEqual(len(created_batches[1][1]), 2)
+
+
+class TestWithdrawalStatusSync(WalletSyncCase):
+
+    def pending_withdrawal(self, balance=50):
+        return self.raw_tx(T_WD_CREATED, -50, ts=self.start_ts + 20, balance=balance,
+                           status='PENDING', transaction_fee=2)
+
+    def test_completion_recovers_existing_break_and_stores_following_row(self):
+        self.shopee_store.orders_cut_off_datetime = self.utc(self.start_ts)
+        self.shopee_store = self.shopee_store.with_user(self.cron_operator)
+        pending = self.pending_withdrawal()
+        self.assertTrue(self.sync_at([pending], self.start_ts + 3600))
+        tx = self.ledger()
+        tx.with_user(self.accountant)._process_one()
+        review = (tx.state, tx.review_kind, tx.review_reason)
+        self.assertEqual(review[:2], ('to_review', 'withdrawal_mixed'))
+
+        state = self.wallet_state
+        state.sudo().write({
+            'break_count': 2, 'break_stored_mismatch': True, 'sync_incomplete': True,
+            'break_tx_ref': tx.transaction_id,
+        })
+        completed = dict(pending, status='COMPLETED', buyer_name='Synthetic buyer')
+        later = self.raw_tx(T_FSF, -5, ts=self.start_ts + 30, balance=45)
+        self.assertTrue(self.sync_at([completed, later], self.start_ts + 7200))
+        self.assertEqual((state.break_count, state.break_stored_mismatch, state.sync_incomplete), (0, False, False))
+        self.assertEqual(state.last_create_time, self.utc(self.start_ts + 7200))
+        self.assertEqual(self.ledger().mapped('transaction_id'), [tx.transaction_id, str(later['transaction_id'])])
+        self.assertEqual((tx.status, tx.raw_data), ('COMPLETED', normalize_wallet_tx(completed)['raw_data']))
+        self.assertEqual((tx.state, tx.review_kind, tx.review_reason), review)
+        self.assertFalse(tx.booking_ids)
+        audit = tx.message_ids.filtered(lambda msg: 'PENDING' in msg.body and 'COMPLETED' in msg.body)
+        self.assertEqual(len(audit), 1)
+
+        with patch.object(type(tx), '_wallet_write', autospec=True) as wallet_write:
+            self.assertTrue(self.sync_at([completed, later], self.start_ts + 7300))
+        wallet_write.assert_not_called()
+        self.assertEqual(len(self.ledger()), 2)
+        self.assertFalse(tx.booking_ids)
+        self.assertEqual(tx.message_ids.filtered(lambda msg: 'PENDING' in msg.body and 'COMPLETED' in msg.body), audit)
+
+    def test_completion_keeps_the_booked_move_and_lines(self):
+        self.shopee_store.write({'shopee_wallet_withdrawal_fee_enabled': True,
+                                 'shopee_wallet_withdrawal_fee_account_id': self.fee_account.id})
+        pending = self.pending_withdrawal(balance=-50)
+        self.assertTrue(self.sync_at([pending], self.start_ts + 3600))
+        tx = self.ledger()
+        tx.with_user(self.accountant)._process_one()
+        booking = tx.booking_id
+        move = booking.move_id
+        self.assertEqual((tx.state, move.state), ('booked', 'posted'))
+        lines = move.line_ids.read(['account_id', 'debit', 'credit'])
+        self.assertTrue(self.sync_at([dict(pending, status='COMPLETED')], self.start_ts + 7200))
+        self.assertEqual((tx.status, tx.state, tx.booking_ids, move.state), ('COMPLETED', 'booked', booking, 'posted'))
+        self.assertEqual(move.line_ids.read(['account_id', 'debit', 'credit']), lines)
+
+    def test_completion_does_not_change_a_row_behind_a_break(self):
+        earlier = self.raw_tx(T_FSF, -10, ts=self.start_ts + 10, balance=100)
+        pending = self.pending_withdrawal()
+        self.assertTrue(self.sync_at([earlier, pending], self.start_ts + 3600))
+        tx = self.ledger()[-1]
+        self.assertFalse(self.sync_at([dict(earlier, amount=-11), dict(pending, status='COMPLETED')],
+                                      self.start_ts + 7200))
+        self.assertEqual(self.wallet_state.break_tx_ref, str(earlier['transaction_id']))
+        self.assertEqual((tx.status, tx.raw_data), ('PENDING', pending))
+
+    def test_only_completion_without_other_changes_is_allowed(self):
+        pending = self.pending_withdrawal()
+        completed = self.raw_tx(T_WD_CREATED, -5, ts=self.start_ts + 30, balance=45)
+        other = self.raw_tx(T_FSF, -5, ts=self.start_ts + 40, balance=40, status='PENDING')
+        self.assertTrue(self.sync_at([pending, completed, other], self.start_ts + 3600))
+        cases = (
+            (pending, {'status': 'COMPLETED', 'transaction_fee': 3}, 'transaction_fee, status'),
+            (pending, {'status': 'COMPLETED', 'amount': -49}, 'amount, status'),
+            (pending, {'status': 'COMPLETED', 'current_balance': 51}, 'current_balance, status'),
+            (pending, {'status': 'COMPLETED', 'description': '990101ALTERED1'}, 'status, extracted_order_sn'),
+            (pending, {'status': 'FAILED'}, 'status'),
+            (pending, {'status': 'CANCELLED'}, 'status'),
+            (pending, {'status': 'UNKNOWN'}, 'status'),
+            (completed, {'status': 'PENDING'}, 'status'),
+            (other, {'status': 'COMPLETED'}, 'status'),
+        )
+        state = self.wallet_state
+        for saved, changes, fields in cases:
+            with self.subTest(changes=changes, transaction_type=saved['transaction_type']):
+                changed = [dict(row, **changes) if row is saved else row for row in (pending, completed, other)]
+                self.assertFalse(self.sync_at(changed, self.start_ts + 7200))
+                self.assertEqual((state.break_tx_ref, state.break_stored_mismatch),
+                                 (str(saved['transaction_id']), True))
+                self.assertIn(f'Changed fields: {fields}.', state.break_info)
+                self.assertIn(f"Status changed from {saved['status']} to {changes['status']}.", state.break_info)
+                self.assertEqual(self.ledger().mapped('status'), ['PENDING', 'COMPLETED', 'PENDING'])
 
 
 class TestWalletSyncStrict(WalletSyncCase):

@@ -360,6 +360,12 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Changed fields: %s."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
 msgid "Choose the wallet reconciliation start date."
 msgstr ""
@@ -1457,6 +1463,12 @@ msgid ""
 "is created for the store's alert users (or an accounting manager). The activity\n"
 "sits on the sync state, so opening its link works for an accountant.\n"
 "\n"
+"On a re-read, a ``WITHDRAWAL_CREATED`` row that still chains may move from\n"
+"``PENDING`` to ``COMPLETED`` if all other checked fields, including the fee, match.\n"
+"The sync updates the source status and payload, logs the change in the chatter\n"
+"and leaves review and accounting intact. *Break Details* lists other changed\n"
+"fields and statuses. Complete any existing chain-break activity manually after recovery.\n"
+"\n"
 "An accounting manager then, from the **sync state form**:\n"
 "\n"
 "* **Accept Chain Break** — with a mandatory reason; the sync moves on past that\n"
@@ -1575,6 +1587,12 @@ msgid "Shopee withdrawal not completed"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee withdrawal status changed from PENDING to COMPLETED."
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
 msgid "Shopee: reconcile wallet"
 msgstr ""
@@ -1610,6 +1628,12 @@ msgid ""
 "Overdue: Due date is already passed\n"
 "Today: Activity date is today\n"
 "Planned: Future activities."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Status changed from %(old)s to %(new)s."
 msgstr ""
 
 #. module: omni_shopee_wallet

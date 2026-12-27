@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import math
 import re
 
-from .const import CHAIN_EPSILON, ORDER_SN_RE
+from .const import CHAIN_EPSILON, ORDER_SN_RE, T_WD_CREATED
 
 _MISSING = object()
 _ID_PATTERN = re.compile(r'[1-9][0-9]{0,19}', re.ASCII)
@@ -125,20 +125,35 @@ def dedupe_sorted(items):
     return sorted(by_id.values(), key=sort_key)
 
 
-def stored_mismatch(saved, item):
-    """Compare monetary and business identity fields. Gap approvals only snapshot amount and balance."""
-    if (abs(saved['amount'] - item['amount']) > CHAIN_EPSILON
-            or abs(saved['current_balance'] - item['current_balance']) > CHAIN_EPSILON
-            or ('transaction_fee' in saved
-                and abs(saved['transaction_fee'] - item['transaction_fee']) > CHAIN_EPSILON)):
-        return True
-    for field in ('transaction_type', 'order_sn', 'create_time', 'status', 'withdrawal_id'):
-        if field in saved and saved[field] != item[field]:
-            return True
+def stored_mismatch_fields(saved, item, *, exact_money=False):
+    """Name the changed monetary and identity fields present in the stored snapshot."""
+    epsilon = 0 if exact_money else CHAIN_EPSILON
+    changed = [
+        field for field in ('amount', 'current_balance', 'transaction_fee')
+        if field in saved and abs(saved[field] - item[field]) > epsilon
+    ]
+    changed.extend(
+        field for field in ('transaction_type', 'order_sn', 'create_time', 'status', 'withdrawal_id')
+        if field in saved and saved[field] != item[field]
+    )
     if 'extracted_order_sn' in saved and not item['order_sn']:
         if saved['extracted_order_sn'] != extract_order_sn(item.get('reason'), item.get('description')):
-            return True
-    return False
+            changed.append('extracted_order_sn')
+    return changed
+
+
+def stored_mismatch(saved, item):
+    """Gap approvals only snapshot amount and balance."""
+    return bool(stored_mismatch_fields(saved, item))
+
+
+def is_withdrawal_completion(saved, item):
+    """Allow exactly one Shopee status transition on an otherwise identical withdrawal."""
+    return (
+        saved['transaction_type'] == item['transaction_type'] == T_WD_CREATED
+        and saved['status'] == 'PENDING' and item['status'] == 'COMPLETED'
+        and stored_mismatch_fields(saved, item, exact_money=True) == ['status']
+    )
 
 
 def walk_chain(previous_balance, items, accepted_refs=None, stored=None):

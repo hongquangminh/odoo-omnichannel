@@ -146,6 +146,12 @@ and after three consecutive sync runs that find a break a ``mail.activity`` keye
 is created for the store's alert users (or an accounting manager). The activity
 sits on the sync state, so opening its link works for an accountant.
 
+On a re-read, a ``WITHDRAWAL_CREATED`` row that still chains may move from
+``PENDING`` to ``COMPLETED`` if all other checked fields, including the fee, match.
+The sync updates the source status and payload, logs the change in the chatter
+and leaves review and accounting intact. *Break Details* lists other changed
+fields and statuses. Complete any existing chain-break activity manually after recovery.
+
 An accounting manager then, from the **sync state form**:
 
 * **Accept Chain Break** — with a mandatory reason; the sync moves on past that
