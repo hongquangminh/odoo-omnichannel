@@ -340,8 +340,7 @@ class OmniStorePaymentCron(models.Model):
     def _shopee_after_return_sync(self, return_so):
         res = super()._shopee_after_return_sync(return_so)
         return_so._shopee_credit_note_safely()  # trigger (a)
-        if not return_so._shopee_refund_settled():
-            self._shopee_enqueue_refund_evidence(return_so)
+        self._shopee_enqueue_refund_evidence(return_so)
         try:
             with self.env.cr.savepoint():
                 # Re-evaluate only the return's origin under accounting privileges, as trigger (e).
@@ -409,23 +408,28 @@ class OmniStorePaymentCron(models.Model):
                 description=f'Shopee: Credit note {return_so.name}',
                 channel='root.shopee',
             )._shopee_credit_note_safely()
-        self._shopee_enqueue_refund_evidence(returns - settled)
+        self._shopee_enqueue_refund_evidence(returns)
 
     def _shopee_enqueue_refund_evidence(self, returns):
         """Refresh old posted escrows at most once per day while their non-CLOSED accepted returns await evidence."""
         self.ensure_one()
-        origins = returns.filtered(
+        pending = returns.filtered(
             lambda order: (
                 order.state == 'sale'
                 and order.omni_shopee_return_sn
                 and order.omni_shopee_return_status != 'CLOSED'
+                and order.currency_id.compare_amounts(order.omni_shopee_paid_amount, abs(order.amount_total))
             )
-        ).omni_return_origin_id
+        )
+        origins = pending.omni_return_origin_id
         if not origins:
             return
         # sudo: evidence lookup of posted escrows; Billing may lack escrow read ACL for enqueue.
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '=', 'posted'), ('order_id', 'in', origins.ids)])
+        escrows = escrows.filtered(lambda escrow: any(
+            not order._shopee_late_refund_matches(escrow)
+            for order in escrow._uncredited_return_orders() & pending))
         if not escrows:
             return
         recent_cutoff = fields.Datetime.now() - timedelta(hours=24)

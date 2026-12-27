@@ -221,6 +221,11 @@ msgid "Last Updated on"
 msgstr ""
 
 #. module: omni_shopee_return
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_paid_amount
+msgid "Latest Shopee Paid Refund Amount"
+msgstr ""
+
+#. module: omni_shopee_return
 #: model:ir.model,name:omni_shopee_return.model_mail_message
 msgid "Message"
 msgstr ""

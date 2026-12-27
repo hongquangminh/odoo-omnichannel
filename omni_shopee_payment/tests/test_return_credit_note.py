@@ -50,7 +50,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
             'omni_shopee_return_sn': 'TEST-GUARD',
         })
         returned.write({'client_order_ref': 'TEST'})
-        for field, value in [('omni_shopee_refund_paid', True), ('omni_shopee_return_status', 'REFUND_PAID')]:
+        for field, value in [('omni_shopee_refund_paid', True), ('omni_shopee_return_status', 'REFUND_PAID'),
+                             ('omni_shopee_paid_amount', 100000)]:
             with self.subTest(field=field):
                 with self.assertRaises(AccessError):
                     orders.create([values, {**values, field: value}])
@@ -69,7 +70,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
     def test_status_trigger_creates_final_refund(self):
         origin, invoice = self._origin()
         return_so = self.make_return(origin, 'R1', status='PROCESSING')
-        return_so._shopee_set_return_status('REFUND_PAID')
+        return_so._shopee_set_return_status('REFUND_PAID', 100000)
         self.shopee_store._shopee_after_return_sync(return_so)
         refund = self._refunds(return_so)
         self.assertEqual(len(refund), 1)
@@ -706,7 +707,6 @@ class TestReturnCreditNote(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_partial_refund_mismatch_blocks_credit_note_without_duplicates(self):
         return_so = self._invoiced_return_200k('R-PARTIAL-223')
-        return_so.omni_shopee_refund_amount = 200000
         self._sync_refund_escrow(return_so, seller_refund=120000)
         return_so._shopee_credit_note_safely()
         self.assertFalse(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund'))
@@ -718,7 +718,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
 
     def test_shopee_promotion_does_not_block_a_balanced_escrow(self):
         return_so = self._invoiced_return_200k('R-PROMO-223')
-        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_set_return_status('REFUND_PAID', 120000)
         escrow = self._sync_refund_escrow(return_so, seller_refund=200000)
         refund = self._refunds(return_so)
         self.assertEqual(len(refund), 1)
@@ -729,7 +729,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_refund_amount_mismatch_waits_for_accountant_without_escrow(self):
         return_so = self._invoiced_return_200k('R-NO-ESCROW-223')
-        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_set_return_status('REFUND_PAID', 120000)
         for _attempt in range(2):
             return_so._shopee_credit_note_safely()
         self.assertFalse(return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund'))
@@ -742,7 +742,7 @@ class TestReturnCreditNote(ShopeePaymentCase):
     @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_balanced_escrow_releases_mismatch_hold(self):
         return_so = self._invoiced_return_200k('R-LATE-223')
-        return_so.omni_shopee_refund_amount = 120000
+        return_so._shopee_set_return_status('REFUND_PAID', 120000)
         return_so._shopee_credit_note_safely()
         self.assertFalse(self._refunds(return_so))
         escrow = self._sync_refund_escrow(return_so, seller_refund=200000)
@@ -750,15 +750,55 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(self._refunds(return_so).amount_total, 200000)
         self.assertFalse(self._refund_mismatch_alerts(return_so))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_paid_requires_current_refund_amount(self):
+        for index, (previous, current) in enumerate([
+            ({}, {}), ({}, {'refund_amount': None}), ({}, {'refund_amount': 0}),
+            ({'refund_amount': 30000}, {'refund_amount': 0}),
+            ({'refund_amount': 100000}, {}), ({'refund_amount': 100000}, {'refund_amount': None}),
+        ]):
+            with self.subTest(previous=previous, current=current):
+                sn = f'CURRENT-{index}'
+                origin = self.make_order(sn, 100000)
+                self.invoice(origin)
+                returned = self.make_return(origin, f'R-{sn}', status='ACCEPTED')
+                detail = {'order_sn': sn, 'return_sn': f'R-{sn}', 'return_solution': 'REFUND_ONLY'}
+                process = self.shopee_store._shopee_process_return
+                process(f'R-{sn}', detail=dict(detail, status='ACCEPTED', **previous))
+                process(f'R-{sn}', detail=dict(detail, status='REFUND_PAID', **current))
+                returned._shopee_credit_note_safely()
+                self.assertFalse(returned.invoice_ids)
+                self.assertTrue(returned.omni_shopee_refund_paid)
+                self.assertEqual(len(self._refund_mismatch_alerts(returned)), 1)
+                process(f'R-{sn}', detail=dict(detail, status='REFUND_PAID', refund_amount=100000))
+                returned._shopee_credit_note_safely()
+                self.assertEqual(self._refunds(returned).amount_total, 100000)
+                self.assertFalse(self._refund_mismatch_alerts(returned))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_missing_paid_amount_waits_for_accountant(self):
+        returned = self._invoiced_return_200k('R-MANUAL')
+        returned._shopee_set_return_status('REFUND_PAID')
+        returned._shopee_credit_note_safely()
+        self.assertFalse(returned.invoice_ids)
+        accountant = new_test_user(self.env, login='refund_reviewer', groups='account.group_account_user')
+        returned.with_user(accountant).action_shopee_create_credit_note()
+        returned._shopee_credit_note_safely()
+        self.assertEqual(self._refunds(returned).amount_total, 200000)
+        self.assertFalse(self._refund_mismatch_alerts(returned))
+
     def test_matching_refund_without_escrow_creates_credit_note(self):
         return_so = self._invoiced_return_200k('R-MATCH-223')
-        return_so.omni_shopee_refund_amount = 200000
         return_so._shopee_credit_note_safely()
         self.assertEqual(len(self._refunds(return_so)), 1)
         self.assertFalse(self._refund_mismatch_alerts(return_so))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
     def test_unset_refund_amount_creates_credit_note(self):
         return_so = self._invoiced_return_200k('R-UNSET-223')
+        return_so._shopee_set_return_status('REFUND_PAID')
+        return_so._shopee_credit_note_safely()
+        self.assertFalse(return_so.invoice_ids)
         self._sync_refund_escrow(return_so, seller_refund=200000)
         refund = self._refunds(return_so)
         self.assertEqual(len(refund), 1)
