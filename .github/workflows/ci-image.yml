@@ -4,11 +4,11 @@ on:
   push:
     branches: [main]
     paths:
-      - .github/ci/Dockerfile
+      - .github/ci/**
       - .github/workflows/ci-image.yml
   pull_request:
     paths:
-      - .github/ci/Dockerfile
+      - .github/ci/**
       - .github/workflows/ci-image.yml
   workflow_dispatch:
 
@@ -80,7 +80,7 @@ jobs:
           sbom: false
           tags: |
             ${{ env.CI_IMAGE }}:sha-${{ github.sha }}
-            ${{ env.CI_IMAGE }}:20.0-20261102
+            ${{ github.ref == 'refs/heads/main' && format('{0}:20.0-20261102', env.CI_IMAGE) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/hongquangminh/odoo-omnichannel
             org.opencontainers.image.revision=${{ github.sha }}
