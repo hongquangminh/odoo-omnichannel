@@ -142,6 +142,8 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
             ('before', {'data': {'create_time': boundary - 1}}),
             ('equal', {'data': {'create_time': boundary}}),
             ('after', {'data': {'create_time': boundary + 1}}),
+            ('int4_max', {'data': {'create_time': 2147483647}}),
+            ('overflow', {'data': {'create_time': 2147483648}}),
             ('missing', {'data': {'order_sn': 'REOPEN-GC-MISSING'}}),
             ('invalid', {'data': {'create_time': str(boundary)}}),
             ('blank', {'data': {'create_time': False}}),
@@ -156,11 +158,15 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
             (tuple(record.id for _escrow, record in cases.values()),),
         )
         self.env.invalidate_all()
-        self.env['omni.input.record']._gc_old_raw_data()
+        with self.assertLogs('odoo.addons.omni_shopee_payment.models.omni_store_payment', level='WARNING') as logs:
+            self.env['omni.input.record']._gc_old_raw_data()
+        self.assertTrue(any('exceeds int4 range' in entry for entry in logs.output))
         self.assertFalse(any(record.raw_data for _escrow, record in cases.values()))
+        self.assertEqual(cases['int4_max'][1].shopee_create_time, 2147483647)
+        self.assertEqual(cases['overflow'][1].shopee_create_time, 0)
         self.reopen()
         self.assertEqual({label for label, (escrow, _record) in cases.items() if escrow.state == 'ready'},
-                         {'equal', 'after'})
+                         {'equal', 'after', 'int4_max'})
 
     def test_gc_then_polling_still_reopens_from_stamped_create_time(self):
         """Minimal #319 polling payload written after #233 GC must not block reopen from shopee_create_time."""
