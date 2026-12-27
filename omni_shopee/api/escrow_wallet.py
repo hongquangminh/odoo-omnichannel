@@ -81,7 +81,8 @@ class FinanceMixin:
         if not isinstance(res.get('more'), bool):
             raise ShopeeResponseFormatError('get_wallet_transaction_list', 'more')
         transaction_list = res.get('transaction_list')
-        if not isinstance(transaction_list, list):
+        # Only a final page may be empty. Otherwise a later page could hide a gap.
+        if not isinstance(transaction_list, list) or (not transaction_list and res['more']):
             raise ShopeeResponseFormatError('get_wallet_transaction_list', 'transaction_list')
         if any(not isinstance(item, dict) for item in transaction_list):
             raise ShopeeResponseFormatError('get_wallet_transaction_list', 'transaction_list')
