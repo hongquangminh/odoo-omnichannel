@@ -326,6 +326,12 @@ msgstr "Đứt chuỗi"
 
 #. module: omni_shopee_wallet
 #. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Changed fields: %s."
+msgstr "Các trường đã thay đổi: %s."
+
+#. module: omni_shopee_wallet
+#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
 msgid "Choose the wallet reconciliation start date."
 msgstr "Hãy chọn ngày bắt đầu đối soát ví."
@@ -1289,6 +1295,12 @@ msgid "Shopee withdrawal not completed"
 msgstr "Rút tiền Shopee chưa hoàn tất"
 
 #. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Shopee withdrawal status changed from PENDING to COMPLETED."
+msgstr "Trạng thái giao dịch rút tiền Shopee đã chuyển từ PENDING sang COMPLETED."
+
+#. module: omni_shopee_wallet
 #: model:ir.actions.server,name:omni_shopee_wallet.ir_cron_shopee_wallet_ir_actions_server
 msgid "Shopee: reconcile wallet"
 msgstr "Shopee: đối soát ví"
@@ -1329,6 +1341,12 @@ msgstr ""
 "Quá hạn: Đã quá ngày đến hạn\n"
 "Hôm nay: Ngày hoạt động là hôm nay\n"
 "Đã lên kế hoạch: Các hoạt động trong tương lai."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet_sync.py:0
+msgid "Status changed from %(old)s to %(new)s."
+msgstr "Trạng thái đã chuyển từ %(old)s sang %(new)s."
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_account_map__store_id
@@ -2218,6 +2236,12 @@ msgid ""
 "is created for the store's alert users (or an accounting manager). The activity\n"
 "sits on the sync state, so opening its link works for an accountant.\n"
 "\n"
+"On a re-read, a ``WITHDRAWAL_CREATED`` row that still chains may move from\n"
+"``PENDING`` to ``COMPLETED`` if all other checked fields, including the fee, match.\n"
+"The sync updates the source status and payload, logs the change in the chatter\n"
+"and leaves review and accounting intact. *Break Details* lists other changed\n"
+"fields and statuses. Complete any existing chain-break activity manually after recovery.\n"
+"\n"
 "An accounting manager then, from the **sync state form**:\n"
 "\n"
 "* **Accept Chain Break** — with a mandatory reason; the sync moves on past that\n"
@@ -2280,7 +2304,9 @@ msgstr ""
 "\n"
 "Đồng bộ ví người bán Shopee của từng cửa hàng, lưu sổ cái giao dịch liên tục không đứt quãng và hạch toán từng giao dịch với các chứng từ của giai đoạn trước: thanh toán ký quỹ, giấy báo có, bút toán ví, rút tiền và tài khoản treo chờ xử lý khi chưa khớp. Phụ thuộc ``omni_shopee_payment``.\n"
 "\n"
-"Cấu hình tại mục **Cài đặt Ví Shopee** trên cửa hàng, thiết lập cron và kiểm tra đối soát số dư hằng ngày."
+"Cấu hình tại mục **Cài đặt Ví Shopee** trên cửa hàng, thiết lập cron và kiểm tra đối soát số dư hằng ngày.\n"
+"\n"
+"Khi đọc lại giao dịch rút tiền, đồng bộ chỉ chấp nhận chuyển từ PENDING sang COMPLETED nếu chuỗi số dư hợp lệ và các trường còn lại, kể cả phí, đều khớp. Thay đổi được ghi vào lịch sử của giao dịch và giữ nguyên trạng thái xử lý kế toán."
 
 #. module: omni_shopee_wallet
 #: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__scope_unknown
