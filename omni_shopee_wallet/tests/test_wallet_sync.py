@@ -337,7 +337,6 @@ class TestWithdrawalStatusSync(WalletSyncCase):
 
     def test_completion_recovers_existing_break_and_stores_following_row(self):
         self.shopee_store.orders_cut_off_datetime = self.utc(self.start_ts)
-        self.shopee_store = self.shopee_store.with_user(self.cron_operator)
         pending = self.pending_withdrawal()
         self.assertTrue(self.sync_at([pending], self.start_ts + 3600))
         tx = self.ledger()
@@ -352,7 +351,8 @@ class TestWithdrawalStatusSync(WalletSyncCase):
         })
         completed = dict(pending, status='COMPLETED', buyer_name='Synthetic buyer')
         later = self.raw_tx(T_FSF, -5, ts=self.start_ts + 30, balance=45)
-        self.assertTrue(self.sync_at([completed, later], self.start_ts + 7200))
+        with patch.object(self, 'shopee_store', self.shopee_store.with_user(self.cron_operator)):
+            self.assertTrue(self.sync_at([completed, later], self.start_ts + 7200))
         self.assertEqual((state.break_count, state.break_stored_mismatch, state.sync_incomplete), (0, False, False))
         self.assertEqual(state.last_create_time, self.utc(self.start_ts + 7200))
         self.assertEqual(self.ledger().mapped('transaction_id'), [tx.transaction_id, str(later['transaction_id'])])
