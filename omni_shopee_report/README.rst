@@ -36,8 +36,9 @@ purpose, so their totals are not expected to match:
   order date in the **store time zone** (``shop_tz``) while no invoice is posted.
   It then deducts returns, marketplace fees, and COGS.
 
-Example: one delivered order with 10% VAT, a settled escrow, and no posted invoice;
-``shop_tz`` is ``Asia/Ho_Chi_Minh`` and the user's time zone is UTC.
+Example: one delivered order with 10% VAT. Its invoice is posted with the date 2026-12-02,
+then its escrow is settled. ``shop_tz`` is ``Asia/Ho_Chi_Minh`` and the user's time zone
+is UTC.
 
 * Order date: 2026-12-01 18:00 UTC, which is 2026-12-02 01:00 in the store.
 * Goods without VAT 100,000 VND + VAT 10,000 VND = ``amount_total`` 110,000 VND.
@@ -45,6 +46,8 @@ Example: one delivered order with 10% VAT, a settled escrow, and no posted invoi
 * The dashboard shows 110,000 VND on **2026-12-01**.
 * This report shows net revenue of 100,000 VND and net profit of
   100,000 - 15,000 - 60,000 = 25,000 VND on **2026-12-02**.
+* Before the invoice is posted, the escrow cannot be settled. This report then deducts
+  no escrow fees and shows a net profit of 100,000 - 60,000 = 40,000 VND.
 
 Menus and permissions
 ---------------------
