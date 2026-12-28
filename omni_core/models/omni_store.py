@@ -13,7 +13,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tools import SQL
 
-from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError
+from ..exceptions import OmniError, OmniProductNotFound, RetryableJobError, format_safe_error
 
 
 _logger = logging.getLogger(__name__)
@@ -451,7 +451,7 @@ class OmniStore(models.Model):
             raise ex
         if isinstance(ex, (requests.ConnectionError, requests.Timeout)):
             if self.env.context.get("job_uuid"):
-                raise RetryableJobError(str(ex)) from ex
+                raise RetryableJobError(format_safe_error(ex)) from None
             raise ex
 
     def _omni_create_order_from_input(self, record):

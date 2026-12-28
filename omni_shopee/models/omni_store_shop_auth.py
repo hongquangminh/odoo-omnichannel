@@ -12,7 +12,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
-from ..exceptions import ShopeeAPIError, ShopeeAuthError
+from ..exceptions import ShopeeAPIError, ShopeeAuthError, format_safe_error
 
 _logger = logging.getLogger(__name__)
 
@@ -173,8 +173,11 @@ class OmniStore(models.Model):
                 )
             _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, ex)
             return None
-        except (requests.exceptions.RequestException, UserError, RetryableJobError) as ex:
+        except RetryableJobError as ex:
             _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, ex)
+            return None
+        except (requests.exceptions.RequestException, UserError) as ex:
+            _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, format_safe_error(ex))
             return None
 
         self._shopee_record_shop_auth(expire)

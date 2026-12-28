@@ -139,6 +139,8 @@ jobs:
           python3 .github/scripts/check_odoo20_gettext.py
           python3 .github/scripts/test_check_sql_fstring.py
           python3 .github/scripts/check_sql_fstring.py
+          python3 .github/scripts/test_check_broad_exception_leak.py
+          python3 .github/scripts/check_broad_exception_leak.py
           python3 .github/scripts/test_check_manifest.py
 
       - name: Run flake8

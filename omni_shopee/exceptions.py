@@ -5,6 +5,9 @@ import requests
 
 from odoo.exceptions import UserError
 from odoo.tools import LazyTranslate
+from odoo.addons.omni_core.exceptions import (  # pylint: disable=import-error,no-name-in-module
+    format_safe_error as _core_format_safe_error,
+)
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from . import const
@@ -65,6 +68,14 @@ class ShopeeAuthError(UserError):
 
 class ShopeeHTTPError(UserError):
     """Non-transient HTTP error from Shopee without a JSON business-error envelope."""
+
+
+SAFE_ERROR_TYPES = (ShopeeAPIError, ShopeeResponseFormatError)
+
+
+def format_safe_error(ex):
+    """Return a safe message preserving UserError, ValidationError, and Shopee protocol errors."""
+    return _core_format_safe_error(ex, SAFE_ERROR_TYPES)
 
 
 def raise_transient_error(env, message, seconds=60):

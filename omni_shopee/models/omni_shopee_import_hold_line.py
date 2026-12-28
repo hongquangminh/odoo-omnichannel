@@ -4,6 +4,7 @@
 # pylint: disable=missing-class-docstring,too-many-locals
 # pylint: disable=prefer-env-translation,translation-not-lazy,abstract-method,too-many-branches,try-except-raise
 """Dense-window import hold lines and recovery pipeline (spec 2026-10-14, 3.1b)."""
+import logging
 import uuid
 
 import psycopg2.errors
@@ -16,6 +17,7 @@ from ..exceptions import (
     ShopeeAPIError,
     ShopeeAuthError,
     ShopeeResponseFormatError,
+    format_safe_error,
     reraise_if_transient,
 )
 from .omni_shopee_import_hold import (
@@ -24,6 +26,8 @@ from .omni_shopee_import_hold import (
     SOURCE_FLAGS,
     _check_manager,
 )
+
+_logger = logging.getLogger(__name__)
 
 
 class OmniShopeeImportHoldLine(models.Model):
@@ -452,7 +456,14 @@ class OmniShopeeImportHoldLine(models.Model):
         except Exception as ex:  # pylint: disable=broad-exception-caught
             # one order must not stop the others; transient ones retry
             store._omni_reraise_if_transient(ex)
-            return 'error', str(ex)[:250]
+            _logger.warning(
+                'Shopee "%s": hold recovery failed for order %s: %s',
+                store.name,
+                sn,
+                format_safe_error(ex),
+                exc_info=True,
+            )
+            return 'error', format_safe_error(ex)[:250]
 
         # sudo: read omni.input.record status for the recovered order within this store.
         record = self.env['omni.input.record'].sudo().search([

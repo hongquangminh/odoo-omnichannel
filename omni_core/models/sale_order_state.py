@@ -2,10 +2,16 @@
 # pylint: disable=abstract-method,no-member,protected-access,consider-merging-classes-inherited
 # pylint: disable=assignment-from-no-return
 """Status-driven order processing and workflow execution extensions for sale.order."""
+import logging
+
 from odoo import fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Command
 from odoo.tools import SQL
+
+from ..exceptions import format_safe_error
+
+_logger = logging.getLogger(__name__)
 
 
 class SaleOrderState(models.Model):
@@ -293,7 +299,14 @@ class SaleOrderState(models.Model):
         self.ensure_one()
         if self.omni_store_id:
             self.omni_store_id._omni_reraise_if_transient(ex)
-        error_msg = str(ex)
+        error_msg = format_safe_error(ex)
+        if not isinstance(ex, (UserError, ValidationError)):
+            _logger.warning(
+                "Order %s status step failed [%s]",
+                self.name,
+                type(ex).__name__,
+                exc_info=True,
+            )
         self.write({"omni_state_error": error_msg})
         if self.omni_store_id:
             self.omni_store_id._omni_alert(
