@@ -125,22 +125,15 @@ class SaleOrder(models.Model):
                     before = order._shopee_escrow_amounts()
                     result.update(before=before, after=before)
                     raw = raw_by_order.get((order.id, order.omni_store_id.id, order.omni_external_ref), {})
-                    order._shopee_rebuild_escrow_lines(raw)
-                    after = dict(order._shopee_escrow_amounts(), review=False)
+                    invoice = order._shopee_rebuild_escrow_lines(raw, result)
+                    after = order._shopee_escrow_amounts()
+                    if not invoice:
+                        after['review'] = False
                     if not apply:
                         result['after'] = after
                         raise _EscrowRepairRollback('preview')
-                    order.write({
-                        'omni_tax_review_needed': False,
-                        'omni_tax_difference': 0,
-                        'omni_tax_review_reason': False,
-                        'omni_tax_review_user_id': order.env.uid,
-                        'omni_tax_review_date': fields.Datetime.now(),
-                    })
-                    order.activity_ids.filtered_domain([
-                        ('active', '=', True), '|', ('omni_alert_key', '=', 'shopee_tax_review'),
-                        ('omni_alert_key', '=like', r'shopee\_tax\_review:%'),
-                    ]).action_done()
+                    if not invoice:
+                        order._shopee_clear_escrow_review()
                     order.message_post(body=order.env._(
                         'Shopee escrow repair. Before: %(before)s. After: %(after)s.', before=before, after=after,
                     ))
@@ -152,6 +145,19 @@ class SaleOrder(models.Model):
                 _logger.warning('Shopee escrow repair rolled back for sale order %s (%s)',
                                 order.id, type(error).__name__)
         return {'orders': orders, 'counts': dict(Counter(row['reason'] for row in orders))}
+
+    def _shopee_clear_escrow_review(self):
+        self.write({
+            'omni_tax_review_needed': False,
+            'omni_tax_difference': 0,
+            'omni_tax_review_reason': False,
+            'omni_tax_review_user_id': self.env.uid,
+            'omni_tax_review_date': fields.Datetime.now(),
+        })
+        self.activity_ids.filtered_domain([
+            ('active', '=', True), '|', ('omni_alert_key', '=', 'shopee_tax_review'),
+            ('omni_alert_key', '=like', r'shopee\_tax\_review:%'),
+        ]).action_done()
 
     def _shopee_escrow_amounts(self):
         lines = self.order_line
@@ -172,15 +178,106 @@ class SaleOrder(models.Model):
         invoices = self.invoice_ids
         if invoices.filtered_domain(['|', ('state', '=', 'posted'), ('posted_before', '=', True)]):
             return 'posted_invoice'
-        if invoices:
-            return 'draft_invoice' if 'draft' in invoices.mapped('state') else 'has_invoice'
         if not self.omni_tax_review_needed or self.omni_tax_review_reason != 'unknown':
             return 'not_flagged'
-        lines = self.order_line
-        shipping = lines.filtered('is_delivery')
-        diff = lines.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0)])
-        voucher_lines = lines.filtered_domain([('omni_tax_alloc_type', '=', 'voucher'), ('product_uom_qty', '!=', 0)])
-        return 'unexpected_lines' if not diff or not shipping or not self.carrier_id or voucher_lines else None
+        return None
+
+    def _shopee_lock_escrow_invoice(self):
+        invoice = self.invoice_ids
+        if not invoice:
+            return invoice
+        if len(invoice) != 1:
+            raise _EscrowRepairRollback('multiple_invoices')
+        if not invoice.try_lock_for_update():
+            raise _EscrowRepairRollback('busy_invoice')
+        invoice.invalidate_recordset()
+        lines = invoice.line_ids
+        if lines.try_lock_for_update() != lines:
+            raise _EscrowRepairRollback('busy_invoice_lines')
+        lines.invalidate_recordset()
+        reason = self._shopee_escrow_invoice_skip(invoice)
+        if reason:
+            raise _EscrowRepairRollback(reason)
+        return invoice
+
+    def _shopee_escrow_invoice_skip(self, invoice):
+        reasons = (
+            (invoice.posted_before or invoice.state == 'posted', 'posted_invoice'),
+            (invoice.move_type != 'out_invoice', 'invoice_type'),
+            (invoice.state != 'draft', 'invoice_state'),
+            (invoice.name not in (False, '/'), 'invoice_numbered'),
+            (invoice.auto_post != 'no', 'invoice_auto_post'),
+            (invoice.payment_state != 'not_paid' or invoice.matched_payment_ids
+             or invoice.line_ids.matched_debit_ids or invoice.line_ids.matched_credit_ids, 'invoice_payment'),
+            (invoice.is_move_sent or invoice.sending_data, 'invoice_sent'),
+            (invoice.omni_tax_review_resolution, 'invoice_resolution'),
+            (invoice.invoice_line_ids.sale_line_ids.order_id - self, 'invoice_shared'),
+            (not invoice.invoice_date or invoice.currency_id != self.currency_id
+             or invoice.company_id != self.company_id or invoice.partner_id != self.partner_invoice_id
+             or invoice.fiscal_position_id != self.fiscal_position_id, 'invoice_header'),
+        )
+        for blocked, reason in reasons:
+            if blocked:
+                return reason
+        if self._shopee_escrow_invoice_has_documents(invoice):
+            return 'invoice_documents'
+        if not self._shopee_escrow_invoice_matches(invoice):
+            return 'invoice_lines_changed'
+        return None
+
+    def _shopee_escrow_invoice_has_documents(self, invoice):
+        return (('edi_document_ids' in invoice._fields and invoice.edi_document_ids)
+                or invoice.invoice_pdf_report_id or invoice.message_ids.attachment_ids
+                or self.env['ir.attachment'].search_count([
+                    ('res_model', '=', 'account.move'), ('res_id', '=', invoice.id),
+                ], limit=1))
+
+    def _shopee_escrow_invoice_matches(self, invoice):
+        lines = self.order_line.filtered(lambda line: line.display_type or line.product_uom_qty)
+        billed = invoice.invoice_line_ids
+        if (len(billed) != len(lines) or billed.sale_line_ids != lines
+                or self.currency_id.compare_amounts(invoice.amount_total, self.amount_total)
+                or self.currency_id.compare_amounts(invoice.amount_tax, self.amount_tax)):
+            return False
+        for line in billed:
+            sale_line = line.sale_line_ids
+            if len(sale_line) != 1 or sale_line.is_downpayment:
+                return False
+            pairs = (
+                (line.display_type, sale_line.display_type or 'product'), (line.name, sale_line.name),
+                (line.product_id, sale_line.product_id), (line.product_uom_id, sale_line.product_uom_id),
+                (line.quantity, sale_line.product_uom_qty), (line.price_unit, sale_line.price_unit),
+                (line.discount, sale_line.discount), (line.tax_ids, sale_line.tax_ids),
+            )
+            if (any(left != right for left, right in pairs)
+                    or self.currency_id.compare_amounts(line.price_total, sale_line.price_total)):
+                return False
+        return True
+
+    def _shopee_escrow_invoice_amounts(self, invoice):
+        lines = invoice.invoice_line_ids
+        return {
+            'id': invoice.id, 'name': invoice.name, 'total': invoice.amount_total,
+            'voucher': -sum(lines.filtered(
+                lambda line: line.sale_line_ids.omni_tax_alloc_type == 'voucher',
+            ).mapped('price_total')),
+            'shipping': sum(lines.filtered(lambda line: line.sale_line_ids.is_delivery).mapped('price_total')),
+        }
+
+    def _shopee_rebuild_escrow_invoice(self, invoice):
+        lines = self._get_invoiceable_lines()
+        invoice.write({'invoice_line_ids': [
+            Command.create(vals) for line in lines for vals in line._prepare_invoice_lines_vals_list()
+        ]})
+        if (invoice.state != 'draft' or not self._shopee_escrow_invoice_matches(invoice)
+                or any(line.product_uom_qty != line.qty_invoiced for line in self.order_line)):
+            raise _EscrowRepairRollback('invoice_amount_or_quantity_mismatch')
+        amounts = self._shopee_escrow_invoice_amounts(invoice)
+        expected = self._shopee_escrow_amounts()
+        if any(self.currency_id.compare_amounts(amounts[key], expected[key])
+               for key in ('total', 'voucher', 'shipping')):
+            raise _EscrowRepairRollback('invoice_amount_or_quantity_mismatch')
+        return amounts
 
     def _shopee_parse_repair_escrow(self, raw):
         """Return the parsed order with its shipping fee and seller voucher; stop on incomplete escrow data."""
@@ -206,17 +303,49 @@ class SaleOrder(models.Model):
             raise _EscrowRepairRollback('invalid_amount')
         return data, fee, voucher
 
-    def _shopee_rebuild_escrow_lines(self, raw):
+    def _shopee_rebuild_escrow_lines(self, raw, result):
         reason = self._shopee_check_escrow_repairable()
         if reason:
             raise _EscrowRepairRollback(reason)
-        data, fee, voucher = self._shopee_parse_repair_escrow(raw)
-        store = self.omni_store_id.with_company(self.company_id)
+        invoice = self._shopee_lock_escrow_invoice()
+        if invoice:
+            result["invoice_before"] = self._shopee_escrow_invoice_amounts(invoice)
+            result["invoice_after"] = result["invoice_before"]
         currency = self.currency_id
         shipping = self.order_line.filtered('is_delivery')
         diff = self.order_line.filtered_domain([
             ('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0),
         ])
+        voucher_lines = self.order_line.filtered_domain([
+            ('omni_tax_alloc_type', '=', 'voucher'), ('product_uom_qty', '!=', 0),
+        ])
+        unexpected = not diff or not shipping or not self.carrier_id or voucher_lines
+        if unexpected and not invoice:
+            raise _EscrowRepairRollback('unexpected_lines')
+        data, fee, voucher = self._shopee_parse_repair_escrow(raw)
+        if invoice and not diff and all(currency.is_zero(result['before'][key] - expected) for key, expected in (
+            ('voucher', voucher), ('shipping', fee), ('total', data['amount_total']),
+        )):
+            raise _EscrowRepairRollback('already_correct')
+        if unexpected:
+            raise _EscrowRepairRollback('unexpected_lines')
+        vouchers = self._shopee_prepare_escrow_vouchers(data, fee, voucher, shipping, diff)
+        if invoice:
+            invoice.write({'invoice_line_ids': [Command.delete(line.id) for line in invoice.invoice_line_ids]})
+        self._shopee_drop_lines(diff)
+        self.write({'order_line': [Command.create(line) for line in vouchers]})
+        self.set_delivery_line(self.carrier_id, fee)
+        amounts = self._shopee_escrow_amounts()
+        if not all(currency.is_zero(amounts[key] - expected) for key, expected in (
+            ('voucher', voucher), ('shipping', fee), ('total', data['amount_total']),
+        )):
+            raise _EscrowRepairRollback('amount_mismatch')
+        if invoice:
+            result['invoice_after'] = self._shopee_rebuild_escrow_invoice(invoice)
+        return invoice
+
+    def _shopee_prepare_escrow_vouchers(self, data, fee, voucher, shipping, diff):
+        currency = self.currency_id
         goods = (self.order_line - shipping).filtered(lambda ln: not ln.display_type and not ln.omni_tax_alloc_type)
         if not currency.is_zero(sum(goods.mapped('price_total')) + fee - voucher - data['amount_total']):
             raise _EscrowRepairRollback('goods_mismatch')
@@ -226,6 +355,7 @@ class SaleOrder(models.Model):
             'product_uom_qty': ln.product_uom_qty,
             'tax_ids': [Command.set(ln.tax_ids.ids)],
         }) for ln in goods]
+        store = self.omni_store_id.with_company(self.company_id)
         vouchers = store._omni_create_order_discount_line_vals(self, data, goods_vals)
         if not currency.is_zero(sum(vals['price_unit'] for vals in vouchers) + voucher):
             raise _EscrowRepairRollback('voucher_allocation')
@@ -233,14 +363,7 @@ class SaleOrder(models.Model):
         service_products |= self.env['product.product'].browse([line['product_id'] for line in vouchers])
         if service_products.filtered_domain([('type', '!=', 'service')]):
             raise _EscrowRepairRollback('non_service_adjustment')
-        self._shopee_drop_lines(diff)
-        self.write({'order_line': [Command.create(line) for line in vouchers]})
-        self.set_delivery_line(self.carrier_id, fee)
-        amounts = self._shopee_escrow_amounts()
-        if not all(currency.is_zero(amounts[key] - expected) for key, expected in (
-            ('voucher', voucher), ('shipping', fee), ('total', data['amount_total']),
-        )):
-            raise _EscrowRepairRollback('amount_mismatch')
+        return vouchers
 
     def _omni_step_validate_invoice(self, draft_invoices):
         self.ensure_one()
