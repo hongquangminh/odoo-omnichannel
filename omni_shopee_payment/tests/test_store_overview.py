@@ -2,11 +2,15 @@
 # pylint: disable=protected-access,no-member,missing-class-docstring,missing-function-docstring,invalid-name
 # pylint: disable=c-extension-no-member,expression-not-assigned,import-error,no-name-in-module
 """Overview kanban: the count of escrows that need review."""
+from ast import literal_eval
+
 from lxml import etree
 
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
+
+from odoo.addons.omni_shopee.tests.ui_view_common import view_specification
 
 from .common import ShopeePaymentCase
 
@@ -65,3 +69,32 @@ class TestPaymentStoreOverview(ShopeePaymentCase):
         self.assertTrue(etree.fromstring(arch).xpath("//a[@name='action_omni_open_escrow_review']"))
         menu = self.env.ref('omni_shopee_payment.menu_shopee_escrow')
         self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(user)._visible_menu_ids(False))
+
+    def test_omni_manager_reads_overview_and_store_views(self):
+        """Read the Shopee and Payment extensions of the store views as an Omni manager."""
+        store = self.shopee_store.with_user(self.manager_a)
+        self.assertEqual(len(self.shopee_store.exists()), 1)
+        self.assertTrue(self.manager_a.has_group('omni_core.group_omni_manager'))
+        actions = self.env['ir.actions.actions'].with_user(self.manager_a)
+
+        for action_xmlid, view_types in (
+            ('omni_core.action_omni_overview', ('kanban',)),
+            ('omni_core.action_omni_store', ('list', 'form')),
+        ):
+            action = actions._for_xml_id(action_xmlid)
+            self.assertEqual(action['res_model'], store._name)
+            view_ids = {view_type: view_id for view_id, view_type in action['views']}
+            record = store.with_context(**literal_eval(action['context'] or '{}'))
+            domain = literal_eval(action['domain'] or '[]') + [('id', '=', store.id)]
+            for view_type in view_types:
+                with self.subTest(action=action_xmlid, view_type=view_type):
+                    spec = view_specification(record, view_ids[view_type], view_type)
+                    self.assertTrue(spec)
+
+                    self.env.flush_all()
+                    self.env.invalidate_all()
+                    if view_type == 'form':
+                        rows = record.web_read(spec)
+                    else:
+                        rows = record.web_search_read(domain, spec)['records']
+                    self.assertEqual([row['id'] for row in rows], store.ids)
