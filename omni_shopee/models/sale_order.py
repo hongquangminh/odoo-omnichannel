@@ -284,8 +284,8 @@ class SaleOrder(models.Model):
 
         Without ``tax_date``, each order takes the date its own invoice gets (``_omni_invoice_date``).
 
-        Only lines whose tax came from the category map or the store default depend on the date; external and
-        product taxes are kept. Orders that are locked, cancelled or already invoiced are left alone.
+        Only lines whose tax came from the category map or the store default depend on the date; other taxes
+        are kept. Orders that are locked, cancelled or already invoiced are left alone.
         """
         self.check_access('read')
         for order in self:
@@ -341,7 +341,7 @@ class SaleOrder(models.Model):
     def _shopee_resplit_vouchers(self, store, *, allow_retax_write=False):
         """Rebuild the order-level voucher lines on the tax groups the goods have now."""
         self.ensure_one()
-        # Only re-split vouchers created via tax-group allocation; external-tax and non-split vouchers carry no ref.
+        # Only re-split vouchers created via tax-group allocation; non-split vouchers carry no ref.
         vouchers = self.order_line.filtered(
             lambda ln: ln.omni_tax_alloc_type == 'voucher' and ln.omni_tax_alloc_ref
         )

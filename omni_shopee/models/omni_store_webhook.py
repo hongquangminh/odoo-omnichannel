@@ -108,7 +108,16 @@ class OmniStore(models.Model):
         store_job = self._shopee_webhook_job_store(code)
         if not store_job:
             return False
-        digest = hashlib.sha1(json.dumps(payload_data, sort_keys=True, default=str).encode()).hexdigest()
+        digest_payload = payload_data
+        if code == 29 and isinstance(payload_data.get('updated_values'), list):
+            digest_payload = {
+                **payload_data,
+                'updated_values': sorted(
+                    payload_data['updated_values'],
+                    key=lambda item: json.dumps(item, sort_keys=True, default=str),
+                ),
+            }
+        digest = hashlib.sha1(json.dumps(digest_payload, sort_keys=True, default=str).encode()).hexdigest()
         delayed = store_job.with_company(self.company_id).with_delay(
             channel='root.shopee',
             identity_key=f'shopee:{self.id}:{code}:{digest}',
