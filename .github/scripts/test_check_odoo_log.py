@@ -59,6 +59,19 @@ class TestOdooLogGate(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(message, result.stderr)
 
+    def test_a_zero_result_cannot_hide_behind_stats_or_another_shard(self):
+        prefix = '2026-12-23 15:03:27,014 210 '
+        post = prefix + 'INFO audit odoo.service.server: 3 post-tests in 23.55s, 10315 queries\n'
+        result = 'audit odoo.tests.result: 0 failed, 0 error(s) of {} tests when loading database'
+        good = post + prefix + 'INFO ' + result.format(3) + '\n'
+        bad = post + prefix + 'WARNING ' + result.format(0) + '\n'
+        passed, _ = self.run_checker(LOG + good)
+        self.assertEqual(passed.returncode, 0)
+        failed, summary = self.run_checker(LOG + bad + good)
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn('0 tests', failed.stderr)
+        self.assertIn('FAIL', summary)
+
     def test_failure_prints_the_failing_test_and_its_traceback_only(self):
         failure = (
             '2026-12-03 09:33:19,000 79 INFO omni_test odoo.tests: Starting TestX.test_y ...\n'

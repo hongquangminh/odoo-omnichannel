@@ -17,6 +17,7 @@ from odoo.fields import Command
 from odoo.addons.omni_shopee_payment.tests.escrow_fixtures import ESCROW_FIXTURES
 from odoo.addons.omni_shopee_wallet.const import T_ADJ_CENTER, T_ESCROW_ADD, T_FSF, T_RETURN_COMP, T_WD_COMPLETED
 
+from ..models.omni_shopee_pnl_report import WALLET_ROW_OFFSET
 from .common import PnlCase
 
 # the two escrow fixtures the payment module ships; read by position, not retyped
@@ -31,6 +32,7 @@ class TestPnlRevenueAndFees(PnlCase):
         order, escrow = self.settle_escrow(SETTLED_SN)
         row = self.row(order)
         amount = self.invoice_amount(SETTLED_SN)
+        self.assertEqual(row.id, order.id)
         self.assertEqual(row.gross_revenue, amount)
         self.assertEqual(row.net_revenue, amount)
         self.assertEqual(row.total_fees, escrow.fee_total)
@@ -607,6 +609,7 @@ class TestPnlWallet(PnlCase):
         self.env.flush_all()
         rows = self.Report.search([('source', '=', 'wallet'), ('store_id', '=', self.shopee_store.id)])
         self.assertEqual(len(rows), 1)
+        self.assertEqual(rows.id, WALLET_ROW_OFFSET + tx.id)
         self.assertEqual(rows.wallet_fsf, 4300)
         self.assertEqual(rows.net_profit, -4300)
         self.assertFalse(rows.order_id)

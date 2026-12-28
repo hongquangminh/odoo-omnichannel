@@ -271,10 +271,14 @@ class TestWalletSync(WalletSyncCase):
         now = start + 3 * DAY
         attempts = []
 
+        # A one-row page overflows until the two transactions fall in separate slices.
+        items = [self.raw_tx(T_FSF, -1, ts=start + 10, balance=10),
+                 self.raw_tx(T_FSF, -1, ts=start + DAY // 4 + 10, balance=9)]
+
         def pages(time_from, time_to, _page_no):
-            width = time_to - time_from
-            attempts.append(width)
-            return {'transaction_list': [], 'more': time_from == start and width > DAY // 4}
+            attempts.append(time_to - time_from)
+            window = [item for item in items if time_from <= item['create_time'] <= time_to]
+            return {'transaction_list': window[:1], 'more': len(window) > 1}
 
         with patch.multiple(shopee_const, WALLET_LIST_MAX_WINDOW_DAYS=1, WALLET_LIST_MIN_SLICE_SECONDS=DAY // 4,
                             WALLET_LIST_MAX_PAGES=1), self.mock_wallet(pages), \
@@ -436,6 +440,44 @@ class TestWalletSyncStrict(WalletSyncCase):
 
     def first_slice_from(self):
         return self.start_ts - 3 * DAY
+
+    def test_empty_final_page_advances_only_after_the_whole_window(self):
+        items = self.chain(100, [(10, T_FSF, -30), (20, T_FSF, -5)])
+        pages = [
+            {'transaction_list': items[:1], 'more': True},
+            {'transaction_list': items[1:], 'more': True},
+            {'transaction_list': [], 'more': False},
+        ]
+        now = self.start_ts + 3600
+        with self.mock_wallet(lambda _start, _end, n: pages[n - 1]), patch(CLOCK, SimpleNamespace(time=lambda: now)):
+            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual(self.requests, [(self.first_slice_from(), n) for n in (1, 2, 3)])
+        self.assertEqual(len(self.ledger()), 2)
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(now))
+
+    def test_empty_middle_page_holds_checkpoint_and_retries_without_duplicates(self):
+        now = self.start_ts + 3600
+        self.assertTrue(self.sync_at([], now))
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(now))
+        items = self.chain(100, [(3610, T_FSF, -30), (3620, T_FSF, -5)])
+        pages = [
+            {'transaction_list': items[:1], 'more': True},
+            {'transaction_list': [], 'more': True},
+            {'transaction_list': items[1:], 'more': False},
+        ]
+        self.requests.clear()
+        with self.mock_wallet(lambda _start, _end, n: pages[n - 1]), \
+                patch(CLOCK, SimpleNamespace(time=lambda: now + 60)), self.assertLogs(LOGGER, 'WARNING'):
+            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+        self.assertEqual([page for _, page in self.requests], [1, 2])
+        self.assertFalse(self.ledger())
+        self.assertTrue(self.wallet_state.sync_incomplete)
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(now))
+        self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)
+        self.assertTrue(self.sync_at(items, now + 60))
+        self.assertFalse(self.wallet_state.sync_incomplete)
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(now + 60))
+        self.assertEqual(len(self.ledger()), 2)
 
     def test_a_middle_page_without_more_keeps_the_watermark_before_the_slice(self):
         items = self.chain(0, [(10, T_FSF, -30), (20, T_FSF, -5), (30, T_FSF, -7)])

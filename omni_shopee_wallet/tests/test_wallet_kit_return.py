@@ -6,7 +6,7 @@ import time
 import unittest
 from datetime import timedelta
 
-from odoo import SUPERUSER_ID, api, fields
+from odoo import fields
 from odoo.modules.registry import Registry
 from odoo.tests import tagged
 from odoo.tests.common import get_db_name
@@ -23,10 +23,9 @@ class TestWalletKitReturn(ShopeeWalletCase, KitReturnCase):
 
     @classmethod
     def setUpClass(cls):
-        with Registry(get_db_name()).cursor() as cr:
-            installed = api.Environment(cr, SUPERUSER_ID, {})['ir.module.module'].search_count([
-                ('name', '=', 'omni_shopee_return_mrp'), ('state', '=', 'installed')])
-        if not installed:
+        # Use the test runner's loaded modules. Opening an Environment before
+        # TransactionCase sets up signaling can reload the registry and lose the test result.
+        if 'omni_shopee_return_mrp' not in Registry(get_db_name())._init_modules:
             raise unittest.SkipTest('omni_shopee_return_mrp is not installed in the test database')
         super().setUpClass()
 

@@ -27,3 +27,59 @@ Options: `--deny-file` (forbidden real values, kept outside the repo), `--allow-
 - Never include real customer data, secrets or `--show-values` output in a PR, issue or public report (see `SECURITY.md`). Share only masked results (first 2 characters, length, SHA-1).
 - The report states: base, source commit, number of lines scanned, number of hits per set. A narrower scan (rewritten by hand, dropping set A or B) cannot replace this script. Changes to what the scanner checks require a reviewed script change.
 - Tests for the script: `python3 .github/scripts/test_scan_real_data.py`.
+
+## Wallet pagination on staging (#311)
+
+Before enabling the wallet cron, use a sandbox store with synthetic transactions and the
+staging app's own credentials. Keep the cron off while testing. Use the store adapter's
+`get_wallet_transaction_list(start, end, page_no=n)` with UTC epoch seconds, starting
+at page 1, over a fixed window of at most 14 days. Capture only the page number, item
+count, boolean `more` and any rejected field name. Never record the payload or signed URL.
+
+- Check a known quiet window. The expected page has an empty list and `more=false`.
+- Check a window spanning at least three pages. Follow each nonempty page with
+  `more=true` to the next page. Confirm a final `more=false` and reconcile the total
+  against the sandbox ledger. A short page alone does not end the window.
+- Run the wallet sync on the staging copy and check the last successful time. A malformed
+  page, including an empty list with `more=true`, must leave the affected slice uncommitted
+  and raise a format alert. A successful retry must include each transaction once.
+  The synthetic cases in `TestWalletSyncStrict` cover these transitions.
+
+If the service uses a different shape, keep the cron off and document the sanitized
+shape in #311 before changing the parser. A mock run cannot confirm the live contract.
+
+## Cross-module tests after an upgrade (#312)
+
+Use a disposable database with all nine modules installed and a configured Odoo 20
+addons path. Run the module update and tests in **separate processes**. A registry
+reload during a combined run can leave a zero result alongside positive module stats.
+
+```bash
+set -eo pipefail
+: "${TEST_DB:?Set TEST_DB to the disposable database}"
+log_dir="$(mktemp -d)"
+odoo -d "$TEST_DB" -u omni_shopee_invoice,omni_shopee_wallet --stop-after-init --no-http \
+  --logfile="$log_dir/upgrade.log"
+if grep -E '^[0-9-]+ [0-9:,]+ [0-9]+ (ERROR|CRITICAL) ' "$log_dir/upgrade.log"; then exit 1; fi
+odoo -d "$TEST_DB" --test-enable --workers=0 --stop-after-init \
+  --test-tags /omni_shopee_invoice:TestRefundPairsWithPhase8,/omni_shopee_wallet:TestWalletKitReturn \
+  --logfile="$log_dir/tests.log"
+python3 .github/scripts/check_cross_module_tests.py "$log_dir/tests.log"
+grep -E 'odoo.tests.result: 0 failed, 0 error\(s\) of [1-9][0-9]* tests ' "$log_dir/tests.log"
+```
+
+The targeted run must include all three required methods without skips. Full CI checks
+module floors separately. Its log gate rejects a zero summary even in a merged shard log.
+
+## P&L ID capacity (#313)
+
+Run `psql -X -v ON_ERROR_STOP=1 -f docs/deploy/check-pnl-ids.sql` with a read-only
+monitoring connection to the intended database. Track the two remaining ID counts
+over time and before large imports. The check uses global table maxima, including
+rows outside the view. Deletions and sequence gaps can make the next ID jump.
+
+At zero remaining, the next sequential order ID enters the wallet range or the next
+wallet ID overflows signed int4 after adding the offset. Negative values indicate
+a crossed boundary, not proof of an actual collision. Escalate before projected
+growth consumes the remaining space. Preserve existing IDs until a migration has
+been tested against saved filters, links and drill-down on a staging copy.
