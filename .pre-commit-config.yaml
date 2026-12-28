@@ -52,6 +52,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: no-broad-exception-leak
+        name: Check no raw exception leaks in broad/requests except handlers
+        entry: python3 .github/scripts/check_broad_exception_leak.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: conventional-commit
         name: Check Conventional Commit title
         entry: python3 .github/scripts/check_commit_msg.py

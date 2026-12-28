@@ -15,7 +15,7 @@ from odoo.exceptions import UserError
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from .. import const
-from ..exceptions import ShopeeTokenBusy, is_transient_error
+from ..exceptions import ShopeeTokenBusy, format_safe_error, is_transient_error
 from ..shopee_api import ShopeeAPIClient
 
 _logger = logging.getLogger(__name__)
@@ -266,7 +266,7 @@ class OmniStore(models.Model):
                 raise UserError(msg) from None
             if is_transient_error(ex):
                 if self.env.context.get('job_uuid'):
-                    raise RetryableJobError(str(ex)) from ex
+                    raise RetryableJobError(format_safe_error(ex)) from ex
                 msg = str(ex).replace(' Retrying...', '').replace('. Retrying...', '.')
                 raise UserError(msg) from ex
         return super()._omni_reraise_if_transient(ex)
@@ -448,7 +448,7 @@ class OmniStore(models.Model):
                 'Shopee "%s": polled status %s for order %s could not be applied',
                 self.name, new_status, existing.name,
             )
-            self._shopee_flag_status_failure(existing, new_status, ex)
+            self._shopee_flag_status_failure(existing, new_status, format_safe_error(ex))
             status_ok = False
 
         if not status_ok and not self.env['mail.activity'].search_count([

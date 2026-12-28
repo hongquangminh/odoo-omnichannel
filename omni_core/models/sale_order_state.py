@@ -7,6 +7,8 @@ from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tools import SQL
 
+from ..exceptions import format_safe_error
+
 
 class SaleOrderState(models.Model):
     """Extend sale.order with omnichannel status tracking and step execution."""
@@ -293,7 +295,7 @@ class SaleOrderState(models.Model):
         self.ensure_one()
         if self.omni_store_id:
             self.omni_store_id._omni_reraise_if_transient(ex)
-        error_msg = str(ex)
+        error_msg = format_safe_error(ex)
         self.write({"omni_state_error": error_msg})
         if self.omni_store_id:
             self.omni_store_id._omni_alert(

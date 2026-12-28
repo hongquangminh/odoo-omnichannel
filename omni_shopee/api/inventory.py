@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 
 from .. import const
-from ..exceptions import ShopeeAPIError, is_transient_error, reraise_if_transient
+from ..exceptions import ShopeeAPIError, format_safe_error, is_transient_error, reraise_if_transient
 from ..product_code import split_product_code
 from . import _logger
 from ._pinned_image import _is_promotion_rejection
@@ -113,7 +113,7 @@ class InventoryMixin:
             reraise_if_transient(self._bound_env(), ex)
             _logger.warning(
                 'Shopee "%s": get_locations failed (%s), falling back to default warehouse.',
-                self._store_name, ex,
+                self._store_name, format_safe_error(ex),
             )
 
         return [{

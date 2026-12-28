@@ -17,6 +17,7 @@ from odoo.exceptions import AccessError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import const
+from ..exceptions import format_safe_error
 
 _logger = logging.getLogger(__name__)
 
@@ -183,10 +184,10 @@ class OmniShopeeImportHold(models.Model):
                 '%s: automatic recovery of hold %s did not start: %s',
                 self.store_id.name,
                 self.run_id,
-                ex,
+                format_safe_error(ex),
                 exc_info=True,
             )
-            return str(ex)[:250] or ex.__class__.__name__
+            return format_safe_error(ex)[:250]
         return False
 
     def _shopee_scope(self):

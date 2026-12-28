@@ -15,7 +15,7 @@ from odoo.tools.sql import escape_like_value
 
 from odoo.addons.queue_job.exception import RetryableJobError
 
-from ..exceptions import reraise_if_transient
+from ..exceptions import format_safe_error, reraise_if_transient
 from ..product_code import (
     build_attribute_code,
     build_attribute_value_code,
@@ -574,7 +574,7 @@ class OmniStore(models.Model):
                     raise
                 if isinstance(ex, psycopg2.errors.UniqueViolation):
                     if self.env.context.get('job_uuid'):
-                        raise RetryableJobError(str(ex)) from ex
+                        raise RetryableJobError(format_safe_error(ex)) from None
                     raise
                 if isinstance(ex, psycopg2.IntegrityError):
                     raise

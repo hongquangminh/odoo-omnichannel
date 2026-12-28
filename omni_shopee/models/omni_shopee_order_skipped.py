@@ -16,6 +16,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from .. import ship_cutoff
+from ..exceptions import format_safe_error
 
 _logger = logging.getLogger(__name__)
 
@@ -279,8 +280,8 @@ class OmniShopeeOrderSkipped(models.Model):
             if self.env.context.get('job_uuid'):
                 self.store_id.sudo(False)._omni_reraise_if_transient(ex)
             _logger.warning('Shopee "%s": import of skipped order %s failed: %s',
-                            self.store_id.sudo(False).name, self.order_sn, ex)
-            error = str(ex)
+                            self.store_id.sudo(False).name, self.order_sn, format_safe_error(ex))
+            error = format_safe_error(ex)
         # sudo: skipped orders are read-only for users; technical write to store import fetch error.
         self.sudo().write({'import_fetch_error': error and f'{fields.Datetime.now()} UTC: {error}'})
 
