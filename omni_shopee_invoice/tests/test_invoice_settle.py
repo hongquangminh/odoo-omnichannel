@@ -439,10 +439,12 @@ class TestInvoiceSettle(ShopeeInvoiceCase):
         invoice, _fees = self.billed_case(commission=1180000, listed=(1180000, 324000, 216000), refunds=((0, 100000),))
         invoice.with_user(self.manager).action_confirm_settle()
         entries = self._entries()
-        for target, error in (('_settle_atomic', RuntimeError('bug')), ('_reconcile_capturing', KeyError('bug'))):
+        escrow = type(self.env['omni.shopee.escrow'])
+        for model, target, error in ((type(invoice), '_settle_atomic', RuntimeError('bug')),
+                                     (escrow, '_reconcile_capturing', KeyError('bug'))):
             with self.subTest(target=target):
                 with patch.object(type(invoice), '_settle_failed', autospec=True) as failed, \
-                        patch.object(type(invoice), target, side_effect=error), \
+                        patch.object(model, target, side_effect=error), \
                         self.assertRaises(type(error)):
                     self.run_job(invoice)
                 failed.assert_not_called()
