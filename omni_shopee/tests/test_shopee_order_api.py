@@ -155,8 +155,7 @@ class TestShopeeOrderAPI(BaseCase):
             parsed = self.client.parse_order(input_file)
         self.assertTrue(any('has no payment_method' in m for m in cm.output))
         self.assertEqual(parsed['id'], 'SN001')
-        self.assertEqual(parsed['gift_data'], {})
-        self.assertEqual(parsed['discount_data'], {})
+        self.assertEqual(parsed['payment_method'], 'Shopee')
 
     def test_post_shipment_statuses_are_known_sub_statuses(self):
         ids = [s['id'] for s in const.SHOPEE_ORDER_STATUSES]

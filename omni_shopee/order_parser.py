@@ -179,7 +179,7 @@ class ShopeeOrderParser:
 
         customer_data, billing_data, shipping_data = self._parse_contacts()
         lines, discounts = self._parse_lines(order_sn)
-        delivery_dict, delivery_data = self._parse_delivery_data()
+        delivery_dict = self._parse_delivery_data()
 
         return {
             'id': order_sn,
@@ -189,10 +189,8 @@ class ShopeeOrderParser:
             'currency': currency,
             'payment_method': payment_method,
             'payment_type': payment_type_of(payment_method),
-            'payment_methods': [payment_method],
             'status': order_status,
             'status_time': status_time,
-            'current_order_state': order_status,
             'order_workflow_states': [order_status] if order_status else [],
             'is_cancelled': is_cancelled,
             'is_returned': bool(_amount(self.raw_data.get('order_income'), 'seller_return_refund')),
@@ -202,14 +200,11 @@ class ShopeeOrderParser:
             'lines': lines,
             'discounts': discounts,
             'delivery': delivery_dict,
-            'delivery_data': delivery_data,
             'channel_data': {
                 'order_sn': order_sn,
                 'shopee_fulfillment_type': shopee_fulfillment_type,
             },
             'shopee_fulfillment_type': shopee_fulfillment_type,
-            'gift_data': {},
-            'discount_data': {},
         }
 
     def _parse_contacts(self):
@@ -221,7 +216,6 @@ class ShopeeOrderParser:
         shipping_data = {
             'id': buyer_user_id,
             'name': recipient.get('name') or buyer_username,
-            'person_name': recipient.get('name') or buyer_username,
             'phone': recipient.get('phone') or '',
             'street': street,
             'street2': street2 or '',
@@ -235,7 +229,6 @@ class ShopeeOrderParser:
             **shipping_data,
             'id': buyer_user_id,
             'name': buyer_username or shipping_data['name'],
-            'person_name': buyer_username or shipping_data['name'],
         }
         billing_data = dict(shipping_data)
         return customer_data, billing_data, shipping_data
@@ -304,7 +297,6 @@ class ShopeeOrderParser:
                 'qty': qty,
                 'product_uom_qty': qty,
                 'price_unit': orig_price or disc_price,
-                'price_unit_tax_incl': orig_price or disc_price,
                 'discount_amount': round(discount_total, 2),
                 'discount': discount_dict,
             })
@@ -340,14 +332,7 @@ class ShopeeOrderParser:
         else:
             shipping_cost = _amount(self.raw_data, 'estimated_shipping_fee')
 
-        delivery_dict = {
+        return {
             'carrier': carrier_name,
             'amount': shipping_cost,
         }
-        delivery_data = {
-            'carrier': {'id': carrier_name, 'name': carrier_name},
-            'shipping_cost': shipping_cost,
-            'delivery_notes': '',
-            'discount': {},
-        }
-        return delivery_dict, delivery_data

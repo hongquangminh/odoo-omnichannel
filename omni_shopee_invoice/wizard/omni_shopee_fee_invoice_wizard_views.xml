@@ -86,7 +86,6 @@
             <form>
                 <group>
                     <field name="invoice_id" readonly="1"/>
-                    <field name="kind" readonly="1"/>
                     <field name="documents" readonly="1" invisible="not documents"/>
                     <field name="reason"/>
                 </group>

@@ -139,7 +139,6 @@ class OmniStorePayment(models.Model):
         # Read only accounting configuration after the company check; never return an elevated recordset.
         store = self.sudo().with_context(prefetch_fields=False)
         return {
-            'escrow_sync_enabled': store.shopee_escrow_sync_enabled,
             'escrow_start_date': store.shopee_escrow_start_date,
             'wallet_journal': store.shopee_wallet_journal_id.with_env(self.env),
             'vendor_partner': store.shopee_vendor_partner_id.with_env(self.env),

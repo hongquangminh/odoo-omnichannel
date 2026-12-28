@@ -484,10 +484,9 @@ class OmniStore(models.Model):
             return None
         return tmpl_mapping, mappings.filtered(lambda m: m.code == target_code)
 
-    def _import_external_product(self, template_ids, target_code=None, try_to_map=True, raise_error=False):
+    def _import_external_product(self, template_ids, target_code=None, raise_error=False):
         """Import Shopee products and variants using adapter.get_product_for_import contract."""
         self.ensure_one()
-        del try_to_map
         if isinstance(template_ids, (str, int)):
             template_ids = [template_ids]
         template_ids = [str(x) for x in template_ids]
@@ -632,4 +631,4 @@ class OmniStore(models.Model):
 
     def _shopee_import_products_item_job(self, template_id):
         """Import one listing, including all its variants, in one job."""
-        self._import_external_product(template_id, try_to_map=True, raise_error=True)
+        self._import_external_product(template_id, raise_error=True)

@@ -407,7 +407,6 @@ msgid "Cancel Reason"
 msgstr "Lý do huỷ"
 
 #. module: omni_shopee_invoice
-#: model:ir.model.fields.selection,name:omni_shopee_invoice.selection__omni_shopee_fee_invoice_reason_wizard__kind__cancel_settlement
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_shopee_fee_invoice_form
 msgid "Cancel Settlement"
 msgstr "Huỷ tất toán"
@@ -1417,11 +1416,6 @@ msgstr "Dòng bút toán"
 #: model_terms:ir.ui.view,arch_db:omni_shopee_invoice.view_omni_store_form_shopee_invoice
 msgid "Journals"
 msgstr "Sổ nhật ký"
-
-#. module: omni_shopee_invoice
-#: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_reason_wizard__kind
-msgid "Kind"
-msgstr "Loại"
 
 #. module: omni_shopee_invoice
 #: model:ir.model.fields,field_description:omni_shopee_invoice.field_omni_shopee_fee_invoice_item__date_last

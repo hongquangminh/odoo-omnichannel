@@ -124,7 +124,7 @@ class TestShopeeOrderParser(BaseCase):
         self.assertEqual(data['amount_total'], 455000.0)  # buyer paid 440000 + Shopee voucher 10000 + coins 5000
         self.assertEqual(data['currency'], 'VND')
         self.assertEqual(data['payment_method'], 'Cash on Delivery')
-        self.assertEqual(data['payment_methods'], ['Cash on Delivery'])
+        self.assertEqual(data['payment_type'], 'cod')
         self.assertEqual(data['status'], 'READY_TO_SHIP')
         self.assertEqual(data['status_time'], '2024-09-17 10:13:20')
         self.assertFalse(data['is_cancelled'])
