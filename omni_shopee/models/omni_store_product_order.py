@@ -120,7 +120,7 @@ class OmniStore(models.Model):
             'reason': str(reason),
         })
 
-    def _try_get_odoo_product(self, product_data, force_create=False):
+    def _try_get_odoo_product(self, product_data):
         """Try to find or create matching Odoo product for Shopee order line."""
         self.ensure_one()
         if self.channel == 'shopee':
@@ -152,7 +152,7 @@ class OmniStore(models.Model):
                     return product
 
             # 2. Check if product creation is allowed
-            if not (force_create or self.auto_create_products):
+            if not self.auto_create_products:
                 ref_desc = f' (SKU "{sku}")' if sku else ''
                 raise OmniProductNotFound(self.env._(
                     'Shopee product %(code)s%(sku)s has no matching Odoo product '

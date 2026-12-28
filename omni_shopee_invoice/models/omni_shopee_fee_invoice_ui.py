@@ -50,8 +50,7 @@ class ShopeeFeeInvoiceUi(models.Model):
         self._check_manager()
         return {'type': 'ir.actions.act_window', 'res_model': 'omni.shopee.fee.invoice.reason.wizard',
                 'view_mode': 'form', 'target': 'new',
-                'context': {'default_invoice_id': self.id,
-                            'default_kind': self.env.context.get('reason_action', 'cancel_settlement')}}
+                'context': {'default_invoice_id': self.id}}
 
     def action_open_itemised_wizard(self):
         """Load the itemised list of this invoice."""

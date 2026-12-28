@@ -39,7 +39,7 @@ class TestPaymentSettings(ShopeePaymentCase):
             settings = store._shopee_payment_settings()
         self.assertTrue(fetched)
         self.assertEqual(set(settings), {
-            "escrow_sync_enabled", "escrow_start_date", "wallet_journal", "vendor_partner",
+            "escrow_start_date", "wallet_journal", "vendor_partner",
             "fee_clearing_account", "fee_accounts", "adjustment_account", "payment_tolerance",
             "escrow_wait_days", "auto_credit_note", "return_allowance_account", "return_goods_account", "shop_tz",
         })

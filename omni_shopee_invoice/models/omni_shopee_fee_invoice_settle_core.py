@@ -18,17 +18,6 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
 
     _inherit = 'omni.shopee.fee.invoice'  # pylint: disable=consider-merging-classes-inherited
 
-    def _reconcile_capturing(self, lines):
-        """Reconcile and return exactly the partials this call created (same idea as Phase 7)."""
-        def partials():
-            lines.invalidate_recordset(['matched_debit_ids', 'matched_credit_ids'])
-            return lines.matched_debit_ids | lines.matched_credit_ids
-        before = partials()
-        unreconciled = lines.filtered(lambda line: not line.reconciled)
-        if unreconciled:
-            unreconciled.reconcile()
-        return partials() - before
-
     # -- checks (steps 6 and 8) ------------------------------------------------------------------------
     def _assert_check_a(self, lines, variance):
         """Before the variance entry: the residuals of the participating set add up to ``-V`` and every one of
@@ -190,7 +179,7 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
         if len(partners) != 1:
             raise UserError(self.env._('The reconciled lines must belong to one partner, found: %(partners)s.',
                                        partners=', '.join(partners.mapped('display_name'))))
-        created = inv._reconcile_capturing(participating)
+        created = inv.env['omni.shopee.escrow']._reconcile_capturing(participating)
         # 6. Check A
         inv._assert_check_a(participating, variance)
         # 7. the remaining variance
@@ -201,7 +190,8 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
             writeoff = inv._create_writeoff_move(variance, partner)
             inv._assert_writeoff_move(writeoff, variance, partner)
             participating |= writeoff.line_ids.filtered(lambda line: line.account_id == clearing)
-            created |= inv._reconcile_capturing(participating.filtered(lambda line: not line.reconciled))
+            created |= inv.env['omni.shopee.escrow']._reconcile_capturing(
+                participating.filtered(lambda line: not line.reconciled))
         elif resolution == 'none' and not currency.is_zero(variance):
             raise UserError(self.env._('The resolution is "no variance" but the variance is %(variance)s.',
                                        variance=currency.format(variance)))
@@ -211,9 +201,7 @@ class ShopeeFeeInvoiceSettleCore(models.Model):
         touched = created.debit_move_id | created.credit_move_id
         inv.env['omni.shopee.fee.invoice.settlement'].create({
             'invoice_id': inv.id, 'bill_id': bill.id, 'partial_ids': [Command.set(created.ids)],
-            'partial_snapshot': [{'id': partial.id, 'debit_move_id': partial.debit_move_id.id,
-                                  'credit_move_id': partial.credit_move_id.id, 'amount': partial.amount}
-                                 for partial in created],
+            'partial_snapshot': inv.env['omni.shopee.escrow']._partial_snapshot(created),
             'move_line_ids': [Command.set(touched.ids)], 'candidate_digest': figures['digest'],
             'resolution': resolution, 'variance_total': variance, 'refund_total': figures['R'],
             'type_variances': figures['type_variances'], 'residual_amount': -variance,

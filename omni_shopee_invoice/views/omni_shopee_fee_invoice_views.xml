@@ -75,7 +75,7 @@
                             invisible="state != 'settling' or (job_state and job_state not in ('failed', 'cancelled'))"
                             groups="account.group_account_manager"/>
                     <button name="action_open_reason_wizard" type="object" string="Cancel Settlement"
-                            context="{'reason_action': 'cancel_settlement'}" invisible="state != 'settled'"
+                            invisible="state != 'settled'"
                             groups="account.group_account_manager"/>
                     <button name="action_cancel_bill" type="object" string="Cancel Draft Bill"
                             invisible="state != 'billed' or bill_state != 'draft'"

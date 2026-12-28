@@ -72,12 +72,11 @@ class TestInvoiceUi(ShopeeInvoiceCase):
     def test_reason_wizard_cancels_the_settlement(self):
         invoice, _fees = self.billed_case()
         self.settle(invoice)
-        action = invoice.with_user(self.manager).with_context(
-            reason_action='cancel_settlement').action_open_reason_wizard()
+        action = invoice.with_user(self.manager).action_open_reason_wizard()
         self.assertEqual(action['res_model'], 'omni.shopee.fee.invoice.reason.wizard')
         self.assertEqual(action['context']['default_invoice_id'], invoice.id)
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(self.manager).create({
-            'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': 'wrong figures'})
+            'invoice_id': invoice.id, 'reason': 'wrong figures'})
         wizard.action_confirm()
         self.assertEqual(invoice.state, 'draft')
         self.assertEqual(invoice.settlement_ids.cancel_reason, 'wrong figures')
@@ -86,7 +85,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         invoice, _fees = self.billed_case()
         self.settle(invoice)
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(self.accountant).create(
-            {'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': 'x'})
+            {'invoice_id': invoice.id, 'reason': 'x'})
         with self.assertRaises(AccessError):
             wizard.action_confirm()
         self.assertEqual(invoice.state, 'settled')
@@ -95,7 +94,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         invoice, _fees = self.billed_case()
         self.settle(invoice)
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(self.manager).create(
-            {'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': '  '})
+            {'invoice_id': invoice.id, 'reason': '  '})
         with self.assertRaises(UserError):
             wizard.action_confirm()
         self.assertEqual(invoice.state, 'settled')
@@ -106,7 +105,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         self.settle(invoice)
         jobs = self.env['queue.job'].sudo().search_count([])
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(self.manager).create(
-            {'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': 'wrong figures'})
+            {'invoice_id': invoice.id, 'reason': 'wrong figures'})
         with patch.object(type(invoice), 'action_cancel_settlement', autospec=True,
                           side_effect=type(invoice).action_cancel_settlement) as cancel:
             wizard.action_confirm()
@@ -122,7 +121,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
         bill = invoice.bill_id
         context = {'allowed_company_ids': [self.company_b.id, self.company.id], 'company_id': self.company_b.id}
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(self.manager_ab).with_context(
-            **context).create({'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': 'wrong figures'})
+            **context).create({'invoice_id': invoice.id, 'reason': 'wrong figures'})
         seen = []
         real = type(invoice)._cancel_settlement_atomic
 
@@ -141,7 +140,7 @@ class TestInvoiceUi(ShopeeInvoiceCase):
 
     def _documents_of(self, invoice, user=None):
         wizard = self.env['omni.shopee.fee.invoice.reason.wizard'].with_user(user or self.manager).create(
-            {'invoice_id': invoice.id, 'kind': 'cancel_settlement', 'reason': 'x'})
+            {'invoice_id': invoice.id, 'reason': 'x'})
         return wizard, wizard.documents
 
     def test_reason_wizard_lists_the_documents_to_cancel_without_a_variance_entry(self):

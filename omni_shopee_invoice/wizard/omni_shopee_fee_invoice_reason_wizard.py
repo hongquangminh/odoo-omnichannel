@@ -12,7 +12,6 @@ class ShopeeFeeInvoiceReasonWizard(models.TransientModel):
     _description = 'Cancel Shopee Fee Invoice Settlement'
 
     invoice_id = fields.Many2one('omni.shopee.fee.invoice', required=True, ondelete='cascade')
-    kind = fields.Selection([('cancel_settlement', 'Cancel Settlement')], required=True, default='cancel_settlement')
     reason = fields.Text(required=True)
     documents = fields.Text(compute='_compute_documents', string='Documents to Cancel')
 
@@ -34,6 +33,5 @@ class ShopeeFeeInvoiceReasonWizard(models.TransientModel):
     def action_confirm(self):
         """Cancel in the same transaction, as the user who opened the wizard (a manager, checked by the action)."""
         self.ensure_one()
-        if self.kind == 'cancel_settlement':
-            self.invoice_id.action_cancel_settlement(self.reason)
+        self.invoice_id.action_cancel_settlement(self.reason)
         return self.invoice_id._action_open_form()
