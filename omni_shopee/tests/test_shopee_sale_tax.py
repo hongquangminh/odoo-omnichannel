@@ -677,12 +677,12 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         def fail_after_write(order, carrier, amount):
             result = original(order, carrier, amount)
             if order == broken:
-                raise UserError('Synthetic shipping failure')
+                raise ValueError('Synthetic shipping failure')
             return result
 
         with patch.object(type(broken), 'set_delivery_line', fail_after_write):
             counts = (broken | valid)._shopee_repair_escrow(apply=True)['counts']
-        self.assertEqual(counts, {'error:UserError': 1, 'applied': 1})
+        self.assertEqual(counts, {'error:ValueError': 1, 'applied': 1})
         self.assertEqual(broken.amount_total, 190000)
         self.assertTrue(broken.omni_tax_review_needed)
         self.assertFalse(valid.omni_tax_review_needed)

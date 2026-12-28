@@ -98,7 +98,7 @@ class SaleOrder(models.Model):
         """Preview or repair a bounded list of explicitly selected order IDs from the Odoo shell."""
         if not self.env.su:
             self._shopee_check_tax_review_fields(TAX_REVIEW_FIELDS)
-        if type(apply) is not bool or not 1 <= len(self) <= limit <= 100:
+        if not isinstance(apply, bool) or not 1 <= len(self) <= limit <= 100:
             raise ValueError('Specify 1 to 100 order IDs within the batch limit and a boolean apply mode.')
         inputs = self.env['omni.input.record'].search_fetch(
             [('order_id', 'in', self.ids)], ['order_id', 'store_id', 'name', 'raw_data'],
@@ -158,9 +158,9 @@ class SaleOrder(models.Model):
             'review': self.omni_tax_review_needed,
         }
 
-    def _shopee_rebuild_escrow_lines(self, raw):
-        store = self.omni_store_id.with_company(self.company_id)
-        if store.channel != 'shopee' or self.state != 'sale' or self.locked:
+    def _shopee_check_escrow_repairable(self):
+        """Stop unless this is a flagged, never invoiced order with the expected adjustment lines."""
+        if self.omni_store_id.channel != 'shopee' or self.state != 'sale' or self.locked:
             raise _EscrowRepairRollback('cancelled' if self.state == 'cancel' else 'ineligible_order')
         invoices = self.invoice_ids
         if invoices.filtered_domain(['|', ('state', '=', 'posted'), ('posted_before', '=', True)]):
@@ -176,6 +176,9 @@ class SaleOrder(models.Model):
         voucher_lines = lines.filtered_domain([('omni_tax_alloc_type', '=', 'voucher'), ('product_uom_qty', '!=', 0)])
         if not diff or not shipping or not self.carrier_id or voucher_lines:
             raise _EscrowRepairRollback('unexpected_lines')
+
+    def _shopee_parse_repair_escrow(self, raw):
+        """Return the parsed order with its shipping fee and seller voucher; stop on incomplete escrow data."""
         income = raw.get('order_income')
         payment = raw.get('buyer_payment_info')
         if raw and raw.get('order_sn') != self.omni_external_ref:
@@ -192,12 +195,21 @@ class SaleOrder(models.Model):
             raise _EscrowRepairRollback('missing_escrow')
         if raw.get('total_amount') in (None, '') or data['currency'] != self.currency_id.name:
             raise _EscrowRepairRollback('invalid_total')
-        currency = self.currency_id
-        goods = (lines - shipping).filtered(lambda ln: not ln.display_type and not ln.omni_tax_alloc_type)
         fee = data['delivery']['amount']
         voucher = sum(discount['amount'] for discount in data['discounts'])
         if fee < 0 or float(income['voucher_from_seller']) < 0 or data['amount_total'] < 0:
             raise _EscrowRepairRollback('invalid_amount')
+        return data, fee, voucher
+
+    def _shopee_rebuild_escrow_lines(self, raw):
+        self._shopee_check_escrow_repairable()
+        data, fee, voucher = self._shopee_parse_repair_escrow(raw)
+        store = self.omni_store_id.with_company(self.company_id)
+        currency = self.currency_id
+        lines = self.order_line
+        shipping = lines.filtered('is_delivery')
+        diff = lines.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0)])
+        goods = (lines - shipping).filtered(lambda ln: not ln.display_type and not ln.omni_tax_alloc_type)
         if not currency.is_zero(sum(goods.mapped('price_total')) + fee - voucher - data['amount_total']):
             raise _EscrowRepairRollback('goods_mismatch')
 
