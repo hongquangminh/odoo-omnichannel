@@ -150,15 +150,17 @@ Validation and rate limiting at the boundary still run before the inbox write.
 Code 3 uses the order number, status, update time and `completed_scenario` when present. Code 4
 uses the order number, package number, tracking number and update time when present. Code 29 uses the SHA-256 of the
 canonical `data` with the prefix `v1h`, because the o20 log stores the `return_sn` already extracted for the
-job and the original schema is not confirmed. This dedupes when retried values are identical,
-even if the order of object keys or the envelope metadata changes. Changing the content
-or the order of array elements in `data` can produce a different key.
+job and the original schema is not confirmed. `updated_values[]` element order is normalized for code 29, so
+reordered retries dedupe. This dedupes when retried values are identical, even if the order of object keys
+or the envelope metadata changes. Changing the content of `updated_values[]` or the order of array elements
+in any other field of `data` can produce a different key.
 
 | `omni_shopee.inbox_*` parameter | Default |
 |---|---:|
 | `enabled` | Off |
 | `batch_size` | 50, capped at 50 |
 | `retry_base_seconds`, `retry_max_seconds` | 30, 900 |
+| `deferred_retry_seconds` | 900 |
 | `max_attempts` | 5 |
 | `pending_warn_age_seconds`, `pending_critical_age_seconds` | 300, 900 |
 | `pending_warn_count`, `pending_hard_limit` | 5,000, 50,000 |

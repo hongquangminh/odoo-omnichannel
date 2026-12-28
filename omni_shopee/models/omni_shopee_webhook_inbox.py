@@ -39,6 +39,13 @@ def _key_value(value):
     return ''
 
 
+def _canonical_for_event_key(code, data, canonical):
+    """Normalize array-order noise for the payload-hash fallback of known codes."""
+    if code == 29 and isinstance(data, dict) and isinstance(data.get('updated_values'), list):
+        return canonical_payload({**data, 'updated_values': sorted(data['updated_values'], key=canonical_payload)})
+    return canonical
+
+
 def _event_key(code, data, canonical):
     """Hash known business fields unless required fields are absent."""
     values = [_key_value(data.get(field)) for field in _KEY_FIELDS.get(code, ())]
@@ -48,7 +55,7 @@ def _event_key(code, data, canonical):
         if code in _KEY_FIELDS:
             # Do not log user data or values from an unrecognized format.
             _logger.warning('Shopee webhook event key falls back to payload hash for code %s', code)
-        message = f'v1h|{code}|{canonical}'
+        message = f'v1h|{code}|{_canonical_for_event_key(code, data, canonical)}'
     return hashlib.sha256(message.encode()).hexdigest()
 
 

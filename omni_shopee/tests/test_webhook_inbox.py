@@ -77,6 +77,38 @@ class TestShopeeWebhookInbox(HttpCase):
         event_key = _event_key(29, base, canonical_payload(base))
         self.assertEqual(event_key, _event_key(29, reordered, canonical_payload(reordered)))
         self.assertNotEqual(event_key, _event_key(29, other, canonical_payload(other)))
+        multi = {'return_sn': 'INBOX-RET', 'updated_values': [
+            {'update_field': 'return_status', 'new_value': 'CLOSED'},
+            {'update_field': 'logistics_status', 'new_value': 'IN_TRANSIT'},
+        ]}
+        multi_reversed = dict(multi, updated_values=list(reversed(multi['updated_values'])))
+        multi_changed = dict(multi, updated_values=[
+            {'update_field': 'return_status', 'new_value': 'CLOSED'},
+            {'update_field': 'logistics_status', 'new_value': 'DELIVERED'},
+        ])
+        self.assertEqual(
+            _event_key(29, multi, canonical_payload(multi)),
+            _event_key(29, multi_reversed, canonical_payload(multi_reversed)),
+        )
+        self.assertNotEqual(
+            _event_key(29, multi, canonical_payload(multi)),
+            _event_key(29, multi_changed, canonical_payload(multi_changed)),
+        )
+        self.assertEqual(self._push(multi_reversed, code=29).status_code, 200)
+        self.assertEqual(self._push(multi, code=29).status_code, 200)
+        inbox = self.env['omni.shopee.webhook.inbox'].sudo()
+        self.assertEqual(inbox.search_count([('store_id', '=', self.store.id)]), 1)
+        handler = ('return_update', 'Return Update', '_shopee_process_return_webhook')
+        self.params.set_bool('omni_shopee.inbox_enabled', False)
+        with patch.object(type(self.store), '_shopee_webhook_handlers', return_value={29: handler}), \
+                patch.object(type(self.store), '_shopee_webhook_topic_muted', return_value=False), \
+                patch.object(type(self.store), '_shopee_webhook_job_store') as job_store:
+            self.assertEqual(self._push(multi, code=29).status_code, 200)
+            self.assertEqual(self._push(multi_reversed, code=29).status_code, 200)
+            with_delay = job_store.return_value.with_company.return_value.with_delay
+            identities = [call.kwargs['identity_key'] for call in with_delay.call_args_list]
+        self.assertEqual(len(identities), 2)
+        self.assertEqual(identities[0], identities[1])
         with self.assertRaises(AccessError):
             self.env['omni.shopee.webhook.inbox'].with_user(self.env.ref('base.public_user')).search([])
 
