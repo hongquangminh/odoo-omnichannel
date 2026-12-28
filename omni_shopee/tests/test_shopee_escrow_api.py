@@ -5,10 +5,12 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 from unittest.mock import MagicMock, patch
 
+import psycopg2
 import requests
 
+from odoo import api
 from odoo.exceptions import UserError
-from odoo.tests.common import BaseCase
+from odoo.tests.common import BaseCase, TransactionCase
 
 from odoo.addons.omni_shopee import const
 from odoo.addons.omni_shopee.exceptions import (
@@ -184,3 +186,95 @@ class TestShopeeEscrowApi(BaseCase):
                 self.assertRaises(ShopeeAuthError):
             self.client._fetch_order_escrow('SN1')
         mock_store._omni_alert.assert_not_called()
+
+
+class TestShopeeEscrowAlertRollback(TransactionCase):
+
+    def test_failed_escrow_fetch_alert_survives_rollback_and_store_row_lock(self):
+        """Permanent escrow fetch alerts commit independently, survive rollback, and ignore store locks."""
+        with self.registry.cursor() as setup_cr:
+            setup_env = api.Environment(setup_cr, self.env.uid, dict(self.env.context))
+            store = setup_env['omni.store'].create({
+                'name': 'Shopee Escrow Rollback Alert Store',
+                'channel': 'shopee',
+                'shopee_shop_id': 'shop_escrow_rollback_357',
+            })
+            store_id = store.id
+            setup_cr.commit()
+
+        key = f'shopee-escrow-error-{store_id}'
+
+        def _cleanup():
+            with self.registry.cursor() as clean_cr:
+                clean_env = api.Environment(clean_cr, self.env.uid, dict(self.env.context))
+                clean_env['mail.activity'].search([
+                    ('res_model', '=', 'omni.store'),
+                    ('res_id', '=', store_id),
+                    ('omni_alert_key', '=', key),
+                ]).unlink()
+                clean_env['omni.store'].browse(store_id).exists().unlink()
+                clean_cr.commit()
+
+        self.addCleanup(_cleanup)
+
+        err = ShopeeAPIError('get_escrow_detail', 'error_param', 'Wrong parameters')
+        with self.registry.cursor() as job_cr:
+            job_env = api.Environment(job_cr, self.env.uid, dict(self.env.context))
+            job_store = job_env['omni.store'].browse(store_id)
+            # Hold a row lock on the store in the failing transaction to prove the alert does not deadlock.
+            job_cr.execute('SELECT id FROM omni_store WHERE id = %s FOR UPDATE', [store_id])
+            adapter = job_store.adapter
+            with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err), \
+                    self.assertRaises(ShopeeAPIError):
+                adapter._fetch_order_escrow('SN-ROLLBACK-357')
+            job_cr.rollback()
+
+        with self.registry.cursor() as verify_cr:
+            verify_env = api.Environment(verify_cr, self.env.uid, dict(self.env.context))
+            alerts = verify_env['mail.activity'].search([
+                ('res_model', '=', 'omni.store'),
+                ('res_id', '=', store_id),
+                ('omni_alert_key', '=', key),
+            ])
+            self.assertEqual(len(alerts), 1)
+            self.assertIn('SN-ROLLBACK-357', alerts.note)
+
+    def test_failed_escrow_fetch_skips_caller_cursor_fallback_on_lock_timeout(self):
+        """A lock timeout on the independent alert cursor logs and returns without blocking the caller."""
+        with self.registry.cursor() as setup_cr:
+            setup_env = api.Environment(setup_cr, self.env.uid, dict(self.env.context))
+            store = setup_env['omni.store'].create({
+                'name': 'Shopee Escrow Lock Timeout Store',
+                'channel': 'shopee',
+                'shopee_shop_id': 'shop_escrow_lock_timeout_357',
+            })
+            store_id = store.id
+            setup_cr.commit()
+
+        def _cleanup():
+            with self.registry.cursor() as clean_cr:
+                clean_env = api.Environment(clean_cr, self.env.uid, dict(self.env.context))
+                clean_env['omni.store'].browse(store_id).exists().unlink()
+                clean_cr.commit()
+
+        self.addCleanup(_cleanup)
+
+        err = ShopeeAPIError('get_escrow_detail', 'error_param', 'Wrong parameters')
+        calls = []
+
+        def _timeout_on_alert_cursor(record, **kwargs):
+            calls.append((record.env.cr, kwargs))
+            raise psycopg2.errors.QueryCanceled('canceling statement due to lock timeout')
+
+        with self.registry.cursor() as job_cr:
+            job_env = api.Environment(job_cr, self.env.uid, dict(self.env.context))
+            job_store = job_env['omni.store'].browse(store_id)
+            adapter = job_store.adapter
+            with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err), \
+                    patch.object(type(job_store), '_omni_alert', autospec=True,
+                                 side_effect=_timeout_on_alert_cursor), \
+                    self.assertRaises(ShopeeAPIError):
+                adapter._fetch_order_escrow('SN-LOCK-TIMEOUT-357')
+            # Called once on the independent cursor; never retried on job_cr.
+            self.assertEqual(len(calls), 1)
+            self.assertIsNot(calls[0][0], job_cr)

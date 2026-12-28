@@ -365,8 +365,10 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assert_posted(escrow, 33843, payment_type='outbound')
 
     # -- case 3: refund after completion, synced after the claw-back
-    def _case3(self):
-        origin = self.make_origin('SYN-CASE-3-ORDER', [(313000, 1)])
+    def _case3(self, invoice=True):
+        origin = self.make_order('SYN-CASE-3-ORDER', 313000)
+        if invoice:
+            self.invoice(origin)
         return_so = self.make_net_return(origin, 'SYN-CASE-3-RET', [(0, 1, 313000)], refund_type='RRAOC',
                                          logistics='LOGISTICS_REQUEST_CANCELED')
         detail = self.detail(
@@ -393,6 +395,26 @@ class TestReturnRefundSettled(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'ready')
         self.assertFalse(return_so._shopee_refund_settled())
         self.assertFalse(self.refunds(return_so))
+
+    def test_paid_rraoc_waits_for_backlog_settlement_after_invoice_posts(self):
+        origin, returned, detail = self._case3(invoice=False)
+        returned._shopee_set_return_status('REFUND_PAID', 313000)
+        escrow = self.sync('SYN-CASE-3-ORDER', detail=detail)
+        self.assertEqual(escrow.state, 'ready')
+        invoice = self.invoice(origin)
+        self.assertEqual(escrow.state, 'ready', escrow.review_reason)
+        self.assertFalse(returned.invoice_ids)
+        # The daily credit-note backlog no longer scans this return.
+        self.env.cr.execute("UPDATE sale_order SET create_date = '2000-01-01' WHERE id = %s", [returned.id])
+        returned.invalidate_recordset(['create_date'])
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_escrow_backlog()
+        self.assert_posted(escrow, 213821)
+        self.assertEqual(escrow.settlement_id.move_ids, invoice)
+        refund = self.refunds(returned)
+        self.assertEqual(refund.mapped('amount_total'), [313000])
+        self.assertTrue(escrow.post_release_return)
+        self.sync('SYN-CASE-3-ORDER', detail=detail)
+        self.assertEqual(returned.invoice_ids, refund)
 
     def _posted_before_late_return(self):
         origin = self.make_origin('LATE-EVIDENCE', [(100000, 1)])

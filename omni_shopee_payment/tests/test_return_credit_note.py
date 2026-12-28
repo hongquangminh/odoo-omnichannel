@@ -818,3 +818,60 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self._sync_refund_escrow(return_so, seller_refund=120000)
         self.assertFalse(self._refund_mismatch_alerts(return_so))
         self.assertEqual(len(self._refunds(return_so)), 1)
+
+
+class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
+    """RRAOC returns do not wait forever when the origin order's escrow will never settle."""
+
+    def _rraoc_return(self, order_sn, return_sn, amount=313000):
+        origin = self.make_order(order_sn, amount)
+        returned = self.make_return(origin, return_sn, status='ACCEPTED')
+        returned.write({'omni_shopee_return_refund_type': 'RRAOC', 'omni_shopee_return_solution': 'REFUND_ONLY'})
+        returned._shopee_set_return_status('REFUND_PAID', amount)
+        return origin, returned
+
+    def _rraoc_detail(self, order_sn, return_sn):
+        return {
+            'order_sn': order_sn,
+            'return_order_sn_list': [return_sn],
+            'order_income': {
+                'escrow_amount': 213821, 'escrow_amount_after_adjustment': 213821,
+                'original_cost_of_goods_sold': 313000, 'seller_return_refund': 0,
+                'commission_fee': 50000, 'service_fee': 30000, 'payment_fee': 19179,
+                'order_adjustment': [],
+            },
+        }
+
+    def _refunds(self, return_so):
+        return return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state == 'posted')
+
+    def test_paid_rraoc_creates_credit_note_when_escrow_sync_disabled(self):
+        self.shopee_store.shopee_escrow_sync_enabled = False
+        origin, returned = self._rraoc_return('RRAOC-OFF-1', 'RRAOC-OFF-RET-1')
+        self.invoice(origin)
+        self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
+
+    def test_paid_rraoc_creates_credit_note_when_escrow_marked_manual(self):
+        # Invoice posted after marking escrow Handled Manually
+        origin, returned = self._rraoc_return('RRAOC-MAN-1', 'RRAOC-MAN-RET-1')
+        detail = self._rraoc_detail('RRAOC-MAN-1', 'RRAOC-MAN-RET-1')
+        escrow = self.sync('RRAOC-MAN-1', detail=detail)
+        escrow.with_user(self.accountant).action_mark_manual('handled outside')
+        self.invoice(origin)
+        self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
+
+        # Invoice posted before marking manual, then resync triggers the credit note
+        origin2, returned2 = self._rraoc_return('RRAOC-MAN-2', 'RRAOC-MAN-RET-2')
+        detail2 = self._rraoc_detail('RRAOC-MAN-2', 'RRAOC-MAN-RET-2')
+        escrow2 = self.sync('RRAOC-MAN-2', detail=detail2)
+        self.invoice(origin2)
+        self.assertFalse(returned2.invoice_ids)
+        escrow2.with_user(self.accountant).action_mark_manual('handled outside')
+        self.sync('RRAOC-MAN-2', detail=detail2)
+        self.assertEqual(self._refunds(returned2).mapped('amount_total'), [313000])
+
+    def test_paid_rraoc_creates_credit_note_for_order_before_escrow_start_date(self):
+        origin, returned = self._rraoc_return('RRAOC-OLD-1', 'RRAOC-OLD-RET-1')
+        origin.date_order = '2026-08-15 10:00:00'
+        self.invoice(origin)
+        self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
