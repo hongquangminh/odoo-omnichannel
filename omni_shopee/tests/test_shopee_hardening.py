@@ -1036,9 +1036,6 @@ class TestShopeePollingStatusUpdate(TransactionCase):
 class TestShopeeOrderPartnerRace(TransactionCase):
     """Two order jobs of one buyer may both create the buyer's external record; the later one retries."""
 
-    UNIQ_PARTNER = ('duplicate key value violates unique constraint "omni_external_mapping_code_uniq"\n'
-                    'DETAIL:  Key (store_id, res_model, code)=(1, res.partner, 98552114) already exists.')
-
     def setUp(self):
         super().setUp()
         self.integration = self.env['omni.store'].create({
