@@ -35,6 +35,66 @@ RETURN_MODULE = 'odoo.addons.omni_shopee_return.models.omni_store_return'
 class TestShopeeReturns(ShopeeReturnCase):
     """Keep the source assertions while using slice 1 mapping and real OCA jobs."""
 
+    def _escrow_repair_origin(self):
+        self.receive(1, 60)
+        order, _invoice = self.make_origin([(100, 1)], invoice=False)
+        fee_product = self.env['product.product'].create({'name': 'Test fee', 'type': 'service', 'taxes_id': []})
+        carrier = self.env['delivery.carrier'].create({
+            'name': 'Test carrier', 'delivery_type': 'fixed', 'product_id': fee_product.id,
+        })
+        order.write({
+            'locked': False, 'omni_external_ref': 'ESCROW-RETURN-ORIGIN',
+            'omni_tax_review_needed': True, 'omni_tax_review_reason': 'unknown',
+            'order_line': [Command.create({
+                'product_id': fee_product.id, 'price_unit': -30, 'omni_tax_alloc_type': 'price_difference',
+            })],
+        })
+        order.set_delivery_line(carrier, 20)
+        self._create_order_mapping(order, order.omni_external_ref)
+        self.env['omni.input.record'].create({
+            'name': order.omni_external_ref, 'store_id': self.shopee_store.id, 'order_id': order.id,
+            'raw_data': {
+                'order_sn': order.omni_external_ref, 'order_status': 'COMPLETED',
+                'currency': order.currency_id.name, 'total_amount': 100,
+                'order_income': {'buyer_paid_shipping_fee': 0, 'voucher_from_seller': 0},
+                'buyer_payment_info': {'shipping_fee': 0},
+            },
+        })
+        return order
+
+    def test_escrow_repair_skips_origin_with_refund_paid_return(self):
+        order = self._escrow_repair_origin()
+        self._create_product_mapping(self.product, '123-0')
+        returned = self.shopee_store._shopee_process_return('TEST-REFUND-PAID', detail={
+            'return_sn': 'TEST-REFUND-PAID', 'order_sn': order.omni_external_ref,
+            'status': 'REFUND_PAID', 'refund_amount': 100,
+            'item': [{'item_id': 123, 'model_id': 0, 'amount': 1}],
+        })
+        self.assertEqual(returned.omni_return_origin_id, order)
+        self.assertEqual(returned.omni_shopee_return_status, 'REFUND_PAID')
+        self._assert_escrow_repair_returned(order)
+        self._assert_escrow_repair_returned(returned)
+        returned._action_cancel()
+        self.assertEqual(returned.state, 'cancel')
+        self._assert_escrow_repair_returned(order)
+
+    def test_escrow_repair_skips_known_return_without_return_order(self):
+        order = self._escrow_repair_origin()
+        self.shopee_store._shopee_match_return_items('TEST-UNMATCHED', order, [])
+        self._assert_escrow_repair_returned(order)
+        order.activity_ids.filtered(lambda act: act.omni_alert_key == 'shopee_return_mismatch:TEST-UNMATCHED').unlink()
+        self.env['omni.shopee.order.skipped.return']._shopee_remember(
+            self.shopee_store, order.omni_external_ref, 'TEST-PENDING-RETURN',
+        )
+        self._assert_escrow_repair_returned(order)
+
+    def _assert_escrow_repair_returned(self, order):
+        lines = order.order_line.read(['price_unit', 'product_uom_qty', 'tax_ids'])
+        amounts = order._shopee_escrow_amounts()
+        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'returned': 1})
+        self.assertCountEqual(order.order_line.read(['price_unit', 'product_uom_qty', 'tax_ids']), lines)
+        self.assertEqual(order._shopee_escrow_amounts(), amounts)
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

@@ -3659,3 +3659,9 @@ msgstr ""
 "---------\n"
 "\n"
 "OPL-1; tác giả module Odoo 20: Minh Hong.\n"
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid "Shopee escrow repair. Before: %(before)s. After: %(after)s."
+msgstr "Sửa ký quỹ Shopee. Trước: %(before)s. Sau: %(after)s."
