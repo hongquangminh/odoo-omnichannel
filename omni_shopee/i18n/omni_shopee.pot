@@ -3357,3 +3357,9 @@ msgid ""
 "\n"
 "OPL-1; Odoo 20 module author: Minh Hong.\n"
 msgstr ""
+
+#. module: omni_shopee
+#. odoo-python
+#: code:addons/omni_shopee/models/sale_order.py:0
+msgid "Shopee escrow repair. Before: %(before)s. After: %(after)s."
+msgstr ""
