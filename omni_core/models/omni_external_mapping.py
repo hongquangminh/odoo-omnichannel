@@ -160,7 +160,8 @@ class OmniExternalMapping(models.Model):
     def _omni_write_from_channel(self, vals):
         """Refresh a mapping from an import with the caller's own access rights; not callable over RPC."""
         before = self._omni_target_values(["res_id"] if "res_id" in vals else [])
-        result = super().write(vals)
+        # Skips the staff check in write() on purpose.
+        result = super().write(vals)  # pylint: disable=super-method-mismatch
         self._omni_log_target_changes(before)
         return result
 
@@ -186,7 +187,8 @@ class OmniExternalMapping(models.Model):
             )
             for store in old_values.get("store_id", mapping.store_id) | mapping.store_id:
                 # sudo: import users only read the store; the note still names the acting user as author.
-                store.sudo()._message_log(body=body, author_id=self.env.user.partner_id.id)
+                store.sudo()._message_log(  # pylint: disable=protected-access
+                    body=body, author_id=self.env.user.partner_id.id)
 
     def action_open_odoo_record(self):
         """Open the linked form with the caller's access rights."""

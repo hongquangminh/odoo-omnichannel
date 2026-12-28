@@ -154,7 +154,8 @@ class OmniInputRecord(models.Model):
     @api.private
     def _omni_write_channel_data(self, vals):
         """Store data received from the channel with the caller's own access rights; not callable over RPC."""
-        return super().write(vals)
+        # Skips the staff check in write() on purpose.
+        return super().write(vals)  # pylint: disable=super-method-mismatch
 
     @api.private
     def _omni_link_job(self, job):
