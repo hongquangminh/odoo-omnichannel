@@ -353,11 +353,12 @@ class OmniStore(models.Model):
         return False
 
     def shopee_has_unchanged_input_record(self, order_sn, order_status):
-        """Return True if this store already has an input record for ``order_sn`` with the same status."""
+        """Return True if this store already built the order and its status is unchanged."""
         self.ensure_one()
         existing = self.env['omni.input.record'].search([
             ('store_id', '=', self.id),
             ('name', '=', str(order_sn)),
+            ('order_id', '!=', False),
         ], limit=1)
         if not existing:
             return False
