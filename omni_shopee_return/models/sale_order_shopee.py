@@ -74,6 +74,22 @@ class SaleOrder(models.Model):
         help='Destination location for returned goods from Shopee',
     )
 
+    def _shopee_check_escrow_repairable(self):
+        if self.omni_is_return or self.omni_return_order_ids:
+            return 'returned'
+        reason = super()._shopee_check_escrow_repairable()
+        if reason:
+            return reason
+        if self.with_context(active_test=False).activity_ids.filtered_domain([
+            ('omni_alert_key', '=like', r'shopee\_return\_mismatch:%'),
+        ]):
+            return 'returned'
+        if self.env['omni.shopee.order.skipped.return'].search_count([
+            ('store_id', '=', self.omni_store_id.id), ('order_sn', '=', self.omni_external_ref),
+        ], limit=1):
+            return 'returned'
+        return None
+
     def _get_message_create_valid_field_names(self):
         """Allow the refund warning marker in the standard message creation API."""
         return super()._get_message_create_valid_field_names() | {'omni_shopee_refund_key'}

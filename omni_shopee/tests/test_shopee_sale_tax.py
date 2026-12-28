@@ -4,10 +4,12 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring
 # pylint: disable=import-error,no-name-in-module
 from datetime import date
+from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 from freezegun import freeze_time
 from lxml.etree import fromstring
+from psycopg2.errors import SerializationFailure
 
 from odoo import fields
 from odoo.addons.omni_shopee import order_sweep
@@ -701,6 +703,103 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(order.order_line, lines)
         self.assertEqual(order.amount_total, 190000)
         self.assertTrue(order.omni_tax_review_needed)
+
+    def test_escrow_repair_skips_order_status_webhooks_after_import(self):
+        for status, reason in (('CANCELLED', 'cancelled'), ('TO_RETURN', 'returned'), ('IN_CANCEL', 'cancelled')):
+            with self.subTest(status=status):
+                self.products['A'].is_storable = True
+                order, record = self._repair_fixture()
+                if status != 'IN_CANCEL':
+                    picking = order.picking_ids
+                    picking.move_ids.write({'quantity': 1, 'picked': True})
+                    picking.button_validate()
+                    self.assertEqual(picking.state, 'done')
+                self.integration._shopee_process_order_status_webhook(record.name, status, update_time=1800000000)
+                self.assertEqual(order.omni_status_code, status)
+                self.assertEqual(order.state, 'sale')
+                self.assertEqual(record.raw_data['order_status'], 'COMPLETED')
+                self._assert_escrow_repair_skipped(order, reason)
+
+    def _assert_escrow_repair_skipped(self, order, reason):
+        amounts = order._shopee_escrow_amounts()
+        lines = order.order_line.read(['price_unit', 'product_uom_qty', 'tax_ids'])
+        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {reason: 1})
+        self.assertEqual(order._shopee_escrow_amounts(), amounts)
+        self.assertCountEqual(order.order_line.read(['price_unit', 'product_uom_qty', 'tax_ids']), lines)
+
+    def test_escrow_repair_checks_access_and_batch_limits(self):
+        order, _record = self._repair_fixture()
+        manager = new_test_user(self.env, login='escrow-repair-manager', groups='omni_core.group_omni_manager')
+        with self.assertRaises(AccessError):
+            order.with_user(manager)._shopee_repair_escrow(apply=True)
+        for orders, options in ((order.browse(), {}), (order, {'apply': 1}),
+                                (order, {'limit': 0}), (order, {'limit': 101})):
+            with self.subTest(ids=orders.ids, options=options), self.assertRaises(ValueError):
+                orders._shopee_repair_escrow(**options)
+
+    def test_escrow_repair_respects_order_and_line_locks(self):
+        order, _record = self._repair_fixture()
+        for records, reason in ((order, 'busy_or_missing'), (order.order_line, 'busy_lines')):
+            with self.subTest(reason=reason), patch.object(
+                type(records), 'try_lock_for_update', return_value=records.browse(),
+            ) as lock:
+                self._assert_escrow_repair_skipped(order, reason)
+                lock.assert_called_once_with()
+
+    def test_escrow_repair_rejects_unexpected_order_lines_and_review_reason(self):
+        order, _record = self._repair_fixture()
+        order.omni_tax_review_reason = 'discount'
+        self._assert_escrow_repair_skipped(order, 'not_flagged')
+        order.omni_tax_review_reason = 'unknown'
+        order.order_line.filtered('is_delivery').product_id.type = 'consu'
+        self._assert_escrow_repair_skipped(order, 'non_service_adjustment')
+        order.order_line.filtered('is_delivery').product_id.type = 'service'
+        order.write({'order_line': [Command.create({
+            'product_id': self.discount.id, 'price_unit': -1000, 'omni_tax_alloc_type': 'voucher',
+        })]})
+        self._assert_escrow_repair_skipped(order, 'unexpected_lines')
+
+    def test_escrow_repair_validates_payload_fields(self):
+        order, record = self._repair_fixture()
+        raw = record.raw_data
+        cases = (
+            ({'order_sn': 'OTHER-ORDER'}, 'input_reference_mismatch'),
+            ({'order_income': {'voucher_from_seller': 0}}, 'missing_escrow'),
+            ({'order_income': {'buyer_paid_shipping_fee': 0}}, 'missing_escrow'),
+            ({'total_amount': None}, 'invalid_total'),
+            ({'currency': 'USD'}, 'invalid_total'),
+            ({'total_amount': -1}, 'invalid_amount'),
+            ({'order_income': {'buyer_paid_shipping_fee': -1, 'voucher_from_seller': 0}}, 'invalid_amount'),
+            ({'order_income': {'buyer_paid_shipping_fee': 0, 'voucher_from_seller': -1}}, 'invalid_amount'),
+        )
+        for changes, reason in cases:
+            with self.subTest(changes=changes):
+                record.raw_data = {**raw, **changes}
+                self._assert_escrow_repair_skipped(order, reason)
+
+    def test_escrow_repair_rejects_partial_voucher_allocation(self):
+        order, _record = self._repair_fixture(voucher=18000)
+        with patch.object(type(self.integration), '_omni_create_order_discount_line_vals', return_value=[]):
+            self._assert_escrow_repair_skipped(order, 'voucher_allocation')
+
+    def test_escrow_repair_rolls_back_batch_on_propagated_error(self):
+        first, _record = self._repair_fixture()
+        second, _record = self._repair_fixture()
+        original = type(first).set_delivery_line
+
+        def fail_second(order, carrier, amount):
+            if order == second:
+                self.assertFalse(first.omni_tax_review_needed)
+                raise SerializationFailure('Synthetic concurrent update')
+            return original(order, carrier, amount)
+
+        # Odoo's assertRaises wraps the call in a savepoint and would mask a missing batch rollback.
+        with patch.object(type(first), 'set_delivery_line', fail_second), TestCase.assertRaises(
+            self, SerializationFailure,
+        ):
+            (first | second)._shopee_repair_escrow(apply=True)
+        self.assertEqual((first | second).mapped('amount_total'), [190000, 190000])
+        self.assertEqual((first | second).mapped('omni_tax_review_needed'), [True, True])
 
     def goods(self, order, ref):
         return order.order_line.filtered(lambda ln: ln.product_id == self.products[ref])

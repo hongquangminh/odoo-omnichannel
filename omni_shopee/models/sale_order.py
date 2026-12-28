@@ -100,6 +100,10 @@ class SaleOrder(models.Model):
             self._shopee_check_tax_review_fields(TAX_REVIEW_FIELDS)
         if not isinstance(apply, bool) or not 1 <= len(self) <= limit <= 100:
             raise ValueError('Specify 1 to 100 order IDs within the batch limit and a boolean apply mode.')
+        with self.env.cr.savepoint():
+            return self._shopee_repair_escrow_batch(apply=apply)
+
+    def _shopee_repair_escrow_batch(self, *, apply):
         inputs = self.env['omni.input.record'].search_fetch(
             [('order_id', 'in', self.ids)], ['order_id', 'store_id', 'name', 'raw_data'],
         )
@@ -159,23 +163,24 @@ class SaleOrder(models.Model):
         }
 
     def _shopee_check_escrow_repairable(self):
-        """Stop unless this is a flagged, never invoiced order with the expected adjustment lines."""
+        """Return the reason to skip a repair, or None for an eligible order."""
+        status_reason = {'CANCELLED': 'cancelled', 'IN_CANCEL': 'cancelled', 'TO_RETURN': 'returned'}
+        if self.omni_status_code in status_reason:
+            return status_reason[self.omni_status_code]
         if self.omni_store_id.channel != 'shopee' or self.state != 'sale' or self.locked:
-            raise _EscrowRepairRollback('cancelled' if self.state == 'cancel' else 'ineligible_order')
+            return 'cancelled' if self.state == 'cancel' else 'ineligible_order'
         invoices = self.invoice_ids
         if invoices.filtered_domain(['|', ('state', '=', 'posted'), ('posted_before', '=', True)]):
-            raise _EscrowRepairRollback('posted_invoice')
+            return 'posted_invoice'
         if invoices:
-            reason = 'draft_invoice' if 'draft' in invoices.mapped('state') else 'has_invoice'
-            raise _EscrowRepairRollback(reason)
+            return 'draft_invoice' if 'draft' in invoices.mapped('state') else 'has_invoice'
         if not self.omni_tax_review_needed or self.omni_tax_review_reason != 'unknown':
-            raise _EscrowRepairRollback('not_flagged')
+            return 'not_flagged'
         lines = self.order_line
         shipping = lines.filtered('is_delivery')
         diff = lines.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0)])
         voucher_lines = lines.filtered_domain([('omni_tax_alloc_type', '=', 'voucher'), ('product_uom_qty', '!=', 0)])
-        if not diff or not shipping or not self.carrier_id or voucher_lines:
-            raise _EscrowRepairRollback('unexpected_lines')
+        return 'unexpected_lines' if not diff or not shipping or not self.carrier_id or voucher_lines else None
 
     def _shopee_parse_repair_escrow(self, raw):
         """Return the parsed order with its shipping fee and seller voucher; stop on incomplete escrow data."""
@@ -202,14 +207,17 @@ class SaleOrder(models.Model):
         return data, fee, voucher
 
     def _shopee_rebuild_escrow_lines(self, raw):
-        self._shopee_check_escrow_repairable()
+        reason = self._shopee_check_escrow_repairable()
+        if reason:
+            raise _EscrowRepairRollback(reason)
         data, fee, voucher = self._shopee_parse_repair_escrow(raw)
         store = self.omni_store_id.with_company(self.company_id)
         currency = self.currency_id
-        lines = self.order_line
-        shipping = lines.filtered('is_delivery')
-        diff = lines.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0)])
-        goods = (lines - shipping).filtered(lambda ln: not ln.display_type and not ln.omni_tax_alloc_type)
+        shipping = self.order_line.filtered('is_delivery')
+        diff = self.order_line.filtered_domain([
+            ('omni_tax_alloc_type', '=', 'price_difference'), ('product_uom_qty', '!=', 0),
+        ])
+        goods = (self.order_line - shipping).filtered(lambda ln: not ln.display_type and not ln.omni_tax_alloc_type)
         if not currency.is_zero(sum(goods.mapped('price_total')) + fee - voucher - data['amount_total']):
             raise _EscrowRepairRollback('goods_mismatch')
 
