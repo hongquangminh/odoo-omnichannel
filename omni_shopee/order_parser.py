@@ -307,7 +307,6 @@ class ShopeeOrderParser:
                 'price_unit_tax_incl': orig_price or disc_price,
                 'discount_amount': round(discount_total, 2),
                 'discount': discount_dict,
-                'taxes': [],
             })
 
         discounts = []
@@ -348,7 +347,6 @@ class ShopeeOrderParser:
         delivery_data = {
             'carrier': {'id': carrier_name, 'name': carrier_name},
             'shipping_cost': shipping_cost,
-            'taxes': [],
             'delivery_notes': '',
             'discount': {},
         }

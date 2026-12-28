@@ -249,12 +249,6 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
         self.assertEqual(order.amount_tax, 32400)                  # = 437,400 x 8/108, and = sum of line taxes
         self.assertEqual(order.amount_tax, sum(lines.mapped('price_tax')))
 
-    def test_external_taxes_are_kept(self):
-        factory = self.factory()
-        self.assertEqual(factory.get_taxes_from_external_list(self.products['A'], []), self.tax8)
-        with patch.object(type(self.integration), 'try_get_odoo_tax', return_value=self.tax10):
-            self.assertEqual(factory.get_taxes_from_external_list(self.products['A'], ['EXT']), self.tax10)
-
     def test_empty_field_keeps_the_old_behaviour(self):
         self.integration.write({'shopee_sale_tax_id': False})
         order = self.build(lines=[self.line('A', 108000)], shipping=0, total=108000)
@@ -266,8 +260,10 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
             'channel': 'none',
             'shopee_sale_tax_id': self.tax8.id,
         })
-        factory = self.factory(other)
-        self.assertFalse(factory.get_taxes_from_external_list(self.products['A'], []))
+        line_taxes = other._omni_line_taxes({'sku': 'A'}, {}, product=self.products['A'])
+        self.assertEqual(line_taxes, self.products['A'].taxes_id)
+        self.assertNotIn(self.tax8, line_taxes)
+        self.assertNotIn(self.tax8, other._omni_discount_taxes({'amount': 1000}, {}))
 
     def test_e2e_real_parser_seller_voucher_carries_tax(self):
         """End-to-end: real ShopeeOrderParser.parse() with voucher_from_seller > 0
@@ -531,29 +527,27 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         in_child = self.make_product('CH', self.child)
         in_root = self.make_product('RT', self.root)
         today = date.today()
-        self.assertEqual(store._shopee_resolve_line_tax(in_child, [], today), (self.tax10i, 'category'))
-        self.assertEqual(store._shopee_resolve_line_tax(in_root, [], today), (self.tax10i, 'category'))
+        self.assertEqual(store._shopee_resolve_line_tax(in_child, today), (self.tax10i, 'category'))
+        self.assertEqual(store._shopee_resolve_line_tax(in_root, today), (self.tax10i, 'category'))
         store.shopee_tax_map_ids = [Command.create({'categ_id': self.child.id, 'tax_id': self.kct.id})]
-        self.assertEqual(store._shopee_resolve_line_tax(in_child, [], today), (self.kct, 'category'))
-        self.assertEqual(store._shopee_resolve_line_tax(in_root, [], today), (self.tax10i, 'category'))
+        self.assertEqual(store._shopee_resolve_line_tax(in_child, today), (self.kct, 'category'))
+        self.assertEqual(store._shopee_resolve_line_tax(in_root, today), (self.tax10i, 'category'))
 
     def test_tax_resolution_priority_order(self):
         store = self.integration
         today = date.today()
         product = self.make_product('PR', self.cat10, taxes=self.tax10i | self.tax10)  # tax10 is tax-excluded
-        with patch.object(type(store), 'try_get_odoo_tax', return_value=self.kct):
-            self.assertEqual(store._shopee_resolve_line_tax(product, ['EXT'], today), (self.kct, 'external'))
-        # no external tax: the product tax wins over the category map, and only a tax fit for Shopee prices counts
-        self.assertEqual(store._shopee_resolve_line_tax(product, [], today), (self.tax10i, 'product'))
+        # the product tax wins over the category map, and only a tax fit for Shopee prices counts
+        self.assertEqual(store._shopee_resolve_line_tax(product, today), (self.tax10i, 'product'))
         product.taxes_id = [Command.set(self.tax10.ids)]
-        self.assertEqual(store._shopee_resolve_line_tax(product, [], today), (self.tax10i, 'category'))
+        self.assertEqual(store._shopee_resolve_line_tax(product, today), (self.tax10i, 'category'))
         # the fallback product's own taxes are never taken blindly
         self.fallback.taxes_id = [Command.set(self.kct.ids)]
-        self.assertEqual(store._shopee_resolve_line_tax(self.fallback, [], today)[1], 'default')
+        self.assertEqual(store._shopee_resolve_line_tax(self.fallback, today)[1], 'default')
         orphan = self.make_product('OR', self.env['product.category'].create({'name': 'TAX01 orphan'}))
-        self.assertEqual(store._shopee_resolve_line_tax(orphan, [], today), (self.tax8, 'default'))
+        self.assertEqual(store._shopee_resolve_line_tax(orphan, today), (self.tax8, 'default'))
         store.shopee_sale_tax_id = False
-        self.assertEqual(store._shopee_resolve_line_tax(orphan, [], today)[0], self.env['account.tax'])
+        self.assertEqual(store._shopee_resolve_line_tax(orphan, today)[0], self.env['account.tax'])
 
     def test_multi_tax_off_keeps_the_store_default_tax(self):
         self.integration.shopee_multi_tax = False
@@ -759,33 +753,6 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(sum(voucher.mapped('price_unit')), -10000)
         self.assertEqual({ln.tax_ids: -ln.price_unit for ln in voucher}, {self.tax8: 6667, self.kct: 3333})
         self.assertEqual(order.amount_total, 290000)
-
-    def test_retax_preserves_external_tax_voucher_rate_and_name(self):
-        store_cls = type(self.integration)
-        with patch.object(
-            store_cls,
-            'try_get_odoo_tax',
-            side_effect=lambda taxes: self.tax8 if taxes == ['EXT-8'] else self.env['account.tax'],
-        ):
-            order = self.build(
-                lines=[self.line('A', 200 * 1000)],
-                vouchers=[{**self.voucher(10 * 1000), 'name': 'External VAT Voucher', 'taxes': ['EXT-8']}],
-                total=190 * 1000,
-            )
-        voucher = self.vouchers(order)
-        self.assertEqual(len(voucher), 1)
-        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
-        self.assertFalse(voucher.omni_tax_alloc_ref)
-        self.assertEqual(voucher.tax_ids, self.tax8)
-        self.assertEqual(voucher.name, 'External VAT Voucher')
-
-        self.set_map_tax(self.cat8, self.tax10i)
-        order._shopee_retax(date.today())
-
-        self.assertEqual(self.goods(order, 'A').tax_ids, self.tax10i)
-        self.assertEqual(voucher.tax_ids, self.tax8)
-        self.assertEqual(voucher.name, 'External VAT Voucher')
-        self.assertEqual(voucher.omni_tax_alloc_type, 'voucher')
 
     def test_retax_delivery_lines_follow_the_goods_tax_groups_after_confirmation(self):
         order = self.build(

@@ -112,19 +112,24 @@ class OmniStore(models.Model):
             categ = categ.parent_id
         return self.env['account.tax']
 
-    def _shopee_resolve_line_tax(self, product, external_tax_ids, tax_date):
-        """Return ``(taxes, source)`` for a product line: external > product > category map > store default."""
+    def _shopee_default_tax(self):
+        """The store default tax when it belongs to this store's company, else an empty tax recordset."""
+        self.ensure_one()
+        default = self.shopee_sale_tax_id
+        if default and (not default.company_id or default.company_id == self.company_id):
+            return default
+        return self.env['account.tax']
+
+    def _shopee_resolve_line_tax(self, product, tax_date):
+        """Return ``(taxes, source)`` for a product line: product > category map > store default."""
         self.ensure_one()
         none = self.env['account.tax']
-        if external_tax_ids and (taxes := self.try_get_odoo_tax(external_tax_ids)):
-            return taxes, 'external'
         if product and product != self.fallback_product_id:
             if taxes := self._shopee_valid_product_taxes(product):
                 return taxes, 'product'
         if product and (taxes := self._shopee_category_tax(product.categ_id, tax_date)):
             return taxes, 'category'
-        default = self.shopee_sale_tax_id
-        if default and (not default.company_id or default.company_id == self.company_id):
+        if default := self._shopee_default_tax():
             return default, 'default'
         return none, False
 
@@ -144,8 +149,7 @@ class OmniStore(models.Model):
         vals = super()._omni_prepare_order_line_vals(line, data)
         if self.channel == 'shopee' and self.shopee_multi_tax:
             product = self.env['product.product'].browse(vals['product_id'])
-            source = self._shopee_resolve_line_tax(
-                product, line.get('taxes') or [], self._shopee_tax_date(data))[1]
+            source = self._shopee_resolve_line_tax(product, self._shopee_tax_date(data))[1]
             vals['omni_tax_source'] = source
         return vals
 
@@ -255,12 +259,8 @@ class OmniStore(models.Model):
         ) if self.shopee_multi_tax else {}
         split = []
         if bases:
-            discounts = [d for d in data.get('discounts') or [] if float(d.get('amount') or 0.0) > 0]
-            for disc, vals in zip(discounts, result):
-                if disc.get('taxes') and self.try_get_odoo_tax(disc['taxes']):
-                    split.append(vals)  # the channel names the tax of this voucher: keep it as it is
-                else:
-                    split.extend(self._shopee_split_discount_vals(order, vals, bases))
+            for vals in result:
+                split.extend(self._shopee_split_discount_vals(order, vals, bases))
         else:
             split = result
         # Mark every Shopee discount line as a voucher so historical returns/P&L survive discount_product_id changes.
@@ -364,46 +364,20 @@ class OmniStore(models.Model):
             tolerance=self.price_difference_tolerance,
         ))
 
-    def try_get_odoo_tax(self, external_tax_ids):
-        """Hook for mapping external tax IDs to Odoo account.tax records."""
-        del external_tax_ids
-        return False
-
-    def get_taxes_from_external_list(self, product, external_tax_ids):
-        """Resolve Odoo account.tax for product given external tax IDs."""
-        self.ensure_one()
-        del product
-        if self.channel == 'shopee':
-            if not external_tax_ids and self.shopee_sale_tax_id:
-                if not self.shopee_sale_tax_id.company_id or self.shopee_sale_tax_id.company_id == self.company_id:
-                    return self.shopee_sale_tax_id
-            if external_tax_ids:
-                odoo_tax = self.try_get_odoo_tax(external_tax_ids)
-                if odoo_tax:
-                    return odoo_tax
-            return self.env['account.tax']
-        if external_tax_ids:
-            odoo_tax = self.try_get_odoo_tax(external_tax_ids)
-            if odoo_tax:
-                return odoo_tax
-        return self.env['account.tax']
-
     def _omni_line_taxes(self, line: dict, data: dict, product=None):
-        """Shopee line taxes resolution hook: uses shopee_sale_tax_id if no external taxes."""
+        """Shopee line taxes resolution hook: product, category map, else shopee_sale_tax_id."""
         self.ensure_one()
         if self.channel == 'shopee':
             if product is None:
                 product = self._omni_get_line_product(line)
-            external_tax_ids = line.get('taxes') or []
             if self.shopee_multi_tax:
-                return self._shopee_resolve_line_tax(product, external_tax_ids, self._shopee_tax_date(data))[0]
-            return self.get_taxes_from_external_list(product, external_tax_ids)
+                return self._shopee_resolve_line_tax(product, self._shopee_tax_date(data))[0]
+            return self._shopee_default_tax()
         return super()._omni_line_taxes(line, data, product=product)
 
     def _omni_discount_taxes(self, disc: dict, data: dict):
-        """Shopee discount taxes hook: uses shopee_sale_tax_id (same company) when set."""
+        """Shopee discount taxes hook: the store default tax when it belongs to this store's company."""
         self.ensure_one()
         if self.channel == 'shopee':
-            external_tax_ids = disc.get('taxes') or []
-            return self.get_taxes_from_external_list(self.discount_product_id, external_tax_ids)
+            return self._shopee_default_tax()
         return super()._omni_discount_taxes(disc, data)

@@ -306,7 +306,7 @@ class SaleOrder(models.Model):
         lines = self.order_line
         changed = False
         for line in lines.filtered(lambda ln: ln.omni_tax_source in ('category', 'default')):
-            taxes, source = store._shopee_resolve_line_tax(line.product_id, [], tax_date)
+            taxes, source = store._shopee_resolve_line_tax(line.product_id, tax_date)
             if taxes == line.tax_ids:
                 continue
             changed = True
