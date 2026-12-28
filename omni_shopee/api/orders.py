@@ -257,7 +257,7 @@ class OrdersMixin:
         return self._run_held
 
     def _has_unchanged_input_record(self, order_sn, order_status):
-        """Return True if an input record already exists for ``order_sn`` with the same status."""
+        """Return True if the order exists in Odoo and its Shopee status is unchanged."""
         checker = getattr(self.store, 'shopee_has_unchanged_input_record', None)
         return bool(checker and order_sn and checker(order_sn, order_status))
 

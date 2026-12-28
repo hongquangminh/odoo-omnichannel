@@ -10,7 +10,10 @@ from freezegun import freeze_time
 from lxml.etree import fromstring
 
 from odoo import fields
+from odoo.addons.omni_shopee import order_sweep
 from odoo.addons.omni_shopee.order_parser import ShopeeOrderParser
+from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
+from odoo.addons.queue_job.job import Job
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, new_test_user
@@ -349,6 +352,102 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
         non_diff_lines = order.order_line.filtered(lambda ln: not ln.display_type and ln.product_id not in diff_prod)
         for line in non_diff_lines:
             self.assertEqual(line.tax_ids, self.tax8, f"Line {line.name} ({line.product_id.name}) missing shop tax")
+
+    def _escrow_import_fixture(self):
+        self.products['A']._omni_create_mapping(self.integration, '9001-0')
+        stamp = order_sweep.now_ts() - 3600
+        detail = {
+            'order_sn': 'TEST-ESCROW-IMPORT',
+            'order_status': 'READY_TO_SHIP',
+            'create_time': stamp,
+            'update_time': stamp,
+            'currency': 'VND',
+            'payment_method': 'ShopeePay',
+            'recipient_address': {'name': 'Synthetic Buyer'},
+            'item_list': [{
+                'item_id': 9001,
+                'item_sku': self.products['A'].default_code,
+                'model_id': 0,
+                'model_quantity_purchased': 1,
+                'model_original_price': 108000,
+                'model_discounted_price': 108000,
+            }],
+            'shipping_carrier': self.carrier.name,
+            'estimated_shipping_fee': 25000,
+            'total_amount': 110000,
+        }
+        escrow = {
+            'order_sn': detail['order_sn'],
+            'order_income': {'voucher_from_seller': 10000, 'buyer_paid_shipping_fee': 12000},
+            'buyer_payment_info': {'shipping_fee': 12000},
+        }
+        return detail, escrow
+
+    def test_webhook_order_refresh_preserves_escrow_before_build(self):
+        detail, escrow = self._escrow_import_fixture()
+        store = self.integration
+        store.import_enabled = True
+        sn = detail['order_sn']
+        with patch.object(ShopeeAPIClient, '_fetch_order_details', side_effect=lambda _sns: [dict(detail)]), \
+                patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=escrow) as fetch:
+            store._shopee_process_order_status_webhook(sn, detail['order_status'])
+            job = self.env['queue.job'].search([
+                ('identity_key', '=', f'omni-import-order-{store.id}-{sn}'),
+            ])
+            self.assertEqual(len(job), 1)
+            record = Job.load(self.env, job.uuid).perform()
+            self.assertTrue(record.update_required)
+            self.assertFalse(record.order_id)
+            self.assertEqual(record.raw_data['order_income'], escrow['order_income'])
+            fetch.assert_called_once_with(sn)
+            fetch.reset_mock()
+            Job.load(self.env, record.job_uuid).perform()
+
+        order = record.order_id
+        self.assertTrue(order)
+        self.assertFalse(record.update_required)
+        with self.subTest('escrow fetched on refresh'):
+            fetch.assert_called_once_with(sn)
+            self.assertEqual(record.raw_data['buyer_payment_info'], escrow['buyer_payment_info'])
+        with self.subTest('seller voucher'):
+            voucher = order.order_line.filtered_domain([('omni_tax_alloc_type', '=', 'voucher')])
+            self.assertEqual(voucher.mapped('price_unit'), [-10000])
+        with self.subTest('buyer-paid shipping'):
+            self.assertEqual(order.order_line.filtered('is_delivery').mapped('price_unit'), [12000])
+        with self.subTest('tax review'):
+            self.assertFalse(order.omni_tax_review_needed)
+            self.assertFalse(order.order_line.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference')]))
+        self.assertEqual(order.amount_total, 110000)
+
+    def _poll_escrow_import(self, detail):
+        store = self.integration
+        token = order_sweep.start_token(store._shopee_import_start_run())
+        with patch.object(ShopeeAPIClient, '_fetch_order_list',
+                          return_value=([detail['order_sn']], '', False)), \
+                patch.object(ShopeeAPIClient, '_fetch_order_details', return_value=[dict(detail)]):
+            orders, _next_token = store.adapter.receive_orders(token)
+        self.assertEqual(len(orders), 1)
+        return orders[0]['data']
+
+    def test_polling_fetches_escrow_for_pending_input_with_same_status(self):
+        detail, escrow = self._escrow_import_fixture()
+        record = self.integration._omni_create_input_record(detail)
+        self.assertFalse(record.order_id)
+        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', return_value=escrow) as fetch:
+            polled = self._poll_escrow_import(detail)
+        fetch.assert_called_once_with(detail['order_sn'])
+        self.assertEqual(polled['order_income'], escrow['order_income'])
+        self.assertEqual(polled['buyer_payment_info'], escrow['buyer_payment_info'])
+
+    def test_polling_skips_escrow_for_built_order_with_same_status(self):
+        detail, escrow = self._escrow_import_fixture()
+        record = self.integration._omni_create_input_record({**detail, **escrow})
+        record.update_required = False
+        self.integration._omni_create_order_from_input(record)
+        self.assertTrue(record.order_id)
+        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full') as fetch:
+            self._poll_escrow_import(detail)
+        fetch.assert_not_called()
 
     def test_ads_voucher_matches_goods_for_cancelled_and_regular_orders(self):
         product = self.env['product.product'].create({'name': 'Synthetic Shopee item', 'type': 'consu'})
