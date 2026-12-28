@@ -284,6 +284,7 @@ msgstr "Lệch %(diff)s: phải thu %(rec)s, escrow %(esc)s, phí %(fee)s."
 
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_account_move__display_name
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_input_record__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__display_name
@@ -474,6 +475,7 @@ msgstr "Có tin nhắn"
 
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_account_move__id
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_input_record__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__id
@@ -1944,6 +1946,14 @@ msgid "Released to Wallet"
 msgstr "Đã giải ngân về ví"
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/sale_order.py:0
+msgid ""
+"Wait for the original order's Shopee escrow to settle before issuing the "
+"credit note."
+msgstr "Hãy chờ đối soát xong escrow Shopee của đơn hàng gốc trước khi lập phiếu ghi có."
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields.selection,name:omni_shopee_payment.selection__sale_order__omni_cod_status__waiting_release
 msgid "Waiting for Release"
 msgstr "Chờ giải ngân"
@@ -2001,3 +2011,13 @@ msgstr "Lần đồng bộ escrow Shopee gần nhất"
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Shopee Escrow Reopening Blocked"
 msgstr "Escrow Shopee đang bị chặn mở lại"
+
+#. module: omni_shopee_payment
+#: model:ir.model,name:omni_shopee_payment.model_omni_input_record
+msgid "Omnichannel Input Record"
+msgstr "Bản ghi đầu vào Omnichannel"
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_input_record__shopee_create_time
+msgid "Shopee Create Time"
+msgstr "Thời điểm tạo trên Shopee"

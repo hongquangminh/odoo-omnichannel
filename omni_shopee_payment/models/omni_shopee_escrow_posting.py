@@ -198,6 +198,12 @@ class ShopeeEscrow(models.Model):
                 amount=self.post_release_adjustment))
         # sudo: chatter on the origin order; accountants settle without sale.order write ACL.
         self.sudo().order_id.message_post(body=self.env._('Shopee escrow %s is settled.', self.order_sn))
+        # A late return may be absent from the release payload. Post its note with the caller's permissions,
+        # skipping when an accounting-only user settles without sale.order write ACL (backlog cron covers it).
+        deferred = self._uncredited_return_orders().filtered(
+            lambda order: order.omni_shopee_return_refund_type == 'RRAOC')
+        if deferred and self.env['sale.order'].has_access('write'):
+            deferred.with_env(self.env)._shopee_credit_note_safely()
 
     def _reevaluate_for_origin(self, order):
         escrows = self.search([('order_id', 'in', order.ids)])

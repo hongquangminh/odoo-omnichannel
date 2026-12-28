@@ -247,6 +247,16 @@ class SaleOrder(models.Model):
             return self.env._('The original order has no posted invoice yet.')
         if self.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state != 'cancel'):
             return self.env._('The return order already has a credit note.')
+        if not manual and self.omni_shopee_return_refund_type == 'RRAOC':
+            # sudo: billing triggers read only the origin's release to decide which document posts first.
+            released = origin.sudo().omni_shopee_escrow_ids.filtered('release_time')
+            if not any(
+                escrow.state == 'posted' or (self.omni_shopee_return_sn in escrow._return_sns()
+                                             and escrow.seller_return_refund < 0)
+                for escrow in released
+            ):
+                return self.env._(
+                    "Wait for the original order's Shopee escrow to settle before issuing the credit note.")
         lines = self.order_line.filtered(lambda line: not line.display_type)
         if any(line.product_uom_id.compare(line.qty_to_invoice, line.product_uom_qty) for line in lines):
             if self._shopee_goods_expected():
