@@ -494,6 +494,9 @@ class OmniInputRecordShopee(models.Model):
     _INT4_MAX = 2147483647
     shopee_create_time = fields.Integer(readonly=True, copy=False)
 
+    def _omni_channel_data_fields(self):
+        return super()._omni_channel_data_fields() | {'shopee_create_time'}
+
     def _omni_before_gc_raw_data(self, cutoff):
         """Stamp verified Shopee create_time on rows whose raw_data is about to be cleared."""
         res = super()._omni_before_gc_raw_data(cutoff)

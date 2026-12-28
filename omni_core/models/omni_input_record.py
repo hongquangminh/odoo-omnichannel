@@ -113,18 +113,47 @@ class OmniInputRecord(models.Model):
                     record.state = "draft"
                     record.last_error = False
 
+    def _omni_channel_data_fields(self):
+        """Fields that decide which order is built, and from what: staff cannot set them by hand."""
+        return {"store_id", "name", "raw_data", "update_required", "skipped", "order_id"}
+
+    def _omni_check_channel_data(self, locked):
+        """Refuse a direct change of channel data unless a manager or server code makes it."""
+        if locked and not self.env.su and not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._(
+                "Only an Omnichannel Administrator can change imported order data (%(fields)s). "
+                "Use Retry to load the order from the channel again.",
+                fields=", ".join(sorted(locked)),
+            ))
+
     @api.model_create_multi
     def create(self, vals_list):
         if "default_job_uuid" in self.env.context:
             raise AccessError(self.env._("Field 'job_uuid' cannot be set via context defaults."))
+        context = self.env.context
+        # A new record needs its store and name; anything else channel-related must come from the channel.
+        fields_to_check = self._omni_channel_data_fields() - {"store_id", "name", "update_required"}
         for vals in vals_list:
             if "job_uuid" in vals:
                 raise AccessError(self.env._("Field 'job_uuid' cannot be set directly."))
+            locked = {name for name in fields_to_check if vals.get(name, context.get(f"default_{name}"))}
+            if not vals.get("update_required", context.get("default_update_required", True)):
+                locked.add("update_required")
+            self._omni_check_channel_data(locked)
         return super().create(vals_list)
 
     def write(self, vals):
         if "job_uuid" in vals:
             raise AccessError(self.env._("Field 'job_uuid' cannot be modified directly."))
+        locked = self._omni_channel_data_fields() & vals.keys()
+        if vals.get("update_required"):
+            locked.discard("update_required")  # Asking for fresh channel data is always safe.
+        self._omni_check_channel_data(locked)
+        return super().write(vals)
+
+    @api.private
+    def _omni_write_channel_data(self, vals):
+        """Store data received from the channel with the caller's own access rights; not callable over RPC."""
         return super().write(vals)
 
     @api.private
@@ -179,5 +208,8 @@ class OmniInputRecord(models.Model):
         return jobs or False
 
     def action_retry(self):
-        """Action or button to retry processing."""
+        """Load the order from the channel again and retry processing."""
+        self.filtered(
+            lambda item: not item.update_required and item.state not in ("pending", "done", "skipped")
+        ).update_required = True
         return self.process()

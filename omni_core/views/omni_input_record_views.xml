@@ -50,7 +50,8 @@
                             <field name="update_required"/>
                         </group>
                         <group>
-                            <field name="skipped"/>
+                            <field name="skipped" groups="omni_core.group_omni_manager"/>
+                            <field name="skipped" readonly="1" groups="!omni_core.group_omni_manager"/>
                             <field name="skip_reason" invisible="not skipped"/>
                             <field name="job_uuid" readonly="1"/>
                         </group>

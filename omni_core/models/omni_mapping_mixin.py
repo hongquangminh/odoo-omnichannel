@@ -143,7 +143,7 @@ class OmniMappingMixin(models.AbstractModel):
                     if parent_id_val and existing_by_code.parent_id.id != parent_id_val:
                         write_vals["parent_id"] = parent_id_val
                     if write_vals:
-                        existing_by_code.write(write_vals)
+                        existing_by_code._omni_write_from_channel(write_vals)
                     mapping = existing_by_code
                 else:
                     mapping = self.env["omni.external.mapping"].create({

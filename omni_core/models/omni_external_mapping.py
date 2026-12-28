@@ -2,7 +2,11 @@
 # pylint: disable=abstract-method,duplicate-code
 """Omnichannel external mapping model."""
 from odoo import api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+
+# What an external code points to. Only managers and server code change these on an existing mapping.
+MAPPING_TARGET_FIELDS = ("store_id", "res_model", "res_id", "code", "reference", "parent_id")
 
 
 def normalize_mapping_reference(reference):
@@ -141,7 +145,48 @@ class OmniExternalMapping(models.Model):
     def write(self, vals):
         if "reference" in vals:
             vals["reference"] = normalize_mapping_reference(vals["reference"])
-        return super().write(vals)
+        locked = [name for name in MAPPING_TARGET_FIELDS if name in vals]
+        if locked and not self.env.su and not self.env.user.has_group("omni_core.group_omni_manager"):
+            raise AccessError(self.env._(
+                "Only an Omnichannel Administrator can change what an external mapping points to (%(fields)s).",
+                fields=", ".join(locked),
+            ))
+        before = self._omni_target_values(locked)
+        result = super().write(vals)
+        self._omni_log_target_changes(before)
+        return result
+
+    @api.private
+    def _omni_write_from_channel(self, vals):
+        """Refresh a mapping from an import with the caller's own access rights; not callable over RPC."""
+        before = self._omni_target_values(["res_id"] if "res_id" in vals else [])
+        result = super().write(vals)
+        self._omni_log_target_changes(before)
+        return result
+
+    def _omni_target_values(self, names):
+        """Snapshot ``names`` per mapping before a change; empty when there is nothing to compare."""
+        return {mapping: {name: mapping[name] for name in names} for mapping in self} if names else {}
+
+    def _omni_log_target_changes(self, before):
+        """Note on the store who changed a mapping, and its old and new values."""
+        for mapping, old_values in before.items():
+            changes = [
+                f"{name}: {old_value} → {new_value}"
+                for name, old_value, new_value in (
+                    (name, getattr(old, "id", old), getattr(mapping[name], "id", mapping[name]))
+                    for name, old in old_values.items()
+                ) if old_value != new_value
+            ]
+            if not changes:
+                continue
+            body = self.env._(
+                "External mapping %(code)s (%(model)s) changed: %(changes)s",
+                code=mapping.code, model=mapping.res_model, changes="; ".join(changes),
+            )
+            for store in old_values.get("store_id", mapping.store_id) | mapping.store_id:
+                # sudo: import users only read the store; the note still names the acting user as author.
+                store.sudo()._message_log(body=body, author_id=self.env.user.partner_id.id)
 
     def action_open_odoo_record(self):
         """Open the linked form with the caller's access rights."""

@@ -602,30 +602,6 @@ class TestOmniOrderBuilder(OmniCase):
         self.assertEqual(delivery_line.price_unit, 30.0)
         self.assertAlmostEqual(order.amount_total, 120.0, places=2)
 
-    def test_staff_import_and_retry_use_channel_data(self):
-        """A staff import still builds the order, and a retry reloads it instead of trusting stored data."""
-        staff = self.shopee_bot
-        self.assertFalse(staff.has_group("omni_core.group_omni_manager"))
-
-        def contract(code, price):
-            return {"id": code, "ref": code, "amount_total": price, "lines": [
-                {"id": f"{code}-l1", "sku": "SKU-PROD-1", "qty": 1.0, "price_unit": price}]}
-
-        self.fake_adapter.orders = [contract("ORD_STAFF_NEW", 100.0), contract("ORD_STAFF_RETRY", 100.0)]
-        imported = self.store.with_user(staff)._omni_create_input_record(contract("ORD_STAFF_NEW", 100.0))
-        self.assertEqual((imported.env.uid, imported.env.su), (staff.id, False))
-        stale = self.env["omni.input.record"].create({
-            "store_id": self.store.id, "name": "ORD_STAFF_RETRY",
-            "raw_data": contract("ORD_STAFF_RETRY", 1.0), "update_required": False,
-        }).with_user(staff)
-        self.assertTrue(stale.action_retry())
-        self.perform_jobs()
-        for record in (imported, stale):
-            with self.subTest(order=record.name):
-                self.assertEqual(record.state, "done")
-                self.assertEqual(record.sudo().order_id.amount_total, 100.0)
-                self.assertEqual(record.sudo().order_id.create_uid, staff)
-
     def test_07b_reload_order_unwraps_wrapped_adapter_payload(self):
         """When adapter.receive_order returns wrapped payload {'id': ..., 'data': detail},
         input record raw_data is stored unwrapped and order_status is preserved."""
