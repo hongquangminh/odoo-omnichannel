@@ -12,7 +12,7 @@ from odoo.fields import Command
 from odoo.orm.utils import SUPERUSER_ID
 from odoo.tests.common import tagged
 
-from ..exceptions import OmniError, RetryableJobError
+from ..exceptions import OmniError, RetryableJobError, format_safe_error
 from .common import FakeOmniAdapter, OmniCase
 
 
@@ -840,3 +840,28 @@ class TestOmniOrderState(OmniCase):
                 self.assertFalse(order.omni_state_error)
                 self.assertEqual(len(order.invoice_ids), 1)
                 self.assertEqual(order.invoice_ids.state, "posted")
+
+    def test_unexpected_step_error_redacts_db_and_logs_traceback(self):
+        """Non-curated step errors store only the class name while logging the traceback server-side."""
+        self.assertEqual(format_safe_error(ValueError("INTERNAL_DETAIL_XYZ")), "ValueError")
+        self.assertEqual(format_safe_error(UserError("Readable user error")), "Readable user error")
+        self.assertEqual(format_safe_error(ValidationError("Readable validation")), "Readable validation")
+
+        state = self._create_state("FAIL_UNEXPECTED_STEP", confirm_order=True)
+        with patch.object(
+            type(self.env["sale.order"]),
+            "_omni_step_confirm_order",
+            side_effect=ValueError("INTERNAL_DETAIL_XYZ"),
+        ), self.assertLogs("odoo.addons.omni_core.models.sale_order_state", level="WARNING") as cm:
+            res = self.order._omni_set_status(state.code, None)
+
+        self.assertFalse(res)
+        self.assertEqual(self.order.omni_state_error, "ValueError")
+        self.assertNotIn("INTERNAL_DETAIL_XYZ", self.order.omni_state_error)
+        alert = self.store.activity_ids.filtered(lambda a: a.omni_alert_key == f"order-status-{self.order.id}")
+        self.assertTrue(alert)
+        self.assertIn("ValueError", alert.note)
+        self.assertNotIn("INTERNAL_DETAIL_XYZ", alert.note)
+        log_output = "\n".join(cm.output)
+        self.assertIn("INTERNAL_DETAIL_XYZ", log_output)
+        self.assertIn("Traceback", log_output)

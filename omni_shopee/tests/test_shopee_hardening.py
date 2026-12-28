@@ -24,7 +24,13 @@ from odoo.addons.omni_core.tests.common import OmniCase, create_store_without_de
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 from odoo.addons.omni_shopee import const
-from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, is_expired_timestamp, is_transient_error
+from odoo.addons.omni_shopee.exceptions import (
+    ShopeeAPIError,
+    ShopeeResponseFormatError,
+    format_safe_error,
+    is_expired_timestamp,
+    is_transient_error,
+)
 from odoo.addons.omni_shopee.product_code import build_product_code, pick_sku, split_product_code
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient
 
@@ -103,6 +109,14 @@ class TestShopeeErrorClassification(TransactionCase):
                               side_effect=ShopeeAPIError('op', 'error_not_found', 'n/a')):
                 self.assertEqual(self.integration.adapter.get_locations()[0]['id'], 'default')
         self.assertTrue(any('falling back to default warehouse' in msg for msg in cm.output))
+
+    def test_format_safe_error_preserves_shopee_errors_and_redacts_others(self):
+        self.assertEqual(format_safe_error(ValueError('SECRET_SQL_VALUE')), 'ValueError')
+        self.assertEqual(format_safe_error(UserError('Readable error')), 'Readable error')
+        api_err = ShopeeAPIError('get_order_detail', 'error_param', 'raw secret', request_id='req-1')
+        self.assertEqual(format_safe_error(api_err), '[get_order_detail] error_param (request_id: req-1)')
+        self.assertNotIn('raw secret', format_safe_error(api_err))
+        self.assertEqual(format_safe_error(ShopeeResponseFormatError('op', 'field')), '[op] field')
 
 
 class TestShopeeTransientRequestErrors(TransactionCase):

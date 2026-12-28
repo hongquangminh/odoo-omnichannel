@@ -42,3 +42,15 @@ def fail_unique_violation():
     except Exception as ex:
         if isinstance(ex, psycopg2.errors.UniqueViolation):
             raise RetryableJobError(str(ex)) from ex
+
+
+def fail_extra_formats(record):
+    try:
+        raise RuntimeError('secret')
+    except Exception as ex:
+        _a = '%s' % ex
+        _b = '{}'.format(ex)
+        _c = repr(ex)
+        _d = ex.args
+        record.message_post(body=ex)
+        return (_a, _b, _c, _d)

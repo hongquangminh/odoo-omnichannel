@@ -279,8 +279,13 @@ class OmniShopeeOrderSkipped(models.Model):
         except Exception as ex:  # shown on the row, "Thử lại" runs it again  # pylint: disable=broad-exception-caught
             if self.env.context.get('job_uuid'):
                 self.store_id.sudo(False)._omni_reraise_if_transient(ex)
-            _logger.warning('Shopee "%s": import of skipped order %s failed: %s',
-                            self.store_id.sudo(False).name, self.order_sn, format_safe_error(ex))
+            _logger.warning(
+                'Shopee "%s": import of skipped order %s failed: %s',
+                self.store_id.sudo(False).name,
+                self.order_sn,
+                format_safe_error(ex),
+                exc_info=True,
+            )
             error = format_safe_error(ex)
         # sudo: skipped orders are read-only for users; technical write to store import fetch error.
         self.sudo().write({'import_fetch_error': error and f'{fields.Datetime.now()} UTC: {error}'})

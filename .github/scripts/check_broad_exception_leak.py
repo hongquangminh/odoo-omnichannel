@@ -46,6 +46,7 @@ SINK_CALL_NAMES = frozenset({
     "_omni_alert",
     "write",
     "activity_schedule",
+    "message_post",
     "create",
 })
 
@@ -174,16 +175,41 @@ class _BroadExceptionLeakVisitor(ast.NodeVisitor):
             return
         self.generic_visit(node)
 
+    def _contains_raw_ex_in_format_rhs(self, node: ast.AST) -> bool:
+        if _is_raw_ex_name(node, self.ex_name):
+            return True
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return any(_is_raw_ex_name(elt, self.ex_name) for elt in node.elts)
+        if isinstance(node, ast.Dict):
+            return any(_is_raw_ex_name(val, self.ex_name) for val in node.values if val is not None)
+        return False
+
+    def visit_BinOp(self, node: ast.BinOp) -> None:
+        if isinstance(node.op, ast.Mod) and self._contains_raw_ex_in_format_rhs(node.right):
+            self._record(node.lineno, f"raw exception '{self.ex_name}' formatted with '%'")
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        if _is_raw_ex_name(node.value, self.ex_name) and node.attr == "args":
+            self._record(node.lineno, f"raw '{self.ex_name}.args' in broad/requests except block")
+            return
+        self.generic_visit(node)
+
     def visit_Call(self, node: ast.Call) -> None:
         name = _call_name(node)
         if (
             isinstance(node.func, ast.Name)
-            and name == "str"
+            and name in {"str", "repr"}
             and len(node.args) == 1
             and _is_raw_ex_name(node.args[0], self.ex_name)
         ):
-            self._record(node.lineno, f"raw 'str({self.ex_name})' in broad/requests except block")
+            self._record(node.lineno, f"raw '{name}({self.ex_name})' in broad/requests except block")
             return
+        if isinstance(node.func, ast.Attribute) and name == "format":
+            if any(_is_raw_ex_name(arg, self.ex_name) for arg in node.args) or any(
+                _is_raw_ex_name(kw.value, self.ex_name) for kw in node.keywords
+            ):
+                self._record(node.lineno, f"raw exception '{self.ex_name}' passed to '.format()'")
         if name in SINK_CALL_NAMES:
             for arg in node.args:
                 if _is_raw_ex_name(arg, self.ex_name):

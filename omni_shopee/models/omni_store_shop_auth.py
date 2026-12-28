@@ -173,7 +173,10 @@ class OmniStore(models.Model):
                 )
             _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, ex)
             return None
-        except (requests.exceptions.RequestException, UserError, RetryableJobError) as ex:
+        except RetryableJobError as ex:
+            _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, ex)
+            return None
+        except (requests.exceptions.RequestException, UserError) as ex:
             _logger.warning('Shopee "%s": shop authorisation not checked: %s', self.name, format_safe_error(ex))
             return None
 
