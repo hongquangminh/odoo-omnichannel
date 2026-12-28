@@ -12,6 +12,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.tools import mute_logger
 
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
 from odoo.addons.queue_job.exception import RetryableJobError
 from odoo.addons.queue_job.job import Job
 
@@ -203,19 +204,29 @@ class TestEscrowCron(ShopeePaymentCase):
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_stops_before_a_slice_with_a_skipped_release(self):
-        """A skipped row holds the cursor at the previous slice while its valid neighbour is queued."""
+        """A skipped row holds the cursor at the previous slice, alerts, and queues its valid neighbour."""
         self.shopee_store.write({'shopee_escrow_start_date': '2026-08-01', 'shop_tz': 'UTC'})
         good = {'order_sn': 'GOOD', 'escrow_release_time': 1790916131}
-        for bad in ({'order_sn': 'NO-TIME'}, {'order_sn': 'BAD-TIME', 'escrow_release_time': 'bad'},
-                    {'escrow_release_time': 1790916131}):
+        cases = (
+            ({'order_sn': 'NO-TIME'}, 'NO-TIME'),
+            ({'order_sn': 'BAD-TIME', 'escrow_release_time': 'bad'}, 'BAD-TIME'),
+            ({'escrow_release_time': 1790916131}, 'missing order_sn'),
+        )
+        for bad, expected_marker in cases:
             with self.subTest(bad=bad):
                 self._jobs().unlink()
+                self.shopee_store.activity_ids.filtered(
+                    lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled').unlink()
                 self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 8, 1)
                 with patch(LIST, autospec=True, side_effect=[([], False), ([bad, good], False)]):
                     self.assertFalse(self.shopee_store._shopee_escrow_discovery())
                 self.assertEqual(self._jobs().mapped('identity_key'), [f'shopee_escrow:{self.shopee_store.id}:GOOD'])
                 self.assertEqual(
                     self.shopee_store._shopee_escrow_sync_state().last_release_time, datetime(2026, 8, 15))
+                alerts = self.shopee_store.activity_ids.filtered(
+                    lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled')
+                self.assertEqual(len(alerts), 1)
+                self.assertIn(expected_marker, alerts.note)
 
     @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
     def test_cursor_not_moved_on_error(self):
@@ -572,3 +583,49 @@ class TestEscrowCronConcurrency(TransactionCase):
                         refund.button_draft()
                         refund.unlink()
                         env.cr.commit()
+
+
+class TestEscrowDiscoveryAlerts(ShopeePaymentCase):
+    """Alerting coverage when escrow discovery stalls on unverified or malformed slices."""
+
+    def setUp(self):
+        super().setUp()
+        self.env['queue.job'].search([('method_name', '=', '_shopee_sync_escrow')]).unlink()
+        self.shopee_store._shopee_escrow_sync_state().last_release_time = datetime(2026, 9, 20)
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_unknown_create_time_alerts_and_closes_after_recovery(self):
+        """An unmapped release with unknown creation time holds the cursor, alerts once, and closes on recovery."""
+        self.shopee_store.write({
+            'shop_tz': 'UTC',
+            'orders_cut_off_datetime': datetime(2026, 9, 1, 0, 0, 0),
+            'shopee_escrow_start_date': '2026-09-01',
+        })
+        state = self.shopee_store._shopee_escrow_sync_state()
+        state.last_release_time = datetime(2026, 9, 1)
+        stalled_item = {'order_sn': 'UNKNOWN-ESCROW-01', 'escrow_release_time': 1790916131}
+        fetch_details = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient._fetch_order_details'
+        with patch(LIST, autospec=True, return_value=([stalled_item], False)), \
+             patch(fetch_details, return_value=[]):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(state.last_release_time, datetime(2026, 9, 1))
+        alerts = self.shopee_store.activity_ids.filtered(
+            lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled')
+        self.assertEqual(len(alerts), 1)
+        self.assertIn('UNKNOWN-ESCROW-01', alerts.note)
+        with patch(LIST, autospec=True, return_value=([], False)):
+            self.assertTrue(self.shopee_store._shopee_escrow_discovery())
+        self.assertFalse(self.shopee_store.activity_ids.filtered(
+            lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled'))
+
+    @mute_logger('odoo.addons.omni_shopee_payment.models.omni_store_payment')
+    def test_escrow_list_format_error_alerts_without_moving_cursor(self):
+        """A permanent listing format error holds the cursor and raises the stalled-discovery alert."""
+        before = self.shopee_store._shopee_escrow_sync_state().last_release_time
+        with patch(LIST, autospec=True, side_effect=ShopeeResponseFormatError('get_escrow_list', 'order_sn')):
+            self.assertFalse(self.shopee_store._shopee_escrow_discovery())
+        self.assertEqual(self.shopee_store._shopee_escrow_sync_state().last_release_time, before)
+        alerts = self.shopee_store.activity_ids.filtered(
+            lambda act: act.omni_alert_key == 'shopee_escrow_discovery_stalled')
+        self.assertEqual(len(alerts), 1)

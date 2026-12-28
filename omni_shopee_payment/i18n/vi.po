@@ -2021,3 +2021,33 @@ msgstr "Bản ghi đầu vào Omnichannel"
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_input_record__shopee_create_time
 msgid "Shopee Create Time"
 msgstr "Thời điểm tạo trên Shopee"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Escrow discovery is blocked at UTC timestamp %(timestamp)s because Shopee "
+"returned an invalid escrow list payload. Contact technical support before "
+"advancing the cursor."
+msgstr ""
+"Quá trình quét escrow bị chặn tại mốc UTC %(timestamp)s vì Shopee trả về "
+"dữ liệu danh sách escrow không hợp lệ. Liên hệ bộ phận kỹ thuật trước khi "
+"dịch chuyển mốc quét."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Escrow discovery is blocked at UTC timestamp %(timestamp)s because some "
+"releases cannot be verified or queued: %(orders)s. Contact technical support"
+" before advancing the cursor."
+msgstr ""
+"Quá trình quét escrow bị chặn tại mốc UTC %(timestamp)s vì một số khoản giải "
+"ngân không thể xác minh hoặc đưa vào hàng đợi: %(orders)s. Liên hệ bộ phận "
+"kỹ thuật trước khi dịch chuyển mốc quét."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "missing order_sn"
+msgstr "thiếu order_sn"
