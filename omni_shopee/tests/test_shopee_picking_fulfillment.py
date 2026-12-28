@@ -292,6 +292,15 @@ class TestShopeePickingFulfillment(TransactionCase):
         })
         self.assertFalse(non_shopee_picking.omni_shopee_is_picking)
 
+        stock_user = new_test_user(self.env, login='shopee-stock-only', groups='stock.group_stock_user')
+        with self.assertRaises(AccessError):
+            self.store.with_user(stock_user).read(['channel'])
+
+        self.env.invalidate_all()
+        field = 'omni_shopee_is_picking'
+        self.assertTrue(self.picking.with_user(stock_user).read([field])[0][field])
+        self.assertFalse(non_shopee_picking.with_user(stock_user).read([field])[0][field])
+
     def test_stock_picking_create_auto_propagates_shopee_tracking_ref(self):
         self.order.omni_shopee_fulfillment_type = 'fbs'
         self.order.omni_shopee_tracking_ref = 'AUTO_PROPAGATED_TRK'

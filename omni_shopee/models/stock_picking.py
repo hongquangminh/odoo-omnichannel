@@ -13,6 +13,8 @@ class StockPicking(models.Model):
 
     omni_shopee_is_picking = fields.Boolean(
         compute='_compute_omni_shopee_is_picking',
+        # Read only omni.store.channel for this flag because warehouse users lack Omnichannel read access.
+        compute_sudo=True,
         store=False,
         string='Is Shopee Picking',
     )
@@ -41,7 +43,7 @@ class StockPicking(models.Model):
         readonly=True,
     )
 
-    @api.depends('sale_id.omni_store_id')
+    @api.depends('sale_id.omni_store_id', 'sale_id.omni_store_id.channel')
     def _compute_omni_shopee_is_picking(self):
         for picking in self:
             store = picking.sale_id.omni_store_id
