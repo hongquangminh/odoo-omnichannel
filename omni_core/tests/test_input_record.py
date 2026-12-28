@@ -5,6 +5,8 @@ import threading
 from unittest.mock import patch
 import psycopg2.errors
 
+from lxml import etree
+
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.orm.registry import Registry
@@ -459,6 +461,61 @@ class TestOmniInputRecord(OmniCase):
                 "store_id": self.store.id,
                 "name": "ORD_11_DEF_2",
             })
+
+    def test_staff_cannot_change_channel_order_data(self):
+        """Staff calls cannot replace what the channel sent; managers still can."""
+        record = self.env["omni.input.record"].create({
+            "store_id": self.store.id, "name": "ORD_LOCKED", "raw_data": {"total": 100}, "update_required": False,
+        })
+        other_store = create_store_without_default_products(self.env, {
+            "name": "Other Store", "channel": "none", "company_id": self.company.id,
+        })
+        order = self.env["sale.order"].create({
+            "partner_id": self.user_a.partner_id.id, "company_id": self.company.id,
+        })
+        self.env.flush_all()
+        for vals in (
+            {"raw_data": {"total": 1}},
+            {"order_id": order.id},
+            {"skipped": True},
+            {"name": "ORD_RENAMED"},
+            {"store_id": other_store.id},
+            {"update_required": False},
+        ):
+            with self.subTest(vals=vals), self.assertRaises(AccessError), self.env.cr.savepoint():
+                record.with_user(self.user_a).write(vals)
+        self.assertEqual(record.raw_data, {"total": 100})
+
+        record.with_user(self.user_a).write({"update_required": True, "skip_reason": "Asked the shop"})
+        self.assertTrue(record.update_required)
+        record.with_user(self.manager_a).write({"skipped": True})
+        self.assertEqual(record.state, "skipped")
+
+    def test_staff_cannot_create_forged_channel_order_data(self):
+        """Creating a record, directly or through context defaults, cannot carry order data either."""
+        order = self.env["sale.order"].create({
+            "partner_id": self.user_a.partner_id.id, "company_id": self.company.id,
+        })
+        self.env.flush_all()
+        inputs = self.env["omni.input.record"].with_user(self.user_a)
+        for vals in (
+            {"raw_data": {"total": 1}}, {"order_id": order.id}, {"skipped": True}, {"update_required": False},
+        ):
+            context = {f"default_{field}": value for field, value in vals.items()}
+            with self.subTest(vals=vals), self.assertRaises(AccessError), self.env.cr.savepoint():
+                inputs.create({"store_id": self.store.id, "name": "ORD_FORGED", **vals})
+            with self.subTest(context=context), self.assertRaises(AccessError), self.env.cr.savepoint():
+                inputs.with_context(**context).create({"store_id": self.store.id, "name": "ORD_FORGED"})
+
+    def test_staff_form_locks_import_decisions(self):
+        """Staff see the skip switch read-only; managers can still change it."""
+        for user, locked in ((self.user_a, True), (self.manager_a, False)):
+            with self.subTest(user=user.login):
+                form = etree.fromstring(
+                    self.env["omni.input.record"].with_user(user).get_view(view_type="form")["arch"])
+                nodes = form.xpath("//field[@name='skipped']")
+                self.assertEqual(len(nodes), 1)
+                self.assertEqual(bool(nodes[0].get("readonly")), locked)
 
     def test_12_mismatched_or_foreign_job_uuid_ignored_in_state(self):
         """Job from another company or mismatched signature does not affect state or last_error."""

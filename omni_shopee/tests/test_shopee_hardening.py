@@ -1466,7 +1466,7 @@ class TestShopeeTask10Additional(OmniCase):
         self.assertFalse(carrier_model.has_access('create'))
         carrier_name = 'Pilot test carrier'
         self.assertFalse(carrier_model.search([('name', '=', carrier_name)]))
-        record = self.env['omni.input.record'].with_user(self.user_a).create({
+        record = self.env['omni.input.record'].create({
             'store_id': self.integration.id,
             'name': 'SN_CARRIER_TEST',
             'update_required': False,
@@ -1479,7 +1479,7 @@ class TestShopeeTask10Additional(OmniCase):
                 'shipping_carrier': carrier_name,
                 'estimated_shipping_fee': 50.0,
             },
-        })
+        }).with_user(self.user_a)
 
         record.process()
         self.perform_jobs(method_name='_omni_create_order_from_input')
