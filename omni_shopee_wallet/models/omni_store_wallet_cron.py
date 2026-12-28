@@ -193,9 +193,10 @@ class OmniStoreWalletCron(models.Model):
             ('withdrawal_completed', '=', False), ('create_time', '<', limit)])
         alerts = self.env['omni.shopee.wallet.alert']
         for tx in late:
-            alerts._notify(tx, ALERT_WITHDRAWAL_LATE, self.env._('Shopee withdrawal not completed'), self.env._(
-                'Withdrawal %(wid)s created at %(time)s has no WITHDRAWAL_COMPLETED yet.',
-                wid=tx.withdrawal_id or tx.transaction_id, time=tx.create_time))
+            alerts._notify(
+                tx, ALERT_WITHDRAWAL_LATE, self.env._('Shopee withdrawal not completed'),
+                self.env._('Withdrawal %(wid)s created at %(time)s has no WITHDRAWAL_COMPLETED yet.',
+                           wid=tx.withdrawal_id or tx.transaction_id, time=tx.create_time), once=True)
 
     def _shopee_wallet_recompute(self):
         """Recompute every check from the earliest dirty day (yesterday at the latest) to today. Only the marks
