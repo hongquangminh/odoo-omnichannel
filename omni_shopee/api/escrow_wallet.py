@@ -34,9 +34,10 @@ class FinanceMixin:
 
         The alert is committed on an independent cursor before the original error is re-raised: the
         import job, and the hold-recovery savepoint, roll their own transaction back. When the store
-        row is not visible there (uncommitted records, e.g. TransactionCase fixtures) or the
-        independent write fails, fall back to the caller's cursor. A failing alert never masks the
-        original error.
+        row is not visible there (uncommitted records, e.g. TransactionCase fixtures), fall back to
+        the caller's cursor. If the independent cursor block fails, log and return without retrying
+        on the caller's cursor: the caller transaction is about to roll back anyway, and the caller
+        cursor has no lock_timeout. A failing alert never masks the original error.
         """
         store = getattr(self, 'store', None)
         if not (store and hasattr(store, '_omni_alert')):
@@ -63,6 +64,7 @@ class FinanceMixin:
                 _logger.warning(
                     'Shopee escrow alert for order %s could not be committed on an independent cursor (%s)',
                     order_sn, type(alert_ex).__name__)
+                return
         try:
             _write_alert(store)
         except (psycopg2.Error, UserError, ValidationError) as alert_ex:

@@ -5,6 +5,7 @@
 # pylint: disable=missing-class-docstring,missing-function-docstring,too-many-locals,broad-exception-caught
 from unittest.mock import MagicMock, patch
 
+import psycopg2
 import requests
 
 from odoo import api
@@ -237,3 +238,43 @@ class TestShopeeEscrowAlertRollback(TransactionCase):
             ])
             self.assertEqual(len(alerts), 1)
             self.assertIn('SN-ROLLBACK-357', alerts.note)
+
+    def test_failed_escrow_fetch_skips_caller_cursor_fallback_on_lock_timeout(self):
+        """A lock timeout on the independent alert cursor logs and returns without blocking the caller."""
+        with self.registry.cursor() as setup_cr:
+            setup_env = api.Environment(setup_cr, self.env.uid, dict(self.env.context))
+            store = setup_env['omni.store'].create({
+                'name': 'Shopee Escrow Lock Timeout Store',
+                'channel': 'shopee',
+                'shopee_shop_id': 'shop_escrow_lock_timeout_357',
+            })
+            store_id = store.id
+            setup_cr.commit()
+
+        def _cleanup():
+            with self.registry.cursor() as clean_cr:
+                clean_env = api.Environment(clean_cr, self.env.uid, dict(self.env.context))
+                clean_env['omni.store'].browse(store_id).exists().unlink()
+                clean_cr.commit()
+
+        self.addCleanup(_cleanup)
+
+        err = ShopeeAPIError('get_escrow_detail', 'error_param', 'Wrong parameters')
+        calls = []
+
+        def _timeout_on_alert_cursor(record, **kwargs):
+            calls.append((record.env.cr, kwargs))
+            raise psycopg2.errors.QueryCanceled('canceling statement due to lock timeout')
+
+        with self.registry.cursor() as job_cr:
+            job_env = api.Environment(job_cr, self.env.uid, dict(self.env.context))
+            job_store = job_env['omni.store'].browse(store_id)
+            adapter = job_store.adapter
+            with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=err), \
+                    patch.object(type(job_store), '_omni_alert', autospec=True,
+                                 side_effect=_timeout_on_alert_cursor), \
+                    self.assertRaises(ShopeeAPIError):
+                adapter._fetch_order_escrow('SN-LOCK-TIMEOUT-357')
+            # Called once on the independent cursor; never retried on job_cr.
+            self.assertEqual(len(calls), 1)
+            self.assertIsNot(calls[0][0], job_cr)

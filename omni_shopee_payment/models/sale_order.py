@@ -229,6 +229,29 @@ class SaleOrder(models.Model):
         return self._shopee_credit_note_wait_blocker(manual) or (
             False if manual else self._shopee_refund_mismatch_blocker())
 
+    def _shopee_rraoc_waits_for_escrow(self, origin):
+        """Wait only while an unsettled release can still settle before this RRAOC credit note."""
+        # sudo: billing triggers read only the origin's store sync scope and escrows to decide posting order.
+        origin_sudo = origin.sudo()
+        escrows = origin_sudo.omni_shopee_escrow_ids
+        released = escrows.filtered('release_time')
+        if released:
+            return any(
+                escrow.state in ('ready', 'to_review')
+                and not (self.omni_shopee_return_sn in escrow._return_sns() and escrow.seller_return_refund < 0)
+                for escrow in released
+            )
+        if escrows.filtered(lambda escrow: escrow.state == 'skipped'):
+            return False
+        store = origin_sudo.omni_store_id
+        if (not store or not store.shopee_escrow_sync_enabled or not store.shopee_escrow_start_date
+                or store._shopee_payment_config_missing()):
+            return False
+        if (origin_sudo.date_order
+                and origin_sudo.date_order < store._shopee_day_start_utc(store.shopee_escrow_start_date)):
+            return False
+        return True
+
     def _shopee_credit_note_wait_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
         self.ensure_one()
         origin = self.omni_return_origin_id
@@ -247,16 +270,10 @@ class SaleOrder(models.Model):
             return self.env._('The original order has no posted invoice yet.')
         if self.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state != 'cancel'):
             return self.env._('The return order already has a credit note.')
-        if not manual and self.omni_shopee_return_refund_type == 'RRAOC':
-            # sudo: billing triggers read only the origin's release to decide which document posts first.
-            released = origin.sudo().omni_shopee_escrow_ids.filtered('release_time')
-            if not any(
-                escrow.state == 'posted' or (self.omni_shopee_return_sn in escrow._return_sns()
-                                             and escrow.seller_return_refund < 0)
-                for escrow in released
-            ):
-                return self.env._(
-                    "Wait for the original order's Shopee escrow to settle before issuing the credit note.")
+        if (not manual and self.omni_shopee_return_refund_type == 'RRAOC'
+                and self._shopee_rraoc_waits_for_escrow(origin)):
+            return self.env._(
+                "Wait for the original order's Shopee escrow to settle before issuing the credit note.")
         lines = self.order_line.filtered(lambda line: not line.display_type)
         if any(line.product_uom_id.compare(line.qty_to_invoice, line.product_uom_qty) for line in lines):
             if self._shopee_goods_expected():
