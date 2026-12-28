@@ -530,6 +530,16 @@ class TestWalletCron(WalletSyncCase):
         self.assertEqual(activities.mapped('user_id'), self.accountant)
         self.assertEqual(set(activities.mapped('res_model')), {'omni.shopee.wallet.transaction'})
         self.assertEqual(set(activities.mapped('res_id')), {old.id, older.id})
+        # marking one Done must not bring it back on the next hourly watch (#359)
+        activities.filtered(lambda activity: activity.res_id == old.id).action_feedback()
+        self.assertFalse(self.alerts(ALERT_WITHDRAWAL_LATE, old))
+        store._shopee_wallet_withdrawal_watch()
+        self.assertFalse(self.alerts(ALERT_WITHDRAWAL_LATE, old))
+        archived = self.env['mail.activity'].sudo().with_context(active_test=False).search([
+            ('res_model', '=', old._name), ('res_id', '=', old.id), ('omni_alert_key', '=', ALERT_WITHDRAWAL_LATE)])
+        self.assertEqual(len(archived), 1)
+        self.assertFalse(archived.active)
+        self.assertEqual(len(self.alerts(ALERT_WITHDRAWAL_LATE, older)), 1)
 
     # -- dirty days are read for the store only -------------------------------------------------------
     def test_recompute_reads_and_consumes_only_the_marks_of_its_own_store(self):

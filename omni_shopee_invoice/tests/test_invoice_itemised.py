@@ -54,13 +54,20 @@ class TestInvoiceItemised(ShopeeInvoiceCase):
     def test_the_list_must_belong_to_the_invoice(self):
         invoice = self.make_invoice(rows=ROWS, itemised=False)
         for kwargs, fragment in (({'number': '9999999'}, 'invoice number'), ({'series': 'K26XXX'}, 'series'),
-                                 ({'username': 'other.shop'}, 'shop username')):
+                                 ({'username': 'other.shop'}, 'shop username'), ({'username': ''}, 'shop username')):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaises(UserError) as ctx:
                     self.load_itemised(invoice, ROWS, **kwargs)
                 self.assertIn('does not belong to the invoice', str(ctx.exception))
                 self.assertIn(fragment, str(ctx.exception))
         self.assertFalse(invoice.item_ids)
+
+    def test_a_list_is_accepted_when_the_xml_omits_the_shop_username(self):
+        invoice = self.make_invoice(rows=ROWS, itemised=False, username='')   # no HVTNMHang value (#360)
+        self.assertFalse(invoice.shop_username)
+        self.load_itemised(invoice, ROWS, username='demo.shop')               # populated list username is ignored
+        self.assertEqual(invoice.item_count, 5)
+        self.assertEqual(invoice._itemised_problems(), [])
 
     def test_a_row_of_a_fee_type_not_on_the_invoice_is_refused(self):
         invoice = self.make_invoice(rows=[('P9I0010', 'commission', 1080000)], itemised=False)

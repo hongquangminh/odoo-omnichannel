@@ -16,8 +16,12 @@ from ..itemised_reader import ItemisedError, read_itemised_billing
 ITEM_PAGE_SIZE = 2000
 
 
+def _norm(value):
+    return ' '.join((value or '').casefold().split())
+
+
 def _same(left, right):
-    return ' '.join((left or '').casefold().split()) == ' '.join((right or '').casefold().split())
+    return _norm(left) == _norm(right)
 
 
 class ShopeeFeeInvoiceItemised(models.Model):
@@ -106,7 +110,7 @@ class ShopeeFeeInvoiceItemised(models.Model):
             mismatch.append(self.env._('series'))
         if data['number'] != self.number:
             mismatch.append(self.env._('invoice number'))
-        if not _same(data['customer_name'], self.shop_username):
+        if _norm(self.shop_username) and not _same(data['customer_name'], self.shop_username):
             mismatch.append(self.env._('shop username'))
         if mismatch:
             raise UserError(self.env._(

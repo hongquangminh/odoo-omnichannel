@@ -1,6 +1,10 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Shopee escrow and wallet queries."""
 
+import psycopg2
+
+from odoo.exceptions import UserError, ValidationError
+
 from .. import const
 from ..exceptions import ShopeeAPIError, ShopeeHTTPError, ShopeeResponseFormatError, reraise_if_transient
 from . import _logger
@@ -22,14 +26,50 @@ class FinanceMixin:
                 _logger.info('Shopee escrow for order %s not available: %s', order_sn, ex)
                 return {}
             _logger.warning('Shopee escrow for order %s failed (%s): %s', order_sn, code, ex)
-            store = getattr(self, 'store', None)
-            if store and hasattr(store, '_omni_alert'):
-                store._omni_alert(  # pylint: disable=protected-access
-                    summary=f'Shopee escrow fetch failed: {store.name}',
-                    note=f'get_escrow_detail failed for order {order_sn} ({code or type(ex).__name__}): {ex}',
-                    key=f'shopee-escrow-error-{store.id}',
-                )
+            self._alert_escrow_failure(order_sn, code, ex)
             raise
+
+    def _alert_escrow_failure(self, order_sn, code, ex):
+        """Alert on a permanent escrow failure so a caller rollback cannot lose it.
+
+        The alert is committed on an independent cursor before the original error is re-raised: the
+        import job, and the hold-recovery savepoint, roll their own transaction back. When the store
+        row is not visible there (uncommitted records, e.g. TransactionCase fixtures), fall back to
+        the caller's cursor. If the independent cursor block fails, log and return without retrying
+        on the caller's cursor: the caller transaction is about to roll back anyway, and the caller
+        cursor has no lock_timeout. A failing alert never masks the original error.
+        """
+        store = getattr(self, 'store', None)
+        if not (store and hasattr(store, '_omni_alert')):
+            return
+        summary = f'Shopee escrow fetch failed: {store.name}'
+        note = f'get_escrow_detail failed for order {order_sn} ({code or type(ex).__name__}): {ex}'
+        key = f'shopee-escrow-error-{store.id}'
+
+        def _write_alert(target):
+            target._omni_alert(summary=summary, note=note, key=key)  # pylint: disable=protected-access
+
+        env = self._bound_env() or getattr(store, 'env', None)
+        if env is not None and isinstance(store.id, int):
+            try:
+                with env.registry.cursor() as alert_cr:
+                    # Never wait on a row lock the failing transaction itself may hold.
+                    alert_cr.execute("SET LOCAL lock_timeout = '2s'")
+                    alert_store = env(cr=alert_cr)['omni.store'].browse(store.id).exists()
+                    if alert_store:
+                        _write_alert(alert_store)
+                        alert_cr.commit()
+                        return
+            except (psycopg2.Error, UserError, ValidationError) as alert_ex:
+                _logger.warning(
+                    'Shopee escrow alert for order %s could not be committed on an independent cursor (%s)',
+                    order_sn, type(alert_ex).__name__)
+                return
+        try:
+            _write_alert(store)
+        except (psycopg2.Error, UserError, ValidationError) as alert_ex:
+            _logger.warning(
+                'Shopee escrow alert for order %s could not be written (%s)', order_sn, type(alert_ex).__name__)
 
     def _attach_order_escrow(self, detail, order_sn):
         escrow = self._fetch_order_escrow(order_sn)

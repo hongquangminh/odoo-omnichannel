@@ -13,6 +13,7 @@ from odoo import api, fields, models
 
 from odoo.addons.omni_shopee import const as shopee_const
 from odoo.addons.omni_shopee import ship_cutoff
+from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from ..const import (
@@ -127,17 +128,20 @@ class OmniStorePaymentCron(models.Model):
         ])
         return set(escrows.mapped('order_sn'))
 
-    def _shopee_enqueue_escrows(self, items):
+    def _shopee_enqueue_escrows(self, items, blockers=None):
         """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
         self.ensure_one()
         order_sns = sorted({item['order_sn'] for item in items if item.get('order_sn')})
         reasons = self._shopee_escrow_cutover_reasons(order_sns)
-        unknown_count = sum(reason == 'unknown_create_time' for reason in reasons.values())
+        unknown_sns = sorted(sn for sn, reason in reasons.items() if reason == 'unknown_create_time')
+        unknown_count = len(unknown_sns)
         legacy_count = sum(reason == 'before_cutover' for reason in reasons.values())
         if legacy_count:
             _logger.info('Shopee store %s: bypassed %s pre-cutoff escrow releases', self.id, legacy_count)
         if unknown_count:
             _logger.warning('Shopee store %s: creation time unknown for %s escrow releases', self.id, unknown_count)
+            if blockers is not None:
+                blockers.extend(unknown_sns)
         complete = not unknown_count
         skip_sns = (self._shopee_posted_escrow_sns_to_skip(order_sns)
                     | self._shopee_recently_synced_escrow_sns_to_skip(order_sns))
@@ -145,6 +149,8 @@ class OmniStorePaymentCron(models.Model):
             order_sn = item.get('order_sn')
             if not order_sn:
                 _logger.warning('Shopee store %s: escrow item skipped, missing order_sn', self.id)
+                if blockers is not None:
+                    blockers.append(self.env._('missing order_sn'))
                 complete = False
                 continue
             if reasons.get(order_sn) or order_sn in skip_sns:
@@ -157,6 +163,8 @@ class OmniStorePaymentCron(models.Model):
                 released = datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
             except (TypeError, ValueError, OverflowError, OSError):
                 _logger.warning('Shopee store %s: escrow item skipped, invalid release time', self.id)
+                if blockers is not None:
+                    blockers.append(order_sn)
                 complete = False
                 continue
             self.sudo(False).with_company(self.company_id).with_delay(
@@ -165,6 +173,17 @@ class OmniStorePaymentCron(models.Model):
                 channel='root.shopee',
             )._shopee_sync_escrow(order_sn, release_time=released)
         return complete
+
+    def _shopee_stalled_enqueue_note(self, slice_from, blockers):
+        """Format the operator note naming the releases that prevented cursor advancement."""
+        unique = list(dict.fromkeys(blockers))
+        shown = ', '.join(unique[:10])
+        if len(unique) > 10:
+            shown = f'{shown} (+{len(unique) - 10})'
+        return self.env._(
+            'Escrow discovery is blocked at UTC timestamp %(timestamp)s because some releases cannot '
+            'be verified or queued: %(orders)s. Contact technical support before advancing the cursor.',
+            timestamp=slice_from, orders=shown)
 
     def _shopee_escrow_discovery(self):
         """Stage A: advance only through fully listed slices, overlapping the last pass by 24 hours."""
@@ -184,8 +203,14 @@ class OmniStorePaymentCron(models.Model):
             while slice_from < window_to:
                 slice_to = min(slice_from + step, window_to)
                 items = self._shopee_escrow_list_window(slice_from, slice_to)
+                blockers = []
                 with self.env.cr.savepoint():
-                    if not self._shopee_enqueue_escrows(items):
+                    if not self._shopee_enqueue_escrows(items, blockers=blockers):
+                        self._omni_alert(
+                            summary=self.env._('Shopee escrow discovery needs attention'),
+                            note=self._shopee_stalled_enqueue_note(slice_from, blockers),
+                            key='shopee_escrow_discovery_stalled',
+                        )
                         break  # re-scan this window until Shopee provides the missing order_sn or timestamps
                     state.last_release_time = datetime.fromtimestamp(
                         slice_to, tz=timezone.utc).replace(tzinfo=None)
@@ -203,6 +228,15 @@ class OmniStorePaymentCron(models.Model):
                         'Escrow discovery is blocked at UTC timestamp %(timestamp)s because the smallest '
                         'window still exceeds the page limit. Contact technical support to recover the '
                         'missing releases before advancing the cursor.', timestamp=slice_from),
+                    key='shopee_escrow_discovery_stalled',
+                )
+            elif isinstance(ex, ShopeeResponseFormatError):
+                self._omni_alert(
+                    summary=self.env._('Shopee escrow discovery needs attention'),
+                    note=self.env._(
+                        'Escrow discovery is blocked at UTC timestamp %(timestamp)s because Shopee returned '
+                        'an invalid escrow list payload. Contact technical support before advancing the cursor.',
+                        timestamp=slice_from),
                     key='shopee_escrow_discovery_stalled',
                 )
         if completed_until == window_to:

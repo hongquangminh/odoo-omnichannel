@@ -60,16 +60,23 @@ class OmniShopeeWalletAlert(models.AbstractModel):
                 return user
         return self.env['res.users']
 
-    def _open_activities(self, record, key):
-        """Open activities of exactly this record and key."""
+    def _open_activities(self, record, key, archived=False):
+        """Open activities of exactly this record and key; ``archived`` also finds the ones marked Done."""
         # sudo: search only; Odoo 20 shows an activity to its creator and assignee, not to the other accountants.
-        return self.env['mail.activity'].sudo().search([
+        activities = self.env['mail.activity'].sudo()
+        if archived:
+            activities = activities.with_context(active_test=False)
+        return activities.search([
             ('res_model', '=', record._name), ('res_id', '=', record.id), ('omni_alert_key', '=', key)])
 
-    def _notify(self, record, key, summary, note):
-        """Open the alert, or reassign the open one when its assignee can no longer read the record."""
+    def _notify(self, record, key, summary, note, once=False):
+        """Open the alert, or reassign the open one when its assignee can no longer read the record.
+
+        When ``once`` is true, an alert already marked Done is not created again."""
         self._check_target(record)
         existing = self._open_activities(record, key)
+        if not existing and once and self._open_activities(record, key, archived=True):
+            return self.env['mail.activity']
         if existing:
             if not self._alert_user_valid(existing[:1].user_id, record):
                 user = self._alert_user(record)
