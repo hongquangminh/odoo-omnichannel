@@ -88,6 +88,25 @@ class TestShopeeReturns(ShopeeReturnCase):
         )
         self._assert_escrow_repair_returned(order)
 
+    def test_escrow_repair_skips_completed_mismatch_activity(self):
+        order = self._escrow_repair_origin()
+        self.shopee_store._shopee_match_return_items('TEST-DONE-MISMATCH', order, [])
+        activity = order.activity_ids.filtered_domain([
+            ('omni_alert_key', '=', 'shopee_return_mismatch:TEST-DONE-MISMATCH'),
+        ])
+        self.assertTrue(activity)
+        activity.action_done()
+        self.assertFalse(activity.active)
+        self._assert_escrow_repair_returned(order)
+
+    def test_escrow_repair_ignores_pending_return_in_other_store(self):
+        order = self._escrow_repair_origin()
+        other = self.shopee_store.copy({'name': 'Test other Shopee shop', 'shopee_shop_id': '912345'})
+        self.env['omni.shopee.order.skipped.return']._shopee_remember(
+            other, order.omni_external_ref, 'TEST-OTHER-SHOP-RETURN',
+        )
+        self.assertEqual(order._shopee_repair_escrow()['counts'], {'preview': 1})
+
     def _assert_escrow_repair_returned(self, order):
         lines = order.order_line.read(['price_unit', 'product_uom_qty', 'tax_ids'])
         amounts = order._shopee_escrow_amounts()
