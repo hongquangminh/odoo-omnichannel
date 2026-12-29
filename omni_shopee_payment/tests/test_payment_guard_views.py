@@ -12,6 +12,10 @@ from odoo.tests.common import new_test_user
 
 from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient  # pylint: disable=import-error,no-name-in-module
 
+# Odoo resolves cross-addon imports from addons_path at runtime.
+# pylint: disable-next=import-error,no-name-in-module
+from odoo.addons.omni_shopee.tests.ui_view_common import view_specification
+
 from .common import ShopeePaymentCase
 
 
@@ -57,6 +61,31 @@ class TestPaymentGuardViews(ShopeePaymentCase):
         order_sn = etree.fromstring(form_arch).xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
         self.assertEqual(len(order_sn), 1)
         self.assertEqual(order_sn[0].get('widget'), 'CopyClipboardChar')
+
+    def test_accountant_reads_escrow_views(self):
+        """Load escrow list and form data without any Omnichannel role."""
+        sn = 'SYN-ORDER-16'
+        order = self.make_order(sn, self.invoice_amount(sn))
+        self.invoice(order)
+        escrow = self.sync(sn, released=False)
+        self.assertEqual(len(escrow.exists()), 1)
+        self.assertFalse(self.accountant.has_group('omni_core.group_omni_user'))
+        record = escrow.with_user(self.accountant)
+
+        for view_type in ('list', 'form'):
+            with self.subTest(view_type=view_type):
+                view = self.env.ref(f'omni_shopee_payment.view_shopee_escrow_{view_type}')
+                spec = view_specification(record, view.id, view_type)
+                self.assertTrue(spec)
+
+                self.env.flush_all()
+                self.env.invalidate_all()
+                if view_type == 'list':
+                    rows = record.web_search_read([('id', '=', record.id)], spec)['records']
+                else:
+                    rows = record.web_read(spec)
+                self.assertEqual([row['id'] for row in rows], record.ids)
+                self.assertEqual(rows[0]['order_sn'], sn)
 
     def test_payment_only_from_escrow(self):
         """All configured invoice steps leave payment creation to the released escrow."""

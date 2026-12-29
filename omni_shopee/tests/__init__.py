@@ -49,3 +49,4 @@ from . import test_dual_shopee_sync  # noqa: F401
 
 from . import test_channel_account  # noqa: F401
 from . import test_webhook_inbox  # noqa: F401
+from . import test_ui_role_warehouse  # noqa: F401
