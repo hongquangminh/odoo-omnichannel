@@ -658,11 +658,130 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(orders.mapped('amount_total'), before)
         self.assertEqual(orders.filtered('omni_tax_review_needed'), orders)
 
-    def test_escrow_repair_skips_draft_and_previously_posted_invoices(self):
+    def test_escrow_repair_draft_preview_apply_and_hold(self):
+        order, record = self._repair_fixture(fee=9000, voucher=18000)
+        invoice = order._create_invoices()
+        invoice_id = invoice.id
+        headers = (invoice.invoice_date, invoice.date, invoice.journal_id, invoice.partner_id,
+                   invoice.ref, invoice.invoice_origin)
+        lines = invoice.invoice_line_ids
+        activities = order.activity_ids
+        before = order._shopee_escrow_amounts()
+        preview = order._shopee_repair_escrow()
+        self.assertEqual(preview['counts'], {'preview': 1})
+        self.assertEqual(preview['orders'][0]['invoice_before']['total'], 190000)
+        self.assertEqual(preview['orders'][0]['invoice_after']['total'], 209000)
+        self.assertEqual(order._shopee_escrow_amounts(), before)
+        self.assertEqual(invoice.invoice_line_ids, lines)
+        self.assertEqual(invoice.amount_total, 190000)
+        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'applied': 1})
+        self.assertEqual(order.invoice_ids.ids, [invoice_id])
+        self.assertEqual((invoice.invoice_date, invoice.date, invoice.journal_id, invoice.partner_id,
+                          invoice.ref, invoice.invoice_origin), headers)
+        self.assertEqual(invoice.state, 'draft')
+        self.assertEqual(invoice.amount_total, order.amount_total)
+        self.assertEqual(invoice.amount_total, 209000)
+        self.assertEqual(order.activity_ids, activities)
+        self.assertTrue(order.omni_tax_review_needed)
+        self.assertEqual(invoice.invoice_line_ids.sale_line_ids, order.order_line.filtered('product_uom_qty'))
+        self.assertEqual(order.order_line.mapped('qty_to_invoice'), [0] * len(order.order_line))
+        lines = invoice.invoice_line_ids
+        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'already_correct': 1})
+        self.assertEqual(invoice.invoice_line_ids, lines)
+
+        state = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'COMPLETED'),
+        ])
+        self.assertTrue(state)
+        state.validate_invoice = True
+        self.integration._shopee_process_order_status_webhook(record.name, 'COMPLETED', update_time=1800000000)
+        self.assertEqual(order.omni_status_code, 'COMPLETED')
+        self.assertEqual(invoice.state, 'draft')
+        order.action_omni_retry_status()
+        self.assertEqual(invoice.state, 'draft')
+        with self.assertRaises(UserError):
+            invoice.action_post()
+        accountant = new_test_user(self.env, login='escrow-invoice-accountant', groups='account.group_account_user')
+        invoice.with_user(accountant).omni_tax_review_resolution = 'discount'
+        invoice.with_user(accountant).action_omni_approve_tax_and_post()
+        self.assertEqual(invoice.state, 'posted')
+        self.assertFalse(order.omni_tax_review_needed)
+
+    def test_escrow_repair_keeps_automated_draft_on_hold(self):
+        state = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'COMPLETED'),
+        ])
+        journal = self.env['account.journal'].search([
+            ('type', '=', 'sale'), ('company_id', '=', self.integration.company_id.id),
+        ], limit=1)
+        state.write({'create_invoice': True, 'validate_invoice': True, 'invoice_journal_id': journal.id})
+        for fee, voucher in ((0, 0), (9000, 18000)):
+            with self.subTest(fee=fee, voucher=voucher):
+                order, record = self._repair_fixture(fee=fee, voucher=voucher)
+                self.integration._shopee_process_order_status_webhook(record.name, 'COMPLETED', update_time=1800000000)
+                invoice = order.invoice_ids
+                self.assertEqual(invoice.state, 'draft')
+                diff = order.order_line.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference')])
+                self.assertEqual(diff.qty_delivered, 1)
+                activities = order.activity_ids
+                self.assertTrue(any(key.startswith('shopee_tax_review') for key in activities.mapped('omni_alert_key')))
+
+                self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'applied': 1})
+                self.env.flush_all()
+                for _retry in range(2):
+                    self.assertEqual(order.invoice_status, 'invoiced')
+                    self.assertEqual(order.activity_ids, activities)
+                    self.assertFalse(order.omni_state_error)
+                    self.assertEqual(order.invoice_ids, invoice)
+                    self.assertEqual(invoice.state, 'draft')
+                    self.assertEqual(invoice.amount_total, 218000 + fee - voucher)
+                    order.action_omni_retry_status()
+                    self.env.flush_all()
+                self.assertEqual(diff.qty_delivered, 0)
+
+    def test_escrow_repair_rejects_changed_draft(self):
+        order, _record = self._repair_fixture()
+        invoice = order._create_invoices()
+        for field, value, reason in (
+            ('name', 'TEST-NUMBERED', 'invoice_numbered'),
+            ('auto_post', 'at_date', 'invoice_auto_post'),
+            ('is_move_sent', True, 'invoice_sent'),
+            ('omni_tax_review_resolution', 'discount', 'invoice_resolution'),
+            ('invoice_date', False, 'invoice_header'),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, 'restore fixture'):
+                with self.env.cr.savepoint():
+                    invoice[field] = value
+                    self._assert_escrow_repair_skipped(order, reason)
+                    self.assertEqual(invoice[field], value)
+                    raise RuntimeError('restore fixture')
+        self.env['ir.attachment'].create({'name': 'Test.pdf', 'res_model': invoice._name, 'res_id': invoice.id})
+        self._assert_escrow_repair_skipped(order, 'invoice_documents')
+        self.env['ir.attachment'].search([('res_model', '=', invoice._name), ('res_id', '=', invoice.id)]).unlink()
+        invoice.invoice_line_ids[0].name = 'Manual line edit'
+        self._assert_escrow_repair_skipped(order, 'invoice_lines_changed')
+        self.assertEqual(invoice.invoice_line_ids[0].name, 'Manual line edit')
+
+    def test_escrow_repair_rolls_back_draft_and_order(self):
+        order, _record = self._repair_fixture(voucher=18000)
+        invoice = order._create_invoices()
+        before = invoice.invoice_line_ids
+        original = type(order.order_line)._prepare_invoice_line
+
+        def wrong_total(line, **values):
+            prepared = original(line, **values)
+            return dict(prepared, price_unit=prepared['price_unit'] + 1)
+
+        with patch.object(type(order.order_line), '_prepare_invoice_line', wrong_total):
+            self._assert_escrow_repair_skipped(order, 'invoice_amount_or_quantity_mismatch')
+        self.assertEqual(invoice.invoice_line_ids, before)
+        self.assertEqual(invoice.amount_total, 190000)
+        self.assertEqual(invoice.state, 'draft')
+
+    def test_escrow_repair_skips_previously_posted_invoices(self):
         order, _record = self._repair_fixture()
         invoice = order._create_invoices()
         self.assertEqual(invoice.state, 'draft')
-        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'draft_invoice': 1})
         order.omni_tax_review_needed = False
         invoice.action_post()
         order.omni_tax_review_needed = True

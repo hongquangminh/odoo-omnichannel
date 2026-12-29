@@ -487,15 +487,18 @@ class OmniStore(models.Model):
             return existing
 
         raw_data = self._omni_unwrap_order_data(order)
+        self.env["omni.input.record"].check_access("create")
         self.env.flush_all()
         try:
             with self.env.cr.savepoint():
-                record = self.env["omni.input.record"].create({
+                # sudo: staff may not set raw_data themselves; the caller's create right is checked above and
+                # the record is handed back without elevation.
+                record = self.env["omni.input.record"].sudo().create({
                     "store_id": self.id,
                     "name": name,
                     "raw_data": raw_data,
                     "update_required": True,
-                })
+                }).with_env(self.env)
                 self.env.flush_all()
         except psycopg2.errors.UniqueViolation as ex:
             if ex.diag.constraint_name == "omni_input_record_store_name_uniq":

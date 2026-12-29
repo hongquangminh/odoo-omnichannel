@@ -38,6 +38,18 @@ class TestExternalMappingViews(OmniCase):
                 self.assertEqual(set(arch.xpath("//field[@widget='CopyClipboardChar']/@name")), {"code", "reference"})
                 self.assertTrue(arch.xpath("//button[@name='action_open_odoo_record'][@type='object']"))
 
+    def test_mapping_target_is_readonly_for_staff(self):
+        """Staff read what a code points to; only managers get editable fields."""
+        view = self.env.ref("omni_core.view_omni_external_mapping_form")
+        for user, locked in ((self.user_a, True), (self.manager_a, False)):
+            mappings = self.env["omni.external.mapping"].with_user(user)
+            arch = etree.fromstring(mappings.get_view(view.id, "form")["arch"])
+            for name in ("store_id", "res_model", "res_id", "code", "reference", "parent_id"):
+                with self.subTest(user=user.login, field=name):
+                    nodes = arch.xpath(f"//field[@name='{name}']")
+                    self.assertEqual(len(nodes), 1)
+                    self.assertEqual(bool(nodes[0].get("readonly")), locked)
+
     def test_mapping_search(self):
         """Search fields, model filters and grouping survive view postprocessing."""
         arch = self._view_arch("search")

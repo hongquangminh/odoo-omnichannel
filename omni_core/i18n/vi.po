@@ -453,6 +453,12 @@ msgstr ""
 "không thể ánh xạ tới %(record)s."
 
 #. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid "External mapping %(code)s (%(model)s) changed: %(changes)s"
+msgstr "Ánh xạ ngoài %(code)s (%(model)s) đã thay đổi: %(changes)s"
+
+#. module: omni_core
 #: model:ir.model.constraint,message:omni_core.constraint_omni_store_location_store_ext_loc_uniq
 msgid "External location ID must be unique per store."
 msgstr "Mã vị trí bên ngoài phải duy nhất trên mỗi cửa hàng."
@@ -1336,6 +1342,25 @@ msgstr "Omnichannel: đẩy thay đổi tồn kho"
 #: model:ir.model.fields.selection,name:omni_core.selection__omni_store__inventory_qty_field__qty_available
 msgid "On Hand Quantity"
 msgstr "Số lượng hiện có"
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_input_record.py:0
+msgid ""
+"Only an Omnichannel Administrator can change imported order data "
+"(%(fields)s). Use Retry to load the order from the channel again."
+msgstr ""
+"Chỉ quản trị viên Omnichannel được sửa dữ liệu đơn đã nhập (%(fields)s). "
+"Dùng Thử lại để tải lại đơn từ kênh bán."
+
+#. module: omni_core
+#. odoo-python
+#: code:addons/omni_core/models/omni_external_mapping.py:0
+msgid ""
+"Only an Omnichannel Administrator can change what an external mapping "
+"points to (%(fields)s)."
+msgstr ""
+"Chỉ quản trị viên Omnichannel được đổi đích của ánh xạ ngoài (%(fields)s)."
 
 #. module: omni_core
 #. odoo-python
