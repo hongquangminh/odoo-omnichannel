@@ -3,10 +3,10 @@
 from xml.etree.ElementTree import fromstring
 
 
-def view_specification(model, view_id, view_type):
-    """Include invisible fields, many2one labels and inline x2many views."""
+def view_arch_and_specification(model, view_id, view_type):
+    """Return the resolved arch and its read spec, including inline x2many views."""
     arch = fromstring(model.get_view(view_id, view_type)['arch'])
-    return _field_specification(model, arch)
+    return arch, _field_specification(model, arch)
 
 
 def _view_fields(node):
