@@ -49,6 +49,39 @@ class TestKitReturnGate(KitReturnCase):
         self.assertEqual(value[self.comp_c], 40000)
         return picking
 
+    def test_escrow_repair_keeps_phantom_kit_invoice_quantity(self):
+        """Rebuild only the billing lines after the physical kit delivery."""
+        self.receive_stock(self.comp_b, 1, 50000)
+        self.receive_stock(self.comp_c, 2, 20000)
+        order, _invoice = self.make_kit_origin(invoice=False)
+        kit_line = order.order_line
+        fee = self.env['product.product'].create({'name': 'Test escrow fee', 'type': 'service', 'taxes_id': []})
+        carrier = self.env['delivery.carrier'].create({
+            'name': 'Test carrier', 'product_id': fee.id, 'delivery_type': 'fixed',
+        })
+        order.write({
+            'locked': False, 'omni_external_ref': 'TEST-ESCROW-KIT',
+            'omni_tax_review_needed': True, 'omni_tax_review_reason': 'unknown',
+            'order_line': [Command.create({
+                'product_id': fee.id, 'price_unit': -30000, 'omni_tax_alloc_type': 'price_difference',
+            })],
+        })
+        order.set_delivery_line(carrier, 20000)
+        self.env['omni.input.record'].create({
+            'name': order.omni_external_ref, 'store_id': self.shopee_store.id, 'order_id': order.id,
+            'raw_data': {
+                'order_sn': order.omni_external_ref, 'order_status': 'COMPLETED', 'total_amount': 100000,
+                'currency': order.currency_id.name, 'buyer_payment_info': {'shipping_fee': 0},
+                'order_income': {'buyer_paid_shipping_fee': 0, 'voucher_from_seller': 0},
+            },
+        })
+        invoice = order._create_invoices()
+        self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'applied': 1})
+        self.assertEqual(order.invoice_ids, invoice)
+        self.assertEqual((invoice.state, invoice.amount_total), ('draft', 100000))
+        self.assertEqual(invoice.invoice_line_ids.filtered(lambda line: line.sale_line_ids == kit_line).quantity, 1)
+        self.assertEqual(kit_line.qty_invoiced, 1)
+
     def test_kit_return_chain(self):
         """Sell, deliver, return and invoice one Combo A without changing delivered cost."""
         self.receive_stock(self.comp_b, 2, 50000)
