@@ -47,10 +47,12 @@
                         <group>
                             <field name="store_id" readonly="1"/>
                             <field name="order_id" readonly="1"/>
-                            <field name="update_required"/>
+                            <field name="update_required" groups="omni_core.group_omni_manager"/>
+                            <field name="update_required" readonly="1" groups="!omni_core.group_omni_manager"/>
                         </group>
                         <group>
-                            <field name="skipped"/>
+                            <field name="skipped" groups="omni_core.group_omni_manager"/>
+                            <field name="skipped" readonly="1" groups="!omni_core.group_omni_manager"/>
                             <field name="skip_reason" invisible="not skipped"/>
                             <field name="job_uuid" readonly="1"/>
                         </group>

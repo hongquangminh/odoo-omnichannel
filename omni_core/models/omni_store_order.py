@@ -338,7 +338,7 @@ class OmniStore(models.Model):
                 raise OmniError(
                     store.env._("Order %(name)s no longer exists on the channel.", name=record.name)
                 )
-            record.write({
+            record._omni_write_channel_data({
                 "raw_data": store._omni_unwrap_order_data(fresh_data),
                 "update_required": False,
             })
@@ -426,7 +426,7 @@ class OmniStore(models.Model):
 
         # In the exact same job transaction: mapping and input record link
         order._omni_create_mapping(store, code=record.name, name=order.name)
-        record.order_id = order.id
+        record._omni_write_channel_data({"order_id": order.id})
         if assignment:
             order.write(assignment)
         return order

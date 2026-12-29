@@ -392,7 +392,7 @@ class OmniStore(models.Model):
             return existing
 
         if not existing.order_id:
-            existing.raw_data = new_data
+            existing._omni_write_channel_data({'raw_data': new_data})
             return existing
 
         update_time = (new_data or {}).get('update_time')
@@ -433,13 +433,13 @@ class OmniStore(models.Model):
                 )
                 if status_ok and (accepted or matches_current):
                     if new_data is not None:
-                        existing.raw_data = new_data
+                        existing._omni_write_channel_data({'raw_data': new_data})
                     else:
                         minimal_data = existing._to_dict().copy()
                         minimal_data['order_status'] = new_status
                         if update_time is not None:
                             minimal_data['update_time'] = update_time
-                        existing.raw_data = minimal_data
+                        existing._omni_write_channel_data({'raw_data': minimal_data})
         except Exception as ex:  # pylint: disable=broad-exception-caught
             self._omni_reraise_if_transient(ex)
             if isinstance(ex, (psycopg2.errors.SerializationFailure, psycopg2.errors.LockNotAvailable,

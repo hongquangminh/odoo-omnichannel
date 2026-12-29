@@ -36,10 +36,11 @@ seq 1 120 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' -X POST -d
   https://<host>/omni/shopee/webhook | sort | uniq -c                   # a 429 line appears
 ```
 
-## 2. Odoo: `proxy_mode` behind a trusted reverse proxy
+## 2. Odoo: `proxy_mode` and the database manager behind a trusted reverse proxy
 
 For the dedicated Odoo instance in [the cutover plan (#169)](https://github.com/hongquangminh/odoo-omnichannel/issues/169),
-replace both `CHANGE_ME` placeholders with the new production database name.
+replace the `CHANGE_ME` placeholders in `dbfilter` and `db_name` with the new production database name,
+and `CHANGE_ME_LONG_RANDOM` with a long random password.
 Escape any regex metacharacters in `dbfilter` only.
 
 ```ini
@@ -48,7 +49,16 @@ proxy_mode = True
 http_interface = 127.0.0.1
 dbfilter = ^CHANGE_ME$
 db_name = CHANGE_ME
+list_db = False
+admin_passwd = CHANGE_ME_LONG_RANDOM
 ```
+
+- Lock the database manager (`/web/database/*`). Odoo enables it by default with the master password `admin`,
+  and while that default is in place anyone who can reach the page can set a new master password, then download
+  or delete the database without logging in. `list_db = False` turns the manager off, a strong `admin_passwd`
+  protects it if it is ever turned on again, and the sample nginx file returns `404` for the path as a second layer.
+  Generate the password on the server (for example `openssl rand -base64 32`), keep it in the secret manager, and
+  never commit `odoo.conf`. Back up and restore from the server shell instead.
 
 - Before switching the callback, confirm that `dbfilter` selects exactly one database for webhook
   requests and that the queue runner reports ready only for that same database. The HTTP filter
@@ -61,6 +71,14 @@ db_name = CHANGE_ME
   Shopee's HMAC signs the URL too; Odoo tries the request URL (correct scheme/host thanks to `proxy_mode`)
   and the URL built from `web.base.url`. The Push URL registered on the Shopee Open Platform must match
   one of these two URLs, otherwise every push returns 401.
+
+Verify that the database manager is closed, both through nginx and on Odoo itself:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<host>/web/database/manager   # expect 404 from nginx
+# on the server: the page may load, but must say that the administrator disabled the database manager
+curl -s http://127.0.0.1:8069/web/database/manager | grep -i 'disabled'
+```
 
 Verify: send a test push from the Shopee Open Platform (Push Mechanism → Test); the Odoo log
 has no 401 for that request, and in Odoo the store has received a raw-data record.
@@ -96,6 +114,7 @@ Checklist for each environment:
 | `limit_req` on `/omni/shopee/webhook*`, tested to return `429` | ☐ | ☐ |
 | `client_max_body_size 1m`, tested to return `413` at nginx | ☐ | ☐ |
 | `proxy_mode = True`, Odoo exposes no port to the outside, `web.base.url` correct | ☐ | ☐ |
+| `list_db = False`, strong `admin_passwd`, `/web/database/manager` tested to return `404` at nginx | ☐ | ☐ |
 | A test push from Shopee through the proxy is accepted (2xx) | ☐ | ☐ |
 | A separate push key for the environment, entered on each linked Shopee Channel Account | ☐ | ☐ |
 

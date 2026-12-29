@@ -5,7 +5,7 @@ import threading
 from unittest.mock import patch
 import psycopg2.errors
 
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Command
 from odoo.orm.registry import Registry
 from odoo.tests.common import DummyRLock, tagged
@@ -279,6 +279,61 @@ class TestOmniMapping(OmniCase):
         self.assertEqual(rebound.id, mapping.id)
         self.assertEqual(rebound.res_id, new_partner.id)
         self.assertEqual(rebound.name, "Recreated Buyer")
+
+    def test_staff_cannot_repoint_existing_mapping(self):
+        """Staff match new codes, but cannot change what an existing code points to."""
+        right, wrong = self.env["product.product"].create([{"name": "Right item"}, {"name": "Wrong item"}])
+        parent = self.env["omni.external.mapping"].create({
+            "store_id": self.store.id, "res_model": "product.template", "res_id": right.product_tmpl_id.id,
+            "code": "REPOINT-T",
+        })
+        other_store = create_store_without_default_products(self.env, {
+            "name": "Other Store", "channel": "none", "company_id": self.company.id,
+        })
+        mapping = right.with_user(self.user_a)._omni_create_mapping(
+            self.store.with_user(self.user_a), code="REPOINT-1", name="Right item")
+        self.assertEqual(mapping.create_uid, self.user_a)
+        self.env.flush_all()
+        for vals in (
+            {"res_id": wrong.id},
+            {"res_model": "res.partner"},
+            {"code": "REPOINT-2"},
+            {"store_id": other_store.id},
+            {"parent_id": parent.id},
+            {"reference": "OTHER-SKU"},
+        ):
+            with self.subTest(vals=vals), self.assertRaises(AccessError), self.env.cr.savepoint():
+                mapping.write(vals)
+        self.assertEqual(mapping.res_id, right.id)
+
+        # Importing the listing again still refreshes the label, SKU and parent.
+        right.with_user(self.user_a)._omni_create_mapping(
+            self.store.with_user(self.user_a), code="REPOINT-1", name="Renamed", reference="NEW-SKU",
+            parent=parent.with_user(self.user_a))
+        self.assertEqual((mapping.name, mapping.reference, mapping.parent_id), ("Renamed", "NEW-SKU", parent))
+
+    def test_mapping_change_is_logged_on_store(self):
+        """A repointed mapping leaves who, which code, and the old and new target on the store."""
+        old, new = self.env["product.product"].create([{"name": "Old item"}, {"name": "New item"}])
+        mapping = old._omni_create_mapping(self.store, code="AUDIT-1", name="Old item")
+        before = self.store.message_ids
+        mapping.with_user(self.manager_a).write({"name": "Label only"})
+        self.assertEqual(self.store.message_ids, before)
+        mapping.with_user(self.manager_a).write({"res_id": new.id})
+        note = self.store.message_ids - before
+        self.assertEqual(len(note), 1)
+        self.assertEqual(note.author_id, self.manager_a.partner_id)
+        for text in ("AUDIT-1", "product.product", str(old.id), str(new.id)):
+            self.assertIn(text, note.body)
+
+        # A job run by staff that rebinds the code of a deleted record is recorded too.
+        partner, recreated = self.env["res.partner"].create([{"name": "Deleted"}, {"name": "Recreated"}])
+        partner._omni_create_mapping(self.store, code="AUDIT-2")
+        partner.unlink()
+        before = self.store.message_ids
+        recreated.with_user(self.user_a)._omni_create_mapping(self.store.with_user(self.user_a), code="AUDIT-2")
+        note = self.store.message_ids - before
+        self.assertEqual((len(note), note.author_id), (1, self.user_a.partner_id))
 
     def test_07_concurrent_mapping_race_converts_to_retryable_job_error(self):
         """Two concurrent transactions creating the same external code on same store raise UniqueViolation,
