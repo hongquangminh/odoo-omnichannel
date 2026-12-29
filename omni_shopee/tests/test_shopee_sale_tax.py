@@ -707,6 +707,38 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
         self.assertEqual(invoice.state, 'posted')
         self.assertFalse(order.omni_tax_review_needed)
 
+    def test_escrow_repair_keeps_automated_draft_on_hold(self):
+        state = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'COMPLETED'),
+        ])
+        journal = self.env['account.journal'].search([
+            ('type', '=', 'sale'), ('company_id', '=', self.integration.company_id.id),
+        ], limit=1)
+        state.write({'create_invoice': True, 'validate_invoice': True, 'invoice_journal_id': journal.id})
+        for fee, voucher in ((0, 0), (9000, 18000)):
+            with self.subTest(fee=fee, voucher=voucher):
+                order, record = self._repair_fixture(fee=fee, voucher=voucher)
+                self.integration._shopee_process_order_status_webhook(record.name, 'COMPLETED', update_time=1800000000)
+                invoice = order.invoice_ids
+                self.assertEqual(invoice.state, 'draft')
+                diff = order.order_line.filtered_domain([('omni_tax_alloc_type', '=', 'price_difference')])
+                self.assertEqual(diff.qty_delivered, 1)
+                activities = order.activity_ids
+                self.assertTrue(any(key.startswith('shopee_tax_review') for key in activities.mapped('omni_alert_key')))
+
+                self.assertEqual(order._shopee_repair_escrow(apply=True)['counts'], {'applied': 1})
+                self.env.flush_all()
+                for _retry in range(2):
+                    self.assertEqual(order.invoice_status, 'invoiced')
+                    self.assertEqual(order.activity_ids, activities)
+                    self.assertFalse(order.omni_state_error)
+                    self.assertEqual(order.invoice_ids, invoice)
+                    self.assertEqual(invoice.state, 'draft')
+                    self.assertEqual(invoice.amount_total, 218000 + fee - voucher)
+                    order.action_omni_retry_status()
+                    self.env.flush_all()
+                self.assertEqual(diff.qty_delivered, 0)
+
     def test_escrow_repair_rejects_changed_draft(self):
         order, _record = self._repair_fixture()
         invoice = order._create_invoices()
