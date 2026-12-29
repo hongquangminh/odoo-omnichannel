@@ -837,7 +837,7 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
             'order_income': {
                 'escrow_amount': 213821, 'escrow_amount_after_adjustment': 213821,
                 'original_cost_of_goods_sold': 313000, 'seller_return_refund': 0,
-                'commission_fee': 50000, 'service_fee': 30000, 'payment_fee': 19179,
+                'commission_fee': 50000, 'service_fee': 30000, 'seller_transaction_fee': 19179,
                 'order_adjustment': [],
             },
         }
@@ -870,8 +870,32 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
         self.sync('RRAOC-MAN-2', detail=detail2)
         self.assertEqual(self._refunds(returned2).mapped('amount_total'), [313000])
 
-    def test_paid_rraoc_creates_credit_note_for_order_before_escrow_start_date(self):
+    def test_paid_rraoc_waits_for_release_for_order_before_escrow_start_date(self):
         origin, returned = self._rraoc_return('RRAOC-OLD-1', 'RRAOC-OLD-RET-1')
         origin.date_order = '2026-08-15 10:00:00'
         self.invoice(origin)
+        self.assertFalse(returned.invoice_ids)
+        self.assertFalse(returned._shopee_credit_note_blocker(manual=True))
+
+        detail = self._rraoc_detail('RRAOC-OLD-1', 'RRAOC-OLD-RET-1')
+        escrow = self.sync('RRAOC-OLD-1', detail=detail)
+        self.assertGreaterEqual(escrow.release_time,
+                                self.shopee_store._shopee_day_start_utc(self.shopee_store.shopee_escrow_start_date))
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.difference, 0)
+        self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
+
+    def test_paid_rraoc_waits_for_release_when_accounting_settings_incomplete(self):
+        self.shopee_store.shopee_wallet_journal_id = False
+        self.assertTrue(self.shopee_store._shopee_payment_config_missing())
+        origin, returned = self._rraoc_return('RRAOC-CONFIG-1', 'RRAOC-CONFIG-RET-1')
+        origin.date_order = '2026-09-15 10:00:00'
+        self.invoice(origin)
+        self.assertFalse(returned.invoice_ids)
+
+        self.shopee_store.shopee_wallet_journal_id = self.wallet
+        detail = self._rraoc_detail('RRAOC-CONFIG-1', 'RRAOC-CONFIG-RET-1')
+        escrow = self.sync('RRAOC-CONFIG-1', detail=detail)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertEqual(escrow.difference, 0)
         self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
