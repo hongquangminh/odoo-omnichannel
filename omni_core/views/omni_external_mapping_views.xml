@@ -28,15 +28,21 @@
                 <sheet>
                     <group>
                         <group>
-                            <field name="store_id"/>
+                            <field name="store_id" groups="omni_core.group_omni_manager"/>
+                            <field name="store_id" readonly="1" groups="!omni_core.group_omni_manager"/>
                             <field name="name"/>
-                            <field name="code" widget="CopyClipboardChar"/>
-                            <field name="reference" widget="CopyClipboardChar"/>
+                            <field name="code" widget="CopyClipboardChar" groups="omni_core.group_omni_manager"/>
+                            <field name="code" widget="CopyClipboardChar" readonly="1" groups="!omni_core.group_omni_manager"/>
+                            <field name="reference" widget="CopyClipboardChar" groups="omni_core.group_omni_manager"/>
+                            <field name="reference" widget="CopyClipboardChar" readonly="1" groups="!omni_core.group_omni_manager"/>
                         </group>
                         <group>
-                            <field name="res_model"/>
-                            <field name="res_id"/>
-                            <field name="parent_id"/>
+                            <field name="res_model" groups="omni_core.group_omni_manager"/>
+                            <field name="res_model" readonly="1" groups="!omni_core.group_omni_manager"/>
+                            <field name="res_id" groups="omni_core.group_omni_manager"/>
+                            <field name="res_id" readonly="1" groups="!omni_core.group_omni_manager"/>
+                            <field name="parent_id" groups="omni_core.group_omni_manager"/>
+                            <field name="parent_id" readonly="1" groups="!omni_core.group_omni_manager"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                         </group>
                     </group>

@@ -95,17 +95,17 @@ class TestOmniStore(OmniCase):
         """Jobs retain create/read/write on inputs/mappings, managers retain deletion."""
         records = [
             self.env["omni.input.record"].with_user(self.user_a).create({
-                "store_id": self.store.id, "name": "ACL input", "raw_data": {"order_sn": "ACL"},
+                "store_id": self.store.id, "name": "ACL input",
             }),
             self.env["omni.external.mapping"].with_user(self.user_a).create({
                 "store_id": self.store.id, "res_model": "res.partner", "res_id": self.user_a.partner_id.id,
                 "code": "ACL", "name": "ACL mapping",
             }),
         ]
-        for record in records:
+        for record, field in zip(records, ("skip_reason", "name")):
             with self.subTest(model=record._name):
-                record.write({"name": "Updated by import job"})
-                self.assertEqual(record.read(["name"])[0]["name"], "Updated by import job")
+                record.write({field: "Updated by staff"})
+                self.assertEqual(record.read([field])[0][field], "Updated by staff")
                 with self.assertRaises(AccessError), self.env.cr.savepoint():
                     record.unlink()
                 record.with_user(self.manager_a).unlink()

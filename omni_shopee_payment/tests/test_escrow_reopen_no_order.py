@@ -6,6 +6,7 @@ from unittest.mock import patch
 import psycopg2
 
 from odoo import fields
+from odoo.exceptions import AccessError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
 from odoo.tools import mute_logger
@@ -167,6 +168,14 @@ class TestEscrowReopenNoOrder(ShopeePaymentCase):
         self.reopen()
         self.assertEqual({label for label, (escrow, _record) in cases.items() if escrow.state == 'ready'},
                          {'equal', 'after', 'int4_max'})
+
+    def test_operator_cannot_change_stamped_create_time(self):
+        """The creation time that decides an escrow reopen comes from Shopee data, not from staff edits."""
+        record = self.evidence('REOPEN-STAMP', self.make_order('REOPEN-STAMP', 100), {'order_sn': 'REOPEN-STAMP'})
+        self.env.flush_all()
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            record.with_user(self.operator).write({'shopee_create_time': 1})
+        self.assertFalse(record.shopee_create_time)
 
     def test_gc_then_polling_still_reopens_from_stamped_create_time(self):
         """Minimal #319 polling payload written after #233 GC must not block reopen from shopee_create_time."""
