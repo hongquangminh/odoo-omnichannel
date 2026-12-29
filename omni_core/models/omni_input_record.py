@@ -130,16 +130,22 @@ class OmniInputRecord(models.Model):
     def create(self, vals_list):
         if "default_job_uuid" in self.env.context:
             raise AccessError(self.env._("Field 'job_uuid' cannot be set via context defaults."))
-        context = self.env.context
         # A new record needs its store and name; anything else channel-related must come from the channel.
-        fields_to_check = self._omni_channel_data_fields() - {"store_id", "name", "update_required"}
+        names = self._omni_channel_data_fields() - {"store_id", "name"}
+        # Includes context defaults and the personal defaults every user may save for themselves.
+        defaults = self.default_get(list(names))
         for vals in vals_list:
             if "job_uuid" in vals:
                 raise AccessError(self.env._("Field 'job_uuid' cannot be set directly."))
-            locked = {name for name in fields_to_check if vals.get(name, context.get(f"default_{name}"))}
-            if not vals.get("update_required", context.get("default_update_required", True)):
+            values = {**defaults, **vals}
+            locked = {name for name in names - {"update_required"} if values.get(name)}
+            if not values.get("update_required", True):
                 locked.add("update_required")
             self._omni_check_channel_data(locked)
+        if self.env.su:
+            # Server code states what the channel sent; the acting user's own defaults must not fill the gaps.
+            neutral = {name: name == "update_required" for name in defaults}
+            vals_list = [{**neutral, **vals} for vals in vals_list]
         return super().create(vals_list)
 
     def write(self, vals):
