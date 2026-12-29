@@ -4,7 +4,7 @@
 # pylint: disable=c-extension-no-member,import-error,no-name-in-module
 """Views, menus, the bulk action and what an accountant without Omnichannel rights sees (Slice 3B Task 9)."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from lxml import etree
@@ -17,7 +17,7 @@ from odoo.tools.safe_eval import safe_eval
 
 from ..const import ALERT_BREAK, MAX_BULK_RETRY, T_FSF
 from ..wallet_normalizer import normalize_wallet_tx
-from .common import ShopeeWalletCase
+from .common import RELEASE_TS, ShopeeWalletCase
 
 MODULE = 'omni_shopee_wallet'
 MENUS = (
@@ -29,6 +29,7 @@ TECHNICAL_MENU = 'menu_omni_shopee_wallet_sync_state'                           
 VIEWED = ('omni.shopee.wallet.transaction', 'omni.shopee.wallet.balance.check', 'omni.shopee.wallet.sync.state')
 BULK_ACTION = f'{MODULE}.action_omni_shopee_wallet_transaction_bulk_retry'
 OCT2 = date(2026, 10, 2)
+UNMATCHED = "[('pre_start', '=', False), ('state', 'in', ('new', 'to_review'))]"
 
 
 class TestWalletUi(ShopeeWalletCase):
@@ -68,11 +69,65 @@ class TestWalletUi(ShopeeWalletCase):
         self.assertIsNotNone(ledger)
         self.assertEqual(ledger.get('string'), 'On or After Opening Date')
         self.assertEqual(ledger.get('domain'), "[('pre_start', '=', False)]")
+        unmatched = search.find("filter[@name='unmatched']")
+        self.assertEqual((unmatched.get('string'), unmatched.get('domain')), ('Unmatched', UNMATCHED))
+        date_filter = search.find("filter[@name='filter_local_date']")
+        self.assertEqual(date_filter.get('date'), 'local_date')
+        # filters of one group are OR'ed by the web client: the date needs its own group to narrow "Unmatched"
+        self.assertEqual(date_filter.getprevious().tag, 'separator')
+        self.assertIsNotNone(search.find("field[@name='local_date']"))
+        for name in ('to_review', 'new', 'suspense', 'booked'):
+            self.assertIsNotNone(search.find(f"filter[@name='{name}']"), name)
+        listing = etree.fromstring(self.Tx.get_view(view_type='list')['arch'])
+        self.assertEqual([node.get('optional') for node in listing.xpath('//field[@name="local_date"]')], ['show'])
+        context = safe_eval(self.env.ref(f'{MODULE}.action_omni_shopee_wallet_transaction').context)
+        self.assertEqual(context, {'search_default_unmatched': 1})
         for xmlid in MENUS:
             self.assertTrue(self.env.ref(f'{MODULE}.{xmlid}'), xmlid)
         sync_action = self.env.ref(f'{MODULE}.action_omni_shopee_wallet_sync_state')
         self.assertIn('No wallet sync yet', sync_action.help or '')
         self.assertTrue(self.env.ref(f'{MODULE}.ir_cron_shopee_wallet').active)
+
+    def _unmatched_domain(self):
+        search = etree.fromstring(self.Tx.with_user(self.accountant).get_view(view_type='search')['arch'])
+        return safe_eval(search.find("filter[@name='unmatched']").get('domain'))
+
+    def test_unmatched_filter_matches_action_open_unprocessed(self):
+        self.init_opening(0)
+        sn = self.escrow_alias(278080)
+        self.settle_escrow(sn)                                     # a posted escrow payment without a wallet line
+        by_state = {}
+        for state in ('new', 'to_review', 'matched', 'booked', 'skipped'):
+            by_state[state] = self.make_tx(T_FSF, -1)
+            by_state[state].write({'state': state})
+        earlier = self.make_tx(T_FSF, -2, ts=RELEASE_TS - 86400)
+        later = self.make_tx(T_FSF, -3, ts=RELEASE_TS + 86400)
+        self.make_tx(T_FSF, -4, pre_start=True)
+        check = self._check().with_user(self.accountant)
+        records = self.Tx.with_user(self.accountant)
+        shown = records.search(self._unmatched_domain() + [
+            ('store_id', '=', self.shopee_store.id), ('local_date', '<=', check.date)])
+        self.assertEqual(shown, records.search(check.action_open_unprocessed()['domain']))
+        self.assertEqual(set(shown), set(by_state['new'] | by_state['to_review'] | earlier))
+        self.assertNotIn(later, shown)
+        # the pending escrow counts in the check but is not a wallet line, so the filter cannot list it
+        self.assertEqual(check.orphan_payment_count, 0)
+        self.assertEqual(check.unprocessed_count, len(shown) + 1)
+
+    def test_local_date_filter_respects_shop_tz_over_user_tz(self):
+        self.assertEqual(self.shopee_store.shop_tz, 'Asia/Ho_Chi_Minh')
+        before, after = (self.make_tx(T_FSF, -1, ts=int(datetime(2026, 10, 1, *at, tzinfo=timezone.utc).timestamp()))
+                         for at in ((16, 59, 59), (17, 30)))
+        self.accountant.tz = 'UTC'
+        records = self.Tx.with_user(self.accountant)
+
+        def between(first, last):
+            return set(records.search([('id', 'in', (before | after).ids),
+                                       ('local_date', '>=', first), ('local_date', '<=', last)]))
+
+        self.assertEqual(between('2026-10-01', '2026-10-01'), set(before))
+        self.assertEqual(between('2026-10-02', '2026-10-02'), set(after))
+        self.assertEqual(between('2026-10-01', '2026-10-02'), set(before | after))
 
     def test_booking_confirmations_by_role(self):
         salesperson = new_test_user(self.env, login='wallet_ui_sales', groups='sales_team.group_sale_salesman')

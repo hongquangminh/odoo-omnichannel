@@ -7,7 +7,7 @@
             <list create="0" decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'"
                   decoration-success="state in ('matched', 'booked')">
                 <field name="create_time"/>
-                <field name="local_date" optional="hide"/>
+                <field name="local_date" optional="show"/>
                 <field name="store_name" optional="show"/>
                 <field name="store_id" column_invisible="1"><!-- accountants must not open the store; store_name is the visible column --></field>
                 <field name="transaction_type"/>
@@ -33,11 +33,17 @@
                 <field name="ref_order_sn"/>
                 <field name="withdrawal_id"/>
                 <field name="store_name"/>
+                <field name="local_date"/>
+                <filter name="unmatched" string="Unmatched"
+                        domain="[('pre_start', '=', False), ('state', 'in', ('new', 'to_review'))]"/>
                 <filter name="to_review" string="Needs Review" domain="[('state', '=', 'to_review')]"/>
                 <filter name="new" string="New" domain="[('state', '=', 'new')]"/>
                 <filter name="suspense" string="Suspense Account" domain="[('suspense', '=', True)]"/>
                 <filter name="booked" string="Booked" domain="[('state', '=', 'booked')]"/>
                 <filter name="ledger" string="On or After Opening Date" domain="[('pre_start', '=', False)]"/>
+                <!-- its own group: the date narrows the state filters (AND) instead of widening them (OR) -->
+                <separator/>
+                <filter name="filter_local_date" string="Date" date="local_date"/>
                 <group>
                     <filter name="group_store" string="Store" context="{'group_by': 'store_name'}"/>
                     <filter name="group_type" string="Type" context="{'group_by': 'transaction_type'}"/>
@@ -149,7 +155,7 @@
         <field name="name">Shopee Wallet Transactions</field>
         <field name="res_model">omni.shopee.wallet.transaction</field>
         <field name="view_mode">list,form</field>
-        <field name="context">{'search_default_to_review': 1}</field>
+        <field name="context">{'search_default_unmatched': 1}</field>
     </record>
 
     <record id="action_omni_shopee_wallet_transaction_bulk_retry" model="ir.actions.server">

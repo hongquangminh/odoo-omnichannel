@@ -6,13 +6,14 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 07:02+0000\n"
-"PO-Revision-Date: 2026-12-03 07:02+0000\n"
+"POT-Creation-Date: 2026-12-29 07:59+0000\n"
+"PO-Revision-Date: 2026-12-29 07:59+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
 
 #. module: omni_shopee_wallet
 #. odoo-python
@@ -61,6 +62,12 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
 msgid "A cancellation reason is required."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "A completed withdrawal must have a zero amount."
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -615,6 +622,14 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Each wallet-synced store in a company must have a dedicated liquidity "
+"account."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
 msgid "Errors (%(count)s): %(errors)s"
 msgstr ""
@@ -760,6 +775,11 @@ msgid "Is Follower"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model,name:omni_shopee_wallet.model_account_journal
+msgid "Journal"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
 msgid ""
@@ -786,6 +806,11 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__kind
 msgid "Kind"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_cron_at
+msgid "Last Cron Run"
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1067,6 +1092,11 @@ msgid "Order %s is being processed by another transaction; try again later."
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__scope_unknown
+msgid "Order Not Available for Wallet Cutoff"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__order_sn
 msgid "Order SN"
 msgstr ""
@@ -1100,6 +1130,12 @@ msgstr ""
 #: model:ir.model,name:omni_shopee_wallet.model_account_payment
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_booking__payment_id
 msgid "Payment"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "Payment %s is already matched to another wallet transaction."
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1234,6 +1270,14 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_form
 msgid "Review required:"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid ""
+"Review this withdrawal manually because it may include funds from before the"
+" order cutoff."
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1674,6 +1718,11 @@ msgid "Suspense Tx"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__sync_incomplete
+msgid "Sync Incomplete"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_store_form_shopee_wallet
 msgid "Sync Settings"
 msgstr ""
@@ -1686,11 +1735,6 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.module.module,summary:base.module_omni_shopee_wallet
 msgid "Synchronize and reconcile Shopee wallet transactions"
-msgstr ""
-
-#. module: omni_shopee_wallet
-#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__last_cron_at
-msgid "Last Cron Run"
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1796,6 +1840,14 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
+msgid ""
+"The opening balance cannot be reset because the wallet has matched or "
+"manually handled transactions or booking history."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
 msgid ""
 "The order has %(count)s open credit notes (%(names)s): handle them manually."
@@ -1826,14 +1878,6 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
 msgid "The transaction that created withdrawal %s was not found."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
-msgid ""
-"The opening balance cannot be reset because the wallet has matched or "
-"manually handled transactions or booking history."
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -1889,6 +1933,12 @@ msgstr ""
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_transaction.py:0
 msgid "The wallet transaction does not belong to an allowed company."
+msgstr ""
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
+msgid "The wallet transaction has no matching Shopee order in Odoo."
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -2020,6 +2070,11 @@ msgstr ""
 #. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__residual
 msgid "Unexplained Difference"
+msgstr ""
+
+#. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Unmatched"
 msgstr ""
 
 #. module: omni_shopee_wallet
@@ -2191,6 +2246,11 @@ msgid "Withdrawal Fee Account"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__withdrawal_mixed
+msgid "Withdrawal May Include Pre-Cutoff Funds"
+msgstr ""
+
+#. module: omni_shopee_wallet
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
 msgid "Withdrawal fee %s"
@@ -2212,56 +2272,4 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_balance_check.py:0
 msgid "id"
-msgstr ""
-
-#. module: omni_shopee_wallet
-#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__scope_unknown
-msgid "Order Not Available for Wallet Cutoff"
-msgstr ""
-
-#. module: omni_shopee_wallet
-#: model:ir.model.fields.selection,name:omni_shopee_wallet.selection__omni_shopee_wallet_transaction__review_kind__withdrawal_mixed
-msgid "Withdrawal May Include Pre-Cutoff Funds"
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
-msgid "The wallet transaction has no matching Shopee order in Odoo."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
-msgid ""
-"Review this withdrawal manually because it may include funds from before the"
-" order cutoff."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
-msgid "Each wallet-synced store in a company must have a dedicated liquidity account."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
-msgid "A completed withdrawal must have a zero amount."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_handlers.py:0
-msgid "Payment %s is already matched to another wallet transaction."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#: model:ir.model,name:omni_shopee_wallet.model_account_journal
-msgid "Journal"
-msgstr ""
-
-#. module: omni_shopee_wallet
-#: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__sync_incomplete
-msgid "Sync Incomplete"
 msgstr ""
