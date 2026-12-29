@@ -1045,6 +1045,41 @@ class TestShopeeMultiTax(ShopeeSaleTaxCase):
             sorted(invoice.invoice_line_ids.filtered(lambda ln: ln.display_type == 'product').mapped('quantity')),
             [1.0, 1.0, 1.0])
 
+    def test_automatic_invoice_after_tax_groups_merge_is_not_upselling(self):
+        state = self.env['omni.order.state'].search([
+            ('store_id', '=', self.integration.id), ('code', '=', 'COMPLETED'),
+        ])
+        journal = self.env['account.journal'].search([
+            ('type', '=', 'sale'), ('company_id', '=', self.integration.company_id.id),
+        ], limit=1)
+        state.write({'create_invoice': True, 'validate_invoice': False, 'invoice_journal_id': journal.id})
+        for policy in ('order', 'delivery'):
+            for voucher, shipping in ((10000, 0), (0, 30000)):
+                with self.subTest(policy=policy, voucher=voucher, shipping=shipping):
+                    self.set_map_tax(self.catkct, self.kct)
+                    total = 300000 + shipping - voucher
+                    order = self.build(
+                        lines=[self.line('A', 200000), self.line('C', 100000)],
+                        vouchers=[self.voucher(voucher)] if voucher else [], shipping=shipping, total=total)
+                    order.action_confirm()
+                    split = order.order_line.filtered('omni_tax_alloc_type')
+                    self.assertEqual(len(split), 2)
+                    split.product_id.invoice_policy = policy
+                    self.set_map_tax(self.catkct, self.tax8)       # both goods now carry the same VAT
+
+                    for _retry in range(2):
+                        self.integration._shopee_process_order_status_webhook(
+                            order.omni_external_ref, 'COMPLETED', update_time=1800000000)
+                        order.action_omni_retry_status()
+                        self.env.flush_all()
+                        dropped = split.filtered(lambda ln: not ln.product_uom_qty)
+                        self.assertEqual(len(dropped), 1)
+                        status = (order.invoice_status, order.omni_state_error, dropped.qty_delivered)
+                        self.assertEqual(status, ('invoiced', False, 0))
+                        self.assertEqual(len(order.invoice_ids), 1)
+                        self.assertEqual(order.invoice_ids.amount_total, total)
+                        self.assertNotIn(dropped, order.invoice_ids.invoice_line_ids.sale_line_ids)
+
     def test_retax_splits_one_voucher_group_into_two_creates_the_extra_line(self):
         self.set_map_tax(self.catkct, self.tax8)       # A and C start in the same tax group
         order = self.build(

@@ -374,6 +374,8 @@ class SaleOrder(models.Model):
             # sudo: opt-in retax write elevation (allow_retax_write) after caller read check on confirmed order.
             writable = confirmed.sudo() if allow_retax_write else confirmed
             writable.write({'product_uom_qty': 0.0, 'price_unit': 0.0, 'tax_ids': [Command.clear()]})
+            # Automatic invoicing marks manual lines as delivered; a dropped line must not stay delivered.
+            writable.filtered(lambda ln: ln.qty_delivered_method == 'manual' and ln.qty_delivered).qty_delivered = 0.0
         leftovers = lines - confirmed
         # Retax write elevation is opt-in via allow_retax_write after caller read check.
         (leftovers.sudo() if allow_retax_write else leftovers).unlink()
