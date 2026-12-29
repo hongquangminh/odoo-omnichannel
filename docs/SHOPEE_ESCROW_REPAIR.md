@@ -1,0 +1,7 @@
+# Repair historical Shopee escrow with a draft invoice
+
+1. Sync Shopee returns and drain the return queue before selecting orders. Check each order in Seller Center: `REQUESTED`, `JUDGING`, and `SELLER_DISPUTE` may not yet be visible to Odoo. Do not select orders with cancellations or returns.
+2. Ask accounting to confirm that the draft has not been issued as an e-invoice outside Odoo. An unnumbered, unsent draft in Odoo is not proof of this. Exclude any draft whose external issuance status is unknown. Capture every line on both the order and invoice, with quantities, taxes, voucher, shipping, and totals.
+3. From an authorized Odoo shell, preview an explicit batch of order IDs with `orders._shopee_repair_escrow()` (default limit 20, maximum 100). Compare both the order and invoice before/after values to escrow. Run `env.cr.rollback()` after preview and on any error.
+4. Apply only the verified batch with `orders._shopee_repair_escrow(apply=True)`. Check the results, the original invoice ID and draft status, and the line snapshots. Immediately `env.cr.commit()` if the result is accepted, or `env.cr.rollback()` if not; do not leave locks open.
+5. The invoice stays on VAT review, with its activity unchanged. A `COMPLETED` webhook or status retry can otherwise run the invoice validation step. Accounting must review the new lines, select the appropriate resolution, and explicitly use **Approve and Post**. This repair neither posts nor sends invoices and does not create payments.
