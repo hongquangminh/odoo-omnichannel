@@ -332,7 +332,7 @@ class SaleOrder(models.Model):
         vouchers = self._shopee_prepare_escrow_vouchers(data, fee, voucher, shipping, diff)
         if invoice:
             invoice.write({'invoice_line_ids': [Command.delete(line.id) for line in invoice.invoice_line_ids]})
-        # The automatic invoice step marks manual lines as delivered; a dropped line must not turn the order "upselling".
+        # The automatic invoice step marks manual lines as delivered; dropped lines must not make the order "upselling".
         diff.filtered(lambda ln: ln.qty_delivered_method == 'manual' and ln.qty_delivered).qty_delivered = 0
         self._shopee_drop_lines(diff)
         self.write({'order_line': [Command.create(line) for line in vouchers]})
