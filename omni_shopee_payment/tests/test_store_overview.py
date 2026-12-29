@@ -10,7 +10,7 @@ from odoo.exceptions import AccessError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
-from odoo.addons.omni_shopee.tests.ui_view_common import view_specification
+from odoo.addons.omni_shopee.tests.ui_view_common import view_arch_and_specification
 
 from .common import ShopeePaymentCase
 
@@ -88,8 +88,14 @@ class TestPaymentStoreOverview(ShopeePaymentCase):
             domain = literal_eval(action['domain'] or '[]') + [('id', '=', store.id)]
             for view_type in view_types:
                 with self.subTest(action=action_xmlid, view_type=view_type):
-                    spec = view_specification(record, view_ids[view_type], view_type)
-                    self.assertTrue(spec)
+                    arch, spec = view_arch_and_specification(record, view_ids[view_type], view_type)
+                    for required in ('name', 'channel', 'state'):
+                        self.assertIn(required, spec, f'Store {view_type} is missing {required}')
+                    if view_type == 'kanban':
+                        self.assertIn('shopee_auth_state', spec)
+                    if view_type == 'form':
+                        for page in ('shopee_connection', 'shopee_orders', 'shopee_payment'):
+                            self.assertIsNotNone(arch.find(f".//page[@name='{page}']"), f'Store form is missing {page}')
 
                     self.env.flush_all()
                     self.env.invalidate_all()

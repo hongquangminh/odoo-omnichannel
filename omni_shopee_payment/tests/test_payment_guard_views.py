@@ -14,7 +14,7 @@ from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient  # pylint: disabl
 
 # Odoo resolves cross-addon imports from addons_path at runtime.
 # pylint: disable-next=import-error,no-name-in-module
-from odoo.addons.omni_shopee.tests.ui_view_common import view_specification
+from odoo.addons.omni_shopee.tests.ui_view_common import view_arch_and_specification
 
 from .common import ShopeePaymentCase
 
@@ -70,13 +70,27 @@ class TestPaymentGuardViews(ShopeePaymentCase):
         escrow = self.sync(sn, released=False)
         self.assertEqual(len(escrow.exists()), 1)
         self.assertFalse(self.accountant.has_group('omni_core.group_omni_user'))
+        fee_lines = escrow.line_ids.read(['fee_type', 'label', 'amount'])
+        self.assertEqual(len(fee_lines), 3, 'The escrow fixture must contain all three fee lines')
+        history = self.env['omni.shopee.escrow.settlement'].create({
+            'escrow_id': escrow.id,
+            'settlement_type': 'payment',
+            'posted_by': self.accountant.id,
+        })
         record = escrow.with_user(self.accountant)
 
         for view_type in ('list', 'form'):
             with self.subTest(view_type=view_type):
                 view = self.env.ref(f'omni_shopee_payment.view_shopee_escrow_{view_type}')
-                spec = view_specification(record, view.id, view_type)
-                self.assertTrue(spec)
+                arch, spec = view_arch_and_specification(record, view.id, view_type)
+                for required in ('order_sn', 'store_id', 'state', 'fee_total'):
+                    self.assertIn(required, spec, f'Escrow {view_type} is missing {required}')
+                if view_type == 'form':
+                    for page, field in (('fees', 'line_ids'), ('history', 'settlement_log_ids')):
+                        self.assertIsNotNone(
+                            arch.find(f".//page[@name='{page}']/field[@name='{field}']"),
+                            f'Escrow form is missing {page}/{field} for the accountant',
+                        )
 
                 self.env.flush_all()
                 self.env.invalidate_all()
@@ -86,6 +100,20 @@ class TestPaymentGuardViews(ShopeePaymentCase):
                     rows = record.web_read(spec)
                 self.assertEqual([row['id'] for row in rows], record.ids)
                 self.assertEqual(rows[0]['order_sn'], sn)
+                if view_type == 'form':
+                    self._assert_accountant_reads_escrow_details(rows[0], fee_lines, history.id)
+
+    def _assert_accountant_reads_escrow_details(self, row, fee_lines, history_id):
+        columns = ('id', 'fee_type', 'label', 'amount')
+        self.assertCountEqual(
+            [tuple(line[column] for column in columns) for line in row['line_ids']],
+            [tuple(line[column] for column in columns) for line in fee_lines],
+            'The accountant must be able to read every fee line and its displayed values',
+        )
+        self.assertEqual([entry['id'] for entry in row['settlement_log_ids']], [history_id])
+        entry = row['settlement_log_ids'][0]
+        self.assertEqual(entry['settlement_type'], 'payment')
+        self.assertEqual(entry['posted_by']['id'], self.accountant.id)
 
     def test_payment_only_from_escrow(self):
         """All configured invoice steps leave payment creation to the released escrow."""

@@ -3,7 +3,7 @@
 from odoo.fields import Command
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
-from .ui_view_common import view_specification
+from .ui_view_common import view_arch_and_specification
 
 
 @tagged('post_install', '-at_install')
@@ -33,10 +33,10 @@ class TestWarehousePickingView(TransactionCase):
 
         model = pickings.with_user(warehouse_user)
         view = self.env.ref('stock.view_picking_form')
-        spec = view_specification(model, view.id, 'form')
-        self.assertTrue(spec)
+        _arch, spec = view_arch_and_specification(model, view.id, 'form')
         field = 'omni_shopee_is_picking'
-        self.assertIn(field, spec)
+        for required in (field, 'omni_shopee_label_status', 'omni_shopee_awb_attachment_id'):
+            self.assertIn(required, spec, f'Warehouse picking form is missing {required}')
 
         self.env.flush_all()
         self.env.invalidate_all()
