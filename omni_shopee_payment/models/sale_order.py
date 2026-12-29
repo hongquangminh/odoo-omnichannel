@@ -244,13 +244,7 @@ class SaleOrder(models.Model):
         if escrows.filtered(lambda escrow: escrow.state == 'skipped'):
             return False
         store = origin_sudo.omni_store_id
-        if (not store or not store.shopee_escrow_sync_enabled or not store.shopee_escrow_start_date
-                or store._shopee_payment_config_missing()):
-            return False
-        if (origin_sudo.date_order
-                and origin_sudo.date_order < store._shopee_day_start_utc(store.shopee_escrow_start_date)):
-            return False
-        return True
+        return bool(store and store.shopee_escrow_sync_enabled and store.shopee_escrow_start_date)
 
     def _shopee_credit_note_wait_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
         self.ensure_one()
