@@ -1762,6 +1762,11 @@ msgid "Unexplained Difference"
 msgstr "Chênh lệch chưa giải thích"
 
 #. module: omni_shopee_wallet
+#: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_transaction_search
+msgid "Unmatched"
+msgstr "Chưa khớp"
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_balance_check__unprocessed_count
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_form
 #: model_terms:ir.ui.view,arch_db:omni_shopee_wallet.view_omni_shopee_wallet_balance_check_list
