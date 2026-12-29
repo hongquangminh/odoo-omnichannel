@@ -58,15 +58,57 @@ class TestImportDataGuard(OmniCase):
             with self.subTest(context=context), self.assertRaises(AccessError), self.env.cr.savepoint():
                 inputs.with_context(**context).create({"store_id": self.store.id, "name": "ORD_FORGED"})
 
+    def _personal_defaults(self, values):
+        """Save default values as the staff user, the way any user can from the client."""
+        defaults = self.env["ir.default"].with_user(self.user_a)
+        for name, value in values.items():
+            defaults.set("omni.input.record", name, value, user_id=True)
+        return defaults.search([("user_id", "=", self.user_a.id)])
+
+    def test_staff_cannot_forge_order_data_with_personal_defaults(self):
+        """A personal default is refused like a value passed directly."""
+        order = self.env["sale.order"].create({
+            "partner_id": self.user_a.partner_id.id, "company_id": self.company.id,
+        })
+        inputs = self.env["omni.input.record"].with_user(self.user_a)
+        for vals in (
+            {"raw_data": {"total": 1}}, {"order_id": order.id}, {"skipped": True}, {"update_required": False},
+        ):
+            saved = self._personal_defaults(vals)
+            self.env.flush_all()
+            with self.subTest(vals=vals), self.assertRaises(AccessError), self.env.cr.savepoint():
+                inputs.create({"store_id": self.store.id, "name": "ORD_DEFAULTS"})
+            saved.unlink()
+        record = inputs.create({"store_id": self.store.id, "name": "ORD_DEFAULTS"})
+        self.assertEqual((record.raw_data, record.update_required), (False, True))
+
+    def test_import_ignores_personal_defaults_and_needs_create_right(self):
+        """An import run by staff keeps only channel data, and still needs their create right."""
+        order = self.env["sale.order"].create({
+            "partner_id": self.user_a.partner_id.id, "company_id": self.company.id,
+        })
+        self._personal_defaults({"order_id": order.id, "skipped": True})
+        store = self.store.with_user(self.user_a)
+        record = store._omni_create_input_record(  # pylint: disable=protected-access
+            {"id": "ORD_CLEAN", "data": {"total": 100}})
+        self.assertEqual(
+            (record.raw_data, record.order_id.id, record.skipped, record.update_required),
+            ({"total": 100}, False, False, True))
+
+        self.env.ref("omni_core.access_omni_input_record_user").operation = "ru"
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            store._omni_create_input_record({"id": "ORD_DENIED"})  # pylint: disable=protected-access
+
     def test_staff_form_locks_import_decisions(self):
-        """Staff see the skip switch read-only; managers can still change it."""
+        """Staff see the skip and reload switches read-only; managers can still change them."""
         for user, locked in ((self.user_a, True), (self.manager_a, False)):
             with self.subTest(user=user.login):
                 form = etree.fromstring(  # pylint: disable=c-extension-no-member
                     self.env["omni.input.record"].with_user(user).get_view(view_type="form")["arch"])
-                nodes = form.xpath("//field[@name='skipped']")
-                self.assertEqual(len(nodes), 1)
-                self.assertEqual(bool(nodes[0].get("readonly")), locked)
+                for name in ("skipped", "update_required"):
+                    nodes = form.xpath(f"//field[@name='{name}']")
+                    self.assertEqual(len(nodes), 1)
+                    self.assertEqual(bool(nodes[0].get("readonly")), locked)
 
     def test_staff_import_and_retry_use_channel_data(self):
         """A staff import still builds the order, and a retry reloads it instead of trusting stored data."""
