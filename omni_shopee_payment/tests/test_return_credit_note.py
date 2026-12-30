@@ -824,6 +824,10 @@ class TestReturnCreditNote(ShopeePaymentCase):
 class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
     """RRAOC returns do not wait forever when the origin order's escrow will never settle."""
 
+    def setUp(self):
+        super().setUp()
+        self.shopee_store.alert_user_ids = self.accountant
+
     def _rraoc_return(self, order_sn, return_sn, amount=313000):
         origin = self.make_order(order_sn, amount)
         returned = self.make_return(origin, return_sn, status='ACCEPTED')
@@ -903,6 +907,71 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
         draft.action_post()
         self.assertEqual(self._refunds(returned), draft)
         self.assertFalse(self._wait_alerts(returned))
+
+    def _overdue_return(self, key, days):
+        origin, returned = self._rraoc_return(f'RRAOC-{key}', f'RET-{key}')
+        self.invoice(origin)
+        self._backdate_return(returned, days)
+        return returned
+
+    def test_overdue_alert_beyond_credit_note_backlog_window(self):
+        for wait_days, age in ((7, 91), (100, 101)):
+            with self.subTest(wait_days=wait_days):
+                self.shopee_store.shopee_escrow_wait_days = wait_days
+                returned = self._overdue_return(f'AGE-{age}', age)
+                self.shopee_store._shopee_return_credit_note_backlog()
+                self.assertEqual(len(self._wait_alerts(returned)), 1)
+                self.assertFalse(returned.invoice_ids)
+
+    def test_overdue_alert_batches_skip_alerted_and_ineligible_returns(self):
+        origin, waiting = self._rraoc_return('RRAOC-BLOCKED', 'RET-BLOCKED')  # origin not invoiced: not eligible
+        self._backdate_return(waiting, 30)
+        returns = [self._overdue_return(f'BATCH-{age}', age) for age in (20, 19, 18)]
+        cron = 'odoo.addons.omni_shopee_payment.models.omni_store_payment_cron'
+        with patch(f'{cron}.RRAOC_ESCROW_WAIT_ALERT_BATCH', 1, create=True):
+            for run in (1, 2, 3):
+                self.shopee_store._shopee_return_credit_note_backlog()
+                self.assertEqual([len(self._wait_alerts(returned)) for returned in returns],
+                                 [int(run == number) for number in (1, 2, 3)])
+                self._wait_alerts(returns[run - 1]).action_feedback()  # Done must not hold the next batch
+        self.assertFalse(self._wait_alerts(waiting))
+
+    def test_overdue_alert_marked_done_is_not_created_again(self):
+        returned = self._overdue_return('DONE', 8)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self._wait_alerts(returned).action_feedback()
+        for _run in range(2):
+            self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertFalse(self._wait_alerts(returned))
+
+    def test_overdue_alert_goes_to_the_next_user_able_to_create_the_credit_note(self):
+        other = self.env['res.company'].create({'name': 'Other Company'})
+        outsider = new_test_user(self.env, login='wait_outsider', groups='account.group_account_user',
+                                 company_id=other.id, company_ids=[(6, 0, other.ids)])
+        clerk = new_test_user(self.env, login='wait_clerk', groups='sales_team.group_sale_manager')
+        self.shopee_store.alert_user_ids = outsider | clerk | self.accountant
+        self.assertEqual(self.shopee_store.alert_user_ids[:2], outsider | clerk)
+        returned = self._overdue_return('WHO', 8)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertEqual(self._wait_alerts(returned).user_id, self.accountant)
+
+    def test_overdue_alert_without_valid_recipient_is_logged_and_retried(self):
+        accountants = self.env.ref('account.group_account_user').all_user_ids
+        accountants.filtered(lambda user: user != self.env.user).active = False
+        self.env.user.group_ids -= self.env.ref('account.group_account_manager')
+        self.env.user.group_ids -= self.env.ref('account.group_account_user')
+        self.assertFalse(self.env.user.has_group('account.group_account_user'))
+        self.shopee_store.alert_user_ids = False
+        returned = self._overdue_return('NOBODY', 8)
+        with self.assertLogs('odoo.addons.omni_shopee_payment.models.omni_store_payment', 'WARNING') as logs:
+            self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertIn('no valid recipient', logs.output[0])
+        self.assertFalse(self._wait_alerts(returned))
+
+        manager = new_test_user(self.env, login='wait_manager', groups='account.group_account_manager,'
+                                'account.group_account_user', company_id=returned.company_id.id)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertEqual(self._wait_alerts(returned).user_id, manager)
 
     def test_paid_rraoc_creates_credit_note_when_escrow_sync_disabled(self):
         self.shopee_store.shopee_escrow_sync_enabled = False

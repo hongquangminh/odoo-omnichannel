@@ -1,7 +1,7 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=abstract-method,no-member,protected-access
 """Sale links and refund evidence ported from XEDAP P/ at 7c945c2."""
-from datetime import timedelta, timezone
+from datetime import timezone
 import logging
 
 import psycopg2
@@ -248,25 +248,34 @@ class SaleOrder(models.Model):
         store = origin_sudo.omni_store_id
         return bool(store and store.shopee_escrow_sync_enabled and store.shopee_escrow_start_date)
 
-    def _shopee_needs_rraoc_escrow_wait_alert(self, wait_days):
+    def _shopee_needs_rraoc_escrow_wait_alert(self):
         self.ensure_one()
         origin = self.omni_return_origin_id
         return (
-            self.omni_shopee_return_refund_type == 'RRAOC'
-            and self.create_date and fields.Datetime.now() - self.create_date > timedelta(days=wait_days)
-            and not self._shopee_credit_note_wait_blocker(manual=True)
+            not self._shopee_credit_note_wait_blocker(manual=True)
             and self._shopee_rraoc_waits_for_escrow(origin)
             # sudo: the backlog user may lack escrow access. Check releases only on this return's origin.
             and not origin.sudo().omni_shopee_escrow_ids.filtered('release_time')
         )
 
     def _shopee_rraoc_alert_user(self):
+        """The first candidate able to create the credit note, else a valid accounting manager, else nobody."""
         self.ensure_one()
-        # sudo: the backlog user may lack access to the origin's store and its configured alert recipients.
+        # sudo: the backlog user may lack access to the origin's store, its alert recipients and group members.
         origin = self.omni_return_origin_id.sudo()
         store = origin.omni_store_id
-        return (store.alert_user_ids.filtered('active')[:1] or self.user_id.filtered('active')
-                or origin.user_id.filtered('active') or store.user_id.filtered('active') or self.env.user)
+        # sudo: read only the return's company and salesperson to choose who to notify.
+        returned = self.sudo()
+        company = returned.company_id
+        # sudo: accountants need not have access to group members.
+        managers = self.env.ref('account.group_account_manager').sudo().all_user_ids
+        for user in [*store.alert_user_ids, *returned.user_id, *origin.user_id, *store.user_id, *managers]:
+            if (user.active and not user.share and company in user.company_ids
+                    and user.has_group('account.group_account_user')
+                    # the company is pinned: the cron may run with several companies
+                    and self.with_user(user.id).with_context(allowed_company_ids=[company.id]).has_access('read')):
+                return self.env['res.users'].browse(user.id)
+        return self.env['res.users']
 
     def _shopee_close_rraoc_escrow_wait_alert(self):
         if not self:

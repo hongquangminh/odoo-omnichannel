@@ -85,6 +85,7 @@ DISCOVERY_MIN_SLICE_SECONDS = 3600  # below this a slice that still hits the pag
 ESCROW_RESYNC_COOLDOWN_HOURS = 6
 RETURN_CREDIT_NOTE_BACKLOG_DAYS = 90
 RRAOC_ESCROW_WAIT_ALERT_KEY = 'shopee_rraoc_escrow_wait_timeout'
+RRAOC_ESCROW_WAIT_ALERT_BATCH = 50  # new to-dos per shop and run; the next run takes the rest
 # Return shipping that brings no goods back (get_return_detail.reverse_logistics_status): the credit note is
 # a price allowance ("giảm giá hàng bán, khách giữ hàng"), not a sales return (chief accountant, 2026-10-09)
 SHOPEE_NO_GOODS_LOGISTICS = ('LOGISTICS_REQUEST_CANCELED', 'LOGISTICS_NOT_STARTED')
