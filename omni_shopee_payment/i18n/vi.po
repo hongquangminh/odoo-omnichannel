@@ -2247,3 +2247,17 @@ msgstr "chờ Shopee xác nhận hoàn tiền đơn hoàn %s"
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "waiting for a credit note for return order %s"
 msgstr "chờ credit note đơn hoàn %s"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Shopee refused the escrow list request (%s)."
+msgstr "Shopee từ chối yêu cầu danh sách ký quỹ (%s)."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Shopee returned an invalid escrow list. Try again later or contact technical"
+" support."
+msgstr "Shopee trả về danh sách ký quỹ không hợp lệ. Hãy thử lại sau hoặc liên hệ hỗ trợ kỹ thuật."

@@ -15,7 +15,7 @@ from odoo.tools import plaintext2html
 
 from odoo.addons.omni_shopee import const as shopee_const
 from odoo.addons.omni_shopee import ship_cutoff
-from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
+from odoo.addons.omni_shopee.exceptions import ShopeeAPIError, ShopeeResponseFormatError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from ..const import (
@@ -208,12 +208,21 @@ class OmniStorePaymentCron(models.Model):
         window_from = int(start.replace(tzinfo=timezone.utc).timestamp())
         window_to = int(end.replace(tzinfo=timezone.utc).timestamp())
         step = shopee_const.ESCROW_LIST_MAX_WINDOW_DAYS * 86400
-        for slice_from in range(window_from, window_to, step):
-            for item in self._shopee_escrow_list_window(slice_from, min(slice_from + step, window_to)):
-                if item.get('order_sn') == order_sn:
-                    released = self._shopee_parse_release_time(item.get('escrow_release_time'))
-                    if released and start <= released < end:
-                        return released
+        try:
+            for slice_from in range(window_from, window_to, step):
+                for item in self._shopee_escrow_list_window(slice_from, min(slice_from + step, window_to)):
+                    if item.get('order_sn') == order_sn:
+                        released = self._shopee_parse_release_time(item.get('escrow_release_time'))
+                        if released and start <= released < end:
+                            return released
+        # Transient, HTTP and auth errors are already UserError outside a job; these are not.
+        except ShopeeAPIError as ex:
+            raise UserError(self.env._('Shopee refused the escrow list request (%s).', ex.error_code)) from None
+        except ShopeeResponseFormatError:
+            raise UserError(self.env._(
+                'Shopee returned an invalid escrow list. Try again later or contact technical support.')) from None
+        except EscrowListingIncomplete as ex:
+            raise UserError(str(ex)) from None
         raise UserError(self.env._(
             'Order %(order_sn)s was not found in Shopee escrow releases between %(date_from)s and %(date_to)s.',
             order_sn=order_sn, date_from=date_from, date_to=date_to))

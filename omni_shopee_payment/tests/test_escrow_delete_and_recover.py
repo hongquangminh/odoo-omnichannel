@@ -3,12 +3,17 @@
 from datetime import datetime
 from unittest.mock import call, patch
 
+import requests
 from freezegun import freeze_time
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user
 
+from odoo.addons.omni_shopee.exceptions import (  # pylint: disable=import-error,no-name-in-module
+    ShopeeAPIError, ShopeeResponseFormatError,
+)
+from odoo.addons.omni_shopee.shopee_api import ShopeeAPIClient  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.job import Job  # pylint: disable=import-error,no-name-in-module
 
 from .common import RELEASE_TS, ShopeePaymentCase
@@ -16,6 +21,7 @@ from .common import RELEASE_TS, ShopeePaymentCase
 SN = 'SYN-ORDER-16'
 RELEASE = datetime(2026, 10, 2, 4, 42, 11)
 LIST_API = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_escrow_list'
+REQUEST_ONCE = ShopeeAPIClient._shopee_request_once  # pylint: disable=protected-access
 
 
 class TestEscrowDeleteAndRecover(ShopeePaymentCase):
@@ -198,3 +204,31 @@ class TestEscrowDeleteAndRecover(ShopeePaymentCase):
                 self._recover()
         self.assertFalse(self._jobs())
         self.assertFalse(self.escrow(SN))
+
+    def test_recovery_shopee_errors_are_readable(self):
+        """Shopee failures on the button become a UserError without response content, and queue nothing."""
+        secret = 'SECRET-RESPONSE-BODY'
+        api_error = ShopeeAPIError('get_escrow_list', 'error_param', secret, response={'access_token': secret})
+        cases = (
+            ('api', {'side_effect': api_error}, r'refused the escrow list request \(error_param\)'),
+            ('format', {'side_effect': ShopeeResponseFormatError('get_escrow_list', secret)}, 'invalid escrow list'),
+            ('incomplete', {'return_value': ([], True)}, 'cannot scan them all'),
+        )
+        previous = self.shopee_store.message_ids
+        for name, mock_kwargs, message in cases:
+            with self.subTest(name):
+                with patch(LIST_API, **mock_kwargs), self.assertRaisesRegex(UserError, message) as caught:
+                    self._recover()
+                self.assertNotIn(secret, str(caught.exception))
+        for name, error in (('timeout', requests.exceptions.Timeout(secret)),
+                            ('network', requests.exceptions.ConnectionError(secret))):
+            with self.subTest(name):
+                # Undo the unmocked-call guard so the real transport maps the network error.
+                with patch.object(ShopeeAPIClient, '_shopee_request_once', REQUEST_ONCE), patch(
+                        'requests.get', side_effect=error), self.assertRaisesRegex(
+                        UserError, 'connection error') as caught:
+                    self._recover()
+                self.assertNotIn(secret, str(caught.exception))
+        self.assertFalse(self._jobs())
+        self.assertFalse(self.escrow(SN))
+        self.assertEqual(self.shopee_store.message_ids, previous)
