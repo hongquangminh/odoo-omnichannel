@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 04:31+0000\n"
-"PO-Revision-Date: 2026-12-28 04:31+0000\n"
+"POT-Creation-Date: 2026-12-30 08:40+0000\n"
+"PO-Revision-Date: 2026-12-30 08:40+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -171,6 +171,7 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_reason_wizard_form
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_recover_wizard_form
 msgid "Cancel"
 msgstr ""
 
@@ -203,12 +204,6 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields.selection,name:omni_shopee_payment.selection__omni_shopee_escrow__skip_reason__cancelled_empty
 msgid "Cancelled Order, Zero Escrow"
-msgstr ""
-
-#. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
-msgid "Cannot delete escrow with settlement history."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -252,6 +247,7 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__company_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__company_id
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__company_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__company_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__company_id
 msgid "Company"
@@ -292,6 +288,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__create_uid
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__create_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__create_uid
 msgid "Created by"
@@ -301,6 +298,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__create_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__create_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__create_date
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__create_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__create_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__create_date
 msgid "Created on"
@@ -342,6 +340,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__display_name
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__display_name
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__display_name
@@ -362,8 +361,20 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Enter a Shopee order number."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Enter a cancellation reason."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Enter a date range with the start on or before the end."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -373,12 +384,32 @@ msgid "Enter a reason."
 msgstr ""
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Enter a valid start date and end date."
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__escrow_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__escrow_id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__escrow_id
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_order_form_shopee_escrow
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_list
 msgid "Escrow"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+msgid "Escrow %(order_sn)s is already settled; no duplicate was created."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+msgid ""
+"Escrow %(order_sn)s is marked as handled manually; reopen it first if "
+"needed."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -460,6 +491,20 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_line.py:0
+msgid "Escrow fee lines come from Shopee and cannot be edited."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Escrow figures and states follow Shopee and the settlement: cannot edit "
+"%(fields)s. Use the buttons on the escrow instead."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow_posting.py:0
 msgid "Escrow is settled: cancel the settlement first."
 msgstr ""
@@ -484,6 +529,12 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_kanban_payment
 msgid "Escrow to review"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Escrows are created by the Shopee sync only."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -558,6 +609,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__id
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__id
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__id
@@ -671,6 +723,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__write_uid
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__write_uid
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__write_uid
 msgid "Last Updated by"
@@ -680,6 +733,7 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__write_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_line__write_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_reason_wizard__write_date
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__write_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_settlement__write_date
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__write_date
 msgid "Last Updated on"
@@ -837,6 +891,12 @@ msgid "Omnichannel and accounting permissions are required to fetch escrow."
 msgstr ""
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Omnichannel and accounting permissions are required to recover escrow."
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_search
 msgid "Online / Prepaid"
 msgstr ""
@@ -860,6 +920,14 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Order %(order_sn)s was not found in Shopee escrow releases between "
+"%(date_from)s and %(date_to)s."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Order %s is not yet in Odoo."
 msgstr ""
@@ -867,6 +935,11 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields.selection,name:omni_shopee_payment.selection__omni_shopee_escrow__skip_reason__no_order
 msgid "Order Not in Odoo"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__order_sn
+msgid "Order SN"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -968,6 +1041,12 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+msgid "Queued escrow sync for %(order_sn)s."
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__raw_data
 msgid "Raw Data"
 msgstr ""
@@ -1016,6 +1095,20 @@ msgid "Reconciliation Only"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:ir.actions.act_window,name:omni_shopee_payment.action_shopee_escrow_recover_wizard
+#: model:ir.ui.menu,name:omni_shopee_payment.menu_shopee_escrow_recover
+#: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_shopee_escrow_recover_wizard_form
+msgid "Recover Escrow"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+#: model:ir.model,name:omni_shopee_payment.model_omni_shopee_escrow_recover_wizard
+msgid "Recover Shopee Escrow"
+msgstr ""
+
+#. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow__refund_evidence
 msgid "Refund Evidence"
 msgstr ""
@@ -1029,26 +1122,18 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_line.py:0
-msgid "Escrow fee lines come from Shopee and cannot be edited."
-msgstr ""
-
-#. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
-msgid "Escrow figures and states follow Shopee and the settlement: cannot edit %(fields)s. Use the buttons on the escrow instead."
-msgstr ""
-
-#. module: omni_shopee_payment
-#. odoo-python
-#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
-msgid "Escrows are created by the Shopee sync only."
-msgstr ""
-
-#. module: omni_shopee_payment
-#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Refund evidence can only be updated by the Shopee sync."
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__date_from
+msgid "Release Date From"
+msgstr ""
+
+#. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__date_to
+msgid "Release Date To"
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1190,6 +1275,18 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_sync_state__last_release_time
 msgid "Scanned Release Checkpoint"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Select a Shopee store to recover escrow."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Select at most %s days for escrow recovery."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1506,6 +1603,11 @@ msgid "Shopee Return Credit Note Creation Error: %s"
 msgstr ""
 
 #. module: omni_shopee_payment
+#: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_shopee_escrow_recover_wizard__store_id
+msgid "Shopee Store"
+msgstr ""
+
+#. module: omni_shopee_payment
 #. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_store_payment.py:0
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__shopee_wallet_journal_id
@@ -1533,6 +1635,21 @@ msgstr ""
 #. module: omni_shopee_payment
 #: model:ir.module.module,summary:base.module_omni_shopee_payment
 msgid "Shopee escrow normalization and accounting configuration"
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Shopee escrow recovery requested by %(user)s at %(requested_at)s UTC for "
+"order %(order_sn)s. Release time (UTC): %(released)s. Result: %(status)s."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid ""
+"Shopee escrows cannot be deleted. Use \"Mark as Handled Manually\" instead."
 msgstr ""
 
 #. module: omni_shopee_payment
@@ -1797,6 +1914,12 @@ msgstr ""
 msgid ""
 "Unexplained Shopee adjustment of %(gap)s. Check the settlement before "
 "retrying."
+msgstr ""
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Unknown"
 msgstr ""
 
 #. module: omni_shopee_payment

@@ -49,16 +49,21 @@ class TestPaymentGuardViews(ShopeePaymentCase):
                       'omni_shopee_payment.view_shopee_escrow_search',
                       'omni_shopee_payment.view_omni_store_form_shopee_payment',
                       'omni_shopee_payment.view_order_form_shopee_escrow',
-                      'omni_shopee_payment.view_shopee_escrow_reason_wizard_form'):
+                      'omni_shopee_payment.view_shopee_escrow_reason_wizard_form',
+                      'omni_shopee_payment.view_shopee_escrow_recover_wizard_form'):
             view = self.env.ref(xmlid)
             self.env[view.model].get_view(view.id)
         view = self.env.ref('omni_shopee_payment.view_shopee_escrow_list')
         arch = self.env[view.model].with_user(self.accountant).get_view(view.id, 'list')['arch']
-        columns = etree.fromstring(arch).xpath('/list/field[@optional="show"]/@name')
+        list_root = etree.fromstring(arch)
+        self.assertEqual(list_root.get('delete'), '0')
+        columns = list_root.xpath('/list/field[@optional="show"]/@name')
         self.assertIn('store_id', columns)
         self.assertIn('review_reason', columns)
         form_arch = self.env['omni.shopee.escrow'].with_user(self.accountant).get_view(view_type='form')['arch']
-        order_sn = etree.fromstring(form_arch).xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
+        form_root = etree.fromstring(form_arch)
+        self.assertEqual(form_root.get('delete'), '0')
+        order_sn = form_root.xpath("//div[contains(@class, 'oe_title')]//field[@name='order_sn']")
         self.assertEqual(len(order_sn), 1)
         self.assertEqual(order_sn[0].get('widget'), 'CopyClipboardChar')
 

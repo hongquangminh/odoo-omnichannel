@@ -79,6 +79,7 @@ ESCROW_DATA_KEY = 'shopee_escrow_data_write'
 _ESCROW_DATA_GRANT = object()
 
 # Discovery (spec §4.4)
+ESCROW_RECOVERY_MAX_DAYS = 31
 DISCOVERY_OVERLAP_SECONDS = 24 * 3600
 DISCOVERY_MIN_SLICE_SECONDS = 3600  # below this a slice that still hits the page limit fails discovery
 # Discovery re-queues an unposted escrow only once its last sync write (write_date) is older than this (#229)

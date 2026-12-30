@@ -10,6 +10,7 @@ import time
 import psycopg2
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.omni_shopee import const as shopee_const
 from odoo.addons.omni_shopee import ship_cutoff
@@ -17,8 +18,8 @@ from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError
 from odoo.addons.queue_job.exception import RetryableJobError
 
 from ..const import (
-    DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, ESCROW_RESYNC_COOLDOWN_HOURS,
-    RETURN_CREDIT_NOTE_BACKLOG_DAYS,
+    DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, ESCROW_RECOVERY_MAX_DAYS,
+    ESCROW_RESYNC_COOLDOWN_HOURS, RETURN_CREDIT_NOTE_BACKLOG_DAYS,
 )
 from .omni_store_payment import EscrowListingIncomplete, REOPEN_BUSY_ERRORS
 from .sale_order import BUSINESS_ERRORS
@@ -128,6 +129,25 @@ class OmniStorePaymentCron(models.Model):
         ])
         return set(escrows.mapped('order_sn'))
 
+    @staticmethod
+    def _shopee_parse_release_time(raw_time):
+        """Convert a positive Shopee Unix timestamp to the naive UTC datetime Odoo stores."""
+        try:
+            timestamp = int(raw_time)
+            if isinstance(raw_time, bool) or timestamp <= 0:
+                return None
+            return datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return None
+
+    def _shopee_queue_released_escrow(self, order_sn, released):
+        """Share the discovery job identity and run settlement as the requesting user."""
+        self.sudo(False).with_company(self.company_id).with_delay(
+            identity_key=f'shopee_escrow:{self.id}:{order_sn}',
+            description=f'{self.name}: Shopee escrow {order_sn}',
+            channel='root.shopee',
+        )._shopee_sync_escrow(order_sn, release_time=released)
+
     def _shopee_enqueue_escrows(self, items, blockers=None):
         """Queue one ordinary-user sync per release, sharing identity with refund evidence jobs."""
         self.ensure_one()
@@ -155,24 +175,83 @@ class OmniStorePaymentCron(models.Model):
                 continue
             if reasons.get(order_sn) or order_sn in skip_sns:
                 continue
-            raw_time = item.get('escrow_release_time')
-            try:
-                timestamp = int(raw_time)
-                if isinstance(raw_time, bool) or timestamp <= 0:
-                    raise ValueError
-                released = datetime.fromtimestamp(timestamp, tz=timezone.utc).replace(tzinfo=None)
-            except (TypeError, ValueError, OverflowError, OSError):
+            released = self._shopee_parse_release_time(item.get('escrow_release_time'))
+            if not released:
                 _logger.warning('Shopee store %s: escrow item skipped, invalid release time', self.id)
                 if blockers is not None:
                     blockers.append(order_sn)
                 complete = False
                 continue
-            self.sudo(False).with_company(self.company_id).with_delay(
-                identity_key=f'shopee_escrow:{self.id}:{order_sn}',
-                description=f'{self.name}: Shopee escrow {order_sn}',
-                channel='root.shopee',
-            )._shopee_sync_escrow(order_sn, release_time=released)
+            self._shopee_queue_released_escrow(order_sn, released)
         return complete
+
+    def _shopee_recovery_dates(self, date_from, date_to):
+        try:
+            date_from = fields.Date.to_date(date_from)
+            date_to = fields.Date.to_date(date_to)
+        except (TypeError, ValueError):
+            raise UserError(self.env._('Enter a valid start date and end date.')) from None
+        if not date_from or not date_to or date_from > date_to:
+            raise UserError(self.env._('Enter a date range with the start on or before the end.'))
+        if (date_to - date_from).days + 1 > ESCROW_RECOVERY_MAX_DAYS:
+            raise UserError(self.env._('Select at most %s days for escrow recovery.', ESCROW_RECOVERY_MAX_DAYS))
+        return date_from, date_to
+
+    def _shopee_find_escrow_release(self, order_sn, date_from, date_to):
+        try:
+            start = self._shopee_day_start_utc(date_from)
+            end = self._shopee_day_start_utc(date_to + timedelta(days=1))
+        except OverflowError:
+            raise UserError(self.env._('Enter a valid start date and end date.')) from None
+        window_from = int(start.replace(tzinfo=timezone.utc).timestamp())
+        window_to = int(end.replace(tzinfo=timezone.utc).timestamp())
+        step = shopee_const.ESCROW_LIST_MAX_WINDOW_DAYS * 86400
+        for slice_from in range(window_from, window_to, step):
+            for item in self._shopee_escrow_list_window(slice_from, min(slice_from + step, window_to)):
+                if item.get('order_sn') == order_sn:
+                    released = self._shopee_parse_release_time(item.get('escrow_release_time'))
+                    if released and start <= released < end:
+                        return released
+        raise UserError(self.env._(
+            'Order %(order_sn)s was not found in Shopee escrow releases between %(date_from)s and %(date_to)s.',
+            order_sn=order_sn, date_from=date_from, date_to=date_to))
+
+    def action_shopee_recover_escrow(self, order_sn, date_from, date_to):
+        """Recover one release without changing the discovery cursor or reopening a closed escrow."""
+        self.ensure_one()
+        if not (self.env.user.has_group('omni_core.group_omni_user')
+                and self.env.user.has_group('account.group_account_user')):
+            raise AccessError(self.env._('Omnichannel and accounting permissions are required to recover escrow.'))
+        self.check_access('read')
+        if self.channel != 'shopee':
+            raise UserError(self.env._('Select a Shopee store to recover escrow.'))
+        if not isinstance(order_sn, str) or not order_sn.strip():
+            raise UserError(self.env._('Enter a Shopee order number.'))
+        order_sn = order_sn.strip()
+        date_from, date_to = self._shopee_recovery_dates(date_from, date_to)
+        escrow = self.env['omni.shopee.escrow'].with_company(self.company_id).search([
+            ('store_id', '=', self.id), ('order_sn', '=', order_sn)], limit=1)
+        released = escrow.release_time
+        if escrow.state == 'posted':
+            status = 'already_settled'
+        elif escrow.state == 'skipped' and escrow.skip_reason == 'manual':
+            status = 'manual'
+        else:
+            status = 'queued'
+            released = released or self._shopee_find_escrow_release(order_sn, date_from, date_to)
+            self._shopee_queue_released_escrow(order_sn, released)
+
+        requested_at = fields.Datetime.now()
+        body = self.env._(
+            'Shopee escrow recovery requested by %(user)s at %(requested_at)s UTC for order %(order_sn)s. '
+            'Release time (UTC): %(released)s. Result: %(status)s.',
+            user=self.env.user.name, requested_at=requested_at, order_sn=order_sn,
+            released=released or self.env._('Unknown'), status=status)
+        # sudo: the authorized requester can read this store but may lack write access to post the audit note.
+        self.sudo().message_post(body=body, author_id=self.env.user.partner_id.id, subtype_xmlid='mail.mt_note')
+        _logger.info('Shopee store %s: escrow recovery %s requested by user %s [%s]',
+                     self.id, order_sn, self.env.uid, status)
+        return {'status': status, 'release_time': released, 'escrow_id': escrow.id}
 
     def _shopee_stalled_enqueue_note(self, slice_from, blockers):
         """Format the operator note naming the releases that prevented cursor advancement."""

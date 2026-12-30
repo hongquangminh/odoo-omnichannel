@@ -98,7 +98,7 @@ class TestEscrowConcurrency(TransactionCase):
                 escrow.settlement_id.partial_ids.unlink()
                 escrow._sudo_unfrozen().write({'state': 'ready', 'payment_id': False, 'settlement_id': False})
                 escrow.settlement_log_ids.unlink()
-                escrow.unlink()
+                escrow.with_context(module_uninstall=True).unlink()
                 if payment:
                     payment.action_draft()
                     payment.action_cancel()

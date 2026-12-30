@@ -197,10 +197,19 @@ class ShopeeEscrow(models.Model):
             (orders | self.sudo().order_id)._omni_refresh_cod_status()
         return result
 
+    def unlink(self):
+        """Give readers the manual-handling action before the ORM checks the delete ACL."""
+        if self and not self.env.context.get('module_uninstall') and (
+                'omni_shopee_payment' not in self.env.registry.uninstalling_modules):
+            self.check_access('read')
+            self._unlink_except_settled()
+        return super().unlink()
+
     @api.ondelete(at_uninstall=False)
     def _unlink_except_settled(self):
-        if self.filtered('settlement_log_ids') or self.filtered(lambda escrow: escrow._is_frozen()):
-            raise UserError(self.env._('Cannot delete escrow with settlement history.'))
+        # The ORM skips this hook during a real uninstall. Honor explicit uninstall cleanup too.
+        if not self.env.context.get('module_uninstall'):
+            raise UserError(self.env._('Shopee escrows cannot be deleted. Use "Mark as Handled Manually" instead.'))
 
     def _sync_state_after_apply(self):
         """The only state transitions done by sync (spec §4.4 step 4, S1)."""
