@@ -119,7 +119,8 @@ class TestEscrowFreeze(ShopeePaymentCase):
             Line.create({'escrow_id': self.posted.id, 'fee_type': 'other', 'label': 'x', 'amount': 1})
         with self.assertRaises(UserError):  # move out of a frozen escrow
             line.write({'escrow_id': self.other.id})
-        free_line = Line.create({'escrow_id': self.other.id, 'fee_type': 'other', 'label': 'y', 'amount': 1})
+        free_line = Line.sudo().create(
+            {'escrow_id': self.other.id, 'fee_type': 'other', 'label': 'y', 'amount': 1}).sudo(False)
         with self.assertRaises(UserError):  # move into a frozen escrow
             free_line.write({'escrow_id': self.posted.id})
 

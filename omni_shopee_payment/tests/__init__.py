@@ -15,4 +15,5 @@ from . import test_cod_tracking, test_cod_backfill, test_cod_status_guard  # noq
 from . import test_store_overview  # noqa: F401
 from . import test_i18n  # noqa: F401
 from . import test_refund_evidence_grant  # noqa: F401
+from . import test_escrow_data_guard  # noqa: F401
 from . import test_escrow_reopen_no_order  # noqa: F401

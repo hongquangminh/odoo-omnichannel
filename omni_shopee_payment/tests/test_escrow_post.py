@@ -496,8 +496,9 @@ class TestEscrowPost(ShopeePaymentCase):
         for sn, broken in [('SYN-ORDER-16', False), ('SYN-ORDER-13', True)]:
             with self.subTest(sn=sn):
                 invoice = self.invoice(self.make_order(sn, self.invoice_amount(sn)))
-                escrow = self.sync(sn, released=False).with_user(self.accountant)
+                escrow = self.sync(sn, released=False)
                 escrow.write({'state': 'ready', 'release_time': datetime(2026, 11, 10, 17, 30)})
+                escrow = escrow.with_user(self.accountant)
                 if broken:
                     with patch.object(type(escrow), '_reconcile_capturing',
                                       return_value=self.env['account.partial.reconcile']):
