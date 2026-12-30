@@ -98,7 +98,7 @@ class ShopeeEscrow(models.Model):
         """Remember which journal item booked each fee line (Phase 9 reads them back). ``pairs`` follow
         ``_payment_write_off_vals``: the fee lines first, in order, then the optional rounding line (no
         escrow line, so ``zip`` stops before it). Called while the escrow is still ``ready``."""
-        for line, (_vals, move_line) in zip(self.line_ids, pairs):
+        for line, (_vals, move_line) in zip(self._with_synced_write().line_ids, pairs):
             line.write({'move_line_id': move_line.id})
 
     def _assert_reconciled(self, lines, created, allow_difference=False):
@@ -127,7 +127,7 @@ class ShopeeEscrow(models.Model):
     def _write_posted_settlement(self, vals):
         """Publish the completed settlement with the caller's existing permissions."""
         self.ensure_one()
-        self.with_context(omni_escrow_post_grant=_POST_GRANT).write(dict(vals, state='posted'))
+        self.with_context(omni_escrow_post_grant=_POST_GRANT)._write_synced(dict(vals, state='posted'))
 
     def _post_settlement(self, receivable_lines):
         self.ensure_one()
@@ -327,8 +327,9 @@ class ShopeeEscrow(models.Model):
             escrow._lock_row()
             if escrow.state != 'to_review':
                 continue
-            escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'review_reason': False,
-                          'ready_since': fields.Datetime.now() if escrow.release_time else False})
+            escrow._write_synced({
+                'state': 'ready' if escrow.release_time else 'pending', 'review_reason': False,
+                'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow._try_post()
 
     def action_mark_manual(self, reason):
@@ -340,7 +341,7 @@ class ShopeeEscrow(models.Model):
             escrow._lock_row()
             if escrow.state == 'posted':
                 raise UserError(self.env._('Escrow is settled: cancel the settlement first.'))
-            escrow.write({'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason})
+            escrow._write_synced({'state': 'skipped', 'skip_reason': 'manual', 'review_reason': reason})
             escrow.message_post(body=self.env._('Marked as handled manually: %s', reason))
 
     def action_reopen(self):
@@ -351,8 +352,9 @@ class ShopeeEscrow(models.Model):
             escrow._lock_row()
             if escrow.state != 'skipped' or escrow.skip_reason != 'manual':
                 continue
-            escrow.write({'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
-                          'ready_since': fields.Datetime.now() if escrow.release_time else False})
+            escrow._write_synced({
+                'state': 'ready' if escrow.release_time else 'pending', 'skip_reason': False,
+                'ready_since': fields.Datetime.now() if escrow.release_time else False})
             escrow.message_post(body=self.env._('Reopened by %s', self.env.user.name))
 
     def action_open_reason_wizard(self):

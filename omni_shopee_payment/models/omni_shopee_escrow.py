@@ -13,8 +13,9 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.addons.omni_shopee.exceptions import ShopeeResponseFormatError, raise_transient_error
 
 from ..const import (
-    AMOUNT_FIELDS, COD_DERIVED_FIELDS, ESCROW_STATES, FROZEN_FIELDS, REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES,
-    SKIP_REASONS, UNFREEZE_KEY, _REFUND_EVIDENCE_GRANT, _UNFREEZE_GRANT,
+    AMOUNT_FIELDS, COD_DERIVED_FIELDS, ESCROW_DATA_FIELDS, ESCROW_DATA_KEY, ESCROW_STATES, FROZEN_FIELDS,
+    REFUND_EVIDENCE_KEY, SETTLEMENT_TYPES, SKIP_REASONS, UNFREEZE_KEY, _ESCROW_DATA_GRANT, _REFUND_EVIDENCE_GRANT,
+    _UNFREEZE_GRANT,
 )
 from ..escrow_normalizer import adjustment_gap, normalize_escrow, post_release_adjustment
 
@@ -109,7 +110,7 @@ class ShopeeEscrow(models.Model):
             (0, 0, dict(line, account_id=integration._shopee_fee_account(line['fee_type']).id))
             for line in fee_lines
         ]
-        self.write(vals)
+        self._write_synced(vals)
 
     def _is_frozen(self):
         self.ensure_one()
@@ -128,6 +129,26 @@ class ShopeeEscrow(models.Model):
         # Same two-part grant as _unfreeze_allowed: server-side elevation plus the module sentinel.
         return bool(self.env.su and self.env.context.get(REFUND_EVIDENCE_KEY) is _REFUND_EVIDENCE_GRANT)
 
+    def _synced_write_allowed(self):
+        # The sentinel is enough: a client cannot send it, and the caller's rights and record rules still apply.
+        return self.env.su or self.env.context.get(ESCROW_DATA_KEY) is _ESCROW_DATA_GRANT
+
+    def _with_synced_write(self):
+        return self.with_context(**{ESCROW_DATA_KEY: _ESCROW_DATA_GRANT})
+
+    def _write_synced(self, vals):
+        """Write figures, links or states from the sync, the settlement or an action, with the caller's rights."""
+        return self._with_synced_write().write(vals)
+
+    @api.model
+    def default_get(self, fields):  # pylint: disable=redefined-outer-name
+        """Escrow data never comes from the client context or from a default value saved by a user."""
+        guarded = ESCROW_DATA_FIELDS | {'refund_evidence'}
+        defaults = super().default_get([name for name in fields if name not in guarded])
+        if 'state' in fields:
+            defaults['state'] = 'pending'
+        return defaults
+
     @api.model
     def _check_cod_fields_not_written(self, vals_list):
         """The payment type and COD status of an escrow are those of its order, kept by the order's events:
@@ -139,8 +160,9 @@ class ShopeeEscrow(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._check_cod_fields_not_written(vals_list)
-        default_state = self.default_get(['state']).get('state') if any('state' not in v for v in vals_list) else False
-        if any(vals.get('state', default_state) == 'posted' for vals in vals_list):
+        if not self._synced_write_allowed():
+            raise AccessError(self.env._('Escrows are created by the Shopee sync only.'))
+        if any(vals.get('state') == 'posted' for vals in vals_list):
             raise AccessError(self.env._('Only settlement can mark an escrow as settled.'))
         if any('refund_evidence' in vals for vals in vals_list) and not self.env.su:
             raise AccessError(self.env._('Refund evidence can only be updated by the Shopee sync.'))
@@ -162,6 +184,11 @@ class ShopeeEscrow(models.Model):
                 raise UserError(self.env._(
                     'Escrow %(sn)s is settled: cannot edit %(fields)s.',
                     sn=', '.join(frozen.mapped('order_sn')), fields=', '.join(sorted(touched))))
+        locked = ESCROW_DATA_FIELDS.intersection(vals)
+        if locked and not self._synced_write_allowed():
+            raise AccessError(self.env._(
+                'Escrow figures and states follow Shopee and the settlement: cannot edit %(fields)s. '
+                'Use the buttons on the escrow instead.', fields=', '.join(sorted(locked))))
         # sudo: COD refresh reads linked orders; accountants settle escrows without sale.order write ACL.
         orders = self.sudo().order_id if {'state', 'order_id'}.intersection(vals) else self.env['sale.order']
         result = super().write(vals)
@@ -185,14 +212,14 @@ class ShopeeEscrow(models.Model):
             vals = {'state': 'ready' if released else 'pending', 'skip_reason': False}
             if released and not self.ready_since:
                 vals['ready_since'] = fields.Datetime.now()
-            self.write(vals)
+            self._write_synced(vals)
 
     def _reopen_from_no_order(self):
         """Start a fresh invoice wait once, when a skipped escrow gains its order."""
         self.ensure_one()
         if self.state != 'skipped' or self.skip_reason != 'no_order' or not self.order_id:
             return
-        self.write({
+        self._write_synced({
             'state': 'ready' if self.release_time else 'pending',
             'skip_reason': False, 'review_reason': False,
             'ready_since': fields.Datetime.now() if self.release_time else False,
@@ -231,7 +258,7 @@ class ShopeeEscrow(models.Model):
         return True
 
     def _to_review(self, reason):
-        self.write({'state': 'to_review', 'review_reason': reason})
+        self._write_synced({'state': 'to_review', 'review_reason': reason})
         self.message_post(body=reason)
 
     def _wait_or_timeout(self, reason):
@@ -470,8 +497,8 @@ class ShopeeEscrow(models.Model):
             self._to_review(self.env._("Cannot determine the order's Shopee currency: settlement blocked."))
             return
         if not order:
-            self.write({'state': 'skipped', 'skip_reason': 'no_order',
-                        'review_reason': self.env._('Order %s is not yet in Odoo.', self.order_sn)})
+            self._write_synced({'state': 'skipped', 'skip_reason': 'no_order',
+                                'review_reason': self.env._('Order %s is not yet in Odoo.', self.order_sn)})
             return
         moves = self._order_moves()
         invoices = moves.filtered(lambda m: m.move_type == 'out_invoice')
@@ -480,7 +507,7 @@ class ShopeeEscrow(models.Model):
                 self._to_review(self.env._('The order is cancelled but has a posted invoice: manual handling is '
                                            'required.'))
             elif currency.is_zero(self._settlement_amount()):
-                self.write({'state': 'skipped', 'skip_reason': 'cancelled_empty'})
+                self._write_synced({'state': 'skipped', 'skip_reason': 'cancelled_empty'})
             else:
                 self._to_review(self.env._('The order is cancelled but escrow is not zero.'))
             return
@@ -509,7 +536,7 @@ class ShopeeEscrow(models.Model):
         lines = self._open_receivable_lines()
         receivable = sum(lines.mapped('amount_residual_currency'))
         difference = receivable - self._settlement_amount() - self.fee_total
-        self.write({'receivable_at_check': receivable, 'difference': difference})
+        self._write_synced({'receivable_at_check': receivable, 'difference': difference})
         tolerance = self.store_id._shopee_payment_settings()['payment_tolerance']
         if currency.compare_amounts(abs(difference), tolerance) > 0:
             reason = self.env._('Difference %(diff)s: receivable %(rec)s, escrow %(esc)s, fees %(fee)s.',

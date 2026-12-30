@@ -70,6 +70,14 @@ FROZEN_FIELDS = frozenset(
      'store_id', 'return_order_sn_list', 'post_release_adjustment'} | set(AMOUNT_FIELDS)
 )
 
+# Data only the sync, the settlement and the action buttons write, before the freeze too. ``review_reason`` and
+# ``post_release_return`` stay editable: they decide no amount. The COD fields and ``refund_evidence`` have their own
+# guards. Not a superuser grant: these flows keep the rights and record rules of the user who runs them.
+ESCROW_DATA_FIELDS = FROZEN_FIELDS | {
+    'skip_reason', 'ready_since', 'no_order_checked_at', 'last_escrow_sync_at', 'fee_total', 'company_id'}
+ESCROW_DATA_KEY = 'shopee_escrow_data_write'
+_ESCROW_DATA_GRANT = object()
+
 # Discovery (spec §4.4)
 DISCOVERY_OVERLAP_SECONDS = 24 * 3600
 DISCOVERY_MIN_SLICE_SECONDS = 3600  # below this a slice that still hits the page limit fails discovery

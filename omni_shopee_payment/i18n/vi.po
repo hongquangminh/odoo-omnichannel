@@ -948,6 +948,24 @@ msgstr "Bằng chứng hoàn tiền"
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow_line.py:0
+msgid "Escrow fee lines come from Shopee and cannot be edited."
+msgstr "Dòng phí đối soát lấy từ Shopee, không được sửa tay."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Escrow figures and states follow Shopee and the settlement: cannot edit %(fields)s. Use the buttons on the escrow instead."
+msgstr "Số liệu và trạng thái đối soát theo Shopee và lần chốt: không được sửa %(fields)s. Hãy dùng các nút trên phiếu đối soát."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
+msgid "Escrows are created by the Shopee sync only."
+msgstr "Phiếu đối soát chỉ do đồng bộ Shopee tạo ra."
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Refund evidence can only be updated by the Shopee sync."
 msgstr "Chỉ đồng bộ Shopee được cập nhật bằng chứng hoàn tiền."
@@ -1309,6 +1327,10 @@ msgid ""
 "  credit note clears the flag/activity, and removing reconciliation may set it\n"
 "  again. Accountants must review multiple post-release claw-backs together with\n"
 "  the slice 3 wallet flow.\n"
+"* Figures, links, states and fee lines are written only by the Shopee sync, the\n"
+"  settlement and the buttons above, before settlement too: nobody can edit or\n"
+"  create them directly. The review reason and the return-after-settlement flag\n"
+"  stay editable. Reason windows open only for the user who created them.\n"
 "\n"
 "Permissions and differences from XEDAP\n"
 "--------------------------------------\n"
@@ -1448,6 +1470,10 @@ msgstr ""
 "* Cờ **Hoàn sau đối soát** theo credit note muộn còn mở; đóng credit note\n"
 "  thì cờ/activity đóng, gỡ đối trừ thì cờ có thể bật lại. Nhiều khoản thu lại\n"
 "  sau release cần kế toán đối chiếu cùng luồng ví ở lát 3.\n"
+"* Số liệu, liên kết, trạng thái và dòng phí chỉ do đồng bộ Shopee, lần chốt và\n"
+"  các nút ở trên ghi, kể cả khi chưa chốt: không ai sửa hay tạo trực tiếp được.\n"
+"  Lý do cần xem và cờ hoàn sau đối soát vẫn sửa được. Cửa sổ nhập lý do chỉ mở\n"
+"  được bởi người đã tạo ra nó.\n"
 "\n"
 "Quyền và khác biệt so với XEDAP\n"
 "-------------------------------\n"

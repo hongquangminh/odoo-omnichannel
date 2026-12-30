@@ -48,8 +48,8 @@ class TestReturnCreditNote(ShopeePaymentCase):
         origin = orders.create(values)
         returned = orders.create({
             **values, 'omni_is_return': True, 'omni_return_origin_id': origin.id,
-            'omni_shopee_return_sn': 'TEST-GUARD',
         })
+        returned.sudo().omni_shopee_return_sn = 'TEST-GUARD'
         returned.write({'client_order_ref': 'TEST'})
         for field, value in [('omni_shopee_refund_paid', True), ('omni_shopee_return_status', 'REFUND_PAID'),
                              ('omni_shopee_paid_amount', 100000)]:
