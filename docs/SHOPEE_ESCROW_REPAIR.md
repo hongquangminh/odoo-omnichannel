@@ -16,7 +16,12 @@ If an escrow was deleted before deletion was blocked, or was fetched from the or
 2. Open **Omnichannel > Finance > Recover Escrow** (requires both Omnichannel User and Accounting User permissions for the store's company).
 3. Select the Shopee store, enter the exact `Order SN`, and enter a release date range in the shop's timezone (up to 31 days) covering the Seller Center release date.
 4. Click **Recover Escrow**. Odoo reuses a known release time or queries Shopee's escrow release list (`get_escrow_list`) for that window, queues the standard `_shopee_sync_escrow` job with Shopee's real `escrow_release_time`, and logs who requested the recovery and when in the store chatter.
-5. Once the queued job runs, the escrow follows the normal settlement flow. Re-running recovery on an already settled or manually handled escrow creates no duplicate escrow, payment, or journal entry.
+5. Once the queued job runs, the escrow follows the normal settlement flow. Re-running recovery on an already settled or manually handled escrow creates no duplicate escrow, payment, or journal entry. Clicking twice at the same moment may queue two jobs, but never creates a duplicate escrow, payment, or journal entry.
+
+When the store has an order cut-off, recovery checks it before queuing. Nothing is queued in these two cases, and the store chatter records the result:
+
+- `excluded`: the order was created before the cut-off. Settle its escrow in the legacy system.
+- `unverified`: Shopee gave no verifiable creation date. Try again later; if this persists, check the order number in Seller Center and contact technical support.
 
 From an authorized Odoo shell (as a user with Omnichannel and Accounting permissions for the store's company), the same operation is available as:
 

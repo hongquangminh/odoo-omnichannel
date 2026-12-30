@@ -227,6 +227,16 @@ class OmniStorePaymentCron(models.Model):
             'Order %(order_sn)s was not found in Shopee escrow releases between %(date_from)s and %(date_to)s.',
             order_sn=order_sn, date_from=date_from, date_to=date_to))
 
+    def _shopee_recovery_cutover_reason(self, order_sn):
+        """Ask the job's cutover gate before queuing, so an excluded order is never reported as queued."""
+        try:
+            return self.with_company(self.company_id)._shopee_escrow_cutover_reasons([order_sn]).get(order_sn)
+        except ShopeeAPIError as ex:
+            raise UserError(self.env._('Shopee refused the order detail request (%s).', ex.error_code)) from None
+        except ShopeeResponseFormatError:
+            raise UserError(self.env._(
+                'Shopee returned invalid order details. Try again later or contact technical support.')) from None
+
     def action_shopee_recover_escrow(self, order_sn, date_from, date_to):
         """Recover one release without changing the discovery cursor or reopening a closed escrow."""
         self.ensure_one()
@@ -248,9 +258,15 @@ class OmniStorePaymentCron(models.Model):
         elif escrow.state == 'skipped' and escrow.skip_reason == 'manual':
             status = 'manual'
         else:
-            status = 'queued'
             released = released or self._shopee_find_escrow_release(order_sn, date_from, date_to)
-            self._shopee_queue_released_escrow(order_sn, released)
+            reason = self._shopee_recovery_cutover_reason(order_sn)
+            if reason == 'unknown_create_time':
+                status = 'unverified'
+            elif reason:
+                status = 'excluded'
+            else:
+                status = 'queued'
+                self._shopee_queue_released_escrow(order_sn, released)
 
         requested_at = fields.Datetime.now()
         body = self.env._(

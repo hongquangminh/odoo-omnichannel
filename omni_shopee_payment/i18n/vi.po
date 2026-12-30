@@ -424,6 +424,24 @@ msgstr ""
 
 #. module: omni_shopee_payment
 #. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+msgid ""
+"Escrow %(order_sn)s was not queued: the creation date of the order could not"
+" be verified. Try again later; if this persists, check the order number in "
+"Seller Center and contact technical support."
+msgstr "Khoản ký quỹ %(order_sn)s chưa được xếp hàng: không xác minh được ngày tạo đơn. Hãy thử lại sau; nếu vẫn lặp lại, kiểm tra mã đơn trong Kênh Người Bán và liên hệ bộ phận kỹ thuật."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/wizard/omni_shopee_escrow_recover_wizard.py:0
+msgid ""
+"Escrow %(order_sn)s was not queued: the order was created before the order "
+"cut-off of this store, so it belongs to the legacy system. Settle its escrow"
+" in the legacy system."
+msgstr "Khoản ký quỹ %(order_sn)s không được xếp hàng: đơn được tạo trước mốc chuyển đổi đơn hàng của gian hàng này nên thuộc hệ thống cũ. Hãy xử lý khoản ký quỹ của đơn trên hệ thống cũ."
+
+#. module: omni_shopee_payment
+#. odoo-python
 #: code:addons/omni_shopee_payment/models/omni_shopee_escrow.py:0
 msgid "Escrow %(sn)s is settled: cannot edit %(fields)s."
 msgstr "Escrow %(sn)s đã đối soát: không sửa được %(fields)s."
@@ -1882,6 +1900,20 @@ msgstr ""
 "Shopee thu lại %(amount)s sau ngày trả tiền (hoàn sau khi đơn hoàn tất): "
 "khoản này không thuộc lần trả tiền đã đối soát; credit note đơn hoàn được xử"
 " lý như hoàn sau đối soát (ví Shopee)."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Shopee refused the order detail request (%s)."
+msgstr "Shopee từ chối yêu cầu chi tiết đơn hàng (%s)."
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Shopee returned invalid order details. Try again later or contact technical "
+"support."
+msgstr "Shopee trả về chi tiết đơn hàng không hợp lệ. Hãy thử lại sau hoặc liên hệ bộ phận kỹ thuật."
 
 #. module: omni_shopee_payment
 #: model:ir.actions.server,name:omni_shopee_payment.ir_cron_shopee_escrow_ir_actions_server

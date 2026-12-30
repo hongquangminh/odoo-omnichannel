@@ -34,6 +34,18 @@ class ShopeeEscrowRecoverWizard(models.TransientModel):  # pylint: disable=abstr
             message = self.env._('Escrow %(order_sn)s is marked as handled manually; reopen it first if needed.',
                                  order_sn=order_sn)
             notif_type = 'warning'
+        elif status == 'excluded':
+            message = self.env._(
+                'Escrow %(order_sn)s was not queued: the order was created before the order cut-off of this '
+                'store, so it belongs to the legacy system. Settle its escrow in the legacy system.',
+                order_sn=order_sn)
+            notif_type = 'warning'
+        elif status == 'unverified':
+            message = self.env._(
+                'Escrow %(order_sn)s was not queued: the creation date of the order could not be verified. '
+                'Try again later; if this persists, check the order number in Seller Center and contact '
+                'technical support.', order_sn=order_sn)
+            notif_type = 'warning'
         else:
             message = self.env._('Queued escrow sync for %(order_sn)s.', order_sn=order_sn)
             notif_type = 'success'
@@ -44,7 +56,7 @@ class ShopeeEscrowRecoverWizard(models.TransientModel):  # pylint: disable=abstr
                 'title': self.env._('Recover Shopee Escrow'),
                 'message': message,
                 'type': notif_type,
-                'sticky': False,
+                'sticky': status in ('excluded', 'unverified'),
                 'next': {'type': 'ir.actions.act_window_close'},
             },
         }

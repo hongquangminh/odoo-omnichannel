@@ -2,7 +2,10 @@
 # pylint: disable=protected-access,import-error,no-name-in-module,too-many-locals
 """Two real transactions contend for one escrow; no timing or fake job context."""
 from contextlib import contextmanager
+from datetime import datetime
 from unittest.mock import patch
+
+from psycopg2.extensions import TransactionRollbackError
 
 from odoo import SUPERUSER_ID, api
 from odoo.sql_db import db_connect
@@ -31,8 +34,8 @@ class TestEscrowConcurrency(TransactionCase):
             cr.close()
 
     @contextmanager
-    def committed_escrow(self):
-        """Set up just one invoice, a configured wallet and a released ready escrow."""
+    def committed_escrow(self, with_escrow=True):
+        """Set up one mapped order, its invoice, a wallet and, unless told otherwise, a released ready escrow."""
         with self.cursor_env() as env:
             company = env.company
             accounts = env['account.account']
@@ -78,22 +81,26 @@ class TestEscrowConcurrency(TransactionCase):
                 })],
             })
             invoice.action_post()
+            order._omni_create_mapping(store, 'S2-CONCURRENT')
             escrow = env['omni.shopee.escrow'].create({
                 'store_id': store.id, 'order_id': order.id, 'order_sn': 'S2-CONCURRENT', 'state': 'ready',
                 'currency_id': company.currency_id.id, 'release_time': '2026-11-10 17:30:00',
                 'escrow_amount': 100, 'escrow_amount_after_adjustment': 100,
                 'raw_data': {'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}},
             })
+            if not with_escrow:
+                escrow.with_context(module_uninstall=True).unlink()
+                escrow = env['omni.shopee.escrow']
             ids = (escrow.id, store.id, order.id, invoice.id, partner.id, wallet.id, journal.id,
                    (accounts | generated_accounts).ids, product.id)
             env.cr.commit()
         try:
-            yield ids[0]
+            yield ids[0] if with_escrow else ids[1]
         finally:
             with self.cursor_env() as env:
-                (escrow_id, store_id, order_id, invoice_id, partner_id, wallet_id, journal_id,
+                (_escrow_id, store_id, order_id, invoice_id, partner_id, wallet_id, journal_id,
                  account_ids, product_id) = ids
-                escrow = env['omni.shopee.escrow'].browse(escrow_id)
+                escrow = env['omni.shopee.escrow'].search([('store_id', '=', store_id)])
                 payment = escrow.payment_id
                 escrow.settlement_id.partial_ids.unlink()
                 escrow._sudo_unfrozen().write({'state': 'ready', 'payment_id': False, 'settlement_id': False})
@@ -106,6 +113,8 @@ class TestEscrowConcurrency(TransactionCase):
                 invoice = env['account.move'].browse(invoice_id)
                 invoice.button_draft()
                 invoice.unlink()
+                env['omni.external.mapping'].search([('store_id', '=', store_id)]).unlink()
+                env['queue.job'].search([('identity_key', '=like', f'shopee_escrow:{store_id}:%')]).unlink()
                 env['sale.order'].browse(order_id).unlink()
                 env['omni.store'].browse(store_id).unlink()
                 env['account.journal'].browse([wallet_id, journal_id]).unlink()
@@ -154,3 +163,64 @@ class TestEscrowConcurrency(TransactionCase):
                 self.assertEqual((escrow.state, env['account.payment'].search_count([
                     ('memo', '=', 'S2-CONCURRENT'), ('journal_id', '=', escrow.payment_id.journal_id.id),
                 ])), ('posted', 1))
+
+    def _run_overlapping_syncs(self, store_id):
+        """Let a whole second job commit while the first one waits for Shopee, then retry the first."""
+        detail = {'order_sn': 'S2-CONCURRENT', 'return_order_sn_list': [],
+                  'order_income': {'escrow_amount': 100, 'escrow_amount_after_adjustment': 100}}
+        winner_runs = []
+
+        def sync_job(env):
+            job = Job(env['omni.store'].browse(store_id)._shopee_sync_escrow, args=('S2-CONCURRENT',),
+                      kwargs={'release_time': datetime(2026, 11, 10, 17, 30)}, channel='root.shopee',
+                      identity_key=f'shopee_escrow:{store_id}:S2-CONCURRENT')
+            job.store()
+            return job
+
+        def get_detail(*_args):
+            if not winner_runs:
+                winner_runs.append(True)
+                with self.cursor_env() as env:
+                    env.cr.execute("SET LOCAL lock_timeout = '5s'")
+                    sync_job(env).perform()
+                    env.cr.commit()
+            return detail
+
+        currency = {'currency': self.env.company.currency_id.name}
+        with patch.object(ShopeeAPIClient, 'get_escrow_detail_full', side_effect=get_detail), \
+             patch.object(ShopeeAPIClient, 'get_order_detail', return_value=currency):
+            with self.cursor_env() as env:
+                # queue_job retries both of these: its own error and PostgreSQL concurrency errors.
+                with self.assertRaises((RetryableJobError, TransactionRollbackError)):
+                    sync_job(env).perform()
+            with self.cursor_env() as env:
+                sync_job(env).perform()
+                env.cr.commit()
+
+    def _assert_settled_once(self, store_id):
+        with self.cursor_env() as env:
+            escrow = env['omni.shopee.escrow'].search([('store_id', '=', store_id)])
+            self.assertEqual((len(escrow), escrow.state), (1, 'posted'), escrow.review_reason)
+            journal = escrow.store_id.shopee_wallet_journal_id
+            payments = env['account.payment'].search([('journal_id', '=', journal.id)])
+            self.assertEqual(payments, escrow.payment_id)
+            self.assertEqual(env['account.move'].search([('journal_id', '=', journal.id)]), payments.move_id)
+            self.assertEqual(payments.move_id.state, 'posted')
+            self.assertEqual(len(escrow.order_id.invoice_ids), 1)
+            self.assertEqual(escrow.order_id.invoice_ids.amount_residual, 0)
+
+    @mute_logger('odoo.sql_db')
+    def test_two_sync_jobs_create_one_new_escrow(self):
+        """Two jobs for a release with no escrow yet leave one escrow, payment and journal entry."""
+        with self.committed_escrow(with_escrow=False) as store_id:
+            self._run_overlapping_syncs(store_id)
+            self._assert_settled_once(store_id)
+
+    @mute_logger('odoo.sql_db')
+    def test_two_sync_jobs_settle_a_waiting_escrow_once(self):
+        """Two jobs for an escrow awaiting settlement post it once; the loser retries and ends cleanly."""
+        with self.committed_escrow() as escrow_id:
+            with self.cursor_env() as env:
+                store_id = env['omni.shopee.escrow'].browse(escrow_id).store_id.id
+            self._run_overlapping_syncs(store_id)
+            self._assert_settled_once(store_id)

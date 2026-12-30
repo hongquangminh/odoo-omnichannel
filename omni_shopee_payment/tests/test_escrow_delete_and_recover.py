@@ -22,6 +22,10 @@ SN = 'SYN-ORDER-16'
 RELEASE = datetime(2026, 10, 2, 4, 42, 11)
 LIST_API = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_escrow_list'
 REQUEST_ONCE = ShopeeAPIClient._shopee_request_once  # pylint: disable=protected-access
+DETAILS_API = 'odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient._fetch_order_details'
+# Shop midnight on 2026-09-01, expressed in UTC, and the same instant as Shopee epoch seconds.
+CUTOFF = datetime(2026, 8, 31, 17, 0, 0)
+CUTOFF_TS = 1788195600
 
 
 class TestEscrowDeleteAndRecover(ShopeePaymentCase):
@@ -89,6 +93,81 @@ class TestEscrowDeleteAndRecover(ShopeePaymentCase):
             job.perform()
         job.set_done()
         job.store()
+
+    def test_module_uninstall_context_does_not_let_a_login_delete(self):
+        """RPC may send any context; no logged-in user, Administrator included, can delete with it."""
+        escrow = self.env['omni.shopee.escrow'].create({'store_id': self.shopee_store.id, 'order_sn': SN})
+        system_admin = new_test_user(
+            self.env, login='sp_system_admin', groups='base.group_system,account.group_account_manager',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        administrator = self.env.ref('base.user_admin')
+        administrator.company_ids = [Command.link(self.company.id)]
+        for user in (self.manager, system_admin, administrator):
+            record = escrow.with_user(user).with_context(
+                module_uninstall=True, allowed_company_ids=self.company.ids)
+            with self.subTest(user=user.login):
+                self.assertFalse(record.env.su)
+                self.assertTrue(record.has_access('read'))
+                with self.assertRaises(AccessError):
+                    record.unlink()
+                self.assertTrue(escrow.exists())
+
+    def _recover_after_cutover(self, details):
+        """List the release, then answer the cutover's order detail read with ``details``."""
+        self.shopee_store.orders_cut_off_datetime = CUTOFF
+        with patch(LIST_API, return_value=([{'order_sn': SN, 'escrow_release_time': RELEASE_TS}], False)), patch(
+                DETAILS_API, **details), freeze_time('2026-11-01 10:30:00'):
+            return self._recover()
+
+    def _wizard_notification(self, details):
+        """Run the accountant's button and return what the screen shows."""
+        wizard = self.env['omni.shopee.escrow.recover.wizard'].with_user(self.operator).create({
+            'store_id': self.shopee_store.id, 'order_sn': SN, 'date_from': '2026-10-01', 'date_to': '2026-10-02'})
+        with patch(LIST_API, return_value=([{'order_sn': SN, 'escrow_release_time': RELEASE_TS}], False)), patch(
+                DETAILS_API, **details):
+            return wizard.action_recover()['params']
+
+    def _assert_not_queued(self, details, status, warning):
+        previous = self.shopee_store.message_ids
+        result = self._recover_after_cutover(details)
+        self.assertEqual(result, {'status': status, 'release_time': RELEASE, 'escrow_id': False})
+        self._assert_store_note(previous, status, RELEASE)
+        params = self._wizard_notification(details)
+        self.assertEqual((params['type'], params['sticky']), ('warning', True))
+        self.assertIn(warning, params['message'])
+        self.assertFalse(self._jobs())
+        self.assertFalse(self.escrow(SN))
+
+    def test_recover_before_cutover_is_not_queued(self):
+        """An order of the legacy system is reported as excluded, not as queued."""
+        details = {'return_value': [{'order_sn': SN, 'create_time': CUTOFF_TS - 1}]}
+        self._assert_not_queued(details, 'excluded', 'Settle its escrow in the legacy system')
+
+    def test_recover_unknown_create_time_is_not_queued(self):
+        """Without a verifiable creation date the accountant is told to retry, not that it succeeded."""
+        self._assert_not_queued({'return_value': []}, 'unverified', 'Try again later')
+
+    def test_recover_after_cutover_is_queued(self):
+        """An order created on or after the cut-off is queued as before."""
+        result = self._recover_after_cutover({'return_value': [{'order_sn': SN, 'create_time': CUTOFF_TS}]})
+        self.assertEqual(result, {'status': 'queued', 'release_time': RELEASE, 'escrow_id': False})
+        self.assertEqual(len(self._jobs()), 1)
+
+    def test_recover_cutover_shopee_errors_are_readable(self):
+        """A failed cutover read is a UserError without response content, and leaves nothing behind."""
+        secret = 'SECRET-RESPONSE-BODY'
+        api_error = ShopeeAPIError('get_order_detail', 'error_param', secret, response={'access_token': secret})
+        cases = (
+            (api_error, r'refused the order detail request \(error_param\)'),
+            (ShopeeResponseFormatError('get_order_detail', secret), 'invalid order details'),
+        )
+        previous = self.shopee_store.message_ids
+        for error, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(UserError, message) as caught:
+                self._recover_after_cutover({'side_effect': error})
+            self.assertNotIn(secret, str(caught.exception))
+        self.assertFalse(self._jobs())
+        self.assertEqual(self.shopee_store.message_ids, previous)
 
     def test_recover_missing_historical_release(self):
         """A release behind the cursor on the second API slice creates one posted payment."""
