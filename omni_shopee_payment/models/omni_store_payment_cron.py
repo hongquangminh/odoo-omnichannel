@@ -10,6 +10,7 @@ import time
 import psycopg2
 
 from odoo import api, fields, models
+from odoo.tools import plaintext2html
 
 from odoo.addons.omni_shopee import const as shopee_const
 from odoo.addons.omni_shopee import ship_cutoff
@@ -18,7 +19,7 @@ from odoo.addons.queue_job.exception import RetryableJobError
 
 from ..const import (
     DISCOVERY_MIN_SLICE_SECONDS, DISCOVERY_OVERLAP_SECONDS, ESCROW_RESYNC_COOLDOWN_HOURS,
-    RETURN_CREDIT_NOTE_BACKLOG_DAYS,
+    RETURN_CREDIT_NOTE_BACKLOG_DAYS, RRAOC_ESCROW_WAIT_ALERT_BATCH, RRAOC_ESCROW_WAIT_ALERT_KEY,
 )
 from .omni_store_payment import EscrowListingIncomplete, REOPEN_BUSY_ERRORS
 from .sale_order import BUSINESS_ERRORS
@@ -442,7 +443,61 @@ class OmniStorePaymentCron(models.Model):
                 description=f'Shopee: Credit note {return_so.name}',
                 channel='root.shopee',
             )._shopee_credit_note_safely()
+        self._shopee_alert_rraoc_waiting_for_escrow()
         self._shopee_enqueue_refund_evidence(returns)
+
+    def _shopee_alert_rraoc_waiting_for_escrow(self):
+        """One to-do per overdue RRAOC return, whatever its age: not limited to the credit-note backlog window."""
+        settings = self._shopee_payment_settings()
+        if not settings['auto_credit_note']:
+            return
+        wait_days = settings['escrow_wait_days']
+        candidates = self.env['sale.order'].search([
+            ('omni_is_return', '=', True),
+            ('omni_shopee_return_sn', '!=', False),
+            ('omni_shopee_return_refund_type', '=', 'RRAOC'),
+            ('state', '=', 'sale'),
+            ('create_date', '<', fields.Datetime.now() - timedelta(days=wait_days)),
+            ('omni_return_origin_id.omni_store_id', '=', self.id),
+            ('invoice_ids', 'not any', [('move_type', '=', 'out_refund'), ('state', '!=', 'cancel')]),
+        ], order='create_date, id')
+        # sudo: search only; alerts assigned to other users count too. A to-do marked Done is never created again.
+        alerted = set(self.env['mail.activity'].sudo().with_context(active_test=False).search([
+            ('res_model', '=', 'sale.order'), ('res_id', 'in', candidates.ids),
+            ('omni_alert_key', '=', RRAOC_ESCROW_WAIT_ALERT_KEY),
+        ]).mapped('res_id'))
+        quota = RRAOC_ESCROW_WAIT_ALERT_BATCH  # alerted and ineligible returns do not use it up
+        for return_so in candidates.filtered(lambda o: o.id not in alerted):
+            if not quota:
+                break
+            if not return_so._shopee_needs_rraoc_escrow_wait_alert():
+                continue
+            user = return_so._shopee_rraoc_alert_user()
+            if not user:
+                _logger.warning('Shopee return %s: no valid recipient for the escrow wait to-do; configure the '
+                                'alert users of the store with an accountant', return_so.id)
+                continue
+            origin = return_so.omni_return_origin_id
+            try:
+                with self.env.cr.savepoint():
+                    # sudo: the backlog user may lack permission to schedule activities on return orders.
+                    return_so.sudo().activity_schedule(
+                        'mail.mail_activity_data_todo',
+                        summary=self.env._('Shopee RRAOC return waiting for escrow: %s',
+                                           return_so.omni_shopee_return_sn),
+                        note=plaintext2html(self.env._(
+                            'Return %(return_sn)s has waited more than %(days)s days for origin order %(order_sn)s '
+                            'to have a released Shopee escrow. If the escrow was released before "Sync Escrow From", '
+                            'review and use Create Shopee Credit Note.', return_sn=return_so.omni_shopee_return_sn,
+                            days=wait_days, order_sn=origin.omni_external_ref or origin.name)),
+                        omni_alert_key=RRAOC_ESCROW_WAIT_ALERT_KEY,
+                        user_id=user.id,
+                    )
+                    self.env.flush_all()
+                quota -= 1
+            except psycopg2.errors.UniqueViolation as ex:
+                if ex.diag.constraint_name != 'mail_activity_omni_unique_alert_key':
+                    raise
 
     def _shopee_enqueue_refund_evidence(self, returns):
         """Refresh old posted escrows at most once per day while their non-CLOSED accepted returns await evidence."""

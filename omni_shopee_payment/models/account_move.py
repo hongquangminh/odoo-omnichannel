@@ -22,6 +22,9 @@ class AccountMove(models.Model):
             returns._shopee_credit_note_safely()  # trigger (c)
         refunds = posted.filtered(lambda m: m.move_type == 'out_refund')
         if refunds:
+            # sudo: Billing may lack access to the return orders linked to the posted refunds.
+            refunds.sudo().line_ids.sale_line_ids.order_id.filtered(
+                lambda o: o.omni_is_return and o.omni_shopee_return_sn)._shopee_close_rraoc_escrow_wait_alert()
             refunds._shopee_reevaluate_escrows()  # trigger (e), spec §5.3
         return posted
 

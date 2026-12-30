@@ -11,7 +11,9 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import html2plaintext, plaintext2html
 
 from ..escrow_normalizer import post_release_adjustment, return_adjustments_match
-from ..const import COD_STATUS_KEY, COD_STATUSES, SHOPEE_NO_GOODS_LOGISTICS, _COD_STATUS_GRANT
+from ..const import (
+    COD_STATUS_KEY, COD_STATUSES, RRAOC_ESCROW_WAIT_ALERT_KEY, SHOPEE_NO_GOODS_LOGISTICS, _COD_STATUS_GRANT,
+)
 
 _logger = logging.getLogger(__name__)
 BUSINESS_ERRORS = (UserError, ValidationError, AccessError)
@@ -246,6 +248,46 @@ class SaleOrder(models.Model):
         store = origin_sudo.omni_store_id
         return bool(store and store.shopee_escrow_sync_enabled and store.shopee_escrow_start_date)
 
+    def _shopee_needs_rraoc_escrow_wait_alert(self):
+        self.ensure_one()
+        origin = self.omni_return_origin_id
+        return (
+            not self._shopee_credit_note_wait_blocker(manual=True)
+            and self._shopee_rraoc_waits_for_escrow(origin)
+            # sudo: the backlog user may lack escrow access. Check releases only on this return's origin.
+            and not origin.sudo().omni_shopee_escrow_ids.filtered('release_time')
+        )
+
+    def _shopee_rraoc_alert_user(self):
+        """The first candidate able to create the credit note, else a valid accounting manager, else nobody."""
+        self.ensure_one()
+        # sudo: the backlog user may lack access to the origin's store, its alert recipients and group members.
+        origin = self.omni_return_origin_id.sudo()
+        store = origin.omni_store_id
+        # sudo: read only the return's company and salesperson to choose who to notify.
+        returned = self.sudo()
+        company = returned.company_id
+        # sudo: accountants need not have access to group members.
+        managers = self.env.ref('account.group_account_manager').sudo().all_user_ids
+        for user in [*store.alert_user_ids, *returned.user_id, *origin.user_id, *store.user_id, *managers]:
+            if (user.active and not user.share and company in user.company_ids
+                    and user.has_group('account.group_account_user')
+                    # the company is pinned: the cron may run with several companies
+                    and self.with_user(user.id).with_context(allowed_company_ids=[company.id]).has_access('read')):
+                return self.env['res.users'].browse(user.id)
+        return self.env['res.users']
+
+    def _shopee_close_rraoc_escrow_wait_alert(self):
+        if not self:
+            return
+        # sudo: the user posting the refund may lack access to wait alerts assigned to other users.
+        alerts = self.env['mail.activity'].sudo().search([
+            ('res_model', '=', 'sale.order'), ('res_id', 'in', self.ids),
+            ('omni_alert_key', '=', RRAOC_ESCROW_WAIT_ALERT_KEY),
+        ])
+        if alerts:
+            alerts.action_feedback()
+
     def _shopee_credit_note_wait_blocker(self, manual=False):  # pylint: disable=too-many-return-statements
         self.ensure_one()
         origin = self.omni_return_origin_id
@@ -321,6 +363,7 @@ class SaleOrder(models.Model):
         self.activity_ids.filtered(
             lambda activity: activity.omni_alert_key == 'shopee_credit_note_creation_error'
         ).action_feedback()
+        self._shopee_close_rraoc_escrow_wait_alert()
         return refund.with_env(self.env)
 
     def _shopee_mark_credit_note(self, refund):
