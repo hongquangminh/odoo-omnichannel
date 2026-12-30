@@ -15,3 +15,4 @@ omni_shopee_escrow_settlement_company,Shopee escrow allowed companies,omni.shope
 omni_shopee_escrow_sync_state_company,Shopee escrow allowed companies,omni.shopee.escrow.sync.state,,crud,"[('company_id', 'in', company_ids)]"
 access_omni_shopee_escrow_reason_wizard,omni.shopee.escrow.reason.wizard,omni.shopee.escrow.reason.wizard,account.group_account_user,crud,
 access_omni_shopee_escrow_reason_wizard_manager,omni.shopee.escrow.reason.wizard manager,omni.shopee.escrow.reason.wizard,account.group_account_manager,crud,
+omni_shopee_escrow_reason_wizard_owner,Shopee escrow reason wizard of its creator,omni.shopee.escrow.reason.wizard,,crud,"[('create_uid', '=', user.id)]"

@@ -343,15 +343,15 @@ class OmniStorePaymentCron(models.Model):
         if escrow.settlement_type or escrow.settlement_id or escrow.payment_id or escrow.settlement_log_ids:
             return False
         if not order or not escrow.currency_id or (escrow.order_id and escrow.order_id.id != order.id):
-            escrow.no_order_checked_at = checked_at
+            escrow._write_synced({'no_order_checked_at': checked_at})
             return False
         blocker = escrow._shopee_reopen_blocker()
         if blocker:
-            escrow.write({'review_reason': blocker, 'no_order_checked_at': checked_at})
+            escrow._write_synced({'review_reason': blocker, 'no_order_checked_at': checked_at})
             escrow._shopee_alert_reopen_blocker(blocker)
             return False
 
-        escrow.order_id = order.id
+        escrow._write_synced({'order_id': order.id})
         escrow._reopen_from_no_order()
         if escrow.state == 'ready':
             self._shopee_enqueue_post(escrow)

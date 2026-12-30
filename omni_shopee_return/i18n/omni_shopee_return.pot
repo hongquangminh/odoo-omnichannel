@@ -275,6 +275,12 @@ msgstr ""
 #. module: omni_shopee_return
 #. odoo-python
 #: code:addons/omni_shopee_return/models/sale_order_shopee.py:0
+msgid "Only Shopee return synchronization can set Shopee return data."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_shopee.py:0
 msgid "Only Shopee return synchronization can set refund evidence."
 msgstr ""
 
@@ -707,6 +713,10 @@ msgid ""
 "``CLOSED`` alone does not prove a refund; ``omni_shopee_refund_paid`` is set only\n"
 "after ``REFUND_PAID`` and never cleared. Cancellation after a completed return\n"
 "receipt does not cancel received stock; it creates an operator warning.\n"
+"\n"
+"Only the Shopee return sync writes the return number, solution, refund type,\n"
+"reverse logistics status, refund amount and refund evidence. The return flag,\n"
+"original order and return reason stay editable for returns entered by hand.\n"
 "\n"
 "With ``omni_shopee_payment``, warehouse users without Invoicing permissions only\n"
 "complete the receipt; cron Stage C creates the credit note later without a\n"

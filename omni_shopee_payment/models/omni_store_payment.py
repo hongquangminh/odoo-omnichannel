@@ -261,17 +261,18 @@ class OmniStorePayment(models.Model):
             if not escrow:
                 try:
                     with self.env.cr.savepoint():
-                        escrow = escrow_model.create({
-                            'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id})
+                        escrow = escrow_model._with_synced_write().create({
+                            'store_id': self.id, 'order_sn': order_sn, 'order_id': order.id,
+                        }).with_env(self.env)  # the grant ends with the creation
                 except psycopg2.errors.UniqueViolation:
                     raise_transient_error(
                         self.env, self.env._('Escrow %s is being created in another transaction.', order_sn),
                         seconds=30,
                     )
             elif order and not escrow.order_id:
-                escrow.order_id = order
+                escrow._write_synced({'order_id': order.id})
             if not escrow.currency_id:
-                escrow.currency_id = self._shopee_order_currency(order_sn)
+                escrow._write_synced({'currency_id': self._shopee_order_currency(order_sn).id})
             escrow._apply_escrow_detail(detail, release_time=release_time)
         escrow._sync_state_after_apply()
         escrow._try_post()
