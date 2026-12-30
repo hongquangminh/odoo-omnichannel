@@ -118,6 +118,10 @@ States and manual handling
   credit note clears the flag/activity, and removing reconciliation may set it
   again. Accountants must review multiple post-release claw-backs together with
   the slice 3 wallet flow.
+* Figures, links, states and fee lines are written only by the Shopee sync, the
+  settlement and the buttons above, before settlement too: nobody can edit or
+  create them directly. The review reason and the return-after-settlement flag
+  stay editable. Reason windows open only for the user who created them.
 
 Permissions and differences from XEDAP
 --------------------------------------

@@ -264,6 +264,12 @@ msgstr "Chỉ kế toán Shopee được thực hiện thao tác này."
 #. module: omni_shopee_return
 #. odoo-python
 #: code:addons/omni_shopee_return/models/sale_order_shopee.py:0
+msgid "Only Shopee return synchronization can set Shopee return data."
+msgstr "Chỉ quá trình đồng bộ đơn hoàn từ Shopee mới có thể ghi dữ liệu đơn hoàn của Shopee."
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_shopee.py:0
 msgid "Only Shopee return synchronization can set refund evidence."
 msgstr "Chỉ quá trình đồng bộ đơn hoàn từ Shopee mới có thể ghi nhận bằng chứng hoàn tiền."
 
@@ -699,6 +705,10 @@ msgid ""
 "after ``REFUND_PAID`` and never cleared. Cancellation after a completed return\n"
 "receipt does not cancel received stock; it creates an operator warning.\n"
 "\n"
+"Only the Shopee return sync writes the return number, solution, refund type,\n"
+"reverse logistics status, refund amount and refund evidence. The return flag,\n"
+"original order and return reason stay editable for returns entered by hand.\n"
+"\n"
 "With ``omni_shopee_payment``, warehouse users without Invoicing permissions only\n"
 "complete the receipt; cron Stage C creates the credit note later without a\n"
 "permission-error activity. Stage C scans return orders created in the last\n"
@@ -803,6 +813,10 @@ msgstr ""
 "chứng minh đã hoàn tiền; cờ ``omni_shopee_refund_paid`` chỉ bật khi đã thấy\n"
 "``REFUND_PAID`` và không tự tắt. Huỷ yêu cầu sau khi nhập trả đã hoàn thành\n"
 "không huỷ hàng đã nhận, mà tạo cảnh báo cho người xử lý.\n"
+"\n"
+"Chỉ đồng bộ đơn hoàn Shopee ghi mã đơn hoàn, hướng xử lý, loại hoàn tiền,\n"
+"trạng thái vận chuyển ngược, số tiền hoàn và bằng chứng hoàn tiền. Cờ đơn hoàn,\n"
+"đơn gốc và lý do hoàn vẫn sửa được cho đơn hoàn nhập tay.\n"
 "\n"
 "Khi cài ``omni_shopee_payment``, user kho không có quyền Invoicing chỉ hoàn\n"
 "tất nhập kho; cron Stage C tạo credit note sau, không tạo activity lỗi quyền.\n"

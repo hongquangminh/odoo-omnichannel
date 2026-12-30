@@ -78,6 +78,35 @@ class TestInvoiceSecurity(ShopeeInvoiceCase):
             with self.subTest(user='accountant', action=action), self.assertRaises(AccessError):
                 getattr(invoice.with_user(self.accountant), action)(*args)
 
+    def test_wizards_belong_to_their_creator(self):
+        """Another accounting user cannot read, change or confirm an open window."""
+        invoice = self.make_invoice()
+        values = {
+            'import': {'xml_file': BinaryBytes(b'<x/>')},
+            'itemised': {'invoice_id': invoice.id, 'itemised_file': BinaryBytes(b'x')},
+            'confirm': {'invoice_id': invoice.id, 'reason': 'Mine'},
+            'reason': {'invoice_id': invoice.id, 'reason': 'Mine'},
+            'store': {'invoice_id': invoice.id, 'store_key': str(self.shopee_store.id)},
+        }
+        self.assertEqual(set(values), set(WIZARDS))
+        for name, vals in values.items():
+            wizard = self.env[f'omni.shopee.fee.invoice.{name}.wizard'].with_user(self.accountant).create(vals)
+            self.env.flush_all()
+            self.env.invalidate_all()
+            other = wizard.with_user(self.manager)
+            field = next(iter(vals))
+            with self.subTest(wizard=name):
+                self.assertFalse(other.search([('id', '=', wizard.id)]))
+                with self.assertRaises(AccessError):
+                    other.read([field])
+                with self.assertRaises(AccessError):
+                    other.write({field: vals[field]})
+                with self.assertRaises(AccessError):
+                    getattr(other, 'action_import' if name in ('import', 'itemised') else 'action_confirm')()
+                with self.assertRaises(AccessError):
+                    other.unlink()
+                self.assertTrue(wizard.read([field]))
+
     def test_a_forged_internal_context_does_not_open_the_protected_fields(self):
         invoice = self.make_invoice()
         forged = invoice.with_user(self.manager).with_context(shopee_invoice_unfreeze=True)

@@ -7,6 +7,14 @@ from odoo.exceptions import AccessError
 _REFUND_EVIDENCE_FIELDS = {'omni_shopee_refund_paid', 'omni_shopee_return_status', 'omni_shopee_paid_amount'}
 _REFUND_EVIDENCE_KEY = 'shopee_refund_evidence_grant'
 _REFUND_EVIDENCE_GRANT = object()
+# What Shopee says about the return: it matches the return and decides its credit note. Not a superuser grant: the
+# synchronization keeps the rights of the user who runs it.
+_RETURN_DATA_FIELDS = {
+    'omni_shopee_return_sn', 'omni_shopee_return_solution', 'omni_shopee_return_refund_type',
+    'omni_shopee_reverse_logistics_status', 'omni_shopee_refund_amount', 'omni_shopee_refund_amount_missing',
+}
+_RETURN_DATA_KEY = 'shopee_return_data_grant'
+_RETURN_DATA_GRANT = object()
 
 
 class SaleOrder(models.Model):
@@ -102,6 +110,24 @@ class SaleOrder(models.Model):
                 or any(f'default_{field}' in self.env.context for field in _REFUND_EVIDENCE_FIELDS)):
             raise AccessError(self.env._('Only Shopee return synchronization can set refund evidence.'))
 
+    def _shopee_with_return_data(self):
+        """Let the return synchronization store Shopee's return data with the caller's own rights."""
+        return self.with_context(**{_RETURN_DATA_KEY: _RETURN_DATA_GRANT})
+
+    def _shopee_guard_return_data(self, vals_list):
+        """Only the return sync and server code can supply Shopee's return data, including through defaults."""
+        if self.env.su or self.env.context.get(_RETURN_DATA_KEY) is _RETURN_DATA_GRANT:
+            return
+        if (any(_RETURN_DATA_FIELDS.intersection(vals) for vals in vals_list)
+                or any(f'default_{field}' in self.env.context for field in _RETURN_DATA_FIELDS)):
+            raise AccessError(self.env._('Only Shopee return synchronization can set Shopee return data.'))
+
+    @api.model
+    def default_get(self, fields):  # pylint: disable=redefined-outer-name
+        """Shopee data never comes from the client context or from a default value saved by a user."""
+        guarded = _RETURN_DATA_FIELDS | _REFUND_EVIDENCE_FIELDS
+        return super().default_get([name for name in fields if name not in guarded])
+
     def _shopee_set_return_status(self, status, refund_amount=None):
         """Remember a reported refund even if Shopee later closes the return."""
         # Unlike the displayed refund amount, never carry an earlier estimate into a paid update.
@@ -115,10 +141,12 @@ class SaleOrder(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         self._shopee_guard_refund_evidence(vals_list)
+        self._shopee_guard_return_data(vals_list)
         return super().create(vals_list)
 
     def write(self, vals):
         self._shopee_guard_refund_evidence([vals])
+        self._shopee_guard_return_data([vals])
         return super().write(vals)
 
     _shopee_return_sn_unique = models.Constraint(

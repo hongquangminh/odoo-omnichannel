@@ -2,9 +2,12 @@
 # pylint: disable=abstract-method,protected-access
 """Fee lines protected by the parent escrow freeze."""
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from ..const import FEE_TYPES
+
+LINE_DATA_FIELDS = frozenset({
+    'escrow_id', 'company_id', 'fee_type', 'label', 'amount', 'currency_id', 'account_id', 'move_line_id'})
 
 
 class ShopeeEscrowLine(models.Model):
@@ -35,10 +38,20 @@ class ShopeeEscrowLine(models.Model):
             raise UserError(self.env._('Escrow %s is settled: cannot edit fee lines.',
                                        ', '.join(frozen.mapped('order_sn'))))
 
+    def _check_synced_write(self):
+        if not self.env['omni.shopee.escrow']._synced_write_allowed():
+            raise AccessError(self.env._('Escrow fee lines come from Shopee and cannot be edited.'))
+
+    @api.model
+    def default_get(self, fields):  # pylint: disable=redefined-outer-name
+        """Fee lines never take a value from the client context or from a default saved by a user."""
+        return super().default_get([name for name in fields if name not in LINE_DATA_FIELDS])
+
     @api.model_create_multi
     def create(self, vals_list):
         escrow_ids = {vals.get('escrow_id') for vals in vals_list if vals.get('escrow_id')}
         self._check_parent_not_frozen(self.env['omni.shopee.escrow'].browse(escrow_ids))
+        self._check_synced_write()
         return super().create(vals_list)
 
     def write(self, vals):
@@ -46,8 +59,10 @@ class ShopeeEscrowLine(models.Model):
         if vals.get('escrow_id'):
             targets |= self.env['omni.shopee.escrow'].browse(vals['escrow_id'])
         self._check_parent_not_frozen(targets)
+        self._check_synced_write()
         return super().write(vals)
 
     def unlink(self):
         self._check_parent_not_frozen(self.escrow_id)
+        self._check_synced_write()
         return super().unlink()

@@ -82,6 +82,10 @@ in a terminal status when first imported stay in draft to avoid fictitious stock
 after ``REFUND_PAID`` and never cleared. Cancellation after a completed return
 receipt does not cancel received stock; it creates an operator warning.
 
+Only the Shopee return sync writes the return number, solution, refund type,
+reverse logistics status, refund amount and refund evidence. The return flag,
+original order and return reason stay editable for returns entered by hand.
+
 With ``omni_shopee_payment``, warehouse users without Invoicing permissions only
 complete the receipt; cron Stage C creates the credit note later without a
 permission-error activity. Stage C scans return orders created in the last
