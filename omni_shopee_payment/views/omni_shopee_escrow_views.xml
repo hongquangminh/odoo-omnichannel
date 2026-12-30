@@ -4,7 +4,7 @@
         <field name="name">omni.shopee.escrow.list</field>
         <field name="model">omni.shopee.escrow</field>
         <field name="arch" type="xml">
-            <list create="0" decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
+            <list create="0" delete="0" decoration-danger="state == 'to_review'" decoration-muted="state == 'skipped'">
                 <field name="order_sn"/>
                 <field name="order_id"/>
                 <field name="store_id" optional="show" options="{'no_open': True}"/>
@@ -54,7 +54,7 @@
         <field name="name">omni.shopee.escrow.form</field>
         <field name="model">omni.shopee.escrow</field>
         <field name="arch" type="xml">
-            <form create="0">
+            <form create="0" delete="0">
                 <header>
                     <button name="action_retry" type="object" string="Retry" class="btn-primary"
                             invisible="state != 'to_review'"/>

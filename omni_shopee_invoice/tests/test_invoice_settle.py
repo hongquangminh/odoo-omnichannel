@@ -682,7 +682,7 @@ class TestInvoiceSettleConcurrency(TransactionCase):
             escrows = env['omni.shopee.escrow'].search([('store_id', '=', ids.get('store'))])
             escrows._sudo_unfrozen().line_ids.write({'move_line_id': False})
             escrows._sudo_unfrozen().write({'state': 'ready'})               # a posted escrow is frozen
-            escrows._sudo_unfrozen().unlink()
+            escrows._sudo_unfrozen().with_context(module_uninstall=True).unlink()  # deleting is blocked otherwise
             cancel_bill = env['account.move'].browse(ids.get('cancel_bill') or [])
             for move in (bills | moves | cancel_bill | env['account.move'].browse(ids.get('fee_move', []))).exists():
                 move.line_ids.remove_move_reconcile()

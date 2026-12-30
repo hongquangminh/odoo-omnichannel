@@ -1,6 +1,6 @@
 id,name,model_id,group_id/id,operation,domain
 access_omni_shopee_escrow_user,omni.shopee.escrow user,omni.shopee.escrow,account.group_account_user,cru,
-access_omni_shopee_escrow_manager,omni.shopee.escrow manager,omni.shopee.escrow,account.group_account_manager,crud,
+access_omni_shopee_escrow_manager,omni.shopee.escrow manager,omni.shopee.escrow,account.group_account_manager,cru,
 access_omni_shopee_escrow_sale,omni.shopee.escrow sale,omni.shopee.escrow,sales_team.group_sale_salesman,r,
 access_omni_shopee_escrow_line_user,omni.shopee.escrow.line user,omni.shopee.escrow.line,account.group_account_user,crud,
 access_omni_shopee_escrow_line_manager,omni.shopee.escrow.line manager,omni.shopee.escrow.line,account.group_account_manager,crud,
@@ -16,3 +16,6 @@ omni_shopee_escrow_sync_state_company,Shopee escrow allowed companies,omni.shope
 access_omni_shopee_escrow_reason_wizard,omni.shopee.escrow.reason.wizard,omni.shopee.escrow.reason.wizard,account.group_account_user,crud,
 access_omni_shopee_escrow_reason_wizard_manager,omni.shopee.escrow.reason.wizard manager,omni.shopee.escrow.reason.wizard,account.group_account_manager,crud,
 omni_shopee_escrow_reason_wizard_owner,Shopee escrow reason wizard of its creator,omni.shopee.escrow.reason.wizard,,crud,"[('create_uid', '=', user.id)]"
+access_omni_shopee_escrow_recover_wizard,omni.shopee.escrow.recover.wizard,omni.shopee.escrow.recover.wizard,account.group_account_user,crud,
+access_omni_shopee_escrow_recover_wizard_manager,omni.shopee.escrow.recover.wizard manager,omni.shopee.escrow.recover.wizard,account.group_account_manager,crud,
+omni_shopee_escrow_recover_wizard_owner,Shopee escrow recover wizard of its creator,omni.shopee.escrow.recover.wizard,,crud,"[('create_uid', '=', user.id)]"
