@@ -29,7 +29,7 @@ class TestReturnDataGuard(ShopeeReturnCase):
             company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
 
     def _return(self):
-        origin, _invoice = self.make_origin([(100000, 1)], deliver=False, invoice=False)
+        origin, _invoice = self.make_origin([(100000, 1)], invoice=False)
         returned = self.make_return(origin, {origin.order_line: 1}, confirm=False)
         returned.write({'omni_shopee_return_sn': 'GUARD-1', 'omni_shopee_refund_amount': 100000})
         return returned

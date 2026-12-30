@@ -43,10 +43,11 @@ class TestEscrowDataGuard(ShopeePaymentCase):
     def test_every_stored_field_is_protected_or_known_as_manual(self):
         """A new stored field must be protected, or listed here as editable by accountants."""
         escrow = self.sync(SN, released=False).with_user(self.accountant)
-        inherited = set(self.env['mail.activity.mixin']._fields) | set(self.env['mail.thread']._fields)
+        skipped = {'id', 'create_uid', 'create_date', 'write_uid', 'write_date'}.union(
+            self.env['mail.activity.mixin']._fields, self.env['mail.thread']._fields)
         editable = set()
         for name, field in escrow._fields.items():
-            if not field.store or name in inherited or field.automatic or field.type == 'one2many':
+            if not field.store or name in skipped or field.type == 'one2many':
                 continue
             try:
                 with self.env.cr.savepoint():
