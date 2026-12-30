@@ -1212,6 +1212,18 @@ msgid "Retry"
 msgstr "Thử lại"
 
 #. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid ""
+"Return %(return_sn)s has waited more than %(days)s days for origin order "
+"%(order_sn)s to have a released Shopee escrow. If the escrow was released "
+"before \"Sync Escrow From\", review and use Create Shopee Credit Note."
+msgstr ""
+"Đơn trả hàng %(return_sn)s đã chờ hơn %(days)s ngày để Shopee giải ngân "
+"escrow cho đơn hàng gốc %(order_sn)s. Nếu Shopee đã giải ngân trước ngày "
+"\"Bắt đầu đồng bộ escrow từ\", hãy kiểm tra và dùng nút Tạo credit note Shopee."
+
+#. module: omni_shopee_payment
 #: model_terms:ir.ui.view,arch_db:omni_shopee_payment.view_omni_store_form_shopee_payment
 msgid "Return Accounts"
 msgstr "Tài khoản hoàn hàng"
@@ -1781,6 +1793,12 @@ msgstr "Đối tác Shopee (nhà cung cấp)"
 #: model:ir.model.fields,field_description:omni_shopee_payment.field_omni_store__shopee_fee_clearing_account_id
 msgid "Shopee Provisional Payable Account"
 msgstr "TK phải trả Shopee tạm tính"
+
+#. module: omni_shopee_payment
+#. odoo-python
+#: code:addons/omni_shopee_payment/models/omni_store_payment_cron.py:0
+msgid "Shopee RRAOC return waiting for escrow: %s"
+msgstr "Đơn trả hàng RRAOC Shopee đang chờ giải ngân escrow: %s"
 
 #. module: omni_shopee_payment
 #. odoo-python

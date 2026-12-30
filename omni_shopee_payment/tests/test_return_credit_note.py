@@ -15,6 +15,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 from odoo.tools import html2plaintext, mute_logger
 
+from ..const import RRAOC_ESCROW_WAIT_ALERT_KEY
 from .common import ShopeePaymentCase
 
 SN = 'RET-ORDER-1'
@@ -823,6 +824,10 @@ class TestReturnCreditNote(ShopeePaymentCase):
 class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
     """RRAOC returns do not wait forever when the origin order's escrow will never settle."""
 
+    def setUp(self):
+        super().setUp()
+        self.shopee_store.alert_user_ids = self.accountant
+
     def _rraoc_return(self, order_sn, return_sn, amount=313000):
         origin = self.make_order(order_sn, amount)
         returned = self.make_return(origin, return_sn, status='ACCEPTED')
@@ -844,6 +849,64 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
 
     def _refunds(self, return_so):
         return return_so.invoice_ids.filtered(lambda m: m.move_type == 'out_refund' and m.state == 'posted')
+
+    def _backdate_return(self, returned, days):
+        created = fields.Datetime.now() - timedelta(days=days)
+        self.env.cr.execute('UPDATE sale_order SET create_date = %s WHERE id = %s', [created, returned.id])
+        returned.invalidate_recordset(['create_date'])
+
+    def _wait_alerts(self, returned):
+        return returned.activity_ids.filtered(lambda activity: activity.omni_alert_key == RRAOC_ESCROW_WAIT_ALERT_KEY)
+
+    def test_overdue_alert_once_until_manual_credit_note(self):
+        store = self.shopee_store.with_context(queue_job__no_delay=True)
+        store.shopee_escrow_wait_days = 3
+        store.alert_user_ids = self.accountant
+        origin, returned = self._rraoc_return('RRAOC-WAIT', 'RET-WAIT')
+        origin.omni_external_ref = 'RRAOC-WAIT'
+        self.invoice(origin)
+        store._shopee_return_credit_note_backlog()
+        self.assertFalse(self._wait_alerts(returned))
+        self.assertFalse(returned.invoice_ids)
+
+        self._backdate_return(returned, 4)
+        store._shopee_return_credit_note_backlog()
+        alert = self._wait_alerts(returned)
+        self.assertEqual(len(alert), 1)
+        self.assertEqual(alert.user_id, self.accountant)
+        self.assertEqual(alert.activity_type_id, self.env.ref('mail.mail_activity_data_todo'))
+        self.assertIn(origin.omni_external_ref, html2plaintext(alert.note))
+        store._shopee_return_credit_note_backlog()
+        self.assertEqual(self._wait_alerts(returned), alert)
+        self.assertFalse(returned.invoice_ids)
+
+        returned.with_user(self.accountant).action_shopee_create_credit_note()
+        self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
+        self.assertFalse(self._wait_alerts(returned))
+
+    def test_overdue_alert_requires_posted_invoice_and_auto_credit_notes(self):
+        origin, returned = self._rraoc_return('RRAOC-DRAFT', 'RET-DRAFT')
+        invoice = origin._create_invoices()
+        self._backdate_return(returned, self.shopee_store.shopee_escrow_wait_days + 1)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertFalse(self._wait_alerts(returned))
+
+        self.shopee_store.shopee_auto_credit_note = False
+        invoice.action_post()
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertFalse(self._wait_alerts(returned))
+        self.assertFalse(returned.invoice_ids)
+
+    def test_posting_linked_credit_note_closes_wait_alert(self):
+        origin, returned = self._rraoc_return('RRAOC-POST', 'RET-POST')
+        self.invoice(origin)
+        self._backdate_return(returned, self.shopee_store.shopee_escrow_wait_days + 1)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        draft = returned._create_invoices(final=True)
+        self.assertEqual(len(self._wait_alerts(returned)), 1)
+        draft.action_post()
+        self.assertEqual(self._refunds(returned), draft)
+        self.assertFalse(self._wait_alerts(returned))
 
     def test_paid_rraoc_creates_credit_note_when_escrow_sync_disabled(self):
         self.shopee_store.shopee_escrow_sync_enabled = False
@@ -877,6 +940,9 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
         self.assertFalse(returned.invoice_ids)
         self.assertFalse(returned._shopee_credit_note_blocker(manual=True))
 
+        self._backdate_return(returned, self.shopee_store.shopee_escrow_wait_days + 1)
+        self.shopee_store._shopee_return_credit_note_backlog()
+        self.assertEqual(len(self._wait_alerts(returned)), 1)
         detail = self._rraoc_detail('RRAOC-OLD-1', 'RRAOC-OLD-RET-1')
         escrow = self.sync('RRAOC-OLD-1', detail=detail)
         self.assertGreaterEqual(escrow.release_time,
@@ -884,6 +950,7 @@ class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
         self.assertEqual(escrow.state, 'posted', escrow.review_reason)
         self.assertEqual(escrow.difference, 0)
         self.assertEqual(self._refunds(returned).mapped('amount_total'), [313000])
+        self.assertFalse(self._wait_alerts(returned))
 
     def test_paid_rraoc_waits_for_release_when_accounting_settings_incomplete(self):
         self.shopee_store.shopee_wallet_journal_id = False
