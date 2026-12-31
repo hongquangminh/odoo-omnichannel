@@ -144,6 +144,25 @@ class OmniExternalMapping(models.Model):
         mappings._omni_refresh_inventory_progress()  # pylint: disable=protected-access,no-member
         return mappings
 
+    def unlink(self):
+        released = [
+            {"store_id": mapping.store_id.id, "code": mapping.code}
+            for mapping in self.filtered(lambda mapping: mapping.res_model == "product.product")
+        ]
+        result = super().unlink()
+        if released:
+            # sudo: mapping users cannot write the released-code table; recreate only needs the code.
+            released_model = self.env["omni.inventory.released.code"].sudo()
+            existing = {
+                (row.store_id.id, row.code)
+                for row in released_model.search([
+                    ("store_id", "in", [vals["store_id"] for vals in released]),
+                    ("code", "in", [vals["code"] for vals in released]),
+                ])
+            }
+            released_model.create([vals for vals in released if (vals["store_id"], vals["code"]) not in existing])
+        return result
+
     def write(self, vals):
         if "reference" in vals:
             vals["reference"] = normalize_mapping_reference(vals["reference"])
@@ -156,8 +175,7 @@ class OmniExternalMapping(models.Model):
         before = self._omni_target_values(locked)
         result = super().write(vals)
         self._omni_log_target_changes(before)
-        if locked:
-            self._omni_refresh_inventory_progress()
+        self._omni_resend_moved_listings(before)
         return result
 
     @api.private
@@ -167,15 +185,28 @@ class OmniExternalMapping(models.Model):
         # Skips the staff check in write() on purpose.
         result = super().write(vals)  # pylint: disable=super-method-mismatch
         self._omni_log_target_changes(before)
-        if before:
-            self._omni_refresh_inventory_progress()
+        self._omni_resend_moved_listings(before)
         return result
 
-    def _omni_refresh_inventory_progress(self):
-        """Resend a product whose waiting queue row already counts one of these codes as delivered.
+    def _omni_resend_moved_listings(self, before):
+        """Queue the product of every listing that now points elsewhere, even with no queue row left.
 
-        The code may have carried another product's quantity since. The change log is used because
+        The channel still shows the previous product's quantity. The change log is used because
         only the dispatcher writes the queue.
+        """
+        moved = self.filtered(lambda mapping: mapping.res_model == "product.product" and any(
+            name not in ("reference", "parent_id") and mapping[name] != old
+            for name, old in before.get(mapping, {}).items()
+        ))
+        # A missing product would make the log lose the whole batch.
+        products = self.env["product.product"].browse(set(moved.mapped("res_id"))).exists()
+        self.env["omni.inventory.change"]._omni_log(products.ids)  # pylint: disable=protected-access
+
+    def _omni_refresh_inventory_progress(self):
+        """Resend a product whose waiting queue row already counts one of these new codes as delivered.
+
+        The code may have been deleted and have carried another product's quantity since. Other new
+        mappings wait for the full sync, so a large import never delays real stock changes.
         """
         products = self.filtered(lambda mapping: mapping.res_model == "product.product")
         if not products:
@@ -186,10 +217,26 @@ class OmniExternalMapping(models.Model):
             ("product_id", "in", products.mapped("res_id")),
         ])
         done = {(row.store_id.id, row.product_id.id, code) for row in rows for code in row.done_codes or ()}
-        self.env["omni.inventory.change"]._omni_log([  # pylint: disable=protected-access
-            mapping.res_id for mapping in products
-            if (mapping.store_id.id, mapping.res_id, mapping.code) in done
+        # sudo: import users cannot read released listing codes; only store and code are used.
+        released_rows = self.env["omni.inventory.released.code"].sudo().search([
+            ("store_id", "in", products.store_id.ids),
+            ("code", "in", products.mapped("code")),
         ])
+        released = {(row.store_id.id, row.code) for row in released_rows}
+        product_ids = []
+        consumed_keys = set()
+        for mapping in products:
+            if (mapping.store_id.id, mapping.res_id, mapping.code) in done or (
+                mapping.store_id.id, mapping.code
+            ) in released:
+                product_ids.append(mapping.res_id)
+                consumed_keys.add((mapping.store_id.id, mapping.code))
+        # A missing product would make the log lose the whole batch.
+        existing = self.env["product.product"].browse(set(product_ids)).exists()
+        self.env["omni.inventory.change"]._omni_log(existing.ids)  # pylint: disable=protected-access
+        consumed = released_rows.filtered(lambda row: (row.store_id.id, row.code) in consumed_keys)
+        if consumed:
+            consumed.unlink()
 
     def _omni_target_values(self, names):
         """Snapshot ``names`` per mapping before a change; empty when there is nothing to compare."""

@@ -346,3 +346,56 @@ class TestInventoryScale(InventoryDispatchCase):
             mapping.unlink()
             return product._omni_create_mapping(store, code=code)  # pylint: disable=protected-access
         self._reassign_listing_and_back(move)
+
+    def _return_listing_after_queue_drains(self, move):
+        """Listing 100-0 goes P, Q, P with every queue row sent and gone before it returns to P."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product_p, product_q = self.create_product("Drained Owner P"), self.create_product("Drained Owner Q")
+        for code in ("100-0", "200-0"):
+            self.create_mapping(product_p, store, code)
+        self.set_qty(product_p, 5)
+        self.set_qty(product_q, 9)
+        self.add_queue_row(store, product_p)
+        self.run_dispatch()
+        self.assertFalse(self.queue_rows(store))
+
+        for product, qty in ((product_q, 9.0), (product_p, 5.0)):
+            mapping = self.env["omni.external.mapping"].search([("store_id", "=", store.id), ("code", "=", "100-0")])
+            self.fake_adapter.reset()
+            move(mapping, product)
+            self.run_dispatch()
+            self.assertEqual(len(self.fake_adapter.shared_exported_inventory), 1)
+            self.assertEqual(self._last_batch_quantities()["100-0"], qty)
+            self.assertFalse(self.queue_rows(store))
+
+    def test_listing_returned_after_queue_drains_by_write(self):
+        """No queue row is left to refresh, so moving the listing must queue its product itself."""
+        self._return_listing_after_queue_drains(lambda mapping, product: mapping.write({"res_id": product.id}))
+
+    def test_listing_returned_after_queue_drains_by_import(self):
+        """The import path queues the new product as well."""
+        self._return_listing_after_queue_drains(
+            lambda mapping, product: mapping._omni_write_from_channel(  # pylint: disable=protected-access
+                {"res_id": product.id}))
+
+    def test_listing_returned_after_queue_drains_by_recreation(self):
+        """Deleting and recreating the listing after the queue drained must send the new quantity."""
+        def move(mapping, product):
+            store, code = mapping.store_id, mapping.code
+            mapping.unlink()
+            return product._omni_create_mapping(store, code=code)  # pylint: disable=protected-access
+        self._return_listing_after_queue_drains(move)
+
+    def test_mapping_write_without_a_new_target_queues_nothing(self):
+        """Same target, new SKU or a deleted product: no stock to resend, and no failed insert."""
+        product = self.create_product("Same Target")
+        self.create_mapping(product, self.store, "100-0")
+        mapping = self.env["omni.external.mapping"].search([("store_id", "=", self.store.id), ("code", "=", "100-0")])
+        changes = self.env["omni.inventory.change"]
+        before = changes.search_count([])
+        mapping.write({"res_id": product.id, "code": "100-0", "reference": "NEW-SKU"})
+        missing_id = self.env["product.product"].search([], order="id desc", limit=1).id + 1000
+        with self.assertNoLogs("odoo.addons.omni_core.models.omni_inventory_change", level="WARNING"):
+            mapping.write({"res_id": missing_id})
+        self.assertEqual(changes.search_count([]), before)
