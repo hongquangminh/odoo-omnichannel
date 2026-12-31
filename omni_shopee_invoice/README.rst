@@ -80,10 +80,13 @@ How an invoice moves
 1. **Import Fee Invoice** reads the XML and an optional itemised list and
    creates the invoice in ``draft``. Load or reload the itemised file while the
    invoice is ``draft`` or ``billed``.
-2. **Create Draft Bill** (``draft`` → ``billed``) creates the vendor bill. The
-   accountant may post it. **Check Bill** compares the bill with the XML invoice
-   again (partner, journal, dates, amounts, lines, payable account) and lists the
-   problems; use it after editing or posting the bill.
+2. **Create Draft Bill** (``draft`` → ``billed``) creates the vendor bill in
+   draft. Do not post it directly: posting the bill outside the invoice actions
+   is refused for both accountants and accounting managers; the settlement job
+   posts it during **Confirm Settlement**. **Check Bill** compares the bill with
+   the XML invoice again (partner, journal, dates, amounts, lines, payable
+   account) and lists the problems; use it after editing the draft bill before
+   an accounting manager runs **Confirm Settlement**.
 3. **Confirm Settlement** (accounting manager) queues the settlement job and the
    invoice becomes ``settling``; when the job succeeds it becomes ``settled``.
 4. **Back to Billed** (manager): only when the job has failed or was cancelled,
