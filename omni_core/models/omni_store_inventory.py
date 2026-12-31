@@ -341,7 +341,9 @@ class OmniStore(models.Model):
                 WHERE m.res_model = 'product.product'
                   AND m.store_id = %s
                   AND p.active = TRUE
-                ON CONFLICT (store_id, product_id) DO UPDATE SET done_codes = NULL
+                ON CONFLICT (store_id, product_id) DO UPDATE SET
+                    revision = COALESCE(omni_inventory_queue.revision, 0) + 1,
+                    done_codes = NULL
                 """,
                 (store.id, requested_at, requested_at, now, store.id),
             )

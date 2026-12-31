@@ -1,5 +1,6 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Scale-oriented inventory enqueue and payload: one SQL insert, batched mappings and quantities."""
+from datetime import timedelta
 from unittest.mock import patch
 
 from odoo.fields import Command
@@ -240,3 +241,108 @@ class TestInventoryScale(InventoryDispatchCase):
 
         self.assertEqual(self.fake_adapter.shared_inventory_calls, [["400-0"]])
         self.assertFalse(self.queue_rows(store))
+
+    def _dispatch_with_hook(self, after_request, hook, cut_after=None):
+        """Run one pass, calling ``hook`` after a request and optionally stopping after another."""
+        requests = [0]
+
+        def commit(_self_model, processed=0, remaining=0):
+            _ = remaining
+            if processed:
+                requests[0] += 1
+                if requests[0] == after_request:
+                    hook()
+            return 0.0 if cut_after and requests[0] >= cut_after else 600.0
+
+        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", commit):
+            self.run_dispatch()
+
+    def _last_batch_quantities(self):
+        """Quantity per code in the latest batch handed to the adapter."""
+        return {code: payload[0]["qty"] for code, payload in self.fake_adapter.shared_exported_inventory[-1].items()}
+
+    def _full_sync_mid_pass(self, cut_after):
+        """Move the store to a warehouse holding 12 units after the first of three requests."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product = self.create_product("Full Sync Mid Pass")
+        for code in ("100-0", "200-0", "300-0"):
+            self.create_mapping(product, store, code)
+        self.set_qty(product, 5)
+        new_location = self.env["stock.location"].create({
+            "name": "Second Warehouse", "usage": "internal", "company_id": self.company.id,
+        })
+        self.set_qty(product, 12, location=new_location)
+        self.add_queue_row(store, product, attempts=3)
+        self.fake_adapter.set_inventory_chunk_size(1)
+
+        def request_full_sync():
+            store.location_ids.write({"location_ids": [Command.set(new_location.ids)]})
+            store.write({"inventory_full_sync_requested_at": self.clock.now})
+
+        self._dispatch_with_hook(1, request_full_sync, cut_after=cut_after)
+        row = self.queue_row(store, product)
+        self.assertTrue(row, "the full sync request must outlive results of the older quantity")
+        self.assertEqual((row.priority, row.attempts), ("change", 3))
+        self.fake_adapter.reset()
+        self.fake_adapter.set_inventory_chunk_size(1)
+        self.run_dispatch()
+        self.assertCountEqual(self.fake_adapter.shared_inventory_calls, [["100-0"], ["200-0"], ["300-0"]])
+        self.assertEqual(self._last_batch_quantities(), {"100-0": 12.0, "200-0": 12.0, "300-0": 12.0})
+        self.assertFalse(self.queue_rows(store))
+
+    def test_full_sync_between_requests_of_a_cut_pass(self):
+        """A result of the old warehouse must not count as progress of the new full sync."""
+        self._full_sync_mid_pass(cut_after=2)
+
+    def test_full_sync_between_requests_of_a_finished_pass(self):
+        """Finishing every listing with the old warehouse must not drop the new full sync."""
+        self._full_sync_mid_pass(cut_after=None)
+
+    def _reassign_listing_and_back(self, move):
+        """Listing 100-0 goes P, Q, P while P still waits for 200-0; ``move(mapping, product)`` moves it."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product_p, product_q = self.create_product("Listing Owner P"), self.create_product("Listing Owner Q")
+        for code in ("100-0", "200-0"):
+            self.create_mapping(product_p, store, code)
+        self.set_qty(product_p, 5)
+        self.set_qty(product_q, 9)
+        self.add_queue_row(store, product_p)
+        self.fake_adapter.set_inventory_chunk_size(1)
+        self._run_one_request_per_pass(1)
+
+        mapping = self.env["omni.external.mapping"].search([("store_id", "=", store.id), ("code", "=", "100-0")])
+        mapping = move(mapping, product_q)
+        self.add_queue_row(store, product_q, first_seen=self.clock.now - timedelta(minutes=1))
+        self._run_one_request_per_pass(1)
+        self.assertEqual(self.fake_adapter.shared_inventory_calls, [["100-0"], ["100-0"]])
+        self.assertEqual(self._last_batch_quantities()["100-0"], 9.0)
+
+        move(mapping, product_p)
+        self.run_dispatch()
+        self.assertCountEqual(self.fake_adapter.shared_inventory_calls[2:], [["100-0"], ["200-0"]])
+        self.assertEqual(self._last_batch_quantities(), {"100-0": 5.0, "200-0": 5.0})
+        self.assertFalse(self.queue_rows(store))
+
+    def test_listing_reassigned_and_back_by_write(self):
+        """A manager moving a listing away and back gets the first product's quantity sent again."""
+        def move(mapping, product):
+            mapping.write({"res_id": product.id})
+            return mapping
+        self._reassign_listing_and_back(move)
+
+    def test_listing_reassigned_and_back_by_import(self):
+        """The import path skips write(), so it must refresh the progress too."""
+        def move(mapping, product):
+            mapping._omni_write_from_channel({"res_id": product.id})  # pylint: disable=protected-access
+            return mapping
+        self._reassign_listing_and_back(move)
+
+    def test_listing_reassigned_and_back_by_recreation(self):
+        """Deleting and recreating the mapping is the same change as moving it."""
+        def move(mapping, product):
+            store, code = mapping.store_id, mapping.code
+            mapping.unlink()
+            return product._omni_create_mapping(store, code=code)  # pylint: disable=protected-access
+        self._reassign_listing_and_back(move)

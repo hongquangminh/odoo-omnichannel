@@ -140,7 +140,9 @@ class OmniExternalMapping(models.Model):
         for vals in vals_list:
             if "reference" in vals:
                 vals["reference"] = normalize_mapping_reference(vals["reference"])
-        return super().create(vals_list)
+        mappings = super().create(vals_list)
+        mappings._omni_refresh_inventory_progress()  # pylint: disable=protected-access,no-member
+        return mappings
 
     def write(self, vals):
         if "reference" in vals:
@@ -154,6 +156,8 @@ class OmniExternalMapping(models.Model):
         before = self._omni_target_values(locked)
         result = super().write(vals)
         self._omni_log_target_changes(before)
+        if locked:
+            self._omni_refresh_inventory_progress()
         return result
 
     @api.private
@@ -163,7 +167,29 @@ class OmniExternalMapping(models.Model):
         # Skips the staff check in write() on purpose.
         result = super().write(vals)  # pylint: disable=super-method-mismatch
         self._omni_log_target_changes(before)
+        if before:
+            self._omni_refresh_inventory_progress()
         return result
+
+    def _omni_refresh_inventory_progress(self):
+        """Resend a product whose waiting queue row already counts one of these codes as delivered.
+
+        The code may have carried another product's quantity since. The change log is used because
+        only the dispatcher writes the queue.
+        """
+        products = self.filtered(lambda mapping: mapping.res_model == "product.product")
+        if not products:
+            return
+        # sudo: import users cannot read the queue; only the product ids of matching rows are used.
+        rows = self.env["omni.inventory.queue"].sudo().search([
+            ("store_id", "in", products.store_id.ids),
+            ("product_id", "in", products.mapped("res_id")),
+        ])
+        done = {(row.store_id.id, row.product_id.id, code) for row in rows for code in row.done_codes or ()}
+        self.env["omni.inventory.change"]._omni_log([  # pylint: disable=protected-access
+            mapping.res_id for mapping in products
+            if (mapping.store_id.id, mapping.res_id, mapping.code) in done
+        ])
 
     def _omni_target_values(self, names):
         """Snapshot ``names`` per mapping before a change; empty when there is nothing to compare."""
