@@ -51,6 +51,7 @@ class OmniInventoryQueue(models.Model):
     )
     last_error = fields.Char()
     bom_changed = fields.Boolean()
+    done_codes = fields.Json()
 
     _store_product_uniq = models.UniqueIndex(
         "(store_id, product_id)",

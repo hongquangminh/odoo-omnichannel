@@ -608,7 +608,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.assertFalse(self.queue_row(self.shopee_store, product))
 
     def test_shared_stock_row_survives_rate_limit_on_second_listing(self):
-        """TC-106-04: a later 429 keeps the whole stock revision pending."""
+        """TC-106-04: a later 429 keeps the row queued and retries only the unsent listing."""
         product = self.create_product("Partial stock push fixture")
         for code in ("601-0", "602-0"):
             self.create_mapping(product, self.shopee_store, code)
@@ -629,7 +629,7 @@ class TestShopeeInventoryDispatch(InventoryDispatchCase):
         self.clock.advance(61)
         with patch.object(ShopeeAPIClient, "update_stock", return_value={"success_stock": [{"model_id": 0}]}) as retry:
             self.run_dispatch()
-        self.assertEqual([call.args[0] for call in retry.call_args_list], [601, 602])
+        self.assertEqual([call.args[0] for call in retry.call_args_list], [602])
         self.assertFalse(self.queue_row(self.shopee_store, product))
 
     def test_split_code_retained_until_all_fragments_delivered(self):

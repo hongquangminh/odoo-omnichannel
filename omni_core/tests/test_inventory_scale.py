@@ -146,3 +146,97 @@ class TestInventoryScale(InventoryDispatchCase):
             self.run_dispatch()
             self.assertEqual(len(self.queue_rows(store_a)), 1)
             self.assertEqual(len(self.queue_rows(store_b)), 0)
+
+    def _run_one_request_per_pass(self, runs):
+        """Run ``runs`` dispatcher passes where each pass can afford only one request."""
+        spent = [False]
+
+        def one_request_budget(_self_model, processed=0, remaining=0):
+            _ = remaining
+            if processed:
+                spent[0] = True
+            return 0.0 if spent[0] else omni_store_inventory.INVENTORY_MIN_BUDGET
+
+        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", one_request_budget):
+            for _ in range(runs):
+                spent[0] = False
+                self.run_dispatch()
+
+    def test_two_listings_make_progress_across_runs(self):
+        """Two listings on one product finish across two one-request runs without repeating the first."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product = self.create_product("Shared Two Listings")
+        for code in ("100-0", "200-0"):
+            self.create_mapping(product, store, code)
+        self.set_qty(product, 5)
+        self.add_queue_row(store, product)
+        self.fake_adapter.set_inventory_chunk_size(1)
+
+        self._run_one_request_per_pass(2)
+
+        self.assertEqual(self.fake_adapter.shared_inventory_calls, [["100-0"], ["200-0"]])
+        self.assertFalse(self.queue_rows(store))
+
+    def test_two_listings_stock_change_refreshes_done_codes(self):
+        """A stock change between short runs resets done_codes so every listing receives the new qty."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product = self.create_product("Shared Stock Change")
+        for code in ("100-0", "200-0"):
+            self.create_mapping(product, store, code)
+        self.set_qty(product, 5)
+        self.log_change(product, self.clock.now)
+        self.fake_adapter.set_inventory_chunk_size(1)
+
+        self._run_one_request_per_pass(1)
+        self.assertEqual(self.fake_adapter.shared_inventory_calls, [["100-0"]])
+
+        self.set_qty(product, 3)
+        self.log_change(product, self.clock.now)
+        self.env.invalidate_all()
+
+        self._run_one_request_per_pass(2)
+
+        self.assertEqual(self.fake_adapter.shared_inventory_calls, [["100-0"], ["100-0"], ["200-0"]])
+        self.assertEqual(self.fake_adapter.shared_exported_inventory[1]["100-0"][0]["qty"], 8.0)
+        self.assertEqual(self.fake_adapter.shared_exported_inventory[2]["200-0"][0]["qty"], 8.0)
+        self.assertFalse(self.queue_rows(store))
+
+    def test_two_listings_mapping_added_and_removed_midway(self):
+        """Adding a mapping sends it too; removing the only remaining mapping drops the queue row."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        prod_add = self.create_product("Shared Add Mapping")
+        for code in ("100-0", "200-0"):
+            self.create_mapping(prod_add, store, code)
+        self.add_queue_row(store, prod_add)
+        self.fake_adapter.set_inventory_chunk_size(1)
+
+        self._run_one_request_per_pass(1)
+        self.create_mapping(prod_add, store, "300-0")
+        self._run_one_request_per_pass(2)
+
+        self.assertEqual(
+            self.fake_adapter.shared_inventory_calls,
+            [["100-0"], ["200-0"], ["300-0"]],
+        )
+        self.assertFalse(self.queue_rows(store))
+
+        self.fake_adapter.reset()
+        self.fake_adapter.set_inventory_chunk_size(1)
+        prod_rm = self.create_product("Shared Remove Mapping")
+        for code in ("400-0", "500-0"):
+            self.create_mapping(prod_rm, store, code)
+        self.add_queue_row(store, prod_rm)
+
+        self._run_one_request_per_pass(1)
+        self.env["omni.external.mapping"].search([
+            ("store_id", "=", store.id),
+            ("res_model", "=", "product.product"),
+            ("code", "=", "500-0"),
+        ]).unlink()
+        self._run_one_request_per_pass(1)
+
+        self.assertEqual(self.fake_adapter.shared_inventory_calls, [["400-0"]])
+        self.assertFalse(self.queue_rows(store))
