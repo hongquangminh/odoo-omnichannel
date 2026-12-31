@@ -70,7 +70,7 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
         env.cr.commit()
         return wallet, user, created
 
-    def pin_snapshot(self, env, ids):
+    def _pin_snapshot(self, env, ids):
         """Start the REPEATABLE READ snapshot of ``env`` by reading the probe row."""
         env.cr.execute('SELECT comment FROM res_partner WHERE id = %s', [ids['probe']])
 
@@ -159,7 +159,7 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                         "AND company_id = %s")
             with self.cursor_env(user.id) as env:
                 self.assertFalse(env.su)
-                self.pin_snapshot(env, ids)
+                self._pin_snapshot(env, ids)
                 self.conflicting_commit(ids)
                 model = env['omni.store']
                 Store = type(model)

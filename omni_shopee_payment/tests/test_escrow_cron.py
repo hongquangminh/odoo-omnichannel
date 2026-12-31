@@ -347,6 +347,20 @@ class TestEscrowCron(ShopeePaymentCase):
                 self.perform_job(self.env['omni.store'].with_user(self.cron_operator)._cron_shopee_escrow)
             self.assertIn('RetryableJobError', logged.output[0])
 
+
+@tagged('post_install', '-at_install')
+class TestEscrowCronFairness(ShopeePaymentCase):
+    """GitHub #221: active shops rotate fairly when the cron time budget stops a run early."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cron_operator = new_test_user(
+            cls.env, login='sp_cron_fairness_221',
+            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
+            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
+        cls.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
+
     def test_audit_pending_first_release_outside_next_overlap(self):
         """A recent detail-only fetch must not consume first discovery of a historical release."""
         sn = 'SYN-ORDER-16'
@@ -366,7 +380,7 @@ class TestEscrowCron(ShopeePaymentCase):
         release_ts = int(released.replace(tzinfo=timezone.utc).timestamp())
         seen = []
 
-        def fake_list(_client, start, end, **kwargs):
+        def fake_list(_client, start, end, **_kwargs):
             if start <= release_ts < end:
                 seen.append(sn)
                 return [{'order_sn': sn, 'escrow_release_time': release_ts}], False
@@ -376,23 +390,9 @@ class TestEscrowCron(ShopeePaymentCase):
             self.assertTrue(store.with_user(self.cron_operator)._shopee_escrow_discovery())
         self.assertEqual(seen, [sn])
         self.assertGreater(state.last_release_time - timedelta(days=1), released)
-        jobs = self._jobs().filtered(lambda job: job.identity_key == f'shopee_escrow:{store.id}:{sn}')
+        jobs = self.env['queue.job'].search([('identity_key', '=', f'shopee_escrow:{store.id}:{sn}')])
         self.assertEqual(len(jobs), 1, 'Cursor passed a pending release without queuing its release timestamp')
         self.assertEqual(Job.load(self.env, jobs.uuid).kwargs['release_time'], released)
-
-
-@tagged('post_install', '-at_install')
-class TestEscrowCronFairness(ShopeePaymentCase):
-    """GitHub #221: active shops rotate fairly when the cron time budget stops a run early."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.cron_operator = new_test_user(
-            cls.env, login='sp_cron_fairness_221',
-            groups='omni_core.group_omni_user,sales_team.group_sale_salesman,account.group_account_user',
-            company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
-        cls.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
 
     def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
         """GitHub #221: a second shop must not starve when the cron stops after the first shop."""

@@ -70,7 +70,7 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 
 ## Audit regressions
 
-- #400 First release bypasses detail-only cooldown — `omni_shopee_payment/tests/test_escrow_cron.py::TestEscrowCron::test_audit_pending_first_release_outside_next_overlap`
+- #400 First release bypasses detail-only cooldown — `omni_shopee_payment/tests/test_escrow_cron.py::TestEscrowCronFairness::test_audit_pending_first_release_outside_next_overlap`
 - #405 Manual negative failed-delivery fees affect COD profit — `omni_shopee_report/tests/test_pnl_report.py::TestPnlWallet::test_audit_manual_cod_pnl`
 - #402 Replay accepts both item keys — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_plural_items_follow_same_quantity_contract`
 - #402 Invalid quantities block confirmation — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_malformed_initial_quantity_does_not_auto_confirm`
@@ -83,7 +83,7 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 - #405 Manual negative failed-delivery fees count as delivery failure — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_audit_manual_cod`
 - #405 Late mapping applies the same rule — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_manual_cod_before_mapping_or_classification`
 - #406 Cancellation retries after a concurrent first match — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_cancel_retries_after_first_wallet_match`
-- #407 Opening must chain from the previous balance — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_first_ledger_row_must_chain_from_pre_start_balance`
-- #407 Opening checks earlier batches — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_first_ledger_row_checks_balance_from_an_earlier_run`
-- #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_changing_start_after_empty_sync_requires_reset`
-- #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_changing_start_after_pre_start_capture_requires_reset`
+- #407 Opening must chain from the previous balance — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_first_ledger_row_must_chain_from_pre_start_balance`
+- #407 Opening checks earlier batches — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_first_ledger_row_checks_balance_from_an_earlier_run`
+- #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_empty_sync_requires_reset`
+- #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_pre_start_capture_requires_reset`

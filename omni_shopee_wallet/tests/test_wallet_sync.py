@@ -332,6 +332,9 @@ class TestWalletSync(WalletSyncCase):
         self.assertEqual(len(created_batches[0][1]), 1)
         self.assertEqual(len(created_batches[1][1]), 2)
 
+
+class TestWalletOpeningBoundary(WalletSyncCase):
+
     def test_first_ledger_row_must_chain_from_pre_start_balance(self):
         pre = self.raw_tx(T_ESCROW_ADD, 70, ts=self.start_ts - 1, balance=1000, order_sn='990101PRE1')
         first = self.chain(950, [(10, T_FSF, -30)])[0]
