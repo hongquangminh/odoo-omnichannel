@@ -2,7 +2,9 @@
 # pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods
 # pylint: disable=invalid-name,import-error,no-name-in-module
 """Daily wallet / journal balance check, the dirty-day worklist and its access rules (Task 8)."""
+import importlib.util
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 from odoo import fields
@@ -174,6 +176,46 @@ class TestWalletBalance(ShopeeWalletCase):
         self.assertEqual((check.status, check.timing_amount, check.unprocessed_count), ('pending', 0, 2))
         self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
         self.assertEqual(self.check(OCT2 + timedelta(days=1)).unprocessed_count, 2)
+
+    def _stored_pre_start_match(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self.assertEqual(self.check(OCT2).status, 'ok')
+        self.assertEqual(self.check(OCT2 + timedelta(days=1)).status, 'ok')
+        return pre
+
+    def _assert_payment_rechecked(self, pre):
+        store = self.shopee_store
+        marks = self.env['omni.shopee.wallet.dirty.date'].search([('store_id', '=', store.id)])
+        self.assertEqual(min(marks.mapped('date'), default=None), OCT2)
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 5)):
+            store._shopee_wallet_recompute()
+        checks = self.env['omni.shopee.wallet.balance.check'].search([
+            ('store_id', '=', store.id), ('date', 'in', [OCT2, OCT2 + timedelta(days=1)])])
+        self.assertEqual(len(checks), 2)
+        for check in checks:
+            self.assertEqual((check.status, check.residual, check.unprocessed_count), ('pending', -278080, 1))
+            self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
+    def test_upgrade_rechecks_pre_start_match(self):
+        pre = self._stored_pre_start_match()
+        pre.amount = 200000  # Legacy checks credited the full payment despite this amount.
+        self.env['omni.shopee.wallet.dirty.date'].search([]).unlink()
+        self.env.flush_all()
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.6' / 'post-timing-pairs.py'
+        spec = importlib.util.spec_from_file_location('wallet_post_timing_pairs', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.migrate(self.env.cr, '20.0.1.0.5')
+        self._assert_payment_rechecked(pre)
+
+    def test_late_escrow_rechecks_pre_start_match(self):
+        pre = self._stored_pre_start_match()
+        self.env['omni.shopee.wallet.dirty.date'].search([]).unlink()
+        self.make_tx(T_ESCROW_ADD, 278080, ts=1791133200, order_sn=self.sn, balance=278080)
+        self._assert_payment_rechecked(pre)
 
     def test_other_company_lines_on_a_shared_account_are_ignored(self):
         self.init_opening(0)

@@ -172,6 +172,14 @@ class OmniShopeeWalletTransaction(models.Model):
             'the wallet transaction (or "Cancel reconciliation" of the escrow).',
             ', '.join(txs.mapped('transaction_id'))))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        transactions = super().create(vals_list)
+        escrow_lines = transactions.filtered(lambda tx: tx.transaction_type in ESCROW_TYPES and tx.order_sn)
+        if escrow_lines:
+            self.env['omni.shopee.wallet.balance.check']._mark_pre_start_payments(escrow_lines)
+        return transactions
+
     def write(self, vals):
         touched = FROZEN_FIELDS.intersection(vals)
         if touched:

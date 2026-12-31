@@ -12,6 +12,18 @@ from ..const import BALANCE_STATUSES, ESCROW_TYPES, WALLET_PAYMENT_STATES
 EPOCH = datetime(1970, 1, 1)
 
 
+# The upgrade must revisit exactly the pre-start pairs that this rule sends to review.
+PRE_START_MATCH = SQL("""
+    p.state IN %s AND t.currency_id = p.currency_id
+    AND t.amount = CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END
+    AND NOT EXISTS (
+        SELECT 1 FROM omni_shopee_wallet_transaction other
+         WHERE other.store_id = t.store_id AND other.order_sn = t.order_sn
+           AND other.transaction_type IN %s AND other.id <> t.id
+    )
+""", WALLET_PAYMENT_STATES, ESCROW_TYPES)
+
+
 class OmniShopeeWalletBalanceCheck(models.Model):
     """Daily comparison of wallet and journal *movements* since the start date."""
 
@@ -108,6 +120,35 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         return data
 
     @api.model
+    def _mark_pre_start_payments(self, new_lines=None):
+        """Revisit an order's payment day when a new escrow line changes its pre-start pairing.
+        At upgrade, revisit all pairs that the previous rule accepted but now require review.
+        """
+        if new_lines is None:
+            scope = SQL('(%s) IS NOT TRUE', PRE_START_MATCH)
+        else:
+            scope = SQL("""
+                (t.store_id, t.order_sn) IN (
+                    SELECT store_id, order_sn FROM omni_shopee_wallet_transaction WHERE id IN %s
+                )
+            """, tuple(new_lines.ids))
+        for model in ('omni.store', 'omni.shopee.wallet.transaction', 'omni.shopee.escrow', 'account.payment',
+                      'account.move'):
+            self.env[model].flush_model()
+        self.env.cr.execute(SQL("""
+            INSERT INTO omni_shopee_wallet_dirty_date (store_id, date)
+            SELECT t.store_id, min(m.date)
+              FROM omni_shopee_wallet_transaction t
+              JOIN omni_store s ON s.id = t.store_id
+              JOIN omni_shopee_escrow e ON e.store_id = t.store_id AND e.order_sn = t.order_sn
+              JOIN account_payment p ON p.id = e.payment_id
+              JOIN account_move m ON m.id = p.move_id
+             WHERE t.pre_start AND t.transaction_type IN %s AND e.state = 'posted' AND m.state = 'posted'
+               AND m.date >= s.shopee_wallet_start_date AND %s
+             GROUP BY t.store_id
+        """, ESCROW_TYPES, scope))
+
+    @api.model
     def _timing_pairs(self, store, query_from=None):
         pairs, _review = self._classify_timing_pairs(store, query_from)
         return pairs
@@ -142,22 +183,16 @@ class OmniShopeeWalletBalanceCheck(models.Model):
             """, [store.id])
         pairs = cr.fetchall()
         payment_from = query_from or store._shopee_wallet_settings()['start_date']
-        cr.execute("""
+        cr.execute(SQL("""
             SELECT t.id, t.amount, m.date,
-                   p.state IN %s AND t.currency_id = p.currency_id
-                   AND t.amount = CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END
-                   AND NOT EXISTS (
-                       SELECT 1 FROM omni_shopee_wallet_transaction other
-                        WHERE other.store_id = t.store_id AND other.order_sn = t.order_sn
-                          AND other.transaction_type IN %s AND other.id <> t.id
-                   )
+                   %s
               FROM omni_shopee_wallet_transaction t
               JOIN omni_shopee_escrow e ON e.store_id = t.store_id AND e.order_sn = t.order_sn
               JOIN account_payment p ON p.id = e.payment_id
               JOIN account_move m ON m.id = p.move_id
              WHERE t.store_id = %s AND t.pre_start AND t.transaction_type IN %s
                AND e.state = 'posted' AND m.state = 'posted' AND m.date >= %s
-        """, [WALLET_PAYMENT_STATES, ESCROW_TYPES, store.id, ESCROW_TYPES, payment_from])
+        """, PRE_START_MATCH, store.id, ESCROW_TYPES, payment_from))
         review = {}
         for tx_id, amount, day, matched in cr.fetchall():
             if matched:
