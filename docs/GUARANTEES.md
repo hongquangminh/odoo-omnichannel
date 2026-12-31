@@ -88,3 +88,11 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 - #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_empty_sync_requires_reset`
 - #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_pre_start_capture_requires_reset`
 - #407 Gap approvals and resets remain isolated by store — `omni_shopee_wallet/tests/test_wallet_actions.py::TestWalletAcceptedGap::test_approvals_are_store_scoped_and_reset_only_clears_its_store`
+- #402 Pending quantities block credit after kit receipt, reminder dismissal, sparse replay and backlog until valid data arrives — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_invalid_quantity_holds_kit_credit_until_corrected`
+- #402 A conflicting confirmed quantity requires accounting review — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_confirmed_quantity_conflict_requires_accounting_review`
+- #402 Upgrade preserves open quantity reviews — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_holds_open_quantity_alerts`
+- #404 Recheck historical payment days after upgrade — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_upgrade_rechecks_pre_start_match`
+- #404 Late escrow evidence reopens the original payment day — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_late_escrow_rechecks_pre_start_match`
+- #408 Retry a stale first slice after a concurrent date change — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_first_slice_retries_after_start_date_edit`
+- #408 Retry a stale date edit after first sync — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_stale_start_date_edit_retries_after_first_slice`
+- #408 Stop a sync if the opening is reset between slices — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_reset_between_slices_stops_old_sync`

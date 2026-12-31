@@ -124,3 +124,22 @@ in #411, with unknown values marked N/A.
 Track #400 and #402–#408 separately from lower priorities. Check the merged SHA and
 its CI before counting a fix. Record policy decisions on #404 and #405. Reconcile existing
 early credits, prior COD classifications and wallet openings separately before enabling automation.
+
+### Upgrading return and wallet checks in PR #414
+
+1. Back up the database and filestore together. Preserve per-store daily check status,
+   residual and pending counts before upgrading. Test restoration in isolation.
+2. Upgrade `omni_shopee_return` to 20.0.1.0.4 and `omni_shopee_wallet` to 20.0.1.0.6
+   with the matching payment code before restarting workers. Open quantity alerts put the
+   corresponding returns on hold. Previously dismissed alerts cannot be reconstructed.
+   Review those cases and posted credits with accounting before resuming automatic posting.
+3. For each affected store record the earliest queued dirty date. Let the wallet cron
+   recompute from that date, then compare daily status, residuals and pending counts
+   against the saved checks. Verify the unprocessed list agrees. Treat checks as stale
+   until recomputation succeeds. Include disabled stores in the review before reactivation.
+4. Verify the receipt, backlog and manual credit paths. Dismissing a reminder alone does
+   not release a hold. Require matching item quantities or a reviewed manual credit.
+   Confirm manual delivery-fee policy (#405) with accounting before rollout.
+5. If checks diverge, pause automation. Rehearse restoring the matching code, database
+   and filestore together on a copy. Reconcile intervening transactions before cutover.
+   Route posted corrections through accounting.
