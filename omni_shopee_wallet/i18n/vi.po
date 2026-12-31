@@ -1577,11 +1577,9 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
 msgid ""
-"The wallet opening balance has been set from %s: reset the opening balance "
-"before changing the start date."
+"Reset the wallet opening balance before changing the reconciliation start date."
 msgstr ""
-"Số dư ví đầu kỳ đã được đặt từ %s: hãy đặt lại số dư đầu kỳ trước khi đổi "
-"ngày bắt đầu."
+"Hãy đặt lại số dư ví đầu kỳ trước khi thay đổi ngày bắt đầu đối soát."
 
 #. module: omni_shopee_wallet
 #. odoo-python

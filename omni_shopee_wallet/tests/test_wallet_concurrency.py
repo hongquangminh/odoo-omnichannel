@@ -732,3 +732,36 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                 self.assertEqual(cancelled.state, 'to_review')
                 self.assertTrue(worker['omni.shopee.wallet.booking'].browse(booking_id).cancelled_at)
                 self.assertFalse(worker['omni.shopee.wallet.order.lock'].browse(lock_id).suspense_tx_id)
+
+    @mute_logger('odoo.sql_db')
+    def test_cancel_retries_after_first_wallet_match(self):
+        sn = 'TEST-CANCEL-FIRST-MATCH'
+        with self.committed('WST') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'WST', 89, ids)
+            order, _invoice, escrow = wallet.order_flow(sn)
+            escrow.order_id = order
+            escrow._sync_state_after_apply()
+            escrow._try_post()
+            self.assertEqual(escrow.state, 'posted')
+            tx = wallet.tx(T_ESCROW_ADD, 100, sn)
+            manager = wallet.user('manager', groups='account.group_account_manager')
+            build.cr.commit()
+            with self.cursor_env(manager.id) as stale:
+                stale = stale(context={'allowed_company_ids': [wallet.company_id]})
+                self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                tx._process_one()
+                self.assertEqual(tx.state, 'matched')
+                build.cr.commit()
+                with self.assertRaises(psycopg2.errors.SerializationFailure):
+                    stale['omni.shopee.escrow'].browse(escrow.id).action_cancel_settlement('Cancel settlement')
+            with self.cursor_env(manager.id) as retry:
+                retry = retry(context={'allowed_company_ids': [wallet.company_id]})
+                retry['omni.shopee.escrow'].browse(escrow.id).action_cancel_settlement('Cancel settlement')
+                retry.cr.commit()
+            with self.cursor_env() as check:
+                check = check(context={'allowed_company_ids': [wallet.company_id]})
+                cancelled = check['omni.shopee.escrow'].browse(escrow.id)
+                observed = check['omni.shopee.wallet.transaction'].browse(tx.id)
+                self.assertEqual(cancelled.state, 'to_review')
+                self.assertEqual((observed.state, observed.payment_id.id, observed.escrow_id.id), ('new', False, False),
+                                 'A wallet transaction still matches a cancelled settlement')

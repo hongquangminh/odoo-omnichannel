@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 07:59+0000\n"
-"PO-Revision-Date: 2026-12-29 07:59+0000\n"
+"POT-Creation-Date: 2026-12-31 06:23+0000\n"
+"PO-Revision-Date: 2026-12-31 06:23+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -1234,6 +1234,14 @@ msgid "Reset Opening Balance"
 msgstr ""
 
 #. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Reset the wallet opening balance before changing the reconciliation start "
+"date."
+msgstr ""
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_user_id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_user_id
 msgid "Responsible User"
@@ -1886,14 +1894,6 @@ msgstr ""
 msgid ""
 "The wallet money of the order is booked to the suspense account (transaction"
 " %s); handle it from the suspense account instead of creating a payment."
-msgstr ""
-
-#. module: omni_shopee_wallet
-#. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
-msgid ""
-"The wallet opening balance has been set from %s: reset the opening balance "
-"before changing the start date."
 msgstr ""
 
 #. module: omni_shopee_wallet

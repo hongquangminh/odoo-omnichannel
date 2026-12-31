@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from odoo import api, fields, models
 from odoo.tools import SQL
 
-from ..const import BALANCE_STATUSES, ESCROW_TYPES
+from ..const import BALANCE_STATUSES, ESCROW_TYPES, WALLET_PAYMENT_STATES
 
 EPOCH = datetime(1970, 1, 1)
 
@@ -72,7 +72,7 @@ class OmniShopeeWalletBalanceCheck(models.Model):
                AND local_date >= %s AND local_date <= %s
              GROUP BY local_date
         """, [store.id, range_from, date_to])
-        data['unprocessed'] = dict(cr.fetchall())
+        data['unprocessed'] = Counter(dict(cr.fetchall()))
         # An account may be shared by several companies: only this company's lines count.
         col = SQL.identifier(column)
         cr.execute(SQL("""
@@ -89,7 +89,8 @@ class OmniShopeeWalletBalanceCheck(models.Model):
             data['journal_before'] = cr.fetchone()[0]
         else:
             data['journal_before'] = None
-        data['pairs'] = self._timing_pairs(store, query_from=query_from)
+        data['pairs'], review = self._classify_timing_pairs(store, query_from=query_from)
+        data['unprocessed'].update(review.values())
         # Escrow payments whose order has no wallet line at all: released after the watermark means not
         # synchronized yet (pending), otherwise an orphan.
         cr.execute("""
@@ -108,9 +109,15 @@ class OmniShopeeWalletBalanceCheck(models.Model):
 
     @api.model
     def _timing_pairs(self, store, query_from=None):
+        pairs, _review = self._classify_timing_pairs(store, query_from)
+        return pairs
+
+    @api.model
+    def _classify_timing_pairs(self, store, query_from=None):
         """Pairs ``(transaction id, amount, wallet day or None, payment day)`` shared by the check and its
         "different days" list: matched ledger transactions with their escrow payment, and pre-start escrow
-        lines whose escrow payment falls inside the period (wallet day None: outside the ledger)."""
+        lines whose escrow payment falls inside the period (wallet day None: outside the ledger).
+        Also return pre-start lines requiring review, keyed by transaction id and dated by payment."""
         for model in ('omni.shopee.wallet.transaction', 'account.move', 'account.payment', 'omni.shopee.escrow'):
             self.env[model].flush_model()
         cr = self.env.cr
@@ -136,15 +143,28 @@ class OmniShopeeWalletBalanceCheck(models.Model):
         pairs = cr.fetchall()
         payment_from = query_from or store._shopee_wallet_settings()['start_date']
         cr.execute("""
-            SELECT t.id, CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END, NULL::date, m.date
+            SELECT t.id, t.amount, m.date,
+                   p.state IN %s AND t.currency_id = p.currency_id
+                   AND t.amount = CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END
+                   AND NOT EXISTS (
+                       SELECT 1 FROM omni_shopee_wallet_transaction other
+                        WHERE other.store_id = t.store_id AND other.order_sn = t.order_sn
+                          AND other.transaction_type IN %s AND other.id <> t.id
+                   )
               FROM omni_shopee_wallet_transaction t
               JOIN omni_shopee_escrow e ON e.store_id = t.store_id AND e.order_sn = t.order_sn
               JOIN account_payment p ON p.id = e.payment_id
               JOIN account_move m ON m.id = p.move_id
              WHERE t.store_id = %s AND t.pre_start AND t.transaction_type IN %s
                AND e.state = 'posted' AND m.state = 'posted' AND m.date >= %s
-        """, [store.id, ESCROW_TYPES, payment_from])
-        return pairs + cr.fetchall()
+        """, [WALLET_PAYMENT_STATES, ESCROW_TYPES, store.id, ESCROW_TYPES, payment_from])
+        review = {}
+        for tx_id, amount, day, matched in cr.fetchall():
+            if matched:
+                pairs.append((tx_id, amount, None, day))
+            else:
+                review[tx_id] = day
+        return pairs, review
 
     @staticmethod
     def _pair_contributes(start, day, wallet_day, payment_day):
@@ -169,8 +189,12 @@ class OmniShopeeWalletBalanceCheck(models.Model):
     def action_open_unprocessed(self):
         """Transactions still to be processed up to this day."""
         self.ensure_one()
+        self.check_access('read')
+        _pairs, review = self._classify_timing_pairs(self.store_id)
+        ids = [tx_id for tx_id, day in review.items() if day <= self.date]
         return self._tx_action(self.env._('Unprocessed transactions up to %s', self.date), [
-            ('store_id', '=', self.store_id.id), ('pre_start', '=', False),
+            ('store_id', '=', self.store_id.id), '|', ('id', 'in', ids),
+            '&', '&', ('pre_start', '=', False),
             ('state', 'in', ('new', 'to_review')), ('local_date', '<=', self.date)])
 
     def action_open_orphans(self):

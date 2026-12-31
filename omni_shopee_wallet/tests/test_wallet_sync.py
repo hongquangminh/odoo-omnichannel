@@ -1,12 +1,13 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
 """Hourly wallet sync: strict slices, watermark, alerts and the narrow except policy."""
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import psycopg2
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import mute_logger
 
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
@@ -42,8 +43,7 @@ class TestWalletSync(WalletSyncCase):
         self.assertGreater(state.last_create_time, self.ledger()[-1].create_time)
 
     def test_pre_start_capture_spans_runs_before_start(self):
-        pre = [self.raw_tx(T_ESCROW_ADD, 10, ts=self.start_ts - offset, balance=0, order_sn=f'990101PRE{offset}')
-               for offset in (5 * DAY // 2, 3 * DAY // 2, DAY // 2)]
+        pre = self.chain(970, [(-offset, T_ESCROW_ADD, 10) for offset in (5 * DAY // 2, 3 * DAY // 2, DAY // 2)])
         items = pre + self.chain(1000, [(10, T_FSF, -30), (20, T_FSF, -5)])
         pre_ids = sorted(str(item['transaction_id']) for item in pre)
 
@@ -331,6 +331,43 @@ class TestWalletSync(WalletSyncCase):
             self.assertIsInstance(vals, list)
         self.assertEqual(len(created_batches[0][1]), 1)
         self.assertEqual(len(created_batches[1][1]), 2)
+
+    def test_first_ledger_row_must_chain_from_pre_start_balance(self):
+        pre = self.raw_tx(T_ESCROW_ADD, 70, ts=self.start_ts - 1, balance=1000, order_sn='990101PRE1')
+        first = self.chain(950, [(10, T_FSF, -30)])[0]
+        self.assertFalse(self.sync_at([pre, first], self.start_ts + 900))
+        state = self.wallet_state
+        self.assertEqual(state.break_tx_ref, str(first['transaction_id']))
+        self.assertEqual(state.break_snapshot['gap'], -50)
+        self.assertFalse(state.opening_set)
+        self.assertFalse(self.ledger())
+
+    def test_first_ledger_row_checks_balance_from_an_earlier_run(self):
+        pre = self.raw_tx(T_FSF, -30, ts=self.start_ts - 2 * DAY, balance=0)
+        self.assertTrue(self.sync_at([pre], self.start_ts - 900))
+        self.assertFalse(self.sync_at(self.chain(50, [(10, T_FSF, -30)]), self.start_ts + 900))
+        self.assertEqual(self.wallet_state.break_snapshot['gap'], 50)
+        self.assertFalse(self.ledger())
+
+    def test_changing_start_after_empty_sync_requires_reset(self):
+        self.assertTrue(self.sync_at([], self.start_ts + 900))
+        store = self.shopee_store
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shopee_wallet_start_date += timedelta(days=1)
+
+    def test_changing_start_after_pre_start_capture_requires_reset(self):
+        row = self.raw_tx(T_FSF, -30, ts=self.start_ts - 3600, balance=970)
+        self.assertTrue(self.sync_at([row], self.start_ts - 900))
+        store = self.shopee_store
+        self.assertFalse(self.wallet_state.opening_set)
+        earlier = store.shopee_wallet_start_date - timedelta(days=1)
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shopee_wallet_start_date = earlier
+        self.wallet_state.action_reset_opening()
+        store.shopee_wallet_start_date = earlier
+        self.assertTrue(self.sync_at([row], self.start_ts + 900))
+        self.assertTrue(self.sync_at([row], self.start_ts + 1800))
+        self.assertEqual(self.ledger().mapped('transaction_id'), [str(row['transaction_id'])])
 
 
 class TestWithdrawalStatusSync(WalletSyncCase):

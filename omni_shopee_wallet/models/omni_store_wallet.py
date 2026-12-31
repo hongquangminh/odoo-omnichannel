@@ -263,14 +263,13 @@ class OmniStoreWallet(models.Model):
     def write(self, vals):
         if 'shopee_wallet_start_date' in vals:
             new_start = fields.Date.to_date(vals['shopee_wallet_start_date'])
-            # Omnichannel managers may lack access to the sync state: read only whether the opening is set.
-            states = self.env['omni.shopee.wallet.sync.state'].sudo()
-            opened_store_ids = set(states.search([
-                ('store_id', 'in', self.ids), ('opening_set', '=', True),
-            ]).mapped('store_id').ids)
-            for store in self:
-                if store.id in opened_store_ids and new_start != store.shopee_wallet_start_date:
-                    raise UserError(self.env._(
-                        'The wallet opening balance has been set from %s: reset the opening balance before '
-                        'changing the start date.', store.shopee_wallet_start_date))
+            changed = self.filtered(lambda store: store.shopee_wallet_start_date != new_start)
+            stores = [('store_id', 'in', changed.ids)]
+            # sudo: the manager may lack access to these stores’ sync checkpoints.
+            if changed and (self.env['omni.shopee.wallet.sync.state'].sudo().search_count(
+                    stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
+                    # sudo: check only for existing rows in the same stores, without exposing ledger details.
+                    or self.env['omni.shopee.wallet.transaction'].sudo().search_count(stores, limit=1)):
+                raise UserError(self.env._(
+                    'Reset the wallet opening balance before changing the reconciliation start date.'))
         return super().write(vals)

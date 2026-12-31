@@ -176,11 +176,15 @@ class OmniStoreWalletSync(models.Model):
             state, ALERT_FORMAT, self.env._('Shopee wallet data in an unexpected format'), note)
 
     def _shopee_wallet_anchor(self, state, first_item):
-        """Balance right before ``first_item``: the stored ledger transaction before it, else the opening."""
+        """Balance right before ``first_item``: include the last pre-start row when establishing the opening."""
         created = _dt(first_item['create_time'])
         key = sequence_key(first_item['transaction_id'])
+        if state.opening_set:
+            boundary = ('pre_start', '=', False)
+        else:
+            boundary = ('create_time', '>=', _dt(_ts(self._shopee_wallet_start_utc()) - PRE_START_SECONDS))
         previous = self.env['omni.shopee.wallet.transaction'].search([
-            ('store_id', '=', self.id), ('pre_start', '=', False),
+            ('store_id', '=', self.id), boundary,
             '|', ('create_time', '<', created), '&', ('create_time', '=', created), ('sequence_key', '<', key),
         ], order='create_time desc, sequence_key desc', limit=1)
         if previous:

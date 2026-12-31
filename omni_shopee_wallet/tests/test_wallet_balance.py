@@ -9,7 +9,7 @@ from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.fields import Command
 
-from ..const import T_ADJ_CENTER, T_ESCROW_ADD, T_FSF
+from ..const import T_ADJ_CENTER, T_ESCROW_ADD, T_ESCROW_MINUS, T_FSF
 from .common import ShopeeWalletCase
 
 OCT1 = date(2026, 10, 1)
@@ -140,6 +140,40 @@ class TestWalletBalance(ShopeeWalletCase):
                          (0, 278080, -278080, 'ok'))
         self.assertEqual(check.unprocessed_count, 0)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), pre)
+
+    def test_audit_timing_amount(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 17, 0, 0))
+        pre = self.make_tx(T_ESCROW_ADD, 200000, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.residual, check.opening_gap),
+                         ('pending', 0, -278080, 0))
+        self.assertFalse(self.Tx.search(check.action_open_timing()['domain']))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
+    def test_pre_start_wrong_sign_or_currency_needs_review(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_MINUS, -278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(1000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.opening_gap), ('pending', 0, -1000))
+        pre.write({'transaction_type': T_ESCROW_ADD, 'amount': 278080, 'currency_id': self.env.ref('base.USD').id})
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.unprocessed_count), ('pending', 0, 1))
+
+    def test_multiple_pre_start_lines_do_not_explain_one_payment(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873998, order_sn=self.sn, pre_start=True)
+        pre |= self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self.manual_entry(OCT2, -278080)  # Even a zero net movement cannot validate the pair.
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.unprocessed_count), ('pending', 0, 2))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+        self.assertEqual(self.check(OCT2 + timedelta(days=1)).unprocessed_count, 2)
 
     def test_other_company_lines_on_a_shared_account_are_ignored(self):
         self.init_opening(0)
