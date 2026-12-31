@@ -127,6 +127,8 @@ class OmniStorePaymentCron(models.Model):
         # sudo: read the sync stamp of this store's unposted escrows; discovery runs as the cron operator.
         escrows = self.env['omni.shopee.escrow'].sudo().search([
             ('store_id', '=', self.id), ('state', '!=', 'posted'), ('order_sn', 'in', order_sns),
+            # A detail-only refresh must not suppress the first release timestamp (#400).
+            ('release_time', '!=', False),
             ('last_escrow_sync_at', '>=', recent_cutoff),
         ])
         return set(escrows.mapped('order_sn'))

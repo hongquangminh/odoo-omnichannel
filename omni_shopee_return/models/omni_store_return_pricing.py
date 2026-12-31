@@ -32,7 +32,9 @@ class OmniStore(models.Model):
     def _shopee_normalize_return_solution(self, raw_solution):
         if str(raw_solution) in ('RETURN_AND_REFUND', '0'):
             return 'RETURN_AND_REFUND'
-        return 'REFUND_ONLY'
+        if str(raw_solution) in ('REFUND_ONLY', '1'):
+            return 'REFUND_ONLY'
+        return None
 
     def _shopee_check_refund_amount_mismatch(self, return_so, refund_amount):
         if refund_amount is None:
@@ -133,22 +135,29 @@ class OmniStore(models.Model):
                 matches = lines.filtered(lambda line: line.product_id.default_code == sku)
         return matches
 
+    @staticmethod
+    def _shopee_return_item_quantity(item):
+        if not isinstance(item, dict) or any(
+            item.get(key) and not isinstance(item[key], str)
+            for key in ('model_sku', 'variation_sku', 'item_sku')
+        ):
+            return None
+        amount = item.get('amount')
+        try:
+            qty = int(amount)
+            if qty != float(qty):
+                return None
+        except (ValueError, TypeError, OverflowError):
+            return None
+        if qty <= 0 or isinstance(amount, bool) or (not isinstance(amount, str) and qty != amount):
+            return None
+        return qty
+
     def _shopee_return_item_quantities(self, origin_lines, items):
         quantities = {}
         for item in items:
-            if not isinstance(item, dict) or any(
-                item.get(key) and not isinstance(item[key], str)
-                for key in ('model_sku', 'variation_sku', 'item_sku')
-            ):
-                return None
-            amount = item.get('amount')
-            try:
-                qty = int(amount)
-                if qty != float(qty):
-                    return None
-            except (ValueError, TypeError, OverflowError):
-                return None
-            if qty <= 0 or isinstance(amount, bool) or (not isinstance(amount, str) and qty != amount):
+            qty = self._shopee_return_item_quantity(item)
+            if qty is None:
                 return None
             product = self._shopee_match_return_item(origin_lines, item).product_id
             if len(product) != 1:

@@ -591,3 +591,55 @@ class TestKitReturnReceipt(KitReturnCase):
         self.assertEqual(order.state, "cancel")
         self.assertFalse(activity.active)
         self.assertIn("Automatically closed", activity.feedback)
+
+    def _replay_paid_kit(self, *, sparse=True, auto_credit=True):
+        store = self.shopee_store
+        store.write({"shopee_auto_confirm_returns": True, "shopee_auto_credit_note": auto_credit})
+        self._set_invoice_policy(self.combo_a, "order")
+        origin, invoice = self.make_kit_origin()
+        self.assertEqual(invoice.state, "posted")
+        origin._omni_create_mapping(store, "ORDER-SPARSE")
+        self.combo_a._omni_create_mapping(store, "220-0")
+        identity = {"return_sn": "RET-SPARSE", "order_sn": "ORDER-SPARSE"}
+        detail = {
+            **identity,
+            "status": "ACCEPTED",
+            "return_solution": "RETURN_AND_REFUND",
+            "return_refund_type": "RRAOC",
+            "reverse_logistics_status": "LOGISTICS_REQUEST_CREATED",
+            "item": [{"item_id": 220, "model_id": 0, "amount": 1}],
+        }
+        order = store._shopee_process_return("RET-SPARSE", detail=detail)
+        self.assertEqual(order.state, "sale")
+        self.assertTrue(self._missing(order))
+        self.assertFalse(self._refunds(order))
+
+        paid = dict(identity if sparse else detail, status="REFUND_PAID", refund_amount=100000)
+        self.assertEqual(store._shopee_process_return("RET-SPARSE", detail=paid), order)
+        self.assertTrue(order.omni_shopee_refund_paid)
+        self.assertEqual(order.order_line._omni_kit_received(), {})
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(order.omni_shopee_return_solution, "RETURN_AND_REFUND")
+        self.assertEqual(order.omni_shopee_return_refund_type, "RRAOC")
+        self.assertEqual(order.omni_shopee_reverse_logistics_status, "LOGISTICS_REQUEST_CREATED")
+        self.assertTrue(self._missing(order))
+        return order
+
+    def test_audit_sparse_replay_cannot_credit_missing_kit(self):
+        """A sparse refund waits for receipt, then credits the complete kit once."""
+        order = self._replay_paid_kit()
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertEqual(len(self._refunds(order)), 1)
+        self.assertEqual(self._refunds(order).state, "posted")
+
+    def test_control_full_payload_waits_for_receipt(self):
+        """Full refund details retain the receipt requirement."""
+        self._replay_paid_kit(sparse=False)
+
+    def test_control_sparse_auto_credit_disabled(self):
+        """The backlog respects disabled automatic credits after a sparse replay."""
+        order = self._replay_paid_kit(auto_credit=False)
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))

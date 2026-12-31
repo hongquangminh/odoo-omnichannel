@@ -9,23 +9,27 @@ from .common import ShopeeReturnCase
 class TestReturnQuantityUpdates(ShopeeReturnCase):
     """Reprocess an existing return after Shopee increases its item quantity."""
 
-    def _sync(self, quantity):
+    def _sync(self, quantity, item_key="item"):
         detail = {
             "return_sn": "QTY-UPDATE-RETURN",
             "order_sn": "QTY-UPDATE-ORIGIN",
             "status": "ACCEPTED",
             "return_solution": "RETURN_AND_REFUND",
-            "item": [{"item_id": 97, "model_id": 0, "amount": quantity}],
+            item_key: [{"item_id": 97, "model_id": 0, "amount": quantity}],
         }
         return self.shopee_store._shopee_process_return(  # pylint: disable=protected-access
             "QTY-UPDATE-RETURN", detail=detail,
         )
 
-    def _create_draft_return(self):
+    def _prepare_origin(self):
         self.receive(2, 10)
         origin, _invoice = self.make_origin([(20, 2)], invoice=False)
         self._create_order_mapping(origin, "QTY-UPDATE-ORIGIN")
         self._create_product_mapping(self.product, "97-0")
+        return origin
+
+    def _create_draft_return(self):
+        origin = self._prepare_origin()
         return_order = self._sync(1)
         self.assertEqual(return_order.state, "draft")
         self.assertEqual(return_order.order_line.omni_origin_line_id, origin.order_line)
@@ -104,3 +108,24 @@ class TestReturnQuantityUpdates(ShopeeReturnCase):
 
         self.assertEqual(self._sync("invalid"), return_order)
         self.assertEqual(return_order.activity_ids - baseline_activities, discrepancy)
+
+    def test_audit_plural_items_follow_same_quantity_contract(self):
+        """The items alias accepted for creation must also update a draft."""
+        self._prepare_origin()
+        order = self._sync(2, "items")
+        self.assertEqual(order.state, "draft")
+        self.assertEqual(order.order_line.product_uom_qty, -2)
+        self.assertEqual(self._sync(1, "items"), order)
+        self.assertEqual(order.order_line.product_uom_qty, -1)
+        order.action_confirm()
+        self.assertEqual(sum(order.picking_ids.move_ids.mapped("product_uom_qty")), 1)
+
+    def test_audit_malformed_initial_quantity_does_not_auto_confirm(self):
+        """Invalid quantities leave a single review activity on the original order."""
+        origin = self._prepare_origin()
+        self.shopee_store.shopee_auto_confirm_returns = True
+        before = origin.activity_ids
+        for amount in (1.5, True, "invalid", None, 0, -1):
+            with self.subTest(amount=amount):
+                self.assertFalse(self._sync(amount))
+                self.assertEqual(len(origin.activity_ids - before), 1)
