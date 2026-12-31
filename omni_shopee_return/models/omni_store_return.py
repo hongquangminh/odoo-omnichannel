@@ -105,14 +105,16 @@ class OmniStore(models.Model):
             existing._shopee_with_return_data().write(write_vals)
         existing._shopee_set_return_status(status, refund_amount)
         items = self._shopee_return_items(detail)
-        if items is not None:
-            self._shopee_sync_return_quantities(existing, items)
         if status != 'CANCELLED':
+            if items is not None:
+                self._shopee_sync_return_quantities(existing, items)
             self._shopee_reprice_draft_return(existing)
 
         return_sn = existing.omni_shopee_return_sn
         if status == 'CANCELLED':
             self._shopee_safe_cancel(existing, str(return_sn))
+            if existing.state == 'cancel' and existing.omni_shopee_return_quantity_hold:
+                existing._shopee_set_quantity_hold(False)  # A cancelled return needs no quantity review.
             return existing
 
         if status == 'REFUND_PAID' and not was_refund_paid:

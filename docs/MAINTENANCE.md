@@ -131,8 +131,10 @@ early credits, prior COD classifications and wallet openings separately before e
    residual and pending counts before upgrading. Test restoration in isolation.
 2. Upgrade `omni_shopee_return` to 20.0.1.0.4 and `omni_shopee_wallet` to 20.0.1.0.6
    with the matching payment code before restarting workers. Open quantity alerts put the
-   corresponding returns on hold. Previously dismissed alerts cannot be reconstructed.
-   Review those cases and posted credits with accounting before resuming automatic posting.
+   corresponding returns on hold. Dismissed (archived) alerts do too, unless the return already
+   has a posted credit note. A held return is released by a matching Shopee update or by an
+   accountant creating the credit note. A quantity fixed before the upgrade is held until then.
+   Deleted alerts cannot be reconstructed. Review those cases and posted credits with accounting.
 3. For each affected store record the earliest queued dirty date. Let the wallet cron
    recompute from that date, then compare daily status, residuals and pending counts
    against the saved checks. Verify the unprocessed list agrees. Treat checks as stale

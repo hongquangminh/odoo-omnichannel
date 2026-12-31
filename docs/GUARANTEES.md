@@ -91,6 +91,8 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 - #402 Pending quantities block credit after kit receipt, reminder dismissal, sparse replay and backlog until valid data arrives — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_invalid_quantity_holds_kit_credit_until_corrected`
 - #402 A conflicting confirmed quantity requires accounting review — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_confirmed_quantity_conflict_requires_accounting_review`
 - #402 Upgrade preserves open quantity reviews — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_holds_open_quantity_alerts`
+- #402 Upgrade also holds dismissed quantity reviews — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_holds_dismissed_quantity_alerts`
+- #402 Upgrade leaves posted credits and unalerted returns alone — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_skips_posted_credits_and_unalerted_returns`
 - #404 Recheck historical payment days after upgrade — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_upgrade_rechecks_pre_start_match`
 - #404 Late escrow evidence reopens the original payment day — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_late_escrow_rechecks_pre_start_match`
 - #408 Retry a stale first slice after a concurrent date change — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_first_slice_retries_after_start_date_edit`

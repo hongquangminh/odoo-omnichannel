@@ -358,6 +358,25 @@ class TestWalletOpeningBoundary(WalletSyncCase):
         with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
             store.shopee_wallet_start_date += timedelta(days=1)
 
+    def test_changing_the_opening_cut_by_cutoff_or_timezone_requires_reset(self):
+        store = self.shopee_store
+        store.orders_cut_off_datetime = self.utc(self.start_ts + 3600)
+        self.assertTrue(self.sync_at([], self.start_ts + 7200))
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.orders_cut_off_datetime = False
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shop_tz = 'UTC'
+        self.assertEqual(store.orders_cut_off_datetime, self.utc(self.start_ts + 3600))
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+
+    def test_edits_that_keep_the_opening_cut_are_saved_after_sync(self):
+        store = self.shopee_store
+        self.assertTrue(self.sync_at([], self.start_ts + 900))
+        cut = store._shopee_wallet_start_utc()
+        store.write({'orders_cut_off_datetime': self.utc(self.start_ts - 7200), 'shop_tz': 'Asia/Ho_Chi_Minh'})
+        self.assertEqual(store._shopee_wallet_start_utc(), cut)
+        self.assertEqual(store.orders_cut_off_datetime, self.utc(self.start_ts - 7200))
+
     def test_changing_start_after_pre_start_capture_requires_reset(self):
         row = self.raw_tx(T_FSF, -30, ts=self.start_ts - 3600, balance=970)
         self.assertTrue(self.sync_at([row], self.start_ts - 900))

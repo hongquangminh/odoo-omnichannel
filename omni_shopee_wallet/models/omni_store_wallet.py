@@ -260,16 +260,35 @@ class OmniStoreWallet(models.Model):
                 raise ValidationError(self.env._(
                     'Cannot enable the Shopee wallet sync:\n- %s', '\n- '.join(problems)))
 
+    def _shopee_wallet_has_ledger(self):
+        """Whether the stores already hold an opening balance, a sync cursor or a wallet transaction."""
+        if not self.ids:
+            return False
+        stores = [('store_id', 'in', self.ids)]
+        # sudo: the manager may lack access to these stores’ sync checkpoints.
+        states = self.env['omni.shopee.wallet.sync.state'].sudo()
+        # sudo: check only for existing rows in the same stores, without exposing ledger details.
+        transactions = self.env['omni.shopee.wallet.transaction'].sudo()
+        return bool(
+            states.search_count(stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
+            or transactions.search_count(stores, limit=1))
+
     def write(self, vals):
+        error = self.env._('Reset the wallet opening balance before changing the reconciliation start date.')
         if 'shopee_wallet_start_date' in vals:
             new_start = fields.Date.to_date(vals['shopee_wallet_start_date'])
             changed = self.filtered(lambda store: store.shopee_wallet_start_date != new_start)
-            stores = [('store_id', 'in', changed.ids)]
-            # sudo: the manager may lack access to these stores’ sync checkpoints.
-            if changed and (self.env['omni.shopee.wallet.sync.state'].sudo().search_count(
-                    stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
-                    # sudo: check only for existing rows in the same stores, without exposing ledger details.
-                    or self.env['omni.shopee.wallet.transaction'].sudo().search_count(stores, limit=1)):
-                raise UserError(self.env._(
-                    'Reset the wallet opening balance before changing the reconciliation start date.'))
-        return super().write(vals)
+            if changed._shopee_wallet_has_ledger():
+                raise UserError(error)
+        # The opening cut also depends on the order cut-off and the shop timezone.
+        cut_fields = {'orders_cut_off_datetime', 'shop_tz'}.intersection(vals)
+        before = {}
+        if cut_fields:
+            before = {store.id: store._shopee_wallet_start_utc()
+                      for store in self.filtered('shopee_wallet_start_date')}
+        result = super().write(vals)
+        moved = self.filtered(lambda store: store.id in before and store.shopee_wallet_start_date
+                              and store._shopee_wallet_start_utc() != before[store.id])
+        if moved._shopee_wallet_has_ledger():
+            raise UserError(error)
+        return result

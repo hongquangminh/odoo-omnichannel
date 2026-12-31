@@ -177,6 +177,29 @@ class TestWalletBalance(ShopeeWalletCase):
         self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
         self.assertEqual(self.check(OCT2 + timedelta(days=1)).unprocessed_count, 2)
 
+    def _manual_adjustment_after_start(self, amount):
+        """A later escrow adjustment on the order, handled manually by the accountant."""
+        tx = self.make_tx(T_ESCROW_MINUS, amount, ts=1790874000 + 7200, order_sn=self.sn, balance=amount)
+        tx.sudo().write({'state': 'skipped', 'skip_reason': 'manual'})
+        self.manual_entry(OCT2, amount)
+        return tx
+
+    def test_later_adjustment_does_not_break_an_exact_pre_start_pair(self):
+        self._stored_pre_start_match()
+        self._manual_adjustment_after_start(-5000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.residual, check.unprocessed_count), ('ok', 0, 0))
+
+    def test_later_adjustment_keeps_an_inexact_pre_start_pair_in_review(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 200000, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self._manual_adjustment_after_start(-5000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
     def _stored_pre_start_match(self):
         self.shopee_store.shopee_wallet_start_date = OCT2
         self.settle_escrow(self.sn)

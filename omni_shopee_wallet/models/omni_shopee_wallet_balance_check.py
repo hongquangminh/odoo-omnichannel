@@ -13,6 +13,8 @@ EPOCH = datetime(1970, 1, 1)
 
 
 # The upgrade must revisit exactly the pre-start pairs that this rule sends to review.
+# Another pre-start line, or a later line still waiting for a decision, makes the pair ambiguous.
+# Later lines that are already matched, booked or handled manually do not change what the pair matched.
 PRE_START_MATCH = SQL("""
     p.state IN %s AND t.currency_id = p.currency_id
     AND t.amount = CASE WHEN p.payment_type = 'inbound' THEN p.amount ELSE -p.amount END
@@ -20,6 +22,7 @@ PRE_START_MATCH = SQL("""
         SELECT 1 FROM omni_shopee_wallet_transaction other
          WHERE other.store_id = t.store_id AND other.order_sn = t.order_sn
            AND other.transaction_type IN %s AND other.id <> t.id
+           AND (other.pre_start OR other.state IN ('new', 'to_review'))
     )
 """, WALLET_PAYMENT_STATES, ESCROW_TYPES)
 
