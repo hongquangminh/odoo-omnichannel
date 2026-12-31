@@ -130,11 +130,13 @@ class SaleOrder(models.Model):
 
     def _shopee_set_return_status(self, status, refund_amount=None):
         """Remember a reported refund even if Shopee later closes the return."""
-        # Unlike the displayed refund amount, never carry an earlier estimate into a paid update.
-        vals = {'omni_shopee_return_status': status, 'omni_shopee_paid_amount': 0.0}
+        vals = {'omni_shopee_return_status': status}
         if status == 'REFUND_PAID':
             vals['omni_shopee_refund_paid'] = True
+            # Unlike the displayed refund amount, never carry an earlier estimate into a paid update.
             vals['omni_shopee_paid_amount'] = refund_amount or 0.0
+        elif status != 'CLOSED':  # closing keeps the confirmed amount: the origin may be invoiced later
+            vals['omni_shopee_paid_amount'] = 0.0
         # Sudo only for these evidence fields from the synced return detail.
         self.sudo().with_context(**{_REFUND_EVIDENCE_KEY: _REFUND_EVIDENCE_GRANT, 'tracking_disable': True}).write(vals)
 

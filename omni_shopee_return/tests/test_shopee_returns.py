@@ -1256,8 +1256,9 @@ class TestShopeeReturns(ShopeeReturnCase):
 
     def test_closed_without_refund_paid_is_not_flagged(self):
         return_so = self._return_so('ACCEPTED')
-        return_so._shopee_set_return_status('CLOSED')
+        return_so._shopee_set_return_status('CLOSED', 100)
         self.assertFalse(return_so.omni_shopee_refund_paid)
+        self.assertFalse(return_so.omni_shopee_paid_amount)
 
     @patch('odoo.addons.omni_shopee.shopee_api.ShopeeAPIClient.get_return_detail')
     def test_closed_chatter_does_not_claim_a_refund(self, mock_get_return_detail):
