@@ -185,7 +185,7 @@ class TestReturnQuantityUpdates(ShopeeReturnCase):
         self.assertFalse(order.omni_shopee_return_quantity_hold)
 
         self._schedule_quantity_alert(order).action_feedback()
-        refund = order._create_invoices(final=True)
+        refund = order._create_invoices(final=True)  # pylint: disable=protected-access
         refund.write({"journal_id": self.sale_journal.id, "invoice_date": fields.Date.today()})
         self.assertEqual((refund.move_type, refund.state), ("out_refund", "draft"))
         self._upgrade(order)
