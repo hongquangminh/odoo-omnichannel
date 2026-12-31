@@ -512,7 +512,7 @@ class OmniStore(models.Model):
              LIMIT 10
             """,
             lang=lang, from_clause=query.from_clause, where_clause=query.where_clause,
-            partner_subquery=partner_query.select("res_partner.id"),
+            partner_subquery=partner_query.select(),
         ))
         return [
             {"name": region or False, "order_count": int(count), "share_pct": round(100 * int(count) / total, 1)}
