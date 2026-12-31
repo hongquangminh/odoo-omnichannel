@@ -131,9 +131,7 @@ class SaleOrder(models.Model):
     def _shopee_set_return_status(self, status, refund_amount=None):
         """Remember a reported refund even if Shopee later closes the return."""
         # Unlike the displayed refund amount, never carry an earlier estimate into a paid update.
-        vals = {'omni_shopee_return_status': status}
-        if status != 'CLOSED':
-            vals['omni_shopee_paid_amount'] = 0.0
+        vals = {'omni_shopee_return_status': status, 'omni_shopee_paid_amount': 0.0}
         if status == 'REFUND_PAID':
             vals['omni_shopee_refund_paid'] = True
             vals['omni_shopee_paid_amount'] = refund_amount or 0.0

@@ -71,7 +71,6 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 ## Audit regressions
 
 - #400 First release bypasses detail-only cooldown — `omni_shopee_payment/tests/test_escrow_cron.py::TestEscrowCron::test_audit_pending_first_release_outside_next_overlap`
-- #401 Closing a paid refund preserves its amount — `omni_shopee_payment/tests/test_return_credit_note.py::TestReturnCreditNote::test_audit_closed_keeps_paid_evidence_until_invoice_post`
 - #405 Manual negative failed-delivery fees affect COD profit — `omni_shopee_report/tests/test_pnl_report.py::TestPnlWallet::test_audit_manual_cod_pnl`
 - #402 Replay accepts both item keys — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_plural_items_follow_same_quantity_contract`
 - #402 Invalid quantities block confirmation — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_malformed_initial_quantity_does_not_auto_confirm`

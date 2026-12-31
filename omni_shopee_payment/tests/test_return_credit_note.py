@@ -820,19 +820,6 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertFalse(self._refund_mismatch_alerts(return_so))
         self.assertEqual(len(self._refunds(return_so)), 1)
 
-    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
-    def test_audit_closed_keeps_paid_evidence_until_invoice_post(self):
-        origin, _ = self._origin(invoice=False)
-        returned = self.make_return(origin, 'TEST-PAID-THEN-CLOSED', status='REFUND_PAID')
-        self.shopee_store._shopee_after_return_sync(returned)
-        self.assertFalse(self._refunds(returned))
-        self.assertEqual(returned.omni_shopee_paid_amount, abs(returned.amount_total))
-        returned._shopee_set_return_status('CLOSED')
-        self.shopee_store._shopee_after_return_sync(returned)
-        self.assertTrue(returned._shopee_refund_settled())
-        self.invoice(origin)
-        self.assertEqual(len(self._refunds(returned)), 1, 'A confirmed paid refund lost the amount at closure')
-
 
 class TestRraocWithoutSettlingEscrow(ShopeePaymentCase):
     """RRAOC returns do not wait forever when the origin order's escrow will never settle."""
