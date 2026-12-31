@@ -387,6 +387,31 @@ class TestInventoryScale(InventoryDispatchCase):
             return product._omni_create_mapping(store, code=code)  # pylint: disable=protected-access
         self._return_listing_after_queue_drains(move)
 
+    def test_reuse_code_after_rename(self):
+        """Renaming a listing frees the old code; mapping that code again must send the new quantity."""
+        store = self.make_eligible(self.store)
+        store.write({"inventory_full_sync_requested_at": False})
+        product_p, product_q = self.create_product("Rename Owner P"), self.create_product("Rename Owner Q")
+        self.create_mapping(product_p, store, "100-0")
+        self.set_qty(product_p, 5)
+        self.set_qty(product_q, 9)
+        self.add_queue_row(store, product_p)
+        self.run_dispatch()
+        self.assertFalse(self.queue_rows(store))
+
+        mapping = self.env["omni.external.mapping"].search([("store_id", "=", store.id), ("code", "=", "100-0")])
+        mapping.write({"code": "200-0"})
+        self.run_dispatch()
+        self.assertFalse(self.queue_rows(store))
+        self.assertEqual(self._last_batch_quantities()["200-0"], 5.0)
+
+        self.fake_adapter.reset()
+        self.create_mapping(product_q, store, "100-0")
+        self.run_dispatch()
+        self.assertEqual(len(self.fake_adapter.shared_exported_inventory), 1)
+        self.assertEqual(self._last_batch_quantities()["100-0"], 9.0)
+        self.assertFalse(self.queue_rows(store))
+
     def test_mapping_write_without_a_new_target_queues_nothing(self):
         """Same target, new SKU or a deleted product: no stock to resend, and no failed insert."""
         product = self.create_product("Same Target")

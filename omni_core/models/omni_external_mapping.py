@@ -145,22 +145,9 @@ class OmniExternalMapping(models.Model):
         return mappings
 
     def unlink(self):
-        released = [
-            {"store_id": mapping.store_id.id, "code": mapping.code}
-            for mapping in self.filtered(lambda mapping: mapping.res_model == "product.product")
-        ]
+        released = self._omni_listing_keys()
         result = super().unlink()
-        if released:
-            # sudo: mapping users cannot write the released-code table; recreate only needs the code.
-            released_model = self.env["omni.inventory.released.code"].sudo()
-            existing = {
-                (row.store_id.id, row.code)
-                for row in released_model.search([
-                    ("store_id", "in", [vals["store_id"] for vals in released]),
-                    ("code", "in", [vals["code"] for vals in released]),
-                ])
-            }
-            released_model.create([vals for vals in released if (vals["store_id"], vals["code"]) not in existing])
+        self._omni_record_released_codes(released.values())
         return result
 
     def write(self, vals):
@@ -173,7 +160,9 @@ class OmniExternalMapping(models.Model):
                 fields=", ".join(locked),
             ))
         before = self._omni_target_values(locked)
+        before_keys = self._omni_listing_keys()
         result = super().write(vals)
+        self._omni_release_changed_listing_keys(before_keys)
         self._omni_log_target_changes(before)
         self._omni_resend_moved_listings(before)
         return result
@@ -182,11 +171,49 @@ class OmniExternalMapping(models.Model):
     def _omni_write_from_channel(self, vals):
         """Refresh a mapping from an import with the caller's own access rights; not callable over RPC."""
         before = self._omni_target_values(["res_id"] if "res_id" in vals else [])
+        before_keys = self._omni_listing_keys()
         # Skips the staff check in write() on purpose.
         result = super().write(vals)  # pylint: disable=super-method-mismatch
+        self._omni_release_changed_listing_keys(before_keys)
         self._omni_log_target_changes(before)
         self._omni_resend_moved_listings(before)
         return result
+
+    def _omni_listing_keys(self):
+        """Current ``(store_id, code)`` of each product listing in this recordset."""
+        return {
+            mapping: (mapping.store_id.id, mapping.code)
+            for mapping in self.filtered(lambda mapping: mapping.res_model == "product.product")
+        }
+
+    def _omni_record_released_codes(self, keys):
+        """Remember listing codes that left a product mapping so a later reuse resends stock."""
+        released = [{"store_id": store_id, "code": code} for store_id, code in keys if store_id and code]
+        if not released:
+            return
+        # sudo: mapping users cannot write the released-code table; recreate only needs the code.
+        released_model = self.env["omni.inventory.released.code"].sudo()
+        existing = {
+            (row.store_id.id, row.code)
+            for row in released_model.search([
+                ("store_id", "in", [vals["store_id"] for vals in released]),
+                ("code", "in", [vals["code"] for vals in released]),
+            ])
+        }
+        released_model.create([vals for vals in released if (vals["store_id"], vals["code"]) not in existing])
+
+    def _omni_release_changed_listing_keys(self, before_keys):
+        """Record the old store/code when a product listing is renamed or moved to another store."""
+        released = []
+        renamed = self.browse()
+        for mapping, old_key in before_keys.items():
+            new_key = (mapping.store_id.id, mapping.code)
+            if new_key != old_key:
+                released.append(old_key)
+                renamed |= mapping
+        self._omni_record_released_codes(released)
+        if renamed:
+            renamed._omni_refresh_inventory_progress()  # pylint: disable=protected-access
 
     def _omni_resend_moved_listings(self, before):
         """Queue the product of every listing that now points elsewhere, even with no queue row left.
