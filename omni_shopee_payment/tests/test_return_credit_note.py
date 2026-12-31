@@ -788,6 +788,25 @@ class TestReturnCreditNote(ShopeePaymentCase):
         self.assertEqual(self._refunds(returned).amount_total, 200000)
         self.assertFalse(self._refund_mismatch_alerts(returned))
 
+    @mute_logger('odoo.addons.omni_shopee_payment.models.sale_order')
+    def test_closed_keeps_paid_amount_until_invoice_is_posted(self):
+        for paid, credited in ((100000, 100000), (40000, 0)):
+            with self.subTest(paid=paid):
+                sn = f'CLOSED-{paid}'
+                origin = self.make_order(sn, 100000)
+                returned = self.make_return(origin, f'R-{sn}', status='ACCEPTED')
+                detail = {'order_sn': sn, 'return_sn': f'R-{sn}', 'return_solution': 'REFUND_ONLY'}
+                # Shopee can report CLOSED again, with or without the amount.
+                for status, amount in (('REFUND_PAID', paid), ('CLOSED', paid), ('CLOSED', None)):
+                    self.shopee_store._shopee_process_return(
+                        f'R-{sn}', detail=dict(detail, status=status, refund_amount=amount))
+                self.assertFalse(returned.invoice_ids)
+                self.invoice(origin)
+                returned._shopee_credit_note_safely()
+                self.assertEqual(sum(self._refunds(returned).mapped('amount_total')), credited)
+                self.assertEqual(len(returned.invoice_ids), 1 if credited else 0)
+                self.assertEqual(returned.omni_shopee_paid_amount, paid)
+
     def test_matching_refund_without_escrow_creates_credit_note(self):
         return_so = self._invoiced_return_200k('R-MATCH-223')
         return_so._shopee_credit_note_safely()
