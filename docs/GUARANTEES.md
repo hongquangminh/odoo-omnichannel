@@ -67,3 +67,24 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 
 - Finished moves from make-to-order manufacturing do not offset delivery cost. See `omni_shopee_report/tests/test_pnl_report.py::TestPnlCogs::test_mto_production_finished_move_does_not_cancel_delivery_cogs`.
 - The report keeps different company currencies separate. See `omni_shopee_report/tests/test_pnl_report.py::TestPnlCurrency::test_two_company_currencies_are_not_summed_together`.
+
+## Audit regressions
+
+- #400 First release bypasses detail-only cooldown — `omni_shopee_payment/tests/test_escrow_cron.py::TestEscrowCron::test_audit_pending_first_release_outside_next_overlap`
+- #401 Closing a paid refund preserves its amount — `omni_shopee_payment/tests/test_return_credit_note.py::TestReturnCreditNote::test_audit_closed_keeps_paid_evidence_until_invoice_post`
+- #405 Manual negative failed-delivery fees affect COD profit — `omni_shopee_report/tests/test_pnl_report.py::TestPnlWallet::test_audit_manual_cod_pnl`
+- #402 Replay accepts both item keys — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_plural_items_follow_same_quantity_contract`
+- #402 Invalid quantities block confirmation — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_malformed_initial_quantity_does_not_auto_confirm`
+- #403 Sparse updates preserve kit receipt requirements — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_audit_sparse_replay_cannot_credit_missing_kit`
+- #403 Complete kit payload still waits — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_control_full_payload_waits_for_receipt`
+- #403 Shop opt-out still blocks credit — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_control_sparse_auto_credit_disabled`
+- #404 Pre-start amounts must agree — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_audit_timing_amount`
+- #404 Currency and sign must agree — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_pre_start_wrong_sign_or_currency_needs_review`
+- #404 Duplicate rows require review — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_multiple_pre_start_lines_do_not_explain_one_payment`
+- #405 Manual negative failed-delivery fees count as delivery failure — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_audit_manual_cod`
+- #405 Late mapping applies the same rule — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_manual_cod_before_mapping_or_classification`
+- #406 Cancellation retries after a concurrent first match — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_cancel_retries_after_first_wallet_match`
+- #407 Opening must chain from the previous balance — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_first_ledger_row_must_chain_from_pre_start_balance`
+- #407 Opening checks earlier batches — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_first_ledger_row_checks_balance_from_an_earlier_run`
+- #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_changing_start_after_empty_sync_requires_reset`
+- #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletSync::test_changing_start_after_pre_start_capture_requires_reset`

@@ -30,4 +30,12 @@ python3 .github/scripts/check_odoo_log.py "$merged" ${modules//,/ } || status=1
 if [ "$cross" = true ]; then
   python3 .github/scripts/check_cross_module_tests.py "$merged" || status=1
 fi
+# Nightly and release runs cover every documented proof. Quick proofs span the two cross-module groups.
+mode=quick
+case "${GITHUB_EVENT_NAME:-}" in
+  schedule|workflow_dispatch) mode=standard ;;
+esac
+if [[ "$mode" = standard || "$modules" != omni_shopee ]]; then
+  python3 .github/scripts/audit_proofs.py "$mode" --modules "$modules" --log "$merged" || status=1
+fi
 exit "$status"
