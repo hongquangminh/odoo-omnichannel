@@ -87,3 +87,4 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 - #407 Opening checks earlier batches — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_first_ledger_row_checks_balance_from_an_earlier_run`
 - #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_empty_sync_requires_reset`
 - #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_pre_start_capture_requires_reset`
+- #407 Gap approvals and resets remain isolated by store — `omni_shopee_wallet/tests/test_wallet_actions.py::TestWalletAcceptedGap::test_approvals_are_store_scoped_and_reset_only_clears_its_store`
