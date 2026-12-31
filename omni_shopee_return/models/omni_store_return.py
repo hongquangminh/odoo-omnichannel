@@ -148,28 +148,21 @@ class OmniStore(models.Model):
         if any(len(lines.product_uom_id) != 1 for lines in lines_by_product.values()):
             quantities = None
         current = {product: -sum(lines.mapped('product_uom_qty')) for product, lines in lines_by_product.items()}
-        if quantities == current:
+        if quantities and quantities == current:
+            order._shopee_set_quantity_hold(False)
             return
 
-        if order.state == 'draft' and quantities is not None and quantities.keys() == current.keys():
+        if order.state == 'draft' and quantities and quantities.keys() == current.keys():
             updates = self._shopee_draft_return_qty_commands(
                 origin, origin_lines, lines_by_product, quantities, current,
             )
             if updates is not None:
                 # As on creation, the draft records the request and confirmation enforces the returnable limit.
                 order.write({'order_line': updates})
+                order._shopee_set_quantity_hold(False)
                 return
 
-        alert_key = f'shopee_return_quantity_mismatch:{order.omni_shopee_return_sn}'
-        if not self.env['mail.activity'].with_context(active_test=False).search_count([
-            ('res_model', '=', order._name), ('res_id', '=', order.id), ('omni_alert_key', '=', alert_key),
-        ]):
-            order.activity_schedule(
-                'mail.mail_activity_data_todo',
-                summary=self.env._('Review Shopee return quantities'),
-                user_id=order.user_id.id or self.env.user.id,
-                omni_alert_key=alert_key,
-            )
+        order._shopee_set_quantity_hold(True)
 
     def _shopee_after_return_sync(self, return_so):
         """Extension point after a Shopee return order was created or updated (no-op here)."""

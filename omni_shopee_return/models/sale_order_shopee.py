@@ -10,6 +10,7 @@ _REFUND_EVIDENCE_GRANT = object()
 # What Shopee says about the return: it matches the return and decides its credit note. Not a superuser grant: the
 # synchronization keeps the rights of the user who runs it.
 _RETURN_DATA_FIELDS = {
+    'omni_shopee_return_quantity_hold',
     'omni_shopee_return_sn', 'omni_shopee_return_solution', 'omni_shopee_return_refund_type',
     'omni_shopee_reverse_logistics_status', 'omni_shopee_refund_amount', 'omni_shopee_refund_amount_missing',
 }
@@ -33,6 +34,9 @@ class SaleOrder(models.Model):
         ],
         string='Shopee Return Solution',
         copy=False,
+    )
+    omni_shopee_return_quantity_hold = fields.Boolean(
+        string='Review Shopee return quantities', readonly=True, copy=False,
     )
     omni_shopee_return_status = fields.Char(
         string='Shopee Return Status',
@@ -113,6 +117,25 @@ class SaleOrder(models.Model):
     def _shopee_with_return_data(self):
         """Let the return synchronization store Shopee's return data with the caller's own rights."""
         return self.with_context(**{_RETURN_DATA_KEY: _RETURN_DATA_GRANT})
+
+    def _shopee_set_quantity_hold(self, hold):
+        """The order holds the decision even if a user completes the reminder."""
+        self.ensure_one()
+        if self.omni_shopee_return_quantity_hold != hold:
+            self._shopee_with_return_data().write({'omni_shopee_return_quantity_hold': hold})
+        elif not hold:
+            return
+        key = f'shopee_return_quantity_mismatch:{self.omni_shopee_return_sn}'
+        alerts = self.activity_ids.filtered(lambda activity: activity.active and activity.omni_alert_key == key)
+        if not hold:
+            alerts.action_feedback()
+        elif not alerts:
+            self.activity_schedule(
+                'mail.mail_activity_data_todo',
+                summary=self.env._('Review Shopee return quantities'),
+                user_id=self.user_id.id or self.env.user.id,
+                omni_alert_key=key,
+            )
 
     def _shopee_guard_return_data(self, vals_list):
         """Only the return sync and server code can supply Shopee's return data, including through defaults."""

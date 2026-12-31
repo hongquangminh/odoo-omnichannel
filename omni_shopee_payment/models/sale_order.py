@@ -293,6 +293,8 @@ class SaleOrder(models.Model):
         origin = self.omni_return_origin_id
         if not self._shopee_is_return():
             return self.env._('This is not a Shopee return order.')
+        if not manual and self.omni_shopee_return_quantity_hold:
+            return self._fields['omni_shopee_return_quantity_hold']._description_string(self.env)
         if not manual and (not origin.omni_store_id
                            or not origin.omni_store_id._shopee_payment_settings()['auto_credit_note']):
             return self.env._('Automatic credit note creation is disabled.')
@@ -426,6 +428,7 @@ class SaleOrder(models.Model):
         if not refund:
             raise UserError(self.env._('The return order is being processed in another transaction; try again '
                                        'later.'))
+        self._shopee_set_quantity_hold(False)
         return {'type': 'ir.actions.act_window', 'res_model': 'account.move', 'res_id': refund.id,
                 'view_mode': 'form'}
 

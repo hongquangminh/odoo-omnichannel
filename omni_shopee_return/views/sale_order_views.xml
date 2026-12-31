@@ -35,6 +35,7 @@
             <xpath expr="//field[@name='payment_term_id']" position="after">
                 <field name="omni_shopee_return_sn" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
                 <field name="omni_shopee_return_solution" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
+                <field name="omni_shopee_return_quantity_hold" invisible="not omni_shopee_return_quantity_hold"/>
                 <field name="omni_shopee_return_status" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
                 <field name="omni_shopee_refund_amount" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>
                 <field name="omni_shopee_return_dest_location_id" invisible="not omni_is_return or not omni_shopee_return_sn" readonly="1"/>

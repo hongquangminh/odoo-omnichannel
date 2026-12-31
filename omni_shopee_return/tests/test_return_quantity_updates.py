@@ -1,6 +1,9 @@
 # License OPL-1 or later (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 """Regression tests for changed item quantities on Shopee return sync."""
+import runpy
+
 from odoo.tests import tagged
+from odoo.tools import file_path
 
 from .common import ShopeeReturnCase
 
@@ -109,6 +112,11 @@ class TestReturnQuantityUpdates(ShopeeReturnCase):
         self.assertEqual(self._sync("invalid"), return_order)
         self.assertEqual(return_order.activity_ids - baseline_activities, discrepancy)
 
+        self.assertTrue(return_order.omni_shopee_return_quantity_hold)
+        self.assertEqual(self._sync(2), return_order)
+        self.assertFalse(return_order.omni_shopee_return_quantity_hold)
+        self.assertEqual(return_order.activity_ids, baseline_activities)
+
     def test_audit_plural_items_follow_same_quantity_contract(self):
         """The items alias accepted for creation must also update a draft."""
         self._prepare_origin()
@@ -129,3 +137,19 @@ class TestReturnQuantityUpdates(ShopeeReturnCase):
             with self.subTest(amount=amount):
                 self.assertFalse(self._sync(amount))
                 self.assertEqual(len(origin.activity_ids - before), 1)
+
+    def test_upgrade_holds_open_quantity_alerts(self):
+        """Restore the review requirement when upgrading an existing unresolved return."""
+        order = self._create_draft_return()
+        order.activity_schedule(
+            "mail.mail_activity_data_todo",
+            omni_alert_key=f"shopee_return_quantity_mismatch:{order.omni_shopee_return_sn}",
+        )
+        migrate = runpy.run_path(file_path(
+            "omni_shopee_return/migrations/20.0.1.0.4/post-quantity-hold.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.3")
+        migrate(self.env.cr, "20.0.1.0.3")
+        order.invalidate_recordset()
+        self.assertTrue(order.omni_shopee_return_quantity_hold)
+        self.assertFalse(order.omni_return_origin_id.omni_shopee_return_quantity_hold)

@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 20.0-20261102\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 10:34+0000\n"
-"PO-Revision-Date: 2026-12-02 10:34+0000\n"
+"POT-Creation-Date: 2026-12-31 07:07+0000\n"
+"PO-Revision-Date: 2026-12-31 07:07+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -21,6 +21,12 @@ msgstr ""
 msgid ""
 "%(replayed)s return(s) reprocessed; %(unresolved)s still pending; %(failed)s"
 " failed; %(skipped)s skipped."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "<br/>• Expected refund: %(amount)s %(currency)s"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -465,11 +471,6 @@ msgid ""
 msgstr ""
 
 #. module: omni_shopee_return
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid "<br/>• Expected refund: %(amount)s %(currency)s"
-msgstr ""
-
-#. module: omni_shopee_return
 #: model:ir.module.module,summary:base.module_omni_shopee_return
 msgid "Return order foundation for Shopee"
 msgstr ""
@@ -518,6 +519,13 @@ msgstr ""
 #: model:ir.model.fields,field_description:omni_shopee_return.field_omni_store__return_awaiting_count
 #: model_terms:ir.ui.view,arch_db:omni_shopee_return.view_omni_store_form_shopee_return
 msgid "Returns Awaiting"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/sale_order_shopee.py:0
+#: model:ir.model.fields,field_description:omni_shopee_return.field_sale_order__omni_shopee_return_quantity_hold
+msgid "Review Shopee return quantities"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -746,25 +754,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid ""
+"Shopee cancelled return request %s but a credit note is already posted. "
+"Check and reverse the credit note with accounting."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
 "Shopee cancelled return request %s but the warehouse has already received "
 "the goods. Check urgently!"
-msgstr ""
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid ""
-"Shopee cancelled return request %s but a credit note is already posted. Check "
-"and reverse the credit note with accounting."
-msgstr ""
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid ""
-"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
-"<code>%s</code>), but a credit note is already POSTED. Accounting must check "
-"and reverse the credit note!"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -820,6 +819,18 @@ msgstr ""
 msgid ""
 "Shopee return request %s: concurrent order creation detected; will retry in "
 "a new transaction."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee return sync failed %(count)s times in a row (%(err)s)."
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid "Shopee return sync failed repeatedly"
 msgstr ""
 
 #. module: omni_shopee_return
@@ -960,25 +971,15 @@ msgstr ""
 #: code:addons/omni_shopee_return/models/omni_store_return.py:0
 msgid ""
 "⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
+"<code>%s</code>), but a credit note is already POSTED. Accounting must check"
+" and reverse the credit note!"
+msgstr ""
+
+#. module: omni_shopee_return
+#. odoo-python
+#: code:addons/omni_shopee_return/models/omni_store_return.py:0
+msgid ""
+"⚠️ <b>WARNING FROM SHOPEE:</b> Shopee cancelled the return request (Code: "
 "<code>%s</code>), but the return receipt is already DONE. Urgently check and"
 " handle the package!"
-msgstr ""
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid "Review Shopee return quantities"
-msgstr ""
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-msgid "Shopee return sync failed repeatedly"
-msgstr ""
-
-#. module: omni_shopee_return
-#. odoo-python
-#: code:addons/omni_shopee_return/models/omni_store_return.py:0
-#, python-format
-msgid "Shopee return sync failed %(count)s times in a row (%(err)s)."
 msgstr ""

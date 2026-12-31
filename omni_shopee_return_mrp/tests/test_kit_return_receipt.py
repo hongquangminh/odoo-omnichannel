@@ -643,3 +643,39 @@ class TestKitReturnReceipt(KitReturnCase):
         order = self._replay_paid_kit(auto_credit=False)
         self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
         self.assertFalse(self._refunds(order))
+
+    def _replay_quantity(self, quantity=None):
+        detail = {
+            "return_sn": "RET-SPARSE", "order_sn": "ORDER-SPARSE",
+            "status": "REFUND_PAID", "refund_amount": 100000,
+        }
+        if quantity is not None:
+            detail["items"] = [{"item_id": 220, "model_id": 0, "amount": quantity}]
+        return self.shopee_store._shopee_process_return("RET-SPARSE", detail=detail)
+
+    def test_invalid_quantity_holds_kit_credit_until_corrected(self):
+        """Receiving the old quantity and retrying without items cannot resolve an invalid replay."""
+        order = self._replay_paid_kit()
+        self.assertEqual(self._replay_quantity(1.5), order)
+        alert = order.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == "shopee_return_quantity_mismatch:RET-SPARSE")
+        self.assertEqual(len(alert), 1)
+        alert.action_feedback()
+        order.invalidate_recordset()
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(self._replay_quantity(), order)
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(self._replay_quantity(1), order)
+        self.assertEqual(self._refunds(order).state, "posted")
+
+    def test_confirmed_quantity_conflict_requires_accounting_review(self):
+        """A valid but different quantity must also prevent automatic posting after receipt."""
+        order = self._replay_paid_kit()
+        self.assertEqual(self._replay_quantity(2), order)
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertFalse(self._refunds(order))
+        order.action_shopee_create_credit_note()
+        self.assertEqual(self._refunds(order).state, "posted")
+        self.assertFalse(order.omni_shopee_return_quantity_hold)
