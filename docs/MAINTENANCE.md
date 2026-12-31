@@ -83,3 +83,30 @@ wallet ID overflows signed int4 after adding the offset. Negative values indicat
 a crossed boundary, not proof of an actual collision. Escalate before projected
 growth consumes the remaining space. Preserve existing IDs until a migration has
 been tested against saved filters, links and drill-down on a staging copy.
+
+## Wallet accounting calendar lifecycle (#425)
+
+`omni_shopee_wallet` owns the calendar stability rule for each store's wallet ledger.
+Every wallet transaction stores `local_date` in the store's `shop_tz` at import time,
+and daily balance checks group wallet movements by that stored date.
+
+- **Lock boundary:** As soon as a store has a wallet checkpoint (`last_create_time`),
+  an opening balance (`opening_set`), or any stored wallet transaction, changing
+  `shop_tz` or moving the effective opening cut (`_shopee_wallet_start_utc()` via
+  `shopee_wallet_start_date` or `orders_cut_off_datetime`) is refused. Writes that keep
+  both the opening cut and `shop_tz` unchanged remain allowed. Multi-slice sync also
+  verifies the checkpoint, opening cut and `shop_tz` before continuing the next slice.
+- **Transition before any matching, booking or manual handling:** An accounting manager
+  runs **Reset Opening Balance** (`action_reset_opening` on `omni.shopee.wallet.sync.state`),
+  updates `shop_tz`, `orders_cut_off_datetime` or `shopee_wallet_start_date`, and runs
+  the wallet sync cleanly from the new opening cut.
+- **Transition after posted, matched or manually handled documents exist:**
+  `action_reset_opening` refuses so posted accounting history is never destroyed.
+  Changing the accounting calendar requires an accountant-approved cutover:
+  1. Pause wallet synchronization for the store and reconcile all open days through the
+     cutover date under the current timezone.
+  2. Keep the historical wallet ledger, daily balance checks and posted journal entries
+     intact for audit trail.
+  3. Approve and execute a clean cutover (new store/journal cutover from the agreed
+     boundary date, or an accountant-approved historical adjustment and full
+     reconciliation of affected days) before enabling sync under the new timezone.

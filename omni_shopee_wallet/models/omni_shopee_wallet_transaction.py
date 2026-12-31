@@ -172,6 +172,14 @@ class OmniShopeeWalletTransaction(models.Model):
             'the wallet transaction (or "Cancel reconciliation" of the escrow).',
             ', '.join(txs.mapped('transaction_id'))))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        transactions = super().create(vals_list)
+        escrow_lines = transactions.filtered(lambda tx: tx.transaction_type in ESCROW_TYPES and tx.order_sn)
+        if escrow_lines:
+            self.env['omni.shopee.wallet.balance.check']._mark_pre_start_payments(escrow_lines)
+        return transactions
+
     def write(self, vals):
         touched = FROZEN_FIELDS.intersection(vals)
         if touched:
@@ -182,10 +190,20 @@ class OmniShopeeWalletTransaction(models.Model):
                     txs=', '.join(frozen.mapped('transaction_id')), fields=', '.join(sorted(touched))))
         dirty = DIRTY_TRIGGER_FIELDS.intersection(vals)
         before = {tx.id: (tx.payment_id.date, tx.manual_move_id.date) for tx in self} if dirty else {}
+        pre_start_open = (
+            {tx.id: tx.state in ('new', 'to_review')
+             for tx in self if tx.transaction_type in ESCROW_TYPES and tx.order_sn and not tx.pre_start}
+            if 'state' in vals else {}
+        )
         res = super().write(vals)
         if dirty:
             for tx in self:
                 tx._mark_dirty(*before.get(tx.id, ()), tx.payment_id.date, tx.manual_move_id.date)
+        if pre_start_open:
+            changed = self.filtered(
+                lambda tx: tx.id in pre_start_open and (tx.state in ('new', 'to_review')) != pre_start_open[tx.id])
+            if changed:
+                self.env['omni.shopee.wallet.balance.check']._mark_pre_start_payments(changed)
         return res
 
     @api.ondelete(at_uninstall=False)
