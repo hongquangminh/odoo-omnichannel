@@ -169,9 +169,6 @@ class TestShopeeSaleTaxOrderBuild(ShopeeSaleTaxCase):
             'product_id': carrier_product.id,
         })
 
-    def factory(self, integration=None):
-        return integration or self.integration
-
     def line(self, ref, price, qty=1, discount=0):
         data = {
             'id': ref,
