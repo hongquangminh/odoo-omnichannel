@@ -291,11 +291,16 @@ class OmniStoreWallet(models.Model):
     def _shopee_wallet_transition(self, new_tz, checkpoint):
         """Offline, accountant-approved change for a posted store. See docs/MAINTENANCE.md."""
         self.ensure_one()
-        if not self.env.su or new_tz not in pytz.all_timezones_set:
+        if not self.env.su:
             raise ValueError('Offline maintenance requires a superuser environment')
+        if new_tz not in pytz.all_timezones_set:
+            raise ValueError('Choose a valid store timezone')
         state = self._shopee_wallet_state()
-        if (not state._lock() or not checkpoint or state.last_create_time != checkpoint or not state.opening_set
-                or state.sync_incomplete or state.break_count or state.break_tx_ref or self.shopee_wallet_sync_enabled):
+        if self.shopee_wallet_sync_enabled or not state._lock():
+            raise ValueError('Disable wallet sync and drain running jobs before maintenance')
+        if not checkpoint or state.last_create_time != checkpoint:
+            raise ValueError('The approved wallet checkpoint does not match the cursor')
+        if not state.opening_set or state.sync_incomplete or state.break_count or state.break_tx_ref:
             raise ValueError('Pause sync at a complete and reconciled wallet checkpoint')
         boundary = checkpoint - timedelta(seconds=OVERLAP_SECONDS)
         cut = self._shopee_wallet_start_utc()
