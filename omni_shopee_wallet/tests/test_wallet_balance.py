@@ -3,7 +3,7 @@
 # pylint: disable=invalid-name,import-error,no-name-in-module
 """Daily wallet / journal balance check, the dirty-day worklist and its access rules (Task 8)."""
 import importlib.util
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -130,6 +130,28 @@ class TestWalletBalance(ShopeeWalletCase):
                          (278080, 0, 278080, 'ok'))
         self.assertEqual(check.opening_gap, 278080 - 1000)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), tx)
+
+    def test_matched_payment_same_day_is_not_used_twice(self):
+        self._check_single_payment(0, 0)
+
+    def test_matched_payment_next_day_is_not_used_twice(self):
+        self._check_single_payment(86400, -278080)
+
+    def _check_single_payment(self, delay, timing):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(1000)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, ts=1790874000 + delay, order_sn=self.sn, balance=279080)
+        tx._process_one()
+        self.assertEqual((tx.state, tx.payment_id.date), ('matched', OCT2))
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.residual), ('pending', timing, 0))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+        dirty = self.env['omni.shopee.wallet.dirty.date']
+        dirty.search([]).unlink()
+        check._mark_pre_start_payments()  # Same filter as the upgrade.
+        self.assertEqual(dirty.search([('store_id', '=', self.shopee_store.id)]).mapped('date'), [OCT2])
 
     def test_pre_start_wallet_line_explained(self):
         self.shopee_store.shopee_wallet_start_date = OCT2
@@ -457,6 +479,41 @@ class TestWalletBalance(ShopeeWalletCase):
                          Command.create({'account_id': self.adjust.id, 'balance': -1, 'name': 'x'})]})
         move.write({'state': 'posted'})
         self.assertFalse(Dirty.search([]))
+
+    def test_reopening_and_closing_adjustment_recomputes_pre_start_payment_day(self):
+        """Reopening or closing a later escrow adjustment line queues the original pre-start payment day."""
+        self.shopee_store.shopee_wallet_start_date = OCT1
+        self.init_opening(1000)
+        self.settle_escrow(self.sn)
+        pre_ts = int(datetime(2026, 9, 30, 10, 0, tzinfo=timezone.utc).timestamp())
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=pre_ts, order_sn=self.sn, pre_start=True, balance=1000)
+        adj_ts = int(datetime(2026, 10, 5, 10, 0, tzinfo=timezone.utc).timestamp())
+        adj = self.make_tx(T_ESCROW_MINUS, -5000, ts=adj_ts, order_sn=self.sn, balance=1000)
+        adj._to_review('other', 'initial review')
+        adj.with_user(self.accountant).action_mark_manual('already adjusted')
+        self.env['omni.shopee.wallet.dirty.date'].sudo().search([('store_id', '=', self.shopee_store.id)]).unlink()
+
+        Check = self.env['omni.shopee.wallet.balance.check']
+        Check._recompute(self.shopee_store, OCT1, date(2026, 10, 5))
+        oct2_check = Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', OCT2)])
+        self.assertEqual((oct2_check.status, oct2_check.unprocessed_count), ('ok', 0))
+
+        # Reopen the adjustment on a much later cron day: OCT2 must be recomputed to pending with 1 waiting item.
+        adj.with_user(self.manager).action_reopen()
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 9, 5, 0)):
+            self.shopee_store._shopee_wallet_recompute()
+        oct2_check = Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', OCT2)])
+        self.assertEqual((oct2_check.status, oct2_check.unprocessed_count), ('pending', 1))
+        unprocessed = self.Tx.search(oct2_check.action_open_unprocessed()['domain'])
+        self.assertIn(pre, unprocessed)
+
+        # Close the adjustment again: cron on OCT9 must also recompute OCT2 back to ok.
+        adj._to_review('other', 'review again')
+        adj.with_user(self.accountant).action_mark_manual('handled again')
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 9, 6, 0)):
+            self.shopee_store._shopee_wallet_recompute()
+        oct2_check = Check.search([('store_id', '=', self.shopee_store.id), ('date', '=', OCT2)])
+        self.assertEqual((oct2_check.status, oct2_check.unprocessed_count), ('ok', 0))
 
 
 class TestWalletBalanceVnd(ShopeeWalletCase):

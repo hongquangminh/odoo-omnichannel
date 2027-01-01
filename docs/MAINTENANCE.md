@@ -84,6 +84,57 @@ a crossed boundary, not proof of an actual collision. Escalate before projected
 growth consumes the remaining space. Preserve existing IDs until a migration has
 been tested against saved filters, links and drill-down on a staging copy.
 
+## Wallet accounting calendar lifecycle (#425)
+
+`omni_shopee_wallet` owns the calendar stability rule for each store's wallet ledger.
+Every wallet transaction stores `local_date` in the store's `shop_tz` at import time,
+and daily balance checks group wallet movements by that stored date.
+
+- **Lock boundary:** As soon as a store has a wallet checkpoint (`last_create_time`),
+  an opening balance (`opening_set`), or any stored wallet transaction, changing
+  `shop_tz` or moving the effective opening cut (`_shopee_wallet_start_utc()` via
+  `shopee_wallet_start_date` or `orders_cut_off_datetime`) is refused. Writes that keep
+  both the opening cut and zone rules unchanged (including identical aliases such as UTC and Etc/UTC) remain allowed. Multi-slice sync also
+  verifies the checkpoint, opening cut and `shop_tz` before continuing the next slice.
+- **Transition before any matching, booking or manual handling:** An accounting manager
+  runs **Reset Opening Balance** (`action_reset_opening` on `omni.shopee.wallet.sync.state`),
+  updates `shop_tz`, `orders_cut_off_datetime` or `shopee_wallet_start_date`, and runs
+  the wallet sync cleanly from the new opening cut.
+- **Transition after posted, matched or manually handled documents exist:**
+  `action_reset_opening` refuses so posted accounting history is never destroyed.
+  Keep the same store, Shop ID, journal and sync state. The unique source key
+  `(store_id, transaction_id)` continues to cover both periods.
+
+### Offline transition for an existing ledger
+
+1. Rehearse on a restored DB and filestore. Have accounting approve the store, old and
+   new zones, opening cut, UTC checkpoint H and effective time B = H minus the replay
+   window (24 hours). Check the effect on orders and escrow as they share the zone.
+   Complete a sync, disable wallet sync, drain jobs, stop all writers and take a backup.
+   Export transaction IDs, local dates, moves, opening and running balances. Reconcile
+   through H, including outstanding transfers. Stop on an unexplained discrepancy.
+2. Pick H so B is after opening and falls on the same local day in both zones.
+   The old calendar owns times before B. All stored rows from B through H must already
+   agree with the new calendar. If they differ, resume under the old zone and choose
+   another checkpoint. A change to the original opening cut requires a separate migration.
+3. In an offline Odoo shell with the approved company active, supply the approved
+   store database ID, new zone and H as a naive UTC datetime. For example:
+
+   ```python
+   from datetime import datetime
+   store = env['omni.store'].browse(approved_store_id).exists()
+   store._shopee_wallet_transition('UTC', datetime(2026, 9, 3, 9))
+   ```
+
+   Verify the calendar change in sync-state chatter, the unchanged checkpoint and the
+   export above before calling `env.cr.commit()`. Roll back on error. Never reset,
+   rename the shop, rewrite posted moves or advance the cursor manually.
+4. Resume one sync from the existing checkpoint. Its overlap starts at B. Verify the
+   source IDs appear exactly once, compare amounts, linked moves and closing balances
+   across B and H, and check the next new row uses the new date rule. Daily checks
+   use stored dates in both periods. Keep writers paused until accounting signs off.
+   On failure stop the sync, restore the backup and replay from H under the old rules.
+
 ## Production readiness audit
 
 See [the repository skill](../.agents/skills/odoo-omnichannel-audit/SKILL.md).
@@ -145,21 +196,3 @@ early credits, prior COD classifications and wallet openings separately before e
 5. If checks diverge, pause automation. Rehearse restoring the matching code, database
    and filestore together on a copy. Reconcile intervening transactions before cutover.
    Route posted corrections through accounting.
-
-### Wallet accounting calendar
-
-Before the first checkpoint or transaction, choose the store timezone and opening date.
-After that, Wallet protects the timezone because it determines each transaction’s stored
-local date. Changing only the order cut-off remains possible if the effective opening stays
-the same. Reopening or resolving a later adjustment also requires a fresh check from the
-original payment date. Verify the daily status and unprocessed list after cron runs.
-
-- **Eligible for reset.** Pause sync and posting, save the DB and filestore, and export the
-  store’s daily totals. An accounting manager can reset the opening, set the new timezone
-  and replay from the approved opening date. Check the first and last day, transactions near
-  midnight, balances, counts and pending items before resuming.
-- **Matched, booked or manually handled history.** Keep the timezone and history intact.
-  The standard reset refuses these cases. A change requires a separate accounting-approved
-  migration plan with a cutover instant, preserved posted dates, links to original entries,
-  a tested rollback and reconciliation of daily movements under both calendars on a copy.
-  Resume only after accounting signs off. Do not bypass the reset guard or rewrite posted dates.

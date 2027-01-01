@@ -1132,6 +1132,21 @@ msgid "Reset Opening Balance"
 msgstr "Đặt lại số dư đầu kỳ"
 
 #. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Reset the wallet opening balance before changing the reconciliation start "
+"date."
+msgstr ""
+"Hãy đặt lại số dư ví đầu kỳ trước khi đổi ngày bắt đầu đối soát."
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid "Reset the wallet opening balance before changing the store timezone."
+msgstr "Hãy đặt lại số dư ví đầu kỳ trước khi đổi múi giờ cửa hàng."
+
+#. module: omni_shopee_wallet
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_sync_state__activity_user_id
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_transaction__activity_user_id
 msgid "Responsible User"
@@ -1575,14 +1590,6 @@ msgstr ""
 
 #. module: omni_shopee_wallet
 #. odoo-python
-#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
-msgid ""
-"Reset the wallet opening balance before changing the reconciliation start date."
-msgstr ""
-"Hãy đặt lại số dư ví đầu kỳ trước khi thay đổi ngày bắt đầu đối soát."
-
-#. module: omni_shopee_wallet
-#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_actions.py:0
 msgid "The wallet opening balance has not been initialized."
 msgstr "Số dư ví đầu kỳ chưa được khởi tạo."
@@ -1861,6 +1868,14 @@ msgstr "Giao dịch ví"
 #: model:ir.model.fields,field_description:omni_shopee_wallet.field_omni_shopee_wallet_reason_wizard__wallet_tx_id
 msgid "Wallet Tx"
 msgstr "GD ví"
+
+#. module: omni_shopee_wallet
+#. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s"
+" UTC."
+msgstr "Lịch ví đổi từ %(old)s sang %(new)s từ %(start)s UTC, mốc đồng bộ %(cursor)s UTC."
 
 #. module: omni_shopee_wallet
 #. odoo-python
