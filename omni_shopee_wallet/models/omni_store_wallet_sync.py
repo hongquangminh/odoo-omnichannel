@@ -67,6 +67,7 @@ class OmniStoreWalletSync(models.Model):
             _logger.info('Shopee store %s: wallet sync already running, skipped', self.id)
             return False
         start_ts = _ts(self._shopee_wallet_start_utc())
+        shop_tz = self._shopee_payment_settings()['shop_tz']
         pre_start_from = start_ts - PRE_START_SECONDS  # wallet lines just before the cut
         if not state.last_create_time:
             window_from = pre_start_from
@@ -106,21 +107,26 @@ class OmniStoreWalletSync(models.Model):
                     break
             slice_from = slice_to
             step = min(step * 2, max_step)
-            if slice_from < now and not self._shopee_wallet_continue_next_slice(state):
+            if slice_from < now and not self._shopee_wallet_continue_next_slice(state, slice_from, start_ts, shop_tz):
                 break
         if slice_from < now:
             return False
         self._shopee_wallet_finish_sync(state, previous_watermark)
         return True
 
-    def _shopee_wallet_continue_next_slice(self, state):
+    def _shopee_wallet_continue_next_slice(self, state, slice_from, start_ts, shop_tz):
         """Commit the saved slice and re-acquire the sync lock before the next slice."""
         if not self._omni_cron_commit_progress(0, remaining=0):
             return False
         if not state._lock():
             _logger.info('Shopee store %s: wallet sync already running, skipped', self.id)
             return False
-        return True
+        # A reset or another sync can take the lock between commits. Resume only at our own cut, timezone and cursor.
+        return (
+            state.last_create_time == _dt(slice_from)
+            and _ts(self._shopee_wallet_start_utc()) == start_ts
+            and self._shopee_payment_settings()['shop_tz'] == shop_tz
+        )
 
     def _shopee_wallet_finish_sync(self, state, previous_watermark):
         """Clear incomplete/break flags and resolve sync alerts after reading up to now."""
@@ -352,6 +358,12 @@ class OmniStoreWalletSync(models.Model):
         The opening balance is written in the same database transaction as the first ledger rows, so both
         exist or neither does.
         """
+        if not state.last_create_time and not state.opening_set:
+            # The first checkpoint may still be invisible to a concurrent store editor. Write a new store
+            # row version after listing so REPEATABLE READ rejects the stale writer in either commit order.
+            self.env.cr.execute(
+                'UPDATE omni_store SET write_date = write_date WHERE id = %s', [self.id], log_exceptions=False,
+            )
         stored, completions = self._shopee_wallet_chain_snapshot(items, start_ts)
         # sudo: users only read the ledger; the sync alone creates its rows (the company was checked by the settings).
         writer = self.env['omni.shopee.wallet.transaction'].sudo().with_context(mail_create_nolog=True)
