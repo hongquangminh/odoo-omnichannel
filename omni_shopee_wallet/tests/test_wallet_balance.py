@@ -2,10 +2,11 @@
 # pylint: disable=protected-access,missing-class-docstring,missing-function-docstring,too-many-public-methods
 # pylint: disable=invalid-name,import-error,no-name-in-module
 """Daily wallet / journal balance check, the dirty-day worklist and its access rules (Task 8)."""
-import importlib.util
 from datetime import date, datetime, time, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
+
+import importlib.util
+from pathlib import Path
 
 from odoo import fields
 from odoo.exceptions import AccessError

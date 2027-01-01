@@ -1,7 +1,7 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
 """Hourly wallet sync: strict slices, watermark, alerts and the narrow except policy."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,6 +9,7 @@ import psycopg2
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import mute_logger
+from odoo import fields
 
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
@@ -356,7 +357,7 @@ class TestWalletOpeningBoundary(WalletSyncCase):
         self.assertTrue(self.sync_at([], self.start_ts + 900))
         store = self.shopee_store
         with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
-            store.shopee_wallet_start_date += timedelta(days=1)
+            store.shopee_wallet_start_date = fields.Date.add(store.shopee_wallet_start_date, days=1)
 
     def test_changing_the_opening_cut_by_cutoff_or_timezone_requires_reset(self):
         store = self.shopee_store
@@ -375,7 +376,7 @@ class TestWalletOpeningBoundary(WalletSyncCase):
         instant = self.start_ts + 27 * 3600
         row = self.raw_tx(T_FSF, -30, ts=instant, balance=970)
         self.assertTrue(self.sync_at([row], instant + 900))
-        self.assertEqual(self.ledger().local_date, self.utc(instant).date() + timedelta(days=1))
+        self.assertEqual(self.ledger().local_date, fields.Date.add(self.utc(instant).date(), days=1))
         with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
             store.shop_tz = 'UTC'
         self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
@@ -397,7 +398,7 @@ class TestWalletOpeningBoundary(WalletSyncCase):
         self.assertTrue(self.sync_at([row], self.start_ts - 900))
         store = self.shopee_store
         self.assertFalse(self.wallet_state.opening_set)
-        earlier = store.shopee_wallet_start_date - timedelta(days=1)
+        earlier = fields.Date.subtract(store.shopee_wallet_start_date, days=1)
         with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
             store.shopee_wallet_start_date = earlier
         self.wallet_state.action_reset_opening()
