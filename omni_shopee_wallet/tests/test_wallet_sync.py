@@ -700,6 +700,49 @@ class TestWalletSyncStrict(WalletSyncCase):
 
 class TestWalletCalendar(WalletSyncCase):
 
+    def test_equivalent_timezone_keeps_calendar(self):
+        store = self.shopee_store
+        store.shop_tz = 'UTC'
+        self.assertTrue(self.sync_at([], self.start_ts + DAY))
+        cut = store._shopee_wallet_start_utc()
+        store.shop_tz = 'Etc/UTC'
+        self.assertEqual(store._shopee_wallet_start_utc(), cut)
+        self.assertEqual(store.shop_tz, 'Etc/UTC')
+
+    def test_posted_calendar_transition_preserves_overlap_and_move(self):
+        store = self.shopee_store
+        store.orders_cut_off_datetime = self.utc(self.start_ts + 10 * 3600)
+        items = self.chain(1000, [(27 * 3600, T_FSF, -30), (42 * 3600, T_FSF, -10), (75 * 3600, T_FSF, -5)])
+        self.make_order('990101CALENDAR', 100)
+        for item in items:
+            item['order_sn'] = '990101CALENDAR'
+        checkpoint = self.start_ts + 64 * 3600
+        early = self.start_ts + 43 * 3600
+        self.assertTrue(self.sync_at(items[:2], early))
+        first, second = self.ledger()
+        first._process_one()
+        second._process_one()
+        move = first.booking_id.move_id
+        self.assertEqual(move.state, 'posted')
+        cut = store._shopee_wallet_start_utc()
+        with self.assertRaisesRegex(ValueError, 'stored wallet day'):
+            store._shopee_wallet_transition('UTC', self.utc(early))
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+        with self.assertRaises(UserError):
+            store.with_context(wallet_transition=True).write({'shop_tz': 'UTC'})
+        self.assertTrue(self.sync_at(items[:2], checkpoint))
+        with self.assertRaises(ValueError):
+            store._shopee_wallet_transition('UTC', self.utc(checkpoint - DAY))
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+        store._shopee_wallet_transition('UTC', self.utc(checkpoint))
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(checkpoint))
+        self.assertEqual(store._shopee_wallet_start_utc(), cut)
+        self.assertTrue(self.sync_at(items, self.start_ts + 76 * 3600))
+        self.assertEqual(self.ledger()[:2], first | second)
+        self.assertEqual(first.booking_id.move_id, move)
+        self.assertEqual(move.state, 'posted')
+        self.assertEqual(self.ledger().mapped('local_date'), [date(2026, 9, 2), date(2026, 9, 2), date(2026, 9, 3)])
+
     def test_wallet_calendar_blocks_timezone_change_even_when_opening_cut_is_unchanged(self):
         """Changing shop_tz after a checkpoint is blocked even if order cut-off keeps the opening cut unchanged."""
         self.shopee_store.write({

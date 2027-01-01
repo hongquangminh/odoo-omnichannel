@@ -1871,6 +1871,14 @@ msgstr "GD ví"
 
 #. module: omni_shopee_wallet
 #. odoo-python
+#: code:addons/omni_shopee_wallet/models/omni_store_wallet.py:0
+msgid ""
+"Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s"
+" UTC."
+msgstr "Lịch ví đổi từ %(old)s sang %(new)s từ %(start)s UTC, mốc đồng bộ %(cursor)s UTC."
+
+#. module: omni_shopee_wallet
+#. odoo-python
 #: code:addons/omni_shopee_wallet/models/omni_shopee_wallet_sync_state.py:0
 msgid "Wallet chain break accepted by %(user)s: %(reason)s"
 msgstr "%(user)s đã chấp nhận đứt chuỗi ví: %(reason)s"

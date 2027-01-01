@@ -191,9 +191,9 @@ class OmniShopeeWalletTransaction(models.Model):
         dirty = DIRTY_TRIGGER_FIELDS.intersection(vals)
         before = {tx.id: (tx.payment_id.date, tx.manual_move_id.date) for tx in self} if dirty else {}
         pre_start_open = (
-            {tx.id: tx.state in ('new', 'to_review')
+            {tx.id: tx.state in ('new', 'to_review', 'matched')
              for tx in self if tx.transaction_type in ESCROW_TYPES and tx.order_sn and not tx.pre_start}
-            if 'state' in vals else {}
+            if 'state' in vals or 'payment_id' in vals else {}
         )
         res = super().write(vals)
         if dirty:
@@ -201,7 +201,8 @@ class OmniShopeeWalletTransaction(models.Model):
                 tx._mark_dirty(*before.get(tx.id, ()), tx.payment_id.date, tx.manual_move_id.date)
         if pre_start_open:
             changed = self.filtered(
-                lambda tx: tx.id in pre_start_open and (tx.state in ('new', 'to_review')) != pre_start_open[tx.id])
+                lambda tx: tx.id in pre_start_open and (
+                    'payment_id' in vals or (tx.state in ('new', 'to_review', 'matched')) != pre_start_open[tx.id]))
             if changed:
                 self.env['omni.shopee.wallet.balance.check']._mark_pre_start_payments(changed)
         return res

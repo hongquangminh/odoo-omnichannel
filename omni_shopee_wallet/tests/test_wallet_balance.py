@@ -129,6 +129,28 @@ class TestWalletBalance(ShopeeWalletCase):
         self.assertEqual(check.opening_gap, 278080 - 1000)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), tx)
 
+    def test_matched_payment_same_day_is_not_used_twice(self):
+        self._check_single_payment(0, 0)
+
+    def test_matched_payment_next_day_is_not_used_twice(self):
+        self._check_single_payment(86400, -278080)
+
+    def _check_single_payment(self, delay, timing):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(1000)
+        tx = self.make_tx(T_ESCROW_ADD, 278080, ts=1790874000 + delay, order_sn=self.sn, balance=279080)
+        tx._process_one()
+        self.assertEqual((tx.state, tx.payment_id.date), ('matched', OCT2))
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.residual), ('pending', timing, 0))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+        dirty = self.env['omni.shopee.wallet.dirty.date']
+        dirty.search([]).unlink()
+        check._mark_pre_start_payments()  # Same filter as the upgrade.
+        self.assertEqual(dirty.search([('store_id', '=', self.shopee_store.id)]).mapped('date'), [OCT2])
+
     def test_pre_start_wallet_line_explained(self):
         self.shopee_store.shopee_wallet_start_date = OCT2
         self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 17, 0, 0))     # 00:00:00 local: 2 October
