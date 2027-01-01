@@ -200,6 +200,34 @@ class TestWalletBalance(ShopeeWalletCase):
         self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
         self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
 
+    def test_reopened_adjustment_recomputes_original_payment_day(self):
+        pre = self._stored_pre_start_match()
+        tx = self.make_tx(T_ESCROW_MINUS, -5000, ts=1790874000 + 3 * 86400, order_sn=self.sn, balance=-5000)
+        self.assertGreater(tx.local_date, OCT2)
+        move = self.manual_entry(tx.local_date, -5000)
+        tx.sudo().write({'state': 'to_review'})
+        tx.with_user(self.accountant).action_mark_manual('Handled', move)
+        store = self.shopee_store
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 10)):
+            store._shopee_wallet_recompute()
+            check = self.env['omni.shopee.wallet.balance.check'].search([
+                ('store_id', '=', store.id), ('date', '=', OCT2)])
+            self.assertEqual(check.status, 'ok')
+            marks = self.env['omni.shopee.wallet.dirty.date']
+            payment_day = [('store_id', '=', store.id), ('date', '=', OCT2)]
+            tx.with_user(self.manager).action_reopen()
+            self.assertTrue(marks.search_count(payment_day))
+            store._shopee_wallet_recompute()
+            self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
+            self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+            tx.sudo().write({'state': 'to_review'})
+            self.assertFalse(marks.search_count(payment_day))
+            tx.with_user(self.accountant).action_mark_manual('Verified again', move)
+            self.assertTrue(marks.search_count(payment_day))
+            store._shopee_wallet_recompute()
+            self.assertEqual((check.status, check.unprocessed_count, check.residual), ('ok', 0, 0))
+            self.assertFalse(self.Tx.search(check.action_open_unprocessed()['domain']))
+
     def _stored_pre_start_match(self):
         self.shopee_store.shopee_wallet_start_date = OCT2
         self.settle_escrow(self.sn)

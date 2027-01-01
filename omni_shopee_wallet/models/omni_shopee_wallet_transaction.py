@@ -190,7 +190,16 @@ class OmniShopeeWalletTransaction(models.Model):
                     txs=', '.join(frozen.mapped('transaction_id')), fields=', '.join(sorted(touched))))
         dirty = DIRTY_TRIGGER_FIELDS.intersection(vals)
         before = {tx.id: (tx.payment_id.date, tx.manual_move_id.date) for tx in self} if dirty else {}
+        # A later adjustment can make the original pre-start payment ambiguous or clear it again.
+        changed_pairs = self.browse()
+        if 'state' in vals:
+            waiting = ('new', 'to_review')
+            changed_pairs = self.filtered(
+                lambda tx: not tx.pre_start and tx.transaction_type in ESCROW_TYPES and tx.order_sn
+                and (tx.state in waiting) != (vals['state'] in waiting))
         res = super().write(vals)
+        if changed_pairs:
+            self.env['omni.shopee.wallet.balance.check']._mark_pre_start_payments(changed_pairs)
         if dirty:
             for tx in self:
                 tx._mark_dirty(*before.get(tx.id, ()), tx.payment_id.date, tx.manual_move_id.date)
