@@ -490,13 +490,13 @@ class TestWithdrawalStatusSync(WalletSyncCase):
             (other, {'status': 'COMPLETED'}, 'status'),
         )
         state = self.wallet_state
-        for saved, changes, fields in cases:
+        for saved, changes, changed_fields in cases:
             with self.subTest(changes=changes, transaction_type=saved['transaction_type']):
                 changed = [dict(row, **changes) if row is saved else row for row in (pending, completed, other)]
                 self.assertFalse(self.sync_at(changed, self.start_ts + 7200))
                 self.assertEqual((state.break_tx_ref, state.break_stored_mismatch),
                                  (str(saved['transaction_id']), True))
-                self.assertIn(f'Changed fields: {fields}.', state.break_info)
+                self.assertIn(f'Changed fields: {changed_fields}.', state.break_info)
                 self.assertIn(f"Status changed from {saved['status']} to {changes['status']}.", state.break_info)
                 self.assertEqual(self.ledger().mapped('status'), ['PENDING', 'COMPLETED', 'PENDING'])
 
