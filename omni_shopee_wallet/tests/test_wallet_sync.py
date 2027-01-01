@@ -369,6 +369,21 @@ class TestWalletOpeningBoundary(WalletSyncCase):
         self.assertEqual(store.orders_cut_off_datetime, self.utc(self.start_ts + 3600))
         self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
 
+    def test_timezone_frozen_even_when_cutoff_masks_midnight(self):
+        store = self.shopee_store
+        store.orders_cut_off_datetime = self.utc(self.start_ts + 10 * 3600)
+        instant = self.start_ts + 27 * 3600
+        row = self.raw_tx(T_FSF, -30, ts=instant, balance=970)
+        self.assertTrue(self.sync_at([row], instant + 900))
+        self.assertEqual(self.ledger().local_date, self.utc(instant).date() + timedelta(days=1))
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shop_tz = 'UTC'
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+        self.wallet_state.action_reset_opening()
+        store.shop_tz = 'UTC'
+        self.assertTrue(self.sync_at([row], instant + 900))
+        self.assertEqual(self.ledger().local_date, self.utc(instant).date())
+
     def test_edits_that_keep_the_opening_cut_are_saved_after_sync(self):
         store = self.shopee_store
         self.assertTrue(self.sync_at([], self.start_ts + 900))

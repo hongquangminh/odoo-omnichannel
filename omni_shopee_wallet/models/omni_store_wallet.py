@@ -280,12 +280,15 @@ class OmniStoreWallet(models.Model):
             changed = self.filtered(lambda store: store.shopee_wallet_start_date != new_start)
             if changed._shopee_wallet_has_ledger():
                 raise UserError(error)
-        # The opening cut also depends on the order cut-off and the shop timezone.
-        cut_fields = {'orders_cut_off_datetime', 'shop_tz'}.intersection(vals)
-        before = {}
-        if cut_fields:
-            before = {store.id: store._shopee_wallet_start_utc()
-                      for store in self.filtered('shopee_wallet_start_date')}
+        # Stored local dates depend on the timezone even when a later cut-off masks midnight.
+        if 'shop_tz' in vals:
+            changed = self.filtered(lambda store: store.shop_tz != vals['shop_tz'])
+            if changed._shopee_wallet_has_ledger():
+                raise UserError(error)
+        if 'orders_cut_off_datetime' not in vals:
+            return super().write(vals)
+        before = {store.id: store._shopee_wallet_start_utc()
+                  for store in self.filtered('shopee_wallet_start_date')}
         result = super().write(vals)
         moved = self.filtered(lambda store: store.id in before and store.shopee_wallet_start_date
                               and store._shopee_wallet_start_utc() != before[store.id])
