@@ -3,16 +3,30 @@
 # pylint: disable=abstract-method,no-member,protected-access
 """Wallet accounting settings of a store, read without granting access to store operations."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psycopg2
+import pytz
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
 from odoo.fields import Domain
 
-from ..const import WALLET_CURRENCY
+from ..const import OVERLAP_SECONDS, WALLET_CURRENCY
 from ..wallet_normalizer import sequence_key
+
+
+_OFFLINE_TRANSITION = object()  # RPC context cannot supply this identity.
+
+
+def _same_calendar(old, new):
+    """Compare full timezone rules, including DST, rather than today's offset."""
+    if old == new:
+        return True
+    if not old or not new:
+        return False
+    with pytz.open_resource(old) as before, pytz.open_resource(new) as after:
+        return before.read() == after.read()
 
 
 class OmniStoreWallet(models.Model):
@@ -260,17 +274,78 @@ class OmniStoreWallet(models.Model):
                 raise ValidationError(self.env._(
                     'Cannot enable the Shopee wallet sync:\n- %s', '\n- '.join(problems)))
 
+    def _shopee_wallet_has_ledger(self):
+        """Whether the stores already hold an opening balance, a sync cursor or a wallet transaction."""
+        if not self.ids:
+            return False
+        stores = [('store_id', 'in', self.ids)]
+        # sudo: the manager may lack access to these stores’ sync checkpoints.
+        states = self.env['omni.shopee.wallet.sync.state'].sudo()
+        # sudo: check only for existing rows in the same stores, without exposing ledger details.
+        transactions = self.env['omni.shopee.wallet.transaction'].sudo()
+        return bool(
+            states.search_count(stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
+            or transactions.search_count(stores, limit=1))
+
+    @api.private
+    def _shopee_wallet_transition(self, new_tz, checkpoint):
+        """Offline, accountant-approved change for a posted store. See docs/MAINTENANCE.md."""
+        self.ensure_one()
+        if not self.env.su:
+            raise ValueError('Offline maintenance requires a superuser environment')
+        if new_tz not in pytz.all_timezones_set:
+            raise ValueError('Choose a valid store timezone')
+        state = self._shopee_wallet_state()
+        if self.shopee_wallet_sync_enabled or not state._lock():
+            raise ValueError('Disable wallet sync and drain running jobs before maintenance')
+        if not checkpoint or state.last_create_time != checkpoint:
+            raise ValueError('The approved wallet checkpoint does not match the cursor')
+        if not state.opening_set or state.sync_incomplete or state.break_count or state.break_tx_ref:
+            raise ValueError('Pause sync at a complete and reconciled wallet checkpoint')
+        boundary = checkpoint - timedelta(seconds=OVERLAP_SECONDS)
+        cut = self._shopee_wallet_start_utc()
+        old_tz = self.shop_tz
+        if boundary <= cut or self._shopee_local_date(boundary) != fields.Date.context_today(
+                self.with_context(tz=new_tz), boundary):
+            raise ValueError('Choose a later checkpoint with a common boundary day')
+        # No existing row in the replay window may move to another date. Older dates remain stored.
+        rows = self.env['omni.shopee.wallet.transaction'].search([
+            ('store_id', '=', self.id), ('create_time', '>=', boundary)])
+        with self.env.cr.savepoint():
+            self.with_context(wallet_transition=_OFFLINE_TRANSITION).write({'shop_tz': new_tz})
+            if self._shopee_wallet_start_utc() != cut or any(
+                    row.create_time > checkpoint or self._shopee_local_date(row.create_time) != row.local_date
+                    for row in rows):
+                raise ValueError('Calendar change would move the opening or a stored wallet day')
+            state.write({'last_create_time': checkpoint})  # Invalidate a concurrent pre-cutover snapshot.
+            state.message_post(body=self.env._(
+                'Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s UTC.',
+                old=old_tz, new=new_tz, start=boundary, cursor=checkpoint))
+
     def write(self, vals):
+        start_error = self.env._('Reset the wallet opening balance before changing the reconciliation start date.')
         if 'shopee_wallet_start_date' in vals:
             new_start = fields.Date.to_date(vals['shopee_wallet_start_date'])
-            # Omnichannel managers may lack access to the sync state: read only whether the opening is set.
-            states = self.env['omni.shopee.wallet.sync.state'].sudo()
-            opened_store_ids = set(states.search([
-                ('store_id', 'in', self.ids), ('opening_set', '=', True),
-            ]).mapped('store_id').ids)
-            for store in self:
-                if store.id in opened_store_ids and new_start != store.shopee_wallet_start_date:
-                    raise UserError(self.env._(
-                        'The wallet opening balance has been set from %s: reset the opening balance before '
-                        'changing the start date.', store.shopee_wallet_start_date))
-        return super().write(vals)
+            changed = self.filtered(lambda store: store.shopee_wallet_start_date != new_start)
+            if changed._shopee_wallet_has_ledger():
+                raise UserError(start_error)
+        # The opening cut depends on the order cut-off and the shop timezone; the ledger calendar depends on shop_tz.
+        tz_before = {store.id: store.shop_tz for store in self} if 'shop_tz' in vals else {}
+        cut_fields = {'orders_cut_off_datetime', 'shop_tz'}.intersection(vals)
+        start_before = (
+            {store.id: store._shopee_wallet_start_utc() for store in self.filtered('shopee_wallet_start_date')}
+            if cut_fields else {}
+        )
+        result = super().write(vals)
+        if tz_before and not (self.env.su and self.env.context.get('wallet_transition') is _OFFLINE_TRANSITION):
+            tz_changed = self.filtered(lambda store: not _same_calendar(tz_before[store.id], store.shop_tz))
+            if tz_changed._shopee_wallet_has_ledger():
+                raise UserError(self.env._(
+                    'Reset the wallet opening balance before changing the store timezone.'))
+        if start_before:
+            moved = self.filtered(
+                lambda store: store.id in start_before and store.shopee_wallet_start_date
+                and store._shopee_wallet_start_utc() != start_before[store.id])
+            if moved._shopee_wallet_has_ledger():
+                raise UserError(start_error)
+        return result
