@@ -145,3 +145,21 @@ early credits, prior COD classifications and wallet openings separately before e
 5. If checks diverge, pause automation. Rehearse restoring the matching code, database
    and filestore together on a copy. Reconcile intervening transactions before cutover.
    Route posted corrections through accounting.
+
+### Wallet accounting calendar
+
+Before the first checkpoint or transaction, choose the store timezone and opening date.
+After that, Wallet protects the timezone because it determines each transaction’s stored
+local date. Changing only the order cut-off remains possible if the effective opening stays
+the same. Reopening or resolving a later adjustment also requires a fresh check from the
+original payment date. Verify the daily status and unprocessed list after cron runs.
+
+- **Eligible for reset.** Pause sync and posting, save the DB and filestore, and export the
+  store’s daily totals. An accounting manager can reset the opening, set the new timezone
+  and replay from the approved opening date. Check the first and last day, transactions near
+  midnight, balances, counts and pending items before resuming.
+- **Matched, booked or manually handled history.** Keep the timezone and history intact.
+  The standard reset refuses these cases. A change requires a separate accounting-approved
+  migration plan with a cutover instant, preserved posted dates, links to original entries,
+  a tested rollback and reconciliation of daily movements under both calendars on a copy.
+  Resume only after accounting signs off. Do not bypass the reset guard or rewrite posted dates.
