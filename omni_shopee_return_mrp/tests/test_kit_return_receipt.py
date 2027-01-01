@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Kit return receipt: the credit note waits for every snapshot component, per return line."""
 from datetime import timedelta
+import runpy
 from unittest.mock import patch
 
 from psycopg2 import OperationalError
@@ -10,6 +11,7 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user, tagged
+from odoo.tools import file_path
 
 from .common import KitReturnCase
 
@@ -679,3 +681,35 @@ class TestKitReturnReceipt(KitReturnCase):
         order.action_shopee_create_credit_note()
         self.assertEqual(self._refunds(order).state, "posted")
         self.assertFalse(order.omni_shopee_return_quantity_hold)
+
+    def _upgrade_quantity_hold(self, order):
+        """Apply the legacy migration and reload fields changed by SQL."""
+        migrate = runpy.run_path(file_path(
+            "omni_shopee_return/migrations/20.0.1.0.4/post-quantity-hold.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.3")
+        order.invalidate_recordset()
+
+    def test_upgrade_archived_review_blocks_backlog(self):
+        """A completed reminder survives upgrade as evidence of a disputed kit quantity."""
+        order = self._replay_paid_kit(auto_credit=False)
+        self._replay_quantity(2)
+        alert = order.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == "shopee_return_quantity_mismatch:RET-SPARSE")
+        alert.ensure_one()
+        alert.action_feedback()
+        self.assertTrue(alert.exists())
+        self.assertFalse(alert.active)
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        # The old version recorded the activity but had no hold column.
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE sale_order SET omni_shopee_return_quantity_hold = NULL WHERE id = %s", [order.id])
+        self._upgrade_quantity_hold(order)
+        self.shopee_store.shopee_auto_credit_note = True
+        self.assertFalse(self._refunds(order))
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self.assertTrue(order.omni_shopee_return_quantity_hold)
+        self._replay_quantity(1)
+        self.assertFalse(order.omni_shopee_return_quantity_hold)
+        self.assertEqual(self._refunds(order).state, "posted")
