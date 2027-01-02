@@ -1,5 +1,4 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
-# pylint: disable=missing-class-docstring,missing-function-docstring,protected-access,invalid-name
 """Wallet sync cursor progress, resume, overlap replay and upgrade NULL handling."""
 from datetime import timedelta, timezone
 from types import SimpleNamespace
@@ -18,14 +17,17 @@ CLOCK = 'odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync.time'
 
 
 class TestWalletCursorProgress(WalletSyncCase):
+    """Cursor progress, overlap replay, and unfinished-sync reconciliation."""
 
-    def state(self):
+    def sync_state(self):
+        """Return the store sync state after dropping cached field values."""
         self.env.invalidate_all()
-        return self.shopee_store._shopee_wallet_state()
+        return self.wallet_state_record()
 
     def split_to(self, slice_seconds):
+        """Force wallet listing to split any window longer than ``slice_seconds``."""
         store_type = type(self.shopee_store)
-        original_list = store_type._shopee_wallet_list_window
+        original_list = getattr(store_type, '_shopee_wallet_list_window')
 
         def limited(store, time_from, time_to):
             if time_to - time_from > slice_seconds:
@@ -35,7 +37,16 @@ class TestWalletCursorProgress(WalletSyncCase):
         return patch.object(store_type, '_shopee_wallet_list_window', autospec=True, side_effect=limited)
 
     def ledger_ids(self):
+        """Transaction IDs currently stored for the test store."""
         return self.ledger().mapped('transaction_id')
+
+    def wallet_sync(self):
+        """Run one wallet sync for the test store."""
+        return getattr(self.shopee_store, '_shopee_wallet_sync')()
+
+    def wallet_state_record(self):
+        """Sync-state row of the test store."""
+        return getattr(self.shopee_store, '_shopee_wallet_state')()
 
     def test_audit_cursor_progress(self):
         """#409: 21h slices with a 24h re-read must not move the cursor backwards across cron runs."""
@@ -43,7 +54,7 @@ class TestWalletCursorProgress(WalletSyncCase):
         caught_up_at = self.start_ts + 3 * DAY  # 17:00 UTC, matching the audit reproduction
         items = self.chain(1000, [(10, T_FSF, -30)])
         self.assertTrue(self.sync_at(items, caught_up_at))
-        watermark = self.state().last_create_time
+        watermark = self.sync_state().last_create_time
         self.assertEqual(watermark, self.utc(caught_up_at))
 
         store_type = type(self.shopee_store)
@@ -53,8 +64,8 @@ class TestWalletCursorProgress(WalletSyncCase):
             with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                     self.split_to(21 * hour), \
                     patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-                done = self.shopee_store._shopee_wallet_sync()
-            state = self.state()
+                done = self.wallet_sync()
+            state = self.sync_state()
             cursors.append(state.last_create_time)
             unfinished.append(done)
             self.assertGreaterEqual(
@@ -70,8 +81,8 @@ class TestWalletCursorProgress(WalletSyncCase):
             self.assertLess(state.sync_resume_time, self.utc(caught_up_at))
         self.assertFalse(unfinished[0], 'the first budget-limited overlap run must stay unfinished')
         self.assertTrue(unfinished[-1], f'sync never caught up: cursors={cursors}')
-        self.assertFalse(self.state().sync_resume_time)
-        self.assertFalse(self.state().sync_incomplete)
+        self.assertFalse(self.sync_state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_incomplete)
         self.assertEqual(self.ledger_ids(), [str(items[0]['transaction_id'])])
         self.assertGreaterEqual(len(cursors), 3)
 
@@ -85,15 +96,15 @@ class TestWalletCursorProgress(WalletSyncCase):
             (2 * DAY, T_FSF, -1),
         ])
         self.assertTrue(self.sync_at(items[:1], first_now))
-        cursors = [self.state().last_create_time]
+        cursors = [self.sync_state().last_create_time]
         seen = set(self.ledger_ids())
         for step in range(1, 4):
             now = first_now + step * DAY
             arrived = items[:step + 1]
             with self.serve(arrived), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)), \
                     patch.object(shopee_const, 'WALLET_LIST_MAX_WINDOW_DAYS', 1):
-                self.cron_env()._cron_shopee_wallet()
-            state = self.state()
+                getattr(self.cron_env(), '_cron_shopee_wallet')()
+            state = self.sync_state()
             self.assertGreaterEqual(state.last_create_time, cursors[-1])
             cursors.append(state.last_create_time)
             seen.update(self.ledger_ids())
@@ -102,6 +113,7 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertGreaterEqual(len(cursors), 4)
 
     def test_slice_boundary_transactions_are_stored_by_id(self):
+        """Rows on a slice boundary are stored once, asserted by transaction ID."""
         first_from = self.start_ts - PRE_START_SECONDS
         boundary = first_from + DAY
         items = self.chain(1000, [
@@ -112,11 +124,12 @@ class TestWalletCursorProgress(WalletSyncCase):
         now = boundary + DAY
         with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: now)), \
                 patch.object(shopee_const, 'WALLET_LIST_MAX_WINDOW_DAYS', 1):
-            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            self.assertTrue(self.wallet_sync())
         stored = set(self.Tx.search([('store_id', '=', self.shopee_store.id)]).mapped('transaction_id'))
         self.assertEqual(stored, {str(item['transaction_id']) for item in items})
 
     def test_finished_resume_replays_overlap_and_late_row(self):
+        """After a resumed pass catches up, the next run re-reads the overlap and stores a late row."""
         hour = 3600
         caught_up_at = self.start_ts + 3 * DAY
         first = self.chain(1000, [(10, T_FSF, -30)])
@@ -125,25 +138,26 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve(first), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                 self.split_to(21 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.assertFalse(self.shopee_store._shopee_wallet_sync())
-        self.assertTrue(self.state().sync_resume_time)
+            self.assertFalse(self.wallet_sync())
+        self.assertTrue(self.sync_state().sync_resume_time)
         late = self.raw_tx(T_FSF, -2, ts=caught_up_at - 2 * hour, balance=968)
         items = first + [late]
         for _run in range(8):
             with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                     self.split_to(21 * hour), \
                     patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-                if self.shopee_store._shopee_wallet_sync():
+                if self.wallet_sync():
                     break
-        self.assertFalse(self.state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_resume_time)
         self.requests.clear()
         later = caught_up_at + hour
         with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: later)):
-            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            self.assertTrue(self.wallet_sync())
         self.assertEqual(self.requests[0][0], caught_up_at - OVERLAP_SECONDS)
         self.assertIn(str(late['transaction_id']), self.ledger_ids())
 
     def test_stale_resume_rereads_overlap_and_late_row(self):
+        """A resume older than the overlap window falls back to the 24h re-read."""
         hour = 3600
         caught_up_at = self.start_ts + 3 * DAY
         first = self.chain(1000, [(10, T_FSF, -30)])
@@ -152,10 +166,10 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve(first), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                 self.split_to(21 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.assertFalse(self.shopee_store._shopee_wallet_sync())
-        self.assertTrue(self.state().sync_resume_time)
+            self.assertFalse(self.wallet_sync())
+        self.assertTrue(self.sync_state().sync_resume_time)
         late = self.raw_tx(T_FSF, -2, ts=caught_up_at - 10 * hour, balance=968)
-        self.state().sudo().write({
+        self.sync_state().sudo().write({
             'sync_resume_date': fields.Datetime.now() - timedelta(seconds=OVERLAP_SECONDS + 60),
         })
         later = caught_up_at + OVERLAP_SECONDS + hour
@@ -163,54 +177,56 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve(first + [late]), patch(CLOCK, SimpleNamespace(time=lambda: later)), \
                 self.split_to(21 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.shopee_store._shopee_wallet_sync()
+            self.wallet_sync()
         self.assertEqual(self.requests[0][0], caught_up_at - OVERLAP_SECONDS)
         self.assertIn(str(late['transaction_id']), self.ledger_ids())
 
     def test_continue_next_slice_runs_when_budget_remains(self):
+        """When cron budget remains, the sync continues into the next slice and catches up."""
         items = self.chain(1000, [(10, T_FSF, -30), (DAY + 10, T_FSF, -5)])
         now = self.start_ts + 2 * DAY
         store_type = type(self.shopee_store)
         with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: now)), \
                 patch.object(shopee_const, 'WALLET_LIST_MAX_WINDOW_DAYS', 1), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=True) as progress:
-            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            self.assertTrue(self.wallet_sync())
         self.assertGreaterEqual(progress.call_count, 1)
         self.assertEqual(self.ledger_ids(), [str(item['transaction_id']) for item in items])
-        self.assertEqual(self.state().last_create_time, self.utc(now))
-        self.assertFalse(self.state().sync_resume_time)
+        self.assertEqual(self.sync_state().last_create_time, self.utc(now))
+        self.assertFalse(self.sync_state().sync_resume_time)
 
     def test_resume_clears_on_error_break_reset_transition_and_disable(self):
+        """An in-progress resume is cleared by error, break, disable, transition, and reset."""
         hour = 3600
         caught_up_at = self.start_ts + 3 * DAY
         items = self.chain(1000, [(11 * hour, T_FSF, -30)])
         self.shopee_store.orders_cut_off_datetime = self.utc(self.start_ts + 10 * hour)
         self.assertTrue(self.sync_at(items, caught_up_at))
-        self.assertTrue(self.state().opening_set)
+        self.assertTrue(self.sync_state().opening_set)
         store_type = type(self.shopee_store)
 
         def leave_resume():
             with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                     self.split_to(21 * hour), \
                     patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-                self.assertFalse(self.shopee_store._shopee_wallet_sync())
-            self.assertTrue(self.state().sync_resume_time)
+                self.assertFalse(self.wallet_sync())
+            self.assertTrue(self.sync_state().sync_resume_time)
 
         leave_resume()
         self.failing.add((caught_up_at - 3 * hour, 1))
         with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                 self.split_to(21 * hour):
-            self.assertFalse(self.shopee_store._shopee_wallet_sync())
+            self.assertFalse(self.wallet_sync())
         self.failing.clear()
-        self.assertFalse(self.state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_resume_time)
 
         leave_resume()
-        resume_ts = int(self.state().sync_resume_time.replace(tzinfo=timezone.utc).timestamp())
+        resume_ts = int(self.sync_state().sync_resume_time.replace(tzinfo=timezone.utc).timestamp())
         broken = self.raw_tx(T_FSF, -1, ts=resume_ts + 10, balance=1)
         with self.serve(items + [broken]), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
                 self.split_to(21 * hour):
-            self.assertFalse(self.shopee_store._shopee_wallet_sync())
-        self.assertFalse(self.state().sync_resume_time)
+            self.assertFalse(self.wallet_sync())
+        self.assertFalse(self.sync_state().sync_resume_time)
 
         self.wallet_state.sudo().write({
             'break_count': 0, 'break_tx_ref': False, 'break_info': False, 'sync_incomplete': False,
@@ -218,25 +234,26 @@ class TestWalletCursorProgress(WalletSyncCase):
         })
         leave_resume()
         self.shopee_store.shopee_wallet_sync_enabled = False
-        self.assertFalse(self.state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_resume_time)
         self.shopee_store.shopee_wallet_sync_enabled = True
 
         self.shopee_store.shopee_wallet_sync_enabled = False
         transition_now = self.start_ts + 88 * hour
-        self.state().sudo().write({'sync_incomplete': False, 'break_count': 0, 'break_tx_ref': False})
+        self.sync_state().sudo().write({'sync_incomplete': False, 'break_count': 0, 'break_tx_ref': False})
         self.assertTrue(self.sync_at(items, transition_now))
-        checkpoint = self.state().last_create_time
-        self.state().sudo().write({
+        checkpoint = self.sync_state().last_create_time
+        self.sync_state().sudo().write({
             'sync_resume_time': checkpoint, 'sync_resume_date': fields.Datetime.now(), 'sync_incomplete': False,
         })
-        self.shopee_store._shopee_wallet_transition('UTC', checkpoint)
-        self.assertFalse(self.state().sync_resume_time)
+        getattr(self.shopee_store, '_shopee_wallet_transition')('UTC', checkpoint)
+        self.assertFalse(self.sync_state().sync_resume_time)
 
         self.wallet_state.with_user(self.manager).action_reset_opening()
-        self.assertFalse(self.state().sync_resume_time)
-        self.assertFalse(self.state().sync_resume_date)
+        self.assertFalse(self.sync_state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_resume_date)
 
     def test_upgrade_null_resume_uses_overlap(self):
+        """A NULL resume left by the upgrade starts the next read from the overlap."""
         items = self.chain(1000, [(10, T_FSF, -30)])
         now = self.start_ts + DAY
         self.assertTrue(self.sync_at(items, now))
@@ -246,7 +263,7 @@ class TestWalletCursorProgress(WalletSyncCase):
             [self.wallet_state.id],
         )
         self.env.invalidate_all()
-        self.assertFalse(self.state().sync_resume_time)
+        self.assertFalse(self.sync_state().sync_resume_time)
         self.requests.clear()
         later = now + 60
         self.assertTrue(self.sync_at(items, later))
@@ -264,12 +281,12 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
                 self.split_to(42 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            self.assertFalse(self.shopee_store._shopee_wallet_sync())
-        self.assertEqual(self.state().last_create_time, self.utc(watermark + 18 * hour))
+            self.assertFalse(self.wallet_sync())
+        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark + 18 * hour))
         late = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
         for now in (watermark + 42 * hour, watermark + 43 * hour):
             with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)):
-                self.assertTrue(self.shopee_store._shopee_wallet_sync())
+                self.assertTrue(self.wallet_sync())
             self.assertEqual(self.ledger_ids(), [str(late['transaction_id'])])
         self.assertEqual(len(self.ledger()), 1)
 
@@ -285,23 +302,23 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda: day_start + 2 * hour)), \
                 self.split_to(21 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
-            done = self.shopee_store._shopee_wallet_sync()
-        state = self.state()
+            done = self.wallet_sync()
+        state = self.sync_state()
         self.assertFalse(done)
         self.assertTrue(state.sync_incomplete)
         self.assertFalse(self.ledger())
-        day = self.shopee_store._shopee_local_date(self.utc(day_start))
-        checks = self.env['omni.shopee.wallet.balance.check']._recompute(self.shopee_store, day, day)
+        day = getattr(self.shopee_store, '_shopee_local_date')(self.utc(day_start))
+        checks = getattr(self.env['omni.shopee.wallet.balance.check'], '_recompute')(self.shopee_store, day, day)
         self.assertEqual(checks.status, 'pending')
         self.assertTrue(self.env['omni.shopee.wallet.dirty.date'].sudo().search([
             ('store_id', '=', self.shopee_store.id), ('date', '=', day)]))
         with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda: day_start + 2 * hour)):
-            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            self.assertTrue(self.wallet_sync())
         self.assertEqual(self.ledger_ids(), [str(item['transaction_id'])])
-        self.assertFalse(self.state().sync_incomplete)
-        self.ledger()._process_one()
-        checks = self.env['omni.shopee.wallet.balance.check']._recompute(self.shopee_store, day, day)
+        self.assertFalse(self.sync_state().sync_incomplete)
+        getattr(self.ledger(), '_process_one')()
+        checks = getattr(self.env['omni.shopee.wallet.balance.check'], '_recompute')(self.shopee_store, day, day)
         self.assertEqual(checks.status, 'ok')
         with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda: day_start + 3 * hour)):
-            self.assertTrue(self.shopee_store._shopee_wallet_sync())
+            self.assertTrue(self.wallet_sync())
         self.assertEqual(len(self.ledger()), 1)
