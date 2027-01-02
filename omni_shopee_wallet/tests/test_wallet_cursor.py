@@ -322,3 +322,76 @@ class TestWalletCursorProgress(WalletSyncCase):
         with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda: day_start + 3 * hour)):
             self.assertTrue(self.wallet_sync())
         self.assertEqual(len(self.ledger()), 1)
+
+    def test_first_day_stall(self):
+        """A 21h slice on the first day must keep progressing when resume equals the watermark."""
+        hour = 3600
+        start = self.start_ts
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(start + hour),
+        })
+        item = self.raw_tx(T_FSF, -10, ts=start + 22 * hour, balance=-10)
+        store_type = type(self.shopee_store)
+        cursors = [self.sync_state().last_create_time]
+        for now in range(start + 26 * hour, start + 32 * hour, hour):
+            with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)), \
+                    self.split_to(21 * hour), \
+                    patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+                self.wallet_sync()
+            state = self.sync_state()
+            self.assertGreaterEqual(
+                state.last_create_time, cursors[-1],
+                f'wallet sync cursor moved backwards: {cursors[-1]} -> {state.last_create_time}')
+            cursors.append(state.last_create_time)
+        self.assertGreater(cursors[-1], self.utc(start + 21 * hour))
+        self.assertEqual(self.ledger_ids(), [str(item['transaction_id'])])
+
+    def test_late_short(self):
+        """A late row in an already-read short slice is stored before it leaves the 24h window."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + hour)), \
+                self.split_to(21 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self.wallet_sync())
+        self.assertEqual(self.sync_state().sync_resume_time, self.utc(watermark - 3 * hour))
+        late = self.raw_tx(T_FSF, -10, ts=watermark - 9 * hour, balance=-10)
+        for now in (watermark + 17 * hour, watermark + 18 * hour):
+            with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)):
+                self.wallet_sync()
+        self.assertEqual(self.ledger_ids(), [str(late['transaction_id'])])
+        with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)):
+            self.assertTrue(self.wallet_sync())
+        self.assertEqual(len(self.ledger()), 1)
+
+    def test_newer_sync_completed(self):
+        """An older run must not mark unfinished after a newer run already caught up."""
+        watermark = self.start_ts + DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        newer = self.utc(watermark + 20 * DAY)
+
+        def complete_newer_sync(*_args, **_kwargs):
+            self.wallet_state_record().sudo().write({
+                'last_create_time': newer,
+                'sync_incomplete': False,
+                'sync_resume_time': False,
+                'sync_resume_date': False,
+            })
+            return True
+
+        now = watermark + 2 * DAY
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: now)), \
+                patch.object(shopee_const, 'WALLET_LIST_MAX_WINDOW_DAYS', 1), \
+                patch.object(store_type, '_omni_cron_commit_progress', side_effect=complete_newer_sync):
+            self.assertFalse(self.wallet_sync())
+        state = self.sync_state()
+        self.assertEqual(state.last_create_time, newer)
+        self.assertFalse(state.sync_incomplete)
+        self.assertFalse(state.sync_resume_time)
