@@ -132,7 +132,7 @@ class OmniStoreWalletSync(models.Model):
     def _shopee_wallet_begin_pass(self, state, start_ts):
         """Choose this run's start and remember the overlap origin of an unfinished pass."""
         window_from = self._shopee_wallet_window_from(state, start_ts)
-        if self._shopee_wallet_resume_is_active(state):
+        if self._shopee_wallet_resume_is_active(state) or state.sync_pass_from:
             if not state.sync_pass_from:
                 # Upgraded unfinished read: keep the resume point, replay from the current overlap.
                 # sudo: the sync state is read-only for users and the sync holds its lock.
@@ -163,6 +163,10 @@ class OmniStoreWalletSync(models.Model):
             resume_ts = _ts(state.sync_resume_time)
             floor = pre_start_from if not state.opening_set else start_ts
             return max(floor, resume_ts)
+        if state.sync_pass_from:
+            # An API error keeps the unconfirmed origin even after the resume point expires.
+            floor = pre_start_from if not state.opening_set else start_ts
+            return max(floor, _ts(state.sync_pass_from))
         if not state.last_create_time:
             return pre_start_from
         overlap_from = _ts(state.last_create_time) - OVERLAP_SECONDS
@@ -250,10 +254,8 @@ class OmniStoreWalletSync(models.Model):
     def _shopee_wallet_mark_incomplete(self, state):
         """Record an incomplete sync and mark its watermark day dirty so balance checks turn pending."""
         # sudo: the sync state is read-only for users and the sync holds its lock.
-        state.sudo().write({
-            'sync_incomplete': True, 'sync_resume_time': False, 'sync_resume_date': False,
-            'sync_pass_from': False, 'sync_replaying': False,
-        })
+        # Keep the unconfirmed pass: the cursor may already sit past a row the replay has not confirmed.
+        state.sudo().write({'sync_incomplete': True})
         if state.last_create_time:
             # sudo: insert-only technical worklist for this store's balance check.
             self.env['omni.shopee.wallet.dirty.date'].sudo().create({
@@ -494,10 +496,17 @@ class OmniStoreWalletSync(models.Model):
                 vals['last_create_time'] = vals['sync_resume_time']
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
-            vals.update(
-                sync_incomplete=True, sync_resume_time=False, sync_resume_date=False,
-                sync_pass_from=False, sync_replaying=False,
-                break_unclassified=False, break_accepted_note=False)
+            if vals.get('break_stored_mismatch') and state.sync_pass_from:
+                # The cursor may already sit after this row. Keep the pass origin so the next run re-reads it.
+                vals.update(
+                    sync_incomplete=True, sync_resume_time=state.sync_pass_from,
+                    sync_resume_date=fields.Datetime.now(), sync_replaying=True,
+                    break_unclassified=False, break_accepted_note=False)
+            else:
+                vals.update(
+                    sync_incomplete=True, sync_resume_time=False, sync_resume_date=False,
+                    sync_pass_from=False, sync_replaying=False,
+                    break_unclassified=False, break_accepted_note=False)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)
         if broken is None:

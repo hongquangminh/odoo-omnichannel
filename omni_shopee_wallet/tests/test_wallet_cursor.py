@@ -218,7 +218,8 @@ class TestWalletCursorProgress(WalletSyncCase):
                 self.split_to(21 * hour):
             self.assertFalse(self.wallet_sync())
         self.failing.clear()
-        self.assertFalse(self.sync_state().sync_resume_time)
+        self.assertTrue(self.sync_state().sync_resume_time)
+        self.assertTrue(self.sync_state().sync_pass_from)
 
         leave_resume()
         resume_ts = int(self.sync_state().sync_resume_time.replace(tzinfo=timezone.utc).timestamp())
@@ -398,3 +399,64 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertEqual(state.last_create_time, newer)
         self.assertFalse(state.sync_incomplete)
         self.assertFalse(state.sync_resume_time)
+
+    def _forward_slice_then_late_setup(self):
+        """Opening 0, cursor W, one 42h slice at W+19h leaves the cursor at W+18h."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self.split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self.wallet_sync())
+        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark + 18 * hour))
+        return watermark
+
+    def test_replay_api_retry(self):
+        """An API error during the confirming re-read must not drop the late row."""
+        hour = 3600
+        watermark = self._forward_slice_then_late_setup()
+        late = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
+        self.failing.add((watermark - OVERLAP_SECONDS, 1))
+        with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 42 * hour)):
+            self.assertFalse(self.wallet_sync())
+        self.failing.clear()
+        self.assertFalse(self.ledger())
+        for now in (watermark + 43 * hour, watermark + 44 * hour):
+            with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)):
+                self.wallet_sync()
+            self.assertEqual(self.ledger_ids(), [str(late['transaction_id'])])
+        self.assertEqual(len(self.ledger()), 1)
+
+    def test_replay_mismatch_stays_blocked(self):
+        """A stored mismatch found on replay stays blocked until Shopee returns the stored values."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        stored = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
+        with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self.split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self.wallet_sync())
+        self.assertEqual(self.ledger_ids(), [str(stored['transaction_id'])])
+        changed = dict(stored, amount=-11, current_balance=-11)
+        with self.serve([changed]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 42 * hour)):
+            self.assertFalse(self.wallet_sync())
+        state = self.sync_state()
+        self.assertTrue(state.break_stored_mismatch)
+        with self.serve([changed]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 43 * hour)):
+            done = self.wallet_sync()
+        state = self.sync_state()
+        self.assertEqual((done, state.break_stored_mismatch), (False, True))
+        with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 44 * hour)):
+            self.assertTrue(self.wallet_sync())
+        state = self.sync_state()
+        self.assertFalse(state.break_stored_mismatch)
+        self.assertEqual(len(self.ledger()), 1)
+        self.assertEqual(self.ledger().amount, -10)
