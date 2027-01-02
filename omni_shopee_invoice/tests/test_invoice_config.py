@@ -24,6 +24,17 @@ class TestInvoiceConfig(ShopeeInvoiceCase):
             self.assertEqual(self.shopee_store._shopee_invoice_account(fee_type), self.exp_accounts[fee_type])
         self.assertTrue(self.env.ref('omni_shopee_invoice.view_omni_store_form_shopee_invoice').active)
 
+    def test_invoice_tolerance_rejects_out_of_range_and_accepts_boundaries(self):
+        for value in (-1, 1001):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    ValidationError, 'Invoice rounding tolerance must be between 0 and 1,000 VND'), \
+                    self.env.cr.savepoint():
+                self.shopee_store.write({'shopee_invoice_tolerance': value})
+        for value in (0, 1000):
+            with self.subTest(value=value):
+                self.shopee_store.write({'shopee_invoice_tolerance': value})
+                self.assertEqual(self.shopee_store.shopee_invoice_tolerance, value)
+
     def test_missing_fields_are_named(self):
         self.shopee_store.write({'shopee_invoice_tax_ids': [Command.clear()], 'shopee_invoice_journal_id': False})
         missing = self.shopee_store._shopee_invoice_config_missing(('commission',))
