@@ -76,14 +76,16 @@ class OmniStoreWalletSync(models.Model):
         return True
 
     def _shopee_wallet_read_pass(self, state, start_ts, shop_tz, slice_from):
-        """Read forward, then replay the overlap once if this pass resumed across runs."""
+        """Read forward, then replay the pass origin if the window was not read in one slice."""
         started_with_resume = self._shopee_wallet_resume_is_active(state)
+        slices_read = 0
         now = int(time.time())
         while True:
-            slice_from = self._shopee_wallet_read_slices(state, start_ts, shop_tz, slice_from, now)
+            slice_from, stored = self._shopee_wallet_read_slices(state, start_ts, shop_tz, slice_from, now)
+            slices_read += stored
             if slice_from is None or slice_from < now:
                 return False
-            if not self._shopee_wallet_needs_replay(state, started_with_resume):
+            if not self._shopee_wallet_needs_replay(state, started_with_resume, slices_read):
                 return True
             slice_from = self._shopee_wallet_start_replay(state, start_ts)
             started_with_resume = True
@@ -92,6 +94,7 @@ class OmniStoreWalletSync(models.Model):
         """Read slices until now, a stop, or a failed continue. None means the read stopped."""
         step = shopee_const.WALLET_LIST_MAX_WINDOW_DAYS * 86400
         max_step = step
+        stored = 0
         while slice_from < now:
             slice_to = min(slice_from + step, now)
             try:
@@ -102,28 +105,29 @@ class OmniStoreWalletSync(models.Model):
                     continue
                 self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_stalled(state, slice_from)
-                return None
+                return None, stored
             except (ShopeeResponseFormatError, WalletFormatError) as ex:
                 self._shopee_wallet_mark_incomplete(state)
                 self._shopee_wallet_alert_format(state, slice_from, ex)
-                return None
+                return None, stored
             except (ShopeeAPIError, UserError) as ex:
                 self._shopee_wallet_mark_incomplete(state)
                 # Class name and operation only: str(ex) of a Shopee error carries the request id.
                 _logger.warning('Shopee store %s: wallet sync stopped at %s: %s in %s', self.id, slice_from,
                                 type(ex).__name__, getattr(ex, 'operation', LIST_OPERATION))
-                return None
+                return None, stored
             with self.env.cr.savepoint():
                 if not self._shopee_wallet_store_slice(state, items, start_ts, slice_to):
-                    return slice_from
+                    return slice_from, stored
+            stored += 1
             slice_from = slice_to
             step = min(step * 2, max_step)
             if slice_from < now:
                 # Persist the unfinished read while this run still holds the lock.
                 self._shopee_wallet_mark_unfinished(state)
                 if not self._shopee_wallet_continue_next_slice(state, slice_from, start_ts, shop_tz):
-                    return slice_from
-        return slice_from
+                    return slice_from, stored
+        return slice_from, stored
 
     def _shopee_wallet_begin_pass(self, state, start_ts):
         """Choose this run's start and remember the overlap origin of an unfinished pass."""
@@ -167,9 +171,9 @@ class OmniStoreWalletSync(models.Model):
             return max(pre_start_from, overlap_from)
         return max(start_ts, overlap_from)
 
-    def _shopee_wallet_needs_replay(self, state, started_with_resume):
-        """Replay the overlap once a pass that resumed across runs has read up to now."""
-        return started_with_resume and not state.sync_replaying
+    def _shopee_wallet_needs_replay(self, state, started_with_resume, slices_read):
+        """Replay the pass origin before finish when the window was split across slices or runs."""
+        return not state.sync_replaying and (started_with_resume or slices_read > 1)
 
     def _shopee_wallet_start_replay(self, state, start_ts):
         """Re-read the pass origin so a late row in an earlier slice is stored before the watermark moves."""

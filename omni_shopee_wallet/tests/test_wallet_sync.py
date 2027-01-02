@@ -285,7 +285,9 @@ class TestWalletSync(WalletSyncCase):
                             WALLET_LIST_MAX_PAGES=1), self.mock_wallet(pages), \
                 patch(CLOCK, SimpleNamespace(time=lambda: now)):
             self.assertTrue(self.shopee_store._shopee_wallet_sync())
-        self.assertEqual(attempts, [DAY, DAY // 2, DAY // 4, DAY // 2, DAY, DAY, DAY // 4])
+        forward = [DAY, DAY // 2, DAY // 4, DAY // 2, DAY, DAY, DAY // 4]
+        # A pass split across slices re-reads the same origin before the cursor is confirmed.
+        self.assertEqual(attempts, forward + forward)
         self.assertEqual(self.wallet_state.last_create_time, self.utc(now))
 
     def test_a_slice_too_dense_at_one_hour_stops_and_alerts_once(self):

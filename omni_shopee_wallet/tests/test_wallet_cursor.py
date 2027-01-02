@@ -345,6 +345,9 @@ class TestWalletCursorProgress(WalletSyncCase):
             cursors.append(state.last_create_time)
         self.assertGreater(cursors[-1], self.utc(start + 21 * hour))
         self.assertEqual(self.ledger_ids(), [str(item['transaction_id'])])
+        with self.serve([item]), patch(CLOCK, SimpleNamespace(time=lambda: start + 32 * hour)):
+            self.wallet_sync()
+        self.assertEqual(len(self.ledger()), 1)
 
     def test_late_short(self):
         """A late row in an already-read short slice is stored before it leaves the 24h window."""
