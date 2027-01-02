@@ -196,8 +196,8 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertEqual(self._sync_state().last_create_time, self.utc(now))
         self.assertFalse(self._sync_state().sync_resume_time)
 
-    def test_resume_kept_on_error_and_cleared_on_break_reset_transition_and_disable(self):
-        """An API error keeps the unfinished pass; break, disable, transition, and reset clear it."""
+    def test_resume_kept_on_error_and_break_and_cleared_on_reset_transition_and_disable(self):
+        """An API error or chain break keeps the unfinished pass; disable and transition clear it."""
         hour = 3600
         caught_up_at = self.start_ts + 3 * DAY
         items = self.chain(1000, [(11 * hour, T_FSF, -30)])
@@ -252,13 +252,6 @@ class TestWalletCursorProgress(WalletSyncCase):
         })
         getattr(self.shopee_store, '_shopee_wallet_transition')('UTC', checkpoint)
         self.assertFalse(self._sync_state().sync_resume_time)
-
-        self.wallet_state.with_user(self.manager).action_reset_opening()
-        state = self._sync_state()
-        self.assertFalse(state.sync_resume_time)
-        self.assertFalse(state.sync_resume_date)
-        self.assertFalse(state.sync_pass_from)
-        self.assertFalse(state.sync_replaying)
 
     def test_upgrade_null_resume_uses_overlap(self):
         """A NULL resume left by the upgrade starts the next read from the overlap."""
@@ -487,22 +480,31 @@ class TestWalletCursorProgress(WalletSyncCase):
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
             self.assertFalse(self._wallet_sync())
         late = self.raw_tx(T_FSF, -10, ts=watermark - 9 * hour, balance=-10)
-        good = self.raw_tx(T_FSF, -10, ts=watermark + 16 * hour, balance=-10)
-        broken = self.raw_tx(T_FSF, -1, ts=watermark + 17 * hour, balance=-20)
-        with self.serve([good, broken]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 18 * hour)):
+        good = self.raw_tx(T_FSF, -10, ts=watermark + 16 * hour, balance=-20)
+        broken = self.raw_tx(T_FSF, -1, ts=watermark + 17 * hour, balance=-99)
+        # Run 2 resumes after the late row, so the break is the first row it can see.
+        with self.serve([broken]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 18 * hour)):
             self.assertFalse(self._wallet_sync())
         state = self._sync_state()
         self.assertEqual(state.last_create_time, self.utc(watermark))
         self.assertEqual(state.sync_pass_from, self.utc(watermark - OVERLAP_SECONDS))
+        self.assertEqual(state.break_tx_ref, str(broken['transaction_id']))
         self.assertGreaterEqual(state.last_create_time, self.utc(watermark))
         self.wallet_state.sudo().write({
             'break_count': 0, 'break_tx_ref': False, 'break_info': False, 'sync_incomplete': False,
         })
-        self.requests.clear()
-        with self.serve([late, good]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)):
-            self._wallet_sync()
-        self.assertEqual(self.requests[0][0], watermark - OVERLAP_SECONDS)
+        fixed = self.raw_tx(T_FSF, -1, ts=watermark + 17 * hour, balance=-21)
+        fixed['transaction_id'] = broken['transaction_id']
+        finish_at = watermark + 19 * hour
+        with self.serve([late, good, fixed]), patch(CLOCK, SimpleNamespace(time=lambda: finish_at)):
+            self.assertTrue(self._wallet_sync())
+        self.assertIn(str(late['transaction_id']), self._ledger_ids())
+        self.assertIn(str(good['transaction_id']), self._ledger_ids())
         self.assertEqual(len(self._ledger_ids()), len(set(self._ledger_ids())))
+        state = self._sync_state()
+        self.assertEqual(state.last_create_time, self.utc(finish_at))
+        self.assertFalse(state.sync_pass_from)
+        self.assertFalse(state.sync_replaying)
 
     def test_break_does_not_move_the_cursor_backwards(self):
         """A break whose last good row is older than the cursor leaves the durable cursor unchanged."""
@@ -516,7 +518,9 @@ class TestWalletCursorProgress(WalletSyncCase):
         broken = self.raw_tx(T_FSF, -1, ts=watermark - 9 * hour, balance=-20)
         with self.serve([older, broken]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + hour)):
             self.assertFalse(self._wallet_sync())
-        self.assertEqual(self._sync_state().last_create_time, self.utc(watermark))
+        state = self._sync_state()
+        self.assertEqual(state.break_tx_ref, str(broken['transaction_id']))
+        self.assertEqual(state.last_create_time, self.utc(watermark))
 
     def test_unfinished_first_pass_blocks_start_date_change(self):
         """An empty first slice still counts as an in-progress wallet pass."""
@@ -579,3 +583,43 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertTrue(state.sync_replaying)
         self.assertEqual(state.sync_resume_time, self.utc(watermark - OVERLAP_SECONDS))
         self.assertEqual(state.last_create_time, self.utc(watermark))
+
+
+class TestWalletCursorGuards(WalletSyncCase):
+    """Guards that keep the durable wallet cursor from moving backwards."""
+
+    def test_finish_sync_does_not_move_the_cursor_backwards(self):
+        """The confirmed-finish writer keeps the current cursor when the new value is earlier."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        state = self.wallet_state
+        getattr(self.shopee_store, '_shopee_wallet_finish_sync')(
+            state, state.last_create_time, self.utc(watermark - hour))
+        self.env.invalidate_all()
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(watermark))
+
+    def test_reset_clears_pass_fields_that_were_set(self):
+        """Reset clears resume fields only after those fields have been given values."""
+        items = self.chain(1000, [(10, T_FSF, -30)])
+        self.assertTrue(self.sync_at(items, self.start_ts + DAY))
+        checkpoint = self.wallet_state.last_create_time
+        self.wallet_state.sudo().write({
+            'sync_resume_time': checkpoint, 'sync_resume_date': fields.Datetime.now(),
+            'sync_pass_from': checkpoint, 'sync_replaying': True,
+        })
+        self.env.invalidate_all()
+        state = self.wallet_state
+        self.assertTrue(state.sync_resume_time)
+        self.assertTrue(state.sync_resume_date)
+        self.assertTrue(state.sync_pass_from)
+        self.assertTrue(state.sync_replaying)
+        state.with_user(self.manager).action_reset_opening()
+        self.env.invalidate_all()
+        state = self.wallet_state
+        self.assertFalse(state.sync_resume_time)
+        self.assertFalse(state.sync_resume_date)
+        self.assertFalse(state.sync_pass_from)
+        self.assertFalse(state.sync_replaying)

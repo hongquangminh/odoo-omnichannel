@@ -146,6 +146,10 @@ a crossed boundary, not proof of an actual collision. Escalate before projected
 growth consumes the remaining space. Preserve existing IDs until a migration has
 been tested against saved filters, links and drill-down on a staging copy.
 
+## Wallet sync cursor limitation
+
+The durable wallet cursor (`last_create_time`) advances only after a sync pass is fully confirmed. A long Shopee API error or an unresolved balance mismatch therefore freezes that cursor. The confirming re-read window grows for as long as the outage lasts, and the hourly cron retries with no backoff. `ShopeeAPIError` logs a warning and sets `sync_incomplete`; it does not raise a wallet alert. Recovery is the next successful read, disabling wallet sync, or resetting the opening balance when that is still allowed.
+
 ## Wallet accounting calendar lifecycle (#425)
 
 `omni_shopee_wallet` owns the calendar stability rule for each store's wallet ledger.
