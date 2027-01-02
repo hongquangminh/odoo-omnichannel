@@ -1,7 +1,8 @@
 # License OPL-1 (https://www.odoo.com/documentation/user/14.0/legal/licenses/licenses.html#odoo-apps).
 # pylint: disable=missing-class-docstring,missing-function-docstring,protected-access
 """Wallet store configuration tests."""
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.fields import Command
 
 from .common import ShopeeWalletCase
 
@@ -126,6 +127,28 @@ class TestWalletConfig(ShopeeWalletCase):
         })
         self.assert_company_isolated(state, user=self.accountant_b)
         self.assert_company_isolated(account_map, user=self.accountant_b)
+
+    def test_account_map_refuses_account_of_another_company(self):
+        foreign_account = self.env['account.account'].with_company(self.company_b).create({
+            'name': 'Foreign wallet counterpart', 'code': 'FXW01', 'account_type': 'expense',
+            'company_ids': [Command.set(self.company_b.ids)],
+        })
+        with self.assertRaisesRegex(ValidationError, 'does not belong to the store company'), \
+                self.env.cr.savepoint():
+            self.env['omni.shopee.wallet.account.map'].create({
+                'store_id': self.shopee_store.id,
+                'transaction_type': 'FSF_COST_PASSING_DEDUCT',
+                'account_id': foreign_account.id,
+            })
+        account_map = self.env['omni.shopee.wallet.account.map'].create({
+            'store_id': self.shopee_store.id,
+            'transaction_type': 'FSF_COST_PASSING_DEDUCT',
+            'account_id': self.adjust.id,
+        })
+        with self.assertRaisesRegex(ValidationError, 'does not belong to the store company'), \
+                self.env.cr.savepoint():
+            account_map.write({'account_id': foreign_account.id})
+        self.assertEqual(account_map.account_id, self.adjust)
 
 
 class TestWalletCurrencyUsd(ShopeeWalletCase):
