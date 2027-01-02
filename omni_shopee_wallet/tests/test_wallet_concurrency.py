@@ -25,13 +25,14 @@ from ..const import T_ESCROW_ADD, T_FSF
 from .common import ShopeeWalletCase
 from .test_wallet_job import CommittedCase, CommittedWallet
 
+SYNC_CLOCK = 'odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync.time'
 SHARED_FIELDS = ('shopee_vendor_partner_id', 'shopee_fee_clearing_account_id', 'shopee_adjustment_account_id',
                  'shopee_wallet_suspense_account_id', 'shopee_wallet_bank_journal_id')
 STAGES = ('_shopee_wallet_sync', '_shopee_wallet_backlog', '_shopee_wallet_withdrawal_watch',
           '_shopee_wallet_recompute')
 
 
-class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
+class WalletConcurrencyCase(CommittedCase, ShopeeWalletCase):
 
     @classmethod
     def setUpClass(cls):
@@ -40,8 +41,11 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
             cursor.execute("UPDATE res_currency SET active = true WHERE name = 'VND'")
         super().setUpClass()
 
+
+class TestWalletConcurrency(WalletConcurrencyCase):
+
     # -- helpers ------------------------------------------------------------------------------------
-    def build_fixture(self, env, tag, number, ids, stores=1):
+    def _build_fixture(self, env, tag, number, ids, stores=1):
         """A committed company with ``stores`` wallet stores ready for the cron, a ``new`` transaction on the
         first one, a cron user and a probe partner row for the real conflicts."""
         wallet = CommittedWallet(env, tag, number, ids)
@@ -70,11 +74,11 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
         env.cr.commit()
         return wallet, user, created
 
-    def pin_snapshot(self, env, ids):
+    def _pin_snapshot(self, env, ids):
         """Start the REPEATABLE READ snapshot of ``env`` by reading the probe row."""
         env.cr.execute('SELECT comment FROM res_partner WHERE id = %s', [ids['probe']])
 
-    def conflicting_commit(self, ids):
+    def _conflicting_commit(self, ids):
         """Another transaction updates the probe row and commits after the snapshot was taken."""
         with self.cursor_env() as other:
             other.cr.execute("UPDATE res_partner SET comment = 'other' WHERE id = %s", [ids['probe']])
@@ -90,7 +94,7 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
     def _check_cron_failure_schedule(self, failure_in_middle):
         attempted = []
         with self.committed('T278') as ids, self.cursor_env() as build_env:
-            _wallet, operator, stores = self.build_fixture(build_env, 'T278', 78, ids, stores=3)
+            _wallet, operator, stores = self._build_fixture(build_env, 'T278', 78, ids, stores=3)
             failing = stores[0]
             early = stores[1]
             late = stores[2]
@@ -145,7 +149,7 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
         now = int(time.time())
         recent = datetime.fromtimestamp(now - 2 * 3600, tz=timezone.utc).replace(tzinfo=None)  # one slice per store
         with self.committed('T8S') as ids, self.cursor_env() as build_env:
-            wallet, user, stores = self.build_fixture(build_env, 'T8S', 60, ids, stores=2)
+            wallet, user, stores = self._build_fixture(build_env, 'T8S', 60, ids, stores=2)
             first, second = stores[0], stores[1]
             build_env.cr.execute('UPDATE omni_shopee_wallet_sync_state SET last_create_time = %s '
                                  'WHERE store_id = ANY(%s)', [recent, [first.id, second.id]])
@@ -159,8 +163,8 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                         "AND company_id = %s")
             with self.cursor_env(user.id) as env:
                 self.assertFalse(env.su)
-                self.pin_snapshot(env, ids)
-                self.conflicting_commit(ids)
+                self._pin_snapshot(env, ids)
+                self._conflicting_commit(ids)
                 model = env['omni.store']
                 Store = type(model)
                 listed, stages, seen = [], [], {}
@@ -209,11 +213,89 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                 self.assertEqual(self.scalar(check, 'SELECT comment FROM res_partner WHERE id = %s', [ids['probe']]),
                                  'other')                         # only the other transaction's write remains
 
+    def _fresh_wallet(self, env, ids, tag, number):
+        store = CommittedWallet(env, tag, number, ids).store
+        store._shopee_wallet_state().unlink()
+        store.shopee_wallet_start_date = '2026-09-02'
+        env.cr.commit()
+        return store
+
+    @mute_logger('odoo.sql_db')
+    def test_first_slice_retries_after_start_date_edit(self):
+        """An edit committed during listing moves the line from pre-start into the ledger."""
+        noon = int(datetime(2026, 9, 1, 12, tzinfo=timezone.utc).timestamp())
+        item = self.raw_tx(T_FSF, -100, ts=noon, balance=900)
+        with self.committed('T408A') as ids, self.cursor_env() as env, patch(
+                SYNC_CLOCK, Mock(time=lambda: noon + 86400)):
+            store = self._fresh_wallet(env, ids, 'T408A', 408)
+
+            def listing(_start, _end):
+                with self.cursor_env() as editor:
+                    editor.cr.execute("SET LOCAL lock_timeout = '2s'")
+                    editor['omni.store'].browse(store.id).shopee_wallet_start_date = '2026-09-01'
+                    editor.cr.commit()
+                return [item]
+
+            with patch.object(type(store), '_shopee_wallet_list_window', side_effect=listing):
+                with self.assertRaises(psycopg2.errors.SerializationFailure):
+                    store._shopee_wallet_sync()
+            env.cr.rollback()
+            ledger = env['omni.shopee.wallet.transaction']
+            domain = [('store_id', '=', store.id)]
+            self.assertFalse(ledger.search(domain))
+            self.assertFalse(store._shopee_wallet_state().last_create_time)
+            with patch.object(type(store), '_shopee_wallet_list_window', return_value=[item]):
+                self.assertTrue(store._shopee_wallet_sync())
+            line = ledger.search(domain)
+            self.assertEqual(len(line), 1)
+            self.assertFalse(line.pre_start)
+            self.assertEqual(store._shopee_wallet_state().opening_balance, 1000)
+
+    @mute_logger('odoo.sql_db')
+    def test_stale_start_date_edit_retries_after_first_slice(self):
+        """Even an empty first slice freezes the date for an editor with an older snapshot."""
+        now = int(datetime(2026, 9, 2, 12, tzinfo=timezone.utc).timestamp())
+        with self.committed('T408B') as ids, self.cursor_env() as env, self.cursor_env() as editor:
+            store = self._fresh_wallet(env, ids, 'T408B', 409)
+            stale = editor['omni.store'].browse(store.id)
+            self.assertEqual(str(stale.shopee_wallet_start_date), '2026-09-02')
+            with patch(SYNC_CLOCK, Mock(time=lambda: now)), \
+                    patch.object(type(store), '_shopee_wallet_list_window', return_value=[]):
+                self.assertTrue(store._shopee_wallet_sync())
+            env.cr.commit()
+            with self.assertRaises(psycopg2.errors.SerializationFailure):
+                stale.shopee_wallet_start_date = '2026-09-01'
+                editor.cr.flush()
+            editor.cr.rollback()
+            with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+                stale.shopee_wallet_start_date = '2026-09-01'
+
+    def test_reset_between_slices_stops_old_sync(self):
+        now = int(datetime(2026, 9, 18, 12, tzinfo=timezone.utc).timestamp())
+        with self.committed('T408C') as ids, self.cursor_env() as env, patch(SYNC_CLOCK, Mock(time=lambda: now)):
+            store = self._fresh_wallet(env, ids, 'T408C', 410)
+            company_id = store.company_id.id
+
+            def reset(*_args, **_kwargs):
+                env.cr.commit()
+                with self.cursor_env() as editor:
+                    other = editor['omni.store'].browse(store.id).with_company(company_id)
+                    other._shopee_wallet_state().action_reset_opening()
+                    other.shopee_wallet_start_date = '2026-09-01'
+                    editor.cr.commit()
+                return True
+
+            with patch.object(type(store), '_omni_cron_commit_progress', side_effect=reset), \
+                    patch.object(type(store), '_shopee_wallet_list_window', return_value=[]) as listing:
+                self.assertFalse(store._shopee_wallet_sync())
+            listing.assert_called_once()
+            self.assertFalse(store._shopee_wallet_state().last_create_time)
+
     # -- a busy sync state skips only that store's sync step -----------------------------------------
     @mute_logger('odoo.sql_db')
     def test_a_busy_sync_state_lock_skips_only_that_stores_sync_step(self):
         with self.committed('T8B') as ids, self.cursor_env() as build_env:
-            _wallet, user, stores = self.build_fixture(build_env, 'T8B', 70, ids, stores=2)
+            _wallet, user, stores = self._build_fixture(build_env, 'T8B', 70, ids, stores=2)
             busy, free = stores[0], stores[1]
             with self.cursor_env() as holder, self.cursor_env(user.id) as env:
                 holder.cr.execute(
@@ -732,3 +814,36 @@ class TestWalletConcurrency(CommittedCase, ShopeeWalletCase):
                 self.assertEqual(cancelled.state, 'to_review')
                 self.assertTrue(worker['omni.shopee.wallet.booking'].browse(booking_id).cancelled_at)
                 self.assertFalse(worker['omni.shopee.wallet.order.lock'].browse(lock_id).suspense_tx_id)
+
+    @mute_logger('odoo.sql_db')
+    def test_cancel_retries_after_first_wallet_match(self):
+        sn = 'TEST-CANCEL-FIRST-MATCH'
+        with self.committed('WST') as ids, self.cursor_env() as build:
+            wallet = CommittedWallet(build, 'WST', 89, ids)
+            order, _invoice, escrow = wallet.order_flow(sn)
+            escrow.order_id = order
+            escrow._sync_state_after_apply()
+            escrow._try_post()
+            self.assertEqual(escrow.state, 'posted')
+            tx = wallet.tx(T_ESCROW_ADD, 100, sn)
+            manager = wallet.user('manager', groups='account.group_account_manager')
+            build.cr.commit()
+            with self.cursor_env(manager.id) as stale:
+                stale = stale(context={'allowed_company_ids': [wallet.company_id]})
+                self.scalar(stale, 'SELECT txid_current_snapshot()', [])
+                tx._process_one()
+                self.assertEqual(tx.state, 'matched')
+                build.cr.commit()
+                with self.assertRaises(psycopg2.errors.SerializationFailure):
+                    stale['omni.shopee.escrow'].browse(escrow.id).action_cancel_settlement('Cancel settlement')
+            with self.cursor_env(manager.id) as retry:
+                retry = retry(context={'allowed_company_ids': [wallet.company_id]})
+                retry['omni.shopee.escrow'].browse(escrow.id).action_cancel_settlement('Cancel settlement')
+                retry.cr.commit()
+            with self.cursor_env() as check:
+                check = check(context={'allowed_company_ids': [wallet.company_id]})
+                cancelled = check['omni.shopee.escrow'].browse(escrow.id)
+                observed = check['omni.shopee.wallet.transaction'].browse(tx.id)
+                self.assertEqual(cancelled.state, 'to_review')
+                self.assertEqual((observed.state, observed.payment_id.id, observed.escrow_id.id), ('new', False, False),
+                                 'A wallet transaction still matches a cancelled settlement')

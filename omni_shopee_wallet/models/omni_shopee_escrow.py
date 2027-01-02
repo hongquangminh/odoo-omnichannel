@@ -34,10 +34,11 @@ class OmniShopeeEscrow(models.Model):
         """Before the escrow payment is cancelled, reopen the wallet transactions matched to it: they would keep
         pointing to a cancelled payment. Reached only through ``action_cancel_settlement`` (manager checked and
         escrow locked there), so the lock order stays escrow, order, transaction."""
+        # A stale snapshot can miss the first match. Check the order version before searching.
+        self.env['omni.shopee.wallet.order.lock']._acquire(self.store_id, self.order_sn)
         transactions = self.env['omni.shopee.wallet.transaction']
         matched = transactions.search([('escrow_id', '=', self.id), ('state', '=', 'matched')])
         if matched:
-            self.env['omni.shopee.wallet.order.lock']._acquire(self.store_id, self.order_sn)
             matched._lock_tx()
             with transactions._wallet_grant(*matched):  # the transactions only: no payment or move is written here
                 matched._wallet_write({

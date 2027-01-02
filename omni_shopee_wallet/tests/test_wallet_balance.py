@@ -5,6 +5,9 @@
 from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import patch
 
+import importlib.util
+from pathlib import Path
+
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.fields import Command
@@ -162,6 +165,131 @@ class TestWalletBalance(ShopeeWalletCase):
                          (0, 278080, -278080, 'ok'))
         self.assertEqual(check.unprocessed_count, 0)
         self.assertEqual(self.Tx.search(check.action_open_timing()['domain']), pre)
+
+    def test_audit_timing_amount(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn, release_time=datetime(2026, 10, 1, 17, 0, 0))
+        pre = self.make_tx(T_ESCROW_ADD, 200000, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.residual, check.opening_gap),
+                         ('pending', 0, -278080, 0))
+        self.assertFalse(self.Tx.search(check.action_open_timing()['domain']))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
+    def test_pre_start_wrong_sign_or_currency_needs_review(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_MINUS, -278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(1000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.opening_gap), ('pending', 0, -1000))
+        pre.write({'transaction_type': T_ESCROW_ADD, 'amount': 278080, 'currency_id': self.env.ref('base.USD').id})
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.unprocessed_count), ('pending', 0, 1))
+
+    def test_multiple_pre_start_lines_do_not_explain_one_payment(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873998, order_sn=self.sn, pre_start=True)
+        pre |= self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self.manual_entry(OCT2, -278080)  # Even a zero net movement cannot validate the pair.
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.timing_amount, check.unprocessed_count), ('pending', 0, 2))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+        self.assertEqual(self.check(OCT2 + timedelta(days=1)).unprocessed_count, 2)
+
+    def _manual_adjustment_after_start(self, amount):
+        """A later escrow adjustment on the order, handled manually by the accountant."""
+        tx = self.make_tx(T_ESCROW_MINUS, amount, ts=1790874000 + 7200, order_sn=self.sn, balance=amount)
+        tx.sudo().write({'state': 'skipped', 'skip_reason': 'manual'})
+        self.manual_entry(OCT2, amount)
+        return tx
+
+    def test_later_adjustment_does_not_break_an_exact_pre_start_pair(self):
+        self._stored_pre_start_match()
+        self._manual_adjustment_after_start(-5000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.residual, check.unprocessed_count), ('ok', 0, 0))
+
+    def test_later_adjustment_keeps_an_inexact_pre_start_pair_in_review(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 200000, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self._manual_adjustment_after_start(-5000)
+        check = self.check(OCT2)
+        self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
+        self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
+    def test_reopened_adjustment_recomputes_original_payment_day(self):
+        pre = self._stored_pre_start_match()
+        tx = self.make_tx(T_ESCROW_MINUS, -5000, ts=1790874000 + 3 * 86400, order_sn=self.sn, balance=-5000)
+        self.assertGreater(tx.local_date, OCT2)
+        move = self.manual_entry(tx.local_date, -5000)
+        tx.sudo().write({'state': 'to_review'})
+        tx.with_user(self.accountant).action_mark_manual('Handled', move)
+        store = self.shopee_store
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 10)):
+            store._shopee_wallet_recompute()
+            check = self.env['omni.shopee.wallet.balance.check'].search([
+                ('store_id', '=', store.id), ('date', '=', OCT2)])
+            self.assertEqual(check.status, 'ok')
+            marks = self.env['omni.shopee.wallet.dirty.date']
+            payment_day = [('store_id', '=', store.id), ('date', '=', OCT2)]
+            tx.with_user(self.manager).action_reopen()
+            self.assertTrue(marks.search_count(payment_day))
+            store._shopee_wallet_recompute()
+            self.assertEqual((check.status, check.unprocessed_count), ('pending', 1))
+            self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+            tx.sudo().write({'state': 'to_review'})
+            self.assertFalse(marks.search_count(payment_day))
+            tx.with_user(self.accountant).action_mark_manual('Verified again', move)
+            self.assertTrue(marks.search_count(payment_day))
+            store._shopee_wallet_recompute()
+            self.assertEqual((check.status, check.unprocessed_count, check.residual), ('ok', 0, 0))
+            self.assertFalse(self.Tx.search(check.action_open_unprocessed()['domain']))
+
+    def _stored_pre_start_match(self):
+        self.shopee_store.shopee_wallet_start_date = OCT2
+        self.settle_escrow(self.sn)
+        pre = self.make_tx(T_ESCROW_ADD, 278080, ts=1790873999, order_sn=self.sn, pre_start=True)
+        self.init_opening(0)
+        self.assertEqual(self.check(OCT2).status, 'ok')
+        self.assertEqual(self.check(OCT2 + timedelta(days=1)).status, 'ok')
+        return pre
+
+    def _assert_payment_rechecked(self, pre):
+        store = self.shopee_store
+        marks = self.env['omni.shopee.wallet.dirty.date'].search([('store_id', '=', store.id)])
+        self.assertEqual(min(marks.mapped('date'), default=None), OCT2)
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 10, 5)):
+            store._shopee_wallet_recompute()
+        checks = self.env['omni.shopee.wallet.balance.check'].search([
+            ('store_id', '=', store.id), ('date', 'in', [OCT2, OCT2 + timedelta(days=1)])])
+        self.assertEqual(len(checks), 2)
+        for check in checks:
+            self.assertEqual((check.status, check.residual, check.unprocessed_count), ('pending', -278080, 1))
+            self.assertEqual(self.Tx.search(check.action_open_unprocessed()['domain']), pre)
+
+    def test_upgrade_rechecks_pre_start_match(self):
+        pre = self._stored_pre_start_match()
+        pre.amount = 200000  # Legacy checks credited the full payment despite this amount.
+        self.env['omni.shopee.wallet.dirty.date'].search([]).unlink()
+        self.env.flush_all()
+        path = Path(__file__).resolve().parents[1] / 'migrations' / '20.0.1.0.6' / 'post-timing-pairs.py'
+        spec = importlib.util.spec_from_file_location('wallet_post_timing_pairs', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.migrate(self.env.cr, '20.0.1.0.5')
+        self._assert_payment_rechecked(pre)
+
+    def test_late_escrow_rechecks_pre_start_match(self):
+        pre = self._stored_pre_start_match()
+        self.env['omni.shopee.wallet.dirty.date'].search([]).unlink()
+        self.make_tx(T_ESCROW_ADD, 278080, ts=1791133200, order_sn=self.sn, balance=278080)
+        self._assert_payment_rechecked(pre)
 
     def test_other_company_lines_on_a_shared_account_are_ignored(self):
         self.init_opening(0)

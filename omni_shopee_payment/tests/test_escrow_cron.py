@@ -361,6 +361,39 @@ class TestEscrowCronFairness(ShopeePaymentCase):
             company_id=cls.company.id, company_ids=[(6, 0, cls.company.ids)])
         cls.shopee_store.write({'state': 'active', 'shopee_escrow_sync_enabled': True})
 
+    def test_audit_pending_first_release_outside_next_overlap(self):
+        """A recent detail-only fetch must not consume first discovery of a historical release."""
+        sn = 'SYN-ORDER-16'
+        self.make_order(sn, self.invoice_amount(sn))
+        store = self.shopee_store
+        now = fields.Datetime.now()
+        released = now - timedelta(days=3)
+        store.shopee_escrow_start_date = (now - timedelta(days=6)).date()
+        state = store._shopee_escrow_sync_state()
+        state.last_release_time = now - timedelta(days=4)
+        # The same call as action_shopee_fetch_escrow, without a release timestamp.
+        with self.mock_shopee(sn):
+            escrow = store._shopee_sync_escrow(sn)
+        self.assertEqual(escrow.state, 'pending')
+        self.assertFalse(escrow.release_time)
+        self.assertTrue(escrow.last_escrow_sync_at)
+        release_ts = int(released.replace(tzinfo=timezone.utc).timestamp())
+        seen = []
+
+        def fake_list(_client, start, end, **_kwargs):
+            if start <= release_ts < end:
+                seen.append(sn)
+                return [{'order_sn': sn, 'escrow_release_time': release_ts}], False
+            return [], False
+
+        with patch(LIST, autospec=True, side_effect=fake_list):
+            self.assertTrue(store.with_user(self.cron_operator)._shopee_escrow_discovery())
+        self.assertEqual(seen, [sn])
+        self.assertGreater(state.last_release_time - timedelta(days=1), released)
+        jobs = self.env['queue.job'].search([('identity_key', '=', f'shopee_escrow:{store.id}:{sn}')])
+        self.assertEqual(len(jobs), 1, 'Cursor passed a pending release without queuing its release timestamp')
+        self.assertEqual(Job.load(self.env, jobs.uuid).kwargs['release_time'], released)
+
     def test_cron_rotates_to_starved_shop_after_time_budget_stop(self):
         """GitHub #221: a second shop must not starve when the cron stops after the first shop."""
         second = self.shopee_store.copy({

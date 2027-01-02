@@ -71,6 +71,68 @@ grep -E 'odoo.tests.result: 0 failed, 0 error\(s\) of [1-9][0-9]* tests ' "$log_
 The targeted run must include all three required methods without skips. Full CI checks
 module floors separately. Its log gate rejects a zero summary even in a merged shard log.
 
+## Production readiness audit
+
+See [the repository skill](../.agents/skills/odoo-omnichannel-audit/SKILL.md).
+Use a disposable Odoo 20 Community container and a separate PostgreSQL service named
+`postgres` on a private Docker network. Use the pinned images, user, checkout and service
+settings of the cross-module job in `.github/workflows/ci.yml`. No shop credentials are needed.
+From the checkout inside the container run one of these commands.
+
+```bash
+bash .github/scripts/run_audit.sh quick
+bash .github/scripts/run_audit.sh standard
+```
+
+Each invocation creates a new DB, installs all modules and prints the log path.
+Discard both containers and test volumes after collecting sanitized evidence.
+The local runner selects methods. CI checks the same methods in the full shard logs
+after its existing result, minimum-count and cross-module checks.
+
+| Cadence | Evidence | Responsible role |
+| --- | --- | --- |
+| Each code PR | Quick regression checks in both cross-module groups | Reviewer |
+| Weekly | Review the latest nightly standard checks across all three groups and update #411 | QA |
+| Before release | Dispatch CI on the candidate, review standard checks, then complete the deep checklist | Release lead |
+
+Nightly and manually dispatched CI verify all referenced methods, including the quick group.
+Nightly starts without templates. A manual dispatch alone does not complete a release audit.
+Record SHA, run link, elapsed minutes and skipped checks. Keep the following weekly series
+in #411, with unknown values marked N/A.
+
+| Indicator | Baseline at 649d39d | Target |
+| --- | --- | --- |
+| Open audit P0 / P1 | 1 / 7 | 0 / 0 before release |
+| Critical issues fixed on main with passing regression proof | 0 of 8 | 8 of 8 |
+| Distinct guarantee methods executed without skip or failure | 208 of 208 | 100% of current proofs |
+| Time from issue creation to first verified main fix, median by priority | N/A | Track weekly |
+| Confirmed recurrences within 30 days of deployment | N/A | 0 |
+
+Track #400 and #402–#408 separately from lower priorities. Check the merged SHA and
+its CI before counting a fix. Record policy decisions on #404 and #405. Reconcile existing
+early credits, prior COD classifications and wallet openings separately before enabling automation.
+
+### Upgrading return and wallet checks in PR #414
+
+1. Back up the database and filestore together. Preserve per-store daily check status,
+   residual and pending counts before upgrading. Test restoration in isolation.
+2. Upgrade `omni_shopee_return` to 20.0.1.0.4 and `omni_shopee_wallet` to 20.0.1.0.6
+   with the matching payment code before restarting workers. Open quantity alerts put the
+   corresponding returns on hold. Dismissed (archived) alerts do too, unless the return already
+   has a posted credit note. A held return is released by a matching Shopee update or by an
+   accountant creating the credit note. A quantity fixed before the upgrade is held until then.
+   Deleted alerts cannot be reconstructed. Review those cases and posted credits with accounting.
+3. For each affected store record the earliest queued dirty date. Let the wallet cron
+   recompute from that date, then compare daily status, residuals and pending counts
+   against the saved checks. Verify the unprocessed list agrees. Treat checks as stale
+   until recomputation succeeds. Include disabled stores in the review before reactivation.
+4. Verify the receipt, backlog and manual credit paths. Dismissing a reminder alone does
+   not release a hold. Require matching item quantities or a reviewed manual credit.
+   Confirm manual delivery-fee policy (#405) with accounting before rollout.
+5. If checks diverge, pause automation. Rehearse restoring the matching code, database
+   and filestore together on a copy. Reconcile intervening transactions before cutover.
+   Route posted corrections through accounting.
+
 ## P&L ID capacity (#313)
 
 Run `psql -X -v ON_ERROR_STOP=1 -f docs/deploy/check-pnl-ids.sql` with a read-only

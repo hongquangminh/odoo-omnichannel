@@ -168,6 +168,34 @@ class TestWalletCod(CodWalletCase):
         self.assertEqual(module.mark_failed_deliveries(self.env), 0)
         module.migrate(self.env.cr, False)
 
+    def test_audit_manual_cod(self):
+        order, tx = self.fsf()
+        self.wallet.outbound_payment_method_line_ids[:1].payment_account_id = self.outstanding
+        tx._process_one()
+        self.assertEqual(tx.review_kind, 'config')
+        tx.with_user(self.accountant).action_mark_manual('Booked by hand')
+        self.assertEqual(tx.order_id, order)
+        self.assertEqual(order.omni_cod_status, 'failed_loss')
+        self.assertEqual(len(self.alerts(tx)), 1)
+        self.assertFalse(tx.booking_ids)
+
+    def test_manual_cod_before_mapping_or_classification(self):
+        self.wallet.outbound_payment_method_line_ids[:1].payment_account_id = self.outstanding
+        for index, initial in enumerate(('cod', 'unknown')):
+            sn = f'990101LATE99{index:02d}'
+            tx = self.from_sample(RAW, reason=sn, description='', transaction_id=self.next_tx_id())
+            tx._process_one()
+            tx.with_user(self.accountant).action_mark_manual('Booked by hand')
+            self.assertFalse(self.alerts(tx))
+            order = self.late_order(payment_type=initial)
+            order._omni_create_mapping(self.shopee_store, sn)
+            if initial == 'unknown':
+                self.assertFalse(self.alerts(tx))
+                order.omni_payment_type = 'cod'
+            order._omni_create_mapping(self.shopee_store, sn)
+            self.assertEqual((tx.order_id, order.omni_cod_status), (order, 'failed_loss'))
+            self.assertEqual(len(self.alerts(tx)), 1)
+
 
 class TestWalletCodLateFsf(CodWalletCase):
     """A failed-delivery fee booked before its order is synchronized (the order import applies it later)."""

@@ -5,7 +5,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from ..const import CREDIT_NOTE_KINDS, ENTRY_TYPES, MAX_BULK_RETRY, SUSPENSE_REVIEW_KINDS, T_RR
+from ..const import CREDIT_NOTE_KINDS, ENTRY_TYPES, MAX_BULK_RETRY, SUSPENSE_REVIEW_KINDS, T_FSF, T_RR
 from .omni_shopee_wallet_transaction import BUSINESS_ERRORS
 
 
@@ -197,6 +197,8 @@ class OmniShopeeWalletActions(models.Model):
             if ref_sn and not tx.order_id:
                 vals.update(ref_order_sn=ref_sn, order_id=tx._entry_order(ref_sn).id or False)
             tx._wallet_write(vals)
+            if tx.transaction_type == T_FSF and tx.amount < 0 and tx.order_id:
+                tx._report_cod_failed_delivery(tx.order_id, ref_sn)
             tx.message_post(body=self.env._(
                 'Marked as handled manually by %(user)s: %(reason)s',
                 user=self.env.user.name, reason=reason))

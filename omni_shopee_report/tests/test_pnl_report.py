@@ -616,6 +616,18 @@ class TestPnlWallet(PnlCase):
         with self.assertRaises(Exception):
             rows.action_open_order()
 
+    def test_audit_manual_cod_pnl(self):
+        order = self.stock_order(SETTLED_SN, qty=1, price=110000)
+        order.omni_payment_type = 'cod'
+        self.wallet.outbound_payment_method_line_ids[:1].payment_account_id = self.outstanding
+        fee = self.make_tx(T_FSF, -12000, order_sn=SETTLED_SN)
+        fee._process_one()
+        self.assertEqual(fee.review_kind, 'config')
+        fee.with_user(self.accountant).action_mark_manual('Booked by hand')
+        self.assertEqual(fee.order_id, order)
+        row = self.row(order)
+        self.assertEqual((row.net_profit, row.net_revenue, row.wallet_fsf, row.failed_loss), (-75000, 0, 12000, 63000))
+
 
 @tagged('post_install', '-at_install')
 class TestPnlAccess(PnlCase):

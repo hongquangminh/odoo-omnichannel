@@ -181,12 +181,16 @@ class OmniStoreWalletSync(models.Model):
         self.env['omni.shopee.wallet.alert']._notify(
             state, ALERT_FORMAT, self.env._('Shopee wallet data in an unexpected format'), note)
 
-    def _shopee_wallet_anchor(self, state, first_item):
-        """Balance right before ``first_item``: the stored ledger transaction before it, else the opening."""
+    def _shopee_wallet_anchor(self, state, first_item, start_ts=None):
+        """Balance right before ``first_item``: include the last pre-start row when establishing the opening."""
         created = _dt(first_item['create_time'])
         key = sequence_key(first_item['transaction_id'])
+        if state.opening_set or start_ts is None:
+            boundary = ('pre_start', '=', False)
+        else:
+            boundary = ('create_time', '>=', _dt(start_ts - PRE_START_SECONDS))
         previous = self.env['omni.shopee.wallet.transaction'].search([
-            ('store_id', '=', self.id), ('pre_start', '=', False),
+            ('store_id', '=', self.id), boundary,
             '|', ('create_time', '<', created), '&', ('create_time', '=', created), ('sequence_key', '<', key),
         ], order='create_time desc, sequence_key desc', limit=1)
         if previous:
@@ -369,7 +373,7 @@ class OmniStoreWalletSync(models.Model):
         writer = self.env['omni.shopee.wallet.transaction'].sudo().with_context(mail_create_nolog=True)
         self._shopee_wallet_store_pre_start(writer, items, start_ts, stored)
         items = [item for item in items if item['create_time'] >= start_ts]
-        anchor = self._shopee_wallet_anchor(state, items[0]) if items else None
+        anchor = self._shopee_wallet_anchor(state, items[0], start_ts) if items else None
         anchors = self._shopee_wallet_accepted_anchors(items)
         good, broken, accepted = walk_chain(anchor, items, accepted_refs=anchors, stored=stored)
         self._shopee_wallet_update_completions(good, completions)

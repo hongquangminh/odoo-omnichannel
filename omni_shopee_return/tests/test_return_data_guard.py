@@ -13,6 +13,7 @@ SYNCED = {
     'omni_shopee_reverse_logistics_status': 'LOGISTICS_REQUEST_CANCELED',
     'omni_shopee_refund_amount': 5,
     'omni_shopee_refund_amount_missing': True,
+    'omni_shopee_return_quantity_hold': True,
 }
 
 

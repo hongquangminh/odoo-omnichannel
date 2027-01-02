@@ -2,6 +2,7 @@
 # pylint: disable=protected-access,no-member,too-many-public-methods
 """Kit return receipt: the credit note waits for every snapshot component, per return line."""
 from datetime import timedelta
+import runpy
 from unittest.mock import patch
 
 from psycopg2 import OperationalError
@@ -10,6 +11,7 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests.common import new_test_user, tagged
+from odoo.tools import file_path
 
 from .common import KitReturnCase
 
@@ -591,3 +593,123 @@ class TestKitReturnReceipt(KitReturnCase):
         self.assertEqual(order.state, "cancel")
         self.assertFalse(activity.active)
         self.assertIn("Automatically closed", activity.feedback)
+
+    def _replay_paid_kit(self, *, sparse=True, auto_credit=True):
+        store = self.shopee_store
+        store.write({"shopee_auto_confirm_returns": True, "shopee_auto_credit_note": auto_credit})
+        self._set_invoice_policy(self.combo_a, "order")
+        origin, invoice = self.make_kit_origin()
+        self.assertEqual(invoice.state, "posted")
+        origin._omni_create_mapping(store, "ORDER-SPARSE")
+        self.combo_a._omni_create_mapping(store, "220-0")
+        identity = {"return_sn": "RET-SPARSE", "order_sn": "ORDER-SPARSE"}
+        detail = {
+            **identity,
+            "status": "ACCEPTED",
+            "return_solution": "RETURN_AND_REFUND",
+            "return_refund_type": "RRAOC",
+            "reverse_logistics_status": "LOGISTICS_REQUEST_CREATED",
+            "item": [{"item_id": 220, "model_id": 0, "amount": 1}],
+        }
+        order = store._shopee_process_return("RET-SPARSE", detail=detail)
+        self.assertEqual(order.state, "sale")
+        self.assertTrue(self._missing(order))
+        self.assertFalse(self._refunds(order))
+
+        paid = dict(identity if sparse else detail, status="REFUND_PAID", refund_amount=100000)
+        self.assertEqual(store._shopee_process_return("RET-SPARSE", detail=paid), order)
+        self.assertTrue(order.omni_shopee_refund_paid)
+        self.assertEqual(order.order_line._omni_kit_received(), {})
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(order.omni_shopee_return_solution, "RETURN_AND_REFUND")
+        self.assertEqual(order.omni_shopee_return_refund_type, "RRAOC")
+        self.assertEqual(order.omni_shopee_reverse_logistics_status, "LOGISTICS_REQUEST_CREATED")
+        self.assertTrue(self._missing(order))
+        return order
+
+    def test_audit_sparse_replay_cannot_credit_missing_kit(self):
+        """A sparse refund waits for receipt, then credits the complete kit once."""
+        order = self._replay_paid_kit()
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertEqual(len(self._refunds(order)), 1)
+        self.assertEqual(self._refunds(order).state, "posted")
+
+    def test_control_full_payload_waits_for_receipt(self):
+        """Full refund details retain the receipt requirement."""
+        self._replay_paid_kit(sparse=False)
+
+    def test_control_sparse_auto_credit_disabled(self):
+        """The backlog respects disabled automatic credits after a sparse replay."""
+        order = self._replay_paid_kit(auto_credit=False)
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+
+    def _replay_quantity(self, quantity=None):
+        detail = {
+            "return_sn": "RET-SPARSE", "order_sn": "ORDER-SPARSE",
+            "status": "REFUND_PAID", "refund_amount": 100000,
+        }
+        if quantity is not None:
+            detail["items"] = [{"item_id": 220, "model_id": 0, "amount": quantity}]
+        return self.shopee_store._shopee_process_return("RET-SPARSE", detail=detail)
+
+    def test_invalid_quantity_holds_kit_credit_until_corrected(self):
+        """Receiving the old quantity and retrying without items cannot resolve an invalid replay."""
+        order = self._replay_paid_kit()
+        self.assertEqual(self._replay_quantity(1.5), order)
+        alert = order.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == "shopee_return_quantity_mismatch:RET-SPARSE")
+        self.assertEqual(len(alert), 1)
+        alert.action_feedback()
+        order.invalidate_recordset()
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(self._replay_quantity(), order)
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self.assertEqual(self._replay_quantity(1), order)
+        self.assertEqual(self._refunds(order).state, "posted")
+
+    def test_confirmed_quantity_conflict_requires_accounting_review(self):
+        """A valid but different quantity must also prevent automatic posting after receipt."""
+        order = self._replay_paid_kit()
+        self.assertEqual(self._replay_quantity(2), order)
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        self.assertFalse(self._refunds(order))
+        order.action_shopee_create_credit_note()
+        self.assertEqual(self._refunds(order).state, "posted")
+        self.assertFalse(order.omni_shopee_return_quantity_hold)
+
+    def _upgrade_quantity_hold(self, order):
+        """Apply the legacy migration and reload fields changed by SQL."""
+        migrate = runpy.run_path(file_path(
+            "omni_shopee_return/migrations/20.0.1.0.4/post-quantity-hold.py"))["migrate"]
+        self.env.flush_all()
+        migrate(self.env.cr, "20.0.1.0.3")
+        order.invalidate_recordset()
+
+    def test_upgrade_archived_review_blocks_backlog(self):
+        """A completed reminder survives upgrade as evidence of a disputed kit quantity."""
+        order = self._replay_paid_kit(auto_credit=False)
+        self._replay_quantity(2)
+        alert = order.activity_ids.filtered(
+            lambda activity: activity.omni_alert_key == "shopee_return_quantity_mismatch:RET-SPARSE")
+        alert.ensure_one()
+        alert.action_feedback()
+        self.assertTrue(alert.exists())
+        self.assertFalse(alert.active)
+        self._receive(order, {self.comp_b: 1, self.comp_c: 2})
+        # The old version recorded the activity but had no hold column.
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE sale_order SET omni_shopee_return_quantity_hold = NULL WHERE id = %s", [order.id])
+        self._upgrade_quantity_hold(order)
+        self.shopee_store.shopee_auto_credit_note = True
+        self.assertFalse(self._refunds(order))
+        self.shopee_store.with_context(queue_job__no_delay=True)._shopee_return_credit_note_backlog()
+        self.assertFalse(self._refunds(order))
+        self.assertTrue(order.omni_shopee_return_quantity_hold)
+        self._replay_quantity(1)
+        self.assertFalse(order.omni_shopee_return_quantity_hold)
+        self.assertEqual(self._refunds(order).state, "posted")

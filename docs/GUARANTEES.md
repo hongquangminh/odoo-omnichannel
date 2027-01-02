@@ -70,3 +70,37 @@ Each guarantee in the system design is verified by the automated tests of Slice 
 
 - Finished moves from make-to-order manufacturing do not offset delivery cost. See `omni_shopee_report/tests/test_pnl_report.py::TestPnlCogs::test_mto_production_finished_move_does_not_cancel_delivery_cogs`.
 - The report keeps different company currencies separate. See `omni_shopee_report/tests/test_pnl_report.py::TestPnlCurrency::test_two_company_currencies_are_not_summed_together`.
+
+## Audit regressions
+
+- #400 First release bypasses detail-only cooldown — `omni_shopee_payment/tests/test_escrow_cron.py::TestEscrowCronFairness::test_audit_pending_first_release_outside_next_overlap`
+- #405 Manual negative failed-delivery fees affect COD profit — `omni_shopee_report/tests/test_pnl_report.py::TestPnlWallet::test_audit_manual_cod_pnl`
+- #402 Replay accepts both item keys — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_plural_items_follow_same_quantity_contract`
+- #402 Invalid quantities block confirmation — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_audit_malformed_initial_quantity_does_not_auto_confirm`
+- #403 Sparse updates preserve kit receipt requirements — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_audit_sparse_replay_cannot_credit_missing_kit`
+- #403 Complete kit payload still waits — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_control_full_payload_waits_for_receipt`
+- #403 Shop opt-out still blocks credit — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_control_sparse_auto_credit_disabled`
+- #404 Pre-start amounts must agree — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_audit_timing_amount`
+- #404 Currency and sign must agree — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_pre_start_wrong_sign_or_currency_needs_review`
+- #404 Duplicate rows require review — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_multiple_pre_start_lines_do_not_explain_one_payment`
+- #405 Manual negative failed-delivery fees count as delivery failure — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_audit_manual_cod`
+- #405 Late mapping applies the same rule — `omni_shopee_wallet/tests/test_wallet_cod.py::TestWalletCod::test_manual_cod_before_mapping_or_classification`
+- #406 Cancellation retries after a concurrent first match — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_cancel_retries_after_first_wallet_match`
+- #407 Opening must chain from the previous balance — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_first_ledger_row_must_chain_from_pre_start_balance`
+- #407 Opening checks earlier batches — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_first_ledger_row_checks_balance_from_an_earlier_run`
+- #408 Changing the start after a checkpoint requires reset — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_empty_sync_requires_reset`
+- #408 Reset and replay capture the old row once — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_changing_start_after_pre_start_capture_requires_reset`
+- #407 Gap approvals and resets remain isolated by store — `omni_shopee_wallet/tests/test_wallet_actions.py::TestWalletAcceptedGap::test_approvals_are_store_scoped_and_reset_only_clears_its_store`
+- #402 Pending quantities block credit after kit receipt, reminder dismissal, sparse replay and backlog until valid data arrives — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_invalid_quantity_holds_kit_credit_until_corrected`
+- #402 A conflicting confirmed quantity requires accounting review — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_confirmed_quantity_conflict_requires_accounting_review`
+- #402 Upgrade preserves open quantity reviews — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_holds_open_quantity_alerts`
+- #402 Upgrade also holds dismissed quantity reviews — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_holds_dismissed_quantity_alerts`
+- #402 Upgrade leaves posted credits and unalerted returns alone — `omni_shopee_return/tests/test_return_quantity_updates.py::TestReturnQuantityUpdates::test_upgrade_skips_posted_credits_and_unalerted_returns`
+- #404 Recheck historical payment days after upgrade — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_upgrade_rechecks_pre_start_match`
+- #404 Late escrow evidence reopens the original payment day — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_late_escrow_rechecks_pre_start_match`
+- #408 Retry a stale first slice after a concurrent date change — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_first_slice_retries_after_start_date_edit`
+- #408 Retry a stale date edit after first sync — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_stale_start_date_edit_retries_after_first_slice`
+- #408 Stop a sync if the opening is reset between slices — `omni_shopee_wallet/tests/test_wallet_concurrency.py::TestWalletConcurrency::test_reset_between_slices_stops_old_sync`
+- #402 After upgrade, a dismissed kit quantity reminder blocks backlog posting until reconciled — `omni_shopee_return_mrp/tests/test_kit_return_receipt.py::TestKitReturnReceipt::test_upgrade_archived_review_blocks_backlog`
+- #404 Reopening and resolving a later adjustment refresh the original payment day — `omni_shopee_wallet/tests/test_wallet_balance.py::TestWalletBalance::test_reopened_adjustment_recomputes_original_payment_day`
+- #408 The wallet timezone stays fixed even with an unchanged opening timestamp — `omni_shopee_wallet/tests/test_wallet_sync.py::TestWalletOpeningBoundary::test_timezone_frozen_even_when_cutoff_masks_midnight`

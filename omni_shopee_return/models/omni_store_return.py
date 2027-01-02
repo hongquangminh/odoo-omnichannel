@@ -77,6 +77,13 @@ class OmniStore(models.Model):
             'omni_shopee_reverse_logistics_status': (detail or {}).get('reverse_logistics_status') or False,
         }
 
+    @staticmethod
+    def _shopee_return_items(detail):
+        if 'item' not in detail and 'items' not in detail:
+            return None
+        items = detail.get('item') or detail.get('items')
+        return items if isinstance(items, list) else []
+
     def _shopee_update_return_order(self, existing, detail, status, solution, refund_amount):
         """Update existing Return SO fields, status, and cancellation."""
         origin = existing.omni_return_origin_id
@@ -84,23 +91,30 @@ class OmniStore(models.Model):
             raise ShopeeResponseFormatError('get_return_detail', 'order_sn')
         old_status = existing.omni_shopee_return_status
         was_refund_paid = existing.omni_shopee_refund_paid
+        # Sparse status updates must not erase evidence that goods are expected.
         write_vals = {
-            'omni_shopee_return_solution': solution,
-            **self._shopee_return_tracking_vals(detail),
+            key: value.strip() for key, value in self._shopee_return_tracking_vals(detail).items()
+            if isinstance(value, str) and value.strip()
         }
+        if solution:
+            write_vals['omni_shopee_return_solution'] = solution
         if refund_amount is not None:
             write_vals['omni_shopee_refund_amount'] = refund_amount
             write_vals['omni_shopee_refund_amount_missing'] = False
-        existing._shopee_with_return_data().write(write_vals)
+        if write_vals:
+            existing._shopee_with_return_data().write(write_vals)
         existing._shopee_set_return_status(status, refund_amount)
-        if isinstance(detail.get('item'), list):
-            self._shopee_sync_return_quantities(existing, detail['item'])
+        items = self._shopee_return_items(detail)
         if status != 'CANCELLED':
+            if items is not None:
+                self._shopee_sync_return_quantities(existing, items)
             self._shopee_reprice_draft_return(existing)
 
         return_sn = existing.omni_shopee_return_sn
         if status == 'CANCELLED':
             self._shopee_safe_cancel(existing, str(return_sn))
+            if existing.state == 'cancel' and existing.omni_shopee_return_quantity_hold:
+                existing._shopee_set_quantity_hold(False)  # A cancelled return needs no quantity review.
             return existing
 
         if status == 'REFUND_PAID' and not was_refund_paid:
@@ -136,28 +150,21 @@ class OmniStore(models.Model):
         if any(len(lines.product_uom_id) != 1 for lines in lines_by_product.values()):
             quantities = None
         current = {product: -sum(lines.mapped('product_uom_qty')) for product, lines in lines_by_product.items()}
-        if quantities == current:
+        if quantities and quantities == current:
+            order._shopee_set_quantity_hold(False)
             return
 
-        if order.state == 'draft' and quantities is not None and quantities.keys() == current.keys():
+        if order.state == 'draft' and quantities and quantities.keys() == current.keys():
             updates = self._shopee_draft_return_qty_commands(
                 origin, origin_lines, lines_by_product, quantities, current,
             )
             if updates is not None:
                 # As on creation, the draft records the request and confirmation enforces the returnable limit.
                 order.write({'order_line': updates})
+                order._shopee_set_quantity_hold(False)
                 return
 
-        alert_key = f'shopee_return_quantity_mismatch:{order.omni_shopee_return_sn}'
-        if not self.env['mail.activity'].with_context(active_test=False).search_count([
-            ('res_model', '=', order._name), ('res_id', '=', order.id), ('omni_alert_key', '=', alert_key),
-        ]):
-            order.activity_schedule(
-                'mail.mail_activity_data_todo',
-                summary=self.env._('Review Shopee return quantities'),
-                user_id=order.user_id.id or self.env.user.id,
-                omni_alert_key=alert_key,
-            )
+        order._shopee_set_quantity_hold(True)
 
     def _shopee_after_return_sync(self, return_so):
         """Extension point after a Shopee return order was created or updated (no-op here)."""
@@ -231,7 +238,7 @@ class OmniStore(models.Model):
             if not origin:
                 return None
 
-            items = detail.get('item') or detail.get('items') or []
+            items = self._shopee_return_items(detail) or []
             matched_lines, unmatched = self._shopee_match_return_items(return_sn, origin, items)
             if not matched_lines:
                 return None
@@ -284,9 +291,9 @@ class OmniStore(models.Model):
         origin_lines = origin.order_line.filtered(lambda line: not line.display_type)
 
         for item in items:
-            matching_lines = self._shopee_match_return_item(origin_lines, item)
-            quantity = int(item.get('amount') or 0)
-            if matching_lines and quantity > 0:
+            quantity = self._shopee_return_item_quantity(item)
+            matching_lines = quantity and self._shopee_match_return_item(origin_lines, item)
+            if matching_lines and len(matching_lines.product_id) == 1:
                 # shortcut: allocate same-product units in line order; match item prices for finer refunds.
                 spread = self._shopee_spread_return_qty(matching_lines, quantity, matched_lines)
                 for line, qty in spread.items():
@@ -345,7 +352,7 @@ class OmniStore(models.Model):
             'omni_return_reason_id': reason_sudo.id if reason_sudo else False,
             'omni_shopee_return_dest_location_id': self.shopee_return_dest_location_id.id or False,
             'omni_shopee_return_sn': str(return_sn),
-            'omni_shopee_return_solution': solution,
+            'omni_shopee_return_solution': solution or 'REFUND_ONLY',
             'omni_shopee_refund_amount': refund_amount if refund_amount is not None else 0.0,
             'omni_shopee_refund_amount_missing': refund_amount is None,
             **self._shopee_return_tracking_vals(detail),

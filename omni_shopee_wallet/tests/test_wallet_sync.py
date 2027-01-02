@@ -9,6 +9,7 @@ import psycopg2
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import mute_logger
+from odoo import fields
 
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
@@ -43,8 +44,7 @@ class TestWalletSync(WalletSyncCase):
         self.assertGreater(state.last_create_time, self.ledger()[-1].create_time)
 
     def test_pre_start_capture_spans_runs_before_start(self):
-        pre = [self.raw_tx(T_ESCROW_ADD, 10, ts=self.start_ts - offset, balance=0, order_sn=f'990101PRE{offset}')
-               for offset in (5 * DAY // 2, 3 * DAY // 2, DAY // 2)]
+        pre = self.chain(970, [(-offset, T_ESCROW_ADD, 10) for offset in (5 * DAY // 2, 3 * DAY // 2, DAY // 2)])
         items = pre + self.chain(1000, [(10, T_FSF, -30), (20, T_FSF, -5)])
         pre_ids = sorted(str(item['transaction_id']) for item in pre)
 
@@ -334,6 +334,80 @@ class TestWalletSync(WalletSyncCase):
         self.assertEqual(len(created_batches[1][1]), 2)
 
 
+class TestWalletOpeningBoundary(WalletSyncCase):
+
+    def test_first_ledger_row_must_chain_from_pre_start_balance(self):
+        pre = self.raw_tx(T_ESCROW_ADD, 70, ts=self.start_ts - 1, balance=1000, order_sn='990101PRE1')
+        first = self.chain(950, [(10, T_FSF, -30)])[0]
+        self.assertFalse(self.sync_at([pre, first], self.start_ts + 900))
+        state = self.wallet_state
+        self.assertEqual(state.break_tx_ref, str(first['transaction_id']))
+        self.assertEqual(state.break_snapshot['gap'], -50)
+        self.assertFalse(state.opening_set)
+        self.assertFalse(self.ledger())
+
+    def test_first_ledger_row_checks_balance_from_an_earlier_run(self):
+        pre = self.raw_tx(T_FSF, -30, ts=self.start_ts - 2 * DAY, balance=0)
+        self.assertTrue(self.sync_at([pre], self.start_ts - 900))
+        self.assertFalse(self.sync_at(self.chain(50, [(10, T_FSF, -30)]), self.start_ts + 900))
+        self.assertEqual(self.wallet_state.break_snapshot['gap'], 50)
+        self.assertFalse(self.ledger())
+
+    def test_changing_start_after_empty_sync_requires_reset(self):
+        self.assertTrue(self.sync_at([], self.start_ts + 900))
+        store = self.shopee_store
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shopee_wallet_start_date = fields.Date.add(store.shopee_wallet_start_date, days=1)
+
+    def test_changing_the_opening_cut_by_cutoff_or_timezone_requires_reset(self):
+        store = self.shopee_store
+        store.orders_cut_off_datetime = self.utc(self.start_ts + 3600)
+        self.assertTrue(self.sync_at([], self.start_ts + 7200))
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.orders_cut_off_datetime = False
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shop_tz = 'UTC'
+        self.assertEqual(store.orders_cut_off_datetime, self.utc(self.start_ts + 3600))
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+
+    def test_timezone_frozen_even_when_cutoff_masks_midnight(self):
+        store = self.shopee_store
+        store.orders_cut_off_datetime = self.utc(self.start_ts + 10 * 3600)
+        instant = self.start_ts + 27 * 3600
+        row = self.raw_tx(T_FSF, -30, ts=instant, balance=970)
+        self.assertTrue(self.sync_at([row], instant + 900))
+        self.assertEqual(self.ledger().local_date, fields.Date.add(self.utc(instant).date(), days=1))
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shop_tz = 'UTC'
+        self.assertEqual(store.shop_tz, 'Asia/Ho_Chi_Minh')
+        self.wallet_state.action_reset_opening()
+        store.shop_tz = 'UTC'
+        self.assertTrue(self.sync_at([row], instant + 900))
+        self.assertEqual(self.ledger().local_date, self.utc(instant).date())
+
+    def test_edits_that_keep_the_opening_cut_are_saved_after_sync(self):
+        store = self.shopee_store
+        self.assertTrue(self.sync_at([], self.start_ts + 900))
+        cut = store._shopee_wallet_start_utc()
+        store.write({'orders_cut_off_datetime': self.utc(self.start_ts - 7200), 'shop_tz': 'Asia/Ho_Chi_Minh'})
+        self.assertEqual(store._shopee_wallet_start_utc(), cut)
+        self.assertEqual(store.orders_cut_off_datetime, self.utc(self.start_ts - 7200))
+
+    def test_changing_start_after_pre_start_capture_requires_reset(self):
+        row = self.raw_tx(T_FSF, -30, ts=self.start_ts - 3600, balance=970)
+        self.assertTrue(self.sync_at([row], self.start_ts - 900))
+        store = self.shopee_store
+        self.assertFalse(self.wallet_state.opening_set)
+        earlier = fields.Date.subtract(store.shopee_wallet_start_date, days=1)
+        with self.assertRaisesRegex(UserError, 'Reset the wallet opening balance'):
+            store.shopee_wallet_start_date = earlier
+        self.wallet_state.action_reset_opening()
+        store.shopee_wallet_start_date = earlier
+        self.assertTrue(self.sync_at([row], self.start_ts + 900))
+        self.assertTrue(self.sync_at([row], self.start_ts + 1800))
+        self.assertEqual(self.ledger().mapped('transaction_id'), [str(row['transaction_id'])])
+
+
 class TestWithdrawalStatusSync(WalletSyncCase):
 
     def pending_withdrawal(self, balance=50):
@@ -416,13 +490,13 @@ class TestWithdrawalStatusSync(WalletSyncCase):
             (other, {'status': 'COMPLETED'}, 'status'),
         )
         state = self.wallet_state
-        for saved, changes, fields in cases:
+        for saved, changes, changed_fields in cases:
             with self.subTest(changes=changes, transaction_type=saved['transaction_type']):
                 changed = [dict(row, **changes) if row is saved else row for row in (pending, completed, other)]
                 self.assertFalse(self.sync_at(changed, self.start_ts + 7200))
                 self.assertEqual((state.break_tx_ref, state.break_stored_mismatch),
                                  (str(saved['transaction_id']), True))
-                self.assertIn(f'Changed fields: {fields}.', state.break_info)
+                self.assertIn(f'Changed fields: {changed_fields}.', state.break_info)
                 self.assertIn(f"Status changed from {saved['status']} to {changes['status']}.", state.break_info)
                 self.assertEqual(self.ledger().mapped('status'), ['PENDING', 'COMPLETED', 'PENDING'])
 

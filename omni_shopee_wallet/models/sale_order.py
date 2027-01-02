@@ -33,14 +33,16 @@ class SaleOrder(models.Model):
         return mapping
 
     def _omni_late_failed_deliveries(self, store, order_sn, include_linked=False):
-        """Booked FSF transactions of this store that name ``order_sn`` and have no order yet (booked before the
-        order was known). Once linked they are no longer candidates: that is what makes the mapping run once.
+        """Booked or manually handled FSF transactions of this store that name ``order_sn`` and have no order yet.
+        Once linked they are no longer candidates: that is what makes the mapping run once.
         ``include_linked``: also those the wallet already linked to this order while it was not COD (it reported
         nothing then); only for an order that has just become COD."""
         order_ids = [False, self.id] if include_linked else [False]
         # sudo: the order sync user is not necessarily an accountant; only these transactions' order link is set.
         return self.env['omni.shopee.wallet.transaction'].sudo().search([
-            ('store_id', '=', store.id), ('transaction_type', '=', T_FSF), ('state', '=', 'booked'),
+            ('store_id', '=', store.id), ('transaction_type', '=', T_FSF),
+            '|', ('state', '=', 'booked'),
+            '&', ('state', '=', 'skipped'), '&', ('skip_reason', '=', 'manual'), ('amount', '<', 0),
             ('ref_order_sn', '=', order_sn), ('order_id', 'in', order_ids)])
 
     def _omni_apply_late_failed_deliveries(self, store, order_sn, include_linked=False):

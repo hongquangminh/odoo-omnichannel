@@ -1,4 +1,5 @@
 """Merged logs keep errors and replace per-module stats with the sum."""
+import os
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,24 @@ class TestMergeOdooLogs(unittest.TestCase):
     def test_truncated_shard_does_not_hide_next_error(self):
         error = '2026-12-17 16:30:01,000 1 ERROR db odoo.tests: failure'
         self.assertEqual(merge(['partial line', error]), f'partial line\n{error}\n')
+
+    def test_one_summary_cannot_cover_a_truncated_shard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = [root / name / 'odoo.log' for name in ('left', 'right')]
+            prefix = '2026-12-17 16:34:00,000 1 INFO db '
+            stats = prefix + 'odoo.tests.stats: omni_shopee: 10000 tests 1.50s 5 queries\n'
+            summary = prefix + 'odoo.tests.result: 0 failed, 0 error(s) of 10000 tests\n'
+            for path in paths:
+                path.parent.mkdir()
+                path.write_text(stats + summary)
+            command = ['bash', '.github/scripts/verify_sharded_logs.sh', directory, str(root / 'merged'), 'omni_shopee']
+            env = dict(os.environ, GITHUB_EVENT_NAME='pull_request', GITHUB_STEP_SUMMARY='', ODOO_TEST_COUNTS_OUTPUT='')
+            self.assertEqual(subprocess.run(command, env=env, capture_output=True, check=False).returncode, 0)
+            paths[1].write_text(stats)
+            result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(str(paths[1]), result.stderr)
 
     def test_sums_stats_and_keeps_error_lines(self):
         with tempfile.TemporaryDirectory() as directory:
