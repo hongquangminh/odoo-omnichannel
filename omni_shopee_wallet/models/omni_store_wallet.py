@@ -318,7 +318,7 @@ class OmniStoreWallet(models.Model):
                     for row in rows):
                 raise ValueError('Calendar change would move the opening or a stored wallet day')
             # Invalidate a concurrent pre-cutover snapshot.
-            state.write({'last_create_time': checkpoint, 'sync_resume_time': False})
+            state.write({'last_create_time': checkpoint, 'sync_resume_time': False, 'sync_resume_date': False})
             state.message_post(body=self.env._(
                 'Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s UTC.',
                 old=old_tz, new=new_tz, start=boundary, cursor=checkpoint))
@@ -338,6 +338,12 @@ class OmniStoreWallet(models.Model):
             if cut_fields else {}
         )
         result = super().write(vals)
+        if 'shopee_wallet_sync_enabled' in vals and not vals.get('shopee_wallet_sync_enabled'):
+            for store in self:
+                state = store._shopee_wallet_state()
+                if state.sync_resume_time or state.sync_resume_date:
+                    # sudo: resume is technical cursor state; disabling sync must drop an unfinished read.
+                    state.sudo().write({'sync_resume_time': False, 'sync_resume_date': False})
         if tz_before and not (self.env.su and self.env.context.get('wallet_transition') is _OFFLINE_TRANSITION):
             tz_changed = self.filtered(lambda store: not _same_calendar(tz_before[store.id], store.shop_tz))
             if tz_changed._shopee_wallet_has_ledger():

@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from markupsafe import escape
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from odoo.addons.omni_shopee import const as shopee_const
@@ -103,6 +103,7 @@ class OmniStoreWalletSync(models.Model):
             if slice_from < now and not self._shopee_wallet_continue_next_slice(state, slice_from, start_ts, shop_tz):
                 break
         if slice_from < now:
+            self._shopee_wallet_mark_unfinished(state)
             return False
         self._shopee_wallet_finish_sync(state, previous_watermark)
         return True
@@ -110,10 +111,13 @@ class OmniStoreWalletSync(models.Model):
     def _shopee_wallet_window_from(self, state, start_ts):
         """Start of this read: resume an unfinished slice, otherwise rewind the overlap from the watermark."""
         pre_start_from = start_ts - PRE_START_SECONDS  # wallet lines just before the cut
-        if state.sync_resume_time:
+        if self._shopee_wallet_resume_is_active(state):
             resume_ts = _ts(state.sync_resume_time)
-            floor = pre_start_from if not state.opening_set else start_ts
-            return max(floor, resume_ts)
+            # A short slice can end before the watermark. Continue from there instead of rewinding again.
+            # Once the saved slice has moved the cursor forward, the next run still re-reads the overlap.
+            if state.last_create_time and resume_ts < _ts(state.last_create_time):
+                floor = pre_start_from if not state.opening_set else start_ts
+                return max(floor, resume_ts)
         if not state.last_create_time:
             return pre_start_from
         overlap_from = _ts(state.last_create_time) - OVERLAP_SECONDS
@@ -121,6 +125,15 @@ class OmniStoreWalletSync(models.Model):
             # enabled before the start date: keep capturing pre-start lines until the opening exists
             return max(pre_start_from, overlap_from)
         return max(start_ts, overlap_from)
+
+    def _shopee_wallet_resume_is_active(self, state):
+        """Keep an unfinished read only while it is younger than the overlap window."""
+        if not state.sync_resume_time:
+            return False
+        if not state.sync_resume_date:
+            return True
+        age = (fields.Datetime.now() - state.sync_resume_date).total_seconds()
+        return age <= OVERLAP_SECONDS
 
     def _shopee_wallet_continue_next_slice(self, state, slice_from, start_ts, shop_tz):
         """Commit the saved slice and re-acquire the sync lock before the next slice."""
@@ -139,9 +152,9 @@ class OmniStoreWalletSync(models.Model):
 
     def _shopee_wallet_finish_sync(self, state, previous_watermark):
         """Clear incomplete/break flags and resolve sync alerts after reading up to now."""
-        if state.sync_resume_time:
+        if state.sync_resume_time or state.sync_resume_date:
             # sudo: the sync state is read-only for users and the sync holds its lock.
-            state.sudo().write({'sync_resume_time': False})
+            state.sudo().write({'sync_resume_time': False, 'sync_resume_date': False})
         if state.sync_incomplete or state.break_count or state.break_tx_ref:
             # sudo: the sync state is read-only for users and the sync holds its lock.
             state.sudo().write({
@@ -159,10 +172,20 @@ class OmniStoreWalletSync(models.Model):
         alerts._resolve(state, ALERT_STALLED, feedback)
         alerts._resolve(state, ALERT_FORMAT, feedback)
 
+    def _shopee_wallet_mark_unfinished(self, state):
+        """Keep the resume point, but mark the read unfinished so daily checks stay pending."""
+        # sudo: the sync state is read-only for users and the sync holds its lock.
+        state.sudo().write({'sync_incomplete': True})
+        if state.last_create_time:
+            # sudo: insert-only technical worklist for this store's balance check.
+            self.env['omni.shopee.wallet.dirty.date'].sudo().create({
+                'store_id': self.id, 'date': self._shopee_local_date(state.last_create_time),
+            })
+
     def _shopee_wallet_mark_incomplete(self, state):
         """Record an incomplete sync and mark its watermark day dirty so balance checks turn pending."""
         # sudo: the sync state is read-only for users and the sync holds its lock.
-        state.sudo().write({'sync_incomplete': True, 'sync_resume_time': False})
+        state.sudo().write({'sync_incomplete': True, 'sync_resume_time': False, 'sync_resume_date': False})
         if state.last_create_time:
             # sudo: insert-only technical worklist for this store's balance check.
             self.env['omni.shopee.wallet.dirty.date'].sudo().create({
@@ -397,13 +420,15 @@ class OmniStoreWalletSync(models.Model):
             writer.create(good_vals)
         if broken is None:
             vals['sync_resume_time'] = _dt(slice_to)
+            vals['sync_resume_date'] = fields.Datetime.now()
             # A slice shorter than the overlap can end before the previous watermark; never move it backwards.
             if not state.last_create_time or vals['sync_resume_time'] > state.last_create_time:
                 vals['last_create_time'] = vals['sync_resume_time']
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
             vals.update(
-                sync_incomplete=True, sync_resume_time=False, break_unclassified=False, break_accepted_note=False)
+                sync_incomplete=True, sync_resume_time=False, sync_resume_date=False,
+                break_unclassified=False, break_accepted_note=False)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)
         if broken is None:
