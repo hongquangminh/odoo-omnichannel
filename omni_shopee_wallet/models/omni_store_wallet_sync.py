@@ -227,6 +227,8 @@ class OmniStoreWalletSync(models.Model):
 
     def _shopee_wallet_finish_sync(self, state, previous_watermark, confirmed):
         """Advance the durable cursor and clear pass state only after the pass is confirmed."""
+        if state.last_create_time and confirmed < state.last_create_time:
+            confirmed = state.last_create_time
         # sudo: the sync state is read-only for users and the sync holds its lock.
         state.sudo().write({
             'last_create_time': confirmed,
@@ -353,7 +355,7 @@ class OmniStoreWalletSync(models.Model):
     def _shopee_wallet_break_vals(self, state, broken, good, anchor):
         """Sync state values after a balance break: where the chain stopped and what was expected."""
         previous = good[-1]['current_balance'] if good else anchor
-        vals = {'last_create_time': _dt(good[-1]['create_time'])} if good else {}
+        vals = {}
         vals.update(
             break_count=state.break_count + 1,
             break_tx_ref=broken['transaction_id'],
@@ -370,9 +372,9 @@ class OmniStoreWalletSync(models.Model):
         )
         return vals
 
-    def _shopee_wallet_mismatch_break_vals(self, state, broken, good, saved):
+    def _shopee_wallet_mismatch_break_vals(self, state, broken, saved):
         """Sync state values after a stored transaction came back with different values on a re-read."""
-        vals = {'last_create_time': _dt(good[-1]['create_time'])} if good else {}
+        vals = {}
         changed = stored_mismatch_fields(saved, broken, exact_money=True)
         details = self.env._(
             'Transaction %(tx)s (%(time)s) is already stored with amount %(stored_amount)s, balance '
@@ -399,7 +401,7 @@ class OmniStoreWalletSync(models.Model):
         """Break values: a re-read mismatch when the stored values changed, else a plain balance break."""
         saved = stored.get(broken['transaction_id'])
         if saved is not None and stored_mismatch(saved, broken):
-            return self._shopee_wallet_mismatch_break_vals(state, broken, good, saved)
+            return self._shopee_wallet_mismatch_break_vals(state, broken, saved)
         return self._shopee_wallet_break_vals(state, broken, good, anchor)
 
     def _shopee_wallet_good_vals(self, good, stored, accepted, anchors):
@@ -503,8 +505,8 @@ class OmniStoreWalletSync(models.Model):
             # The durable cursor moves only when the pass is confirmed in _shopee_wallet_finish_sync.
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
-            if vals.get('break_stored_mismatch') and state.sync_pass_from:
-                # The cursor may already sit after this row. Keep the pass origin so the next run re-reads it.
+            if state.sync_pass_from:
+                # Keep the unconfirmed origin so a later run can still re-read rows before the break.
                 vals.update(
                     sync_incomplete=True, sync_resume_time=state.sync_pass_from,
                     sync_resume_date=fields.Datetime.now(), sync_replaying=True,

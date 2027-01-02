@@ -284,7 +284,11 @@ class OmniStoreWallet(models.Model):
         # sudo: check only for existing rows in the same stores, without exposing ledger details.
         transactions = self.env['omni.shopee.wallet.transaction'].sudo()
         return bool(
-            states.search_count(stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
+            states.search_count(stores + [
+                '|', '|', '|',
+                ('opening_set', '=', True), ('last_create_time', '!=', False),
+                ('sync_resume_time', '!=', False), ('sync_pass_from', '!=', False),
+            ], limit=1)
             or transactions.search_count(stores, limit=1))
 
     @api.private
@@ -344,19 +348,15 @@ class OmniStoreWallet(models.Model):
         if 'shopee_wallet_sync_enabled' in vals and not vals.get('shopee_wallet_sync_enabled'):
             for store in self:
                 state = store._shopee_wallet_state()
-                unfinished = (
-                    state.sync_resume_time or state.sync_resume_date
-                    or state.sync_pass_from or state.sync_replaying
-                )
-                if not unfinished:
-                    continue
+                # Lock first: a pass can commit its resume point after an unlocked read.
                 if not state._lock():
                     raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
-                # sudo: resume is technical cursor state; disabling sync must drop an unfinished read.
-                state.sudo().write({
-                    'sync_resume_time': False, 'sync_resume_date': False,
-                    'sync_pass_from': False, 'sync_replaying': False,
-                })
+                if state.sync_resume_time or state.sync_resume_date or state.sync_pass_from or state.sync_replaying:
+                    # sudo: resume is technical cursor state; disabling sync must drop an unfinished read.
+                    state.sudo().write({
+                        'sync_resume_time': False, 'sync_resume_date': False,
+                        'sync_pass_from': False, 'sync_replaying': False,
+                    })
         if tz_before and not (self.env.su and self.env.context.get('wallet_transition') is _OFFLINE_TRANSITION):
             tz_changed = self.filtered(lambda store: not _same_calendar(tz_before[store.id], store.shop_tz))
             if tz_changed._shopee_wallet_has_ledger():

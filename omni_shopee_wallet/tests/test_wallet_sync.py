@@ -157,7 +157,7 @@ class TestWalletSync(WalletSyncCase):
         state = self.wallet_state
         self.assertEqual(self.ledger().mapped('transaction_id'),
                          [str(item['transaction_id']) for item in (t1, early, t3)])  # the valid early line is kept
-        self.assertEqual(state.last_create_time, self.utc(early['create_time']))  # the mark stops at the last good line
+        self.assertEqual(state.last_create_time, self.utc(self.start_ts + 3600))  # durable cursor stays confirmed
         self.assertEqual((state.break_tx_ref, state.break_stored_mismatch), (str(t3['transaction_id']), True))
         self.assertEqual(self.ledger().filtered(lambda tx: tx.transaction_id == str(t3['transaction_id'])).amount, -5.0)
         self.assertNotIn(str(after['transaction_id']), self.ledger().mapped('transaction_id'))
@@ -187,7 +187,7 @@ class TestWalletSync(WalletSyncCase):
             [str(items[0]['transaction_id']), str(items[1]['transaction_id'])],
         )
         state = self.wallet_state
-        self.assertEqual(state.last_create_time, self.utc(items[1]['create_time']))
+        self.assertFalse(state.last_create_time)
         self.assertEqual((state.break_count, state.break_tx_ref), (1, str(items[2]['transaction_id'])))
         self.assertIn(str(items[2]['transaction_id']), state.break_info)
 
@@ -304,6 +304,8 @@ class TestWalletSync(WalletSyncCase):
         dense_from = self.utc(min(i['create_time'] for i in items))
         cursor = self.wallet_state.last_create_time
         self.assertTrue(not cursor or cursor <= dense_from)
+        self.assertTrue(self.wallet_state.sync_resume_time)
+        self.assertLessEqual(self.wallet_state.sync_resume_time, dense_from)
         self.assertFalse(self.Tx.search([('transaction_id', 'in', [str(i['transaction_id']) for i in items])]))
         activities = self.alerts(ALERT_STALLED)
         self.assertEqual(len(activities), 1)
