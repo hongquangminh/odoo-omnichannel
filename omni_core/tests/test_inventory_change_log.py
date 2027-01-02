@@ -796,3 +796,26 @@ class TestInventoryQueueAccess(OmniCase):
             context=dict(self.env.context, allowed_company_ids=[self.company_b.id]),
         )
         self.assertFalse(manager_b_env["omni.inventory.queue"].search([("id", "=", row.id)]))
+
+    def test_released_code_company_rule(self):
+        """A system user allowed only in another company cannot read a released listing code."""
+        row = self.env["omni.inventory.released.code"].create({
+            "store_id": self.store.id,
+            "code": "REL-1",
+        })
+        system_b = self.env["res.users"].create({
+            "name": "System B",
+            "login": "system_b_released",
+            "email": "system_b_released@example.com",
+            "company_id": self.company_b.id,
+            "company_ids": [Command.set([self.company_b.id])],
+            "group_ids": [Command.set([
+                self.env.ref("base.group_user").id,
+                self.env.ref("base.group_system").id,
+            ])],
+        })
+        system_b_env = self.env(
+            user=system_b,
+            context=dict(self.env.context, allowed_company_ids=[self.company_b.id]),
+        )
+        self.assertFalse(system_b_env["omni.inventory.released.code"].search([("id", "=", row.id)]))

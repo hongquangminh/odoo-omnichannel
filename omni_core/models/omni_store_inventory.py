@@ -308,7 +308,8 @@ class OmniStore(models.Model):
                 priority = 'change',
                 next_attempt_at = GREATEST(omni_inventory_queue.next_attempt_at, EXCLUDED.next_attempt_at),
                 bom_changed = COALESCE(omni_inventory_queue.bom_changed, FALSE) OR EXCLUDED.bom_changed,
-                revision = COALESCE(omni_inventory_queue.revision, 0) + 1
+                revision = COALESCE(omni_inventory_queue.revision, 0) + 1,
+                done_codes = NULL
             """,
             (
                 now,
@@ -340,7 +341,9 @@ class OmniStore(models.Model):
                 WHERE m.res_model = 'product.product'
                   AND m.store_id = %s
                   AND p.active = TRUE
-                ON CONFLICT (store_id, product_id) DO NOTHING
+                ON CONFLICT (store_id, product_id) DO UPDATE SET
+                    revision = COALESCE(omni_inventory_queue.revision, 0) + 1,
+                    done_codes = NULL
                 """,
                 (store.id, requested_at, requested_at, now, store.id),
             )

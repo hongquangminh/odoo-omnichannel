@@ -51,8 +51,33 @@ class OmniInventoryQueue(models.Model):
     )
     last_error = fields.Char()
     bom_changed = fields.Boolean()
+    done_codes = fields.Json()
 
     _store_product_uniq = models.UniqueIndex(
         "(store_id, product_id)",
         "A product can only be queued once per store.",
+    )
+
+
+class OmniInventoryReleasedCode(models.Model):
+    """One released external listing code per store, consumed when that code is mapped again."""
+
+    _name = "omni.inventory.released.code"
+    _description = "Omnichannel Released Inventory Listing"
+    _log_access = False
+
+    store_id = fields.Many2one(
+        "omni.store",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+    code = fields.Char(
+        required=True,
+        index=True,
+    )
+
+    _store_code_uniq = models.UniqueIndex(
+        "(store_id, code)",
+        "A released listing code can only be stored once per store.",
     )

@@ -13,7 +13,7 @@ from odoo.tools import mute_logger
 
 from ..adapter import OmniAdapter
 from ..exceptions import OmniError
-from ..models.omni_store_inventory import INVENTORY_BATCH_SIZE
+from ..models.omni_store_inventory import INVENTORY_BATCH_SIZE, INVENTORY_MIN_BUDGET
 
 from .common import (
     FakeOmniAdapter, InventoryDispatchCase, create_store_without_default_products, fixture_server_action_ids,
@@ -1041,6 +1041,94 @@ class TestInventoryDispatch(InventoryDispatchCase):
 
         self.assertLessEqual(len(FakeOmniAdapter.shared_inventory_calls), 1)
         self.assertTrue(self.queue_rows(store))
+
+    def test_failing_listing_rotates_and_does_not_block_siblings(self):
+        """A persistently failing listing rotates behind healthy siblings across retries."""
+        store = self.make_eligible(self.store)
+        prod_two = self._mapped(store, "Two Rotate", "FAIL-1", qty=2, logged_at=self.clock.now)
+        self.create_mapping(prod_two, store, "OK-2")
+        FakeOmniAdapter.set_inventory_chunk_size(1)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({
+            "FAIL-1": ("failed", "timeout"),
+            "FAIL-A": ("failed", "timeout"),
+            "FAIL-B": ("failed", "timeout"),
+        }))
+
+        spent = [False]
+
+        def one_request_budget(_self_model, processed=0, remaining=0):
+            _ = remaining
+            if processed:
+                spent[0] = True
+            return 0.0 if spent[0] else INVENTORY_MIN_BUDGET
+
+        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", one_request_budget):
+            self.run_dispatch()
+            self.assertEqual(FakeOmniAdapter.shared_inventory_calls, [["FAIL-1"]])
+
+            self.clock.advance(61)
+            spent[0] = False
+            self.run_dispatch()
+            self.assertEqual(FakeOmniAdapter.shared_inventory_calls, [["FAIL-1"], ["OK-2"]])
+
+        self.queue_row(store, prod_two).unlink()
+        FakeOmniAdapter.reset()
+        FakeOmniAdapter.set_inventory_chunk_size(1)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({
+            "FAIL-A": ("failed", "timeout"),
+            "FAIL-B": ("failed", "timeout"),
+        }))
+        prod_three = self._mapped(store, "Three Rotate", "FAIL-A", qty=3, logged_at=self.clock.now)
+        self.create_mapping(prod_three, store, "FAIL-B")
+        self.create_mapping(prod_three, store, "OK-C")
+
+        with patch.object(type(self.env["omni.store"]), "_omni_inventory_commit", one_request_budget):
+            for _ in range(3):
+                spent[0] = False
+                self.run_dispatch()
+                self.clock.advance(121)
+
+        self.assertEqual(
+            FakeOmniAdapter.shared_inventory_calls,
+            [["FAIL-A"], ["FAIL-B"], ["OK-C"]],
+        )
+
+    def test_full_sync_refreshes_done_codes_after_location_change(self):
+        """A full sync clears done_codes on waiting rows so already-sent listings get the new location qty."""
+        store = self.make_eligible(self.store)
+        product = self._mapped(store, "Relocated Product", "LOC-1", qty=5, logged_at=self.clock.now)
+        self.create_mapping(product, store, "LOC-2")
+        FakeOmniAdapter.set_inventory_chunk_size(1)
+        FakeOmniAdapter.set_inventory_outcome(self._outcomes({"LOC-2": ("failed", "timeout")}))
+
+        self.run_dispatch()
+        self.assertEqual(FakeOmniAdapter.shared_inventory_calls, [["LOC-1"], ["LOC-2"]])
+        self.assertTrue(self.queue_row(store, product))
+
+        new_loc = self.env["stock.location"].create({
+            "name": "New Warehouse",
+            "usage": "internal",
+            "company_id": self.company.id,
+        })
+        store.location_ids.write({"location_ids": [Command.set(new_loc.ids)]})
+        self.set_qty(product, 12, location=new_loc)
+        self.env.invalidate_all()
+
+        store.write({"inventory_full_sync_requested_at": self.clock.now})
+        self.clock.advance(61)
+        FakeOmniAdapter.reset()
+        FakeOmniAdapter.set_inventory_chunk_size(1)
+
+        self.run_dispatch()
+
+        self.assertCountEqual(FakeOmniAdapter.shared_inventory_calls, [["LOC-1"], ["LOC-2"]])
+        sent_qtys = {
+            code: payload[0]["qty"]
+            for exported in FakeOmniAdapter.shared_exported_inventory
+            for code, payload in exported.items()
+        }
+        self.assertEqual(sent_qtys, {"LOC-1": 12.0, "LOC-2": 12.0})
+        self.assertFalse(self.queue_row(store, product))
 
 
 @tagged("post_install", "-at_install")
