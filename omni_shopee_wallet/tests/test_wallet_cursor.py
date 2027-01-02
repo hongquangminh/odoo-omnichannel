@@ -283,7 +283,8 @@ class TestWalletCursorProgress(WalletSyncCase):
                 self.split_to(42 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
             self.assertFalse(self.wallet_sync())
-        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark + 18 * hour))
+        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark))
+        self.assertEqual(self.sync_state().sync_resume_time, self.utc(watermark + 18 * hour))
         late = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
         for now in (watermark + 42 * hour, watermark + 43 * hour):
             with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)):
@@ -412,7 +413,8 @@ class TestWalletCursorProgress(WalletSyncCase):
                 self.split_to(42 * hour), \
                 patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
             self.assertFalse(self.wallet_sync())
-        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark + 18 * hour))
+        self.assertEqual(self.sync_state().last_create_time, self.utc(watermark))
+        self.assertEqual(self.sync_state().sync_resume_time, self.utc(watermark + 18 * hour))
         return watermark
 
     def test_replay_api_retry(self):

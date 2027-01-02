@@ -231,7 +231,8 @@ class TestWalletSync(WalletSyncCase):
         with self.serve(items):
             self.assertFalse(self.shopee_store._shopee_wallet_sync())
         self.assertEqual(len(self.ledger()), 1)
-        self.assertEqual(self.wallet_state.last_create_time, self.utc(second_slice_from))
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertEqual(self.wallet_state.sync_resume_time, self.utc(second_slice_from))
         self.failing.clear()
         with self.serve(items):
             self.assertTrue(self.shopee_store._shopee_wallet_sync())
@@ -301,7 +302,8 @@ class TestWalletSync(WalletSyncCase):
         # the empty slices before the dense hour are stored and move the watermark; it must stay before the
         # unread dense slice, whose items are not stored
         dense_from = self.utc(min(i['create_time'] for i in items))
-        self.assertLessEqual(self.wallet_state.last_create_time, dense_from)
+        cursor = self.wallet_state.last_create_time
+        self.assertTrue(not cursor or cursor <= dense_from)
         self.assertFalse(self.Tx.search([('transaction_id', 'in', [str(i['transaction_id']) for i in items])]))
         activities = self.alerts(ALERT_STALLED)
         self.assertEqual(len(activities), 1)
@@ -615,7 +617,8 @@ class TestWalletSyncStrict(WalletSyncCase):
             self.assertFalse(self.shopee_store._shopee_wallet_sync())
             self.assertFalse(self.shopee_store._shopee_wallet_sync())
         self.assertEqual(len(self.ledger()), 2)  # first slice kept
-        self.assertEqual(self.wallet_state.last_create_time, self.utc(second_from))
+        self.assertFalse(self.wallet_state.last_create_time)
+        self.assertEqual(self.wallet_state.sync_resume_time, self.utc(second_from))
         self.assertEqual(len(self.alerts(ALERT_FORMAT)), 1)  # two runs, one open activity
 
     def test_one_invalid_item_drops_the_whole_slice(self):

@@ -70,13 +70,17 @@ class OmniStoreWalletSync(models.Model):
         shop_tz = self._shopee_payment_settings()['shop_tz']
         window_from = self._shopee_wallet_begin_pass(state, start_ts)
         previous_watermark = state.last_create_time
-        if not self._shopee_wallet_read_pass(state, start_ts, shop_tz, window_from):
+        confirmed = self._shopee_wallet_read_pass(state, start_ts, shop_tz, window_from)
+        if not confirmed:
             return False
-        self._shopee_wallet_finish_sync(state, previous_watermark)
+        self._shopee_wallet_finish_sync(state, previous_watermark, confirmed)
         return True
 
     def _shopee_wallet_read_pass(self, state, start_ts, shop_tz, slice_from):
-        """Read forward, then replay the pass origin if the window was not read in one slice."""
+        """Read forward, then replay the pass origin if the window was not read in one slice.
+
+        Returns the confirmed read-through time, or False while the pass is unfinished.
+        """
         started_with_resume = self._shopee_wallet_resume_is_active(state)
         slices_read = 0
         now = int(time.time())
@@ -86,9 +90,14 @@ class OmniStoreWalletSync(models.Model):
             if slice_from is None or slice_from < now:
                 return False
             if not self._shopee_wallet_needs_replay(state, started_with_resume, slices_read):
-                return True
+                return _dt(now)
             slice_from = self._shopee_wallet_start_replay(state, start_ts)
             started_with_resume = True
+            # The confirming re-read is more API work. Stop here if the cron budget is gone.
+            self._shopee_wallet_mark_unfinished(state)
+            if slice_from < now and not self._shopee_wallet_continue_next_slice(
+                    state, slice_from, start_ts, shop_tz):
+                return False
 
     def _shopee_wallet_read_slices(self, state, start_ts, shop_tz, slice_from, now):
         """Read slices until now, a stop, or a failed continue. None means the read stopped."""
@@ -216,14 +225,14 @@ class OmniStoreWalletSync(models.Model):
             and self._shopee_payment_settings()['shop_tz'] == shop_tz
         )
 
-    def _shopee_wallet_finish_sync(self, state, previous_watermark):
-        """Clear incomplete/break flags and resolve sync alerts after reading up to now."""
-        if state.sync_resume_time or state.sync_resume_date or state.sync_pass_from or state.sync_replaying:
-            # sudo: the sync state is read-only for users and the sync holds its lock.
-            state.sudo().write({
-                'sync_resume_time': False, 'sync_resume_date': False,
-                'sync_pass_from': False, 'sync_replaying': False,
-            })
+    def _shopee_wallet_finish_sync(self, state, previous_watermark, confirmed):
+        """Advance the durable cursor and clear pass state only after the pass is confirmed."""
+        # sudo: the sync state is read-only for users and the sync holds its lock.
+        state.sudo().write({
+            'last_create_time': confirmed,
+            'sync_resume_time': False, 'sync_resume_date': False,
+            'sync_pass_from': False, 'sync_replaying': False,
+        })
         if state.sync_incomplete or state.break_count or state.break_tx_ref:
             # sudo: the sync state is read-only for users and the sync holds its lock.
             state.sudo().write({
@@ -491,9 +500,7 @@ class OmniStoreWalletSync(models.Model):
         if broken is None:
             vals['sync_resume_time'] = _dt(slice_to)
             vals['sync_resume_date'] = fields.Datetime.now()
-            # A slice shorter than the overlap can end before the previous watermark; never move it backwards.
-            if not state.last_create_time or vals['sync_resume_time'] > state.last_create_time:
-                vals['last_create_time'] = vals['sync_resume_time']
+            # The durable cursor moves only when the pass is confirmed in _shopee_wallet_finish_sync.
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))
             if vals.get('break_stored_mismatch') and state.sync_pass_from:
