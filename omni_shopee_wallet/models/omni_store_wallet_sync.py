@@ -73,6 +73,9 @@ class OmniStoreWalletSync(models.Model):
         confirmed = self._shopee_wallet_read_pass(state, start_ts, shop_tz, window_from)
         if not confirmed:
             return False
+        if state.break_stored_mismatch:
+            self._shopee_wallet_keep_mismatch(state)
+            return False
         self._shopee_wallet_finish_sync(state, previous_watermark, confirmed)
         return True
 
@@ -84,14 +87,37 @@ class OmniStoreWalletSync(models.Model):
         started_with_resume = self._shopee_wallet_resume_is_active(state)
         slices_read = 0
         now = int(time.time())
+        if state.sync_replaying and not state.sync_confirm_until:
+            # An upgraded replay has no frozen target. Restart it from the saved origin.
+            restart = state.sync_pass_from or state.sync_resume_time
+            # sudo: the sync state is read-only for users and the sync holds its lock.
+            state.sudo().write({
+                'sync_confirm_until': _dt(now),
+                'sync_resume_time': restart,
+                'sync_resume_date': fields.Datetime.now(),
+            })
+            slice_from = _ts(restart) if restart else slice_from
         while True:
-            slice_from, stored = self._shopee_wallet_read_slices(state, start_ts, shop_tz, slice_from, now)
+            target = now
+            if state.sync_replaying and state.sync_confirm_until:
+                target = min(now, _ts(state.sync_confirm_until))
+            slice_from, stored = self._shopee_wallet_read_slices(state, start_ts, shop_tz, slice_from, target)
             slices_read += stored
-            if slice_from is None or slice_from < now:
+            if slice_from is None or slice_from < target:
                 return False
+            if state.sync_replaying and target < now:
+                if state.break_stored_mismatch:
+                    self._shopee_wallet_keep_mismatch(state)
+                    return False
+                # Confirm only the frozen target, then read the newer interval from its own overlap.
+                self._shopee_wallet_finish_sync(state, state.last_create_time, _dt(target))
+                slice_from = self._shopee_wallet_begin_pass(state, start_ts)
+                started_with_resume = False
+                slices_read = 0
+                continue
             if not self._shopee_wallet_needs_replay(state, started_with_resume, slices_read):
-                return _dt(now)
-            slice_from = self._shopee_wallet_start_replay(state, start_ts)
+                return _dt(target)
+            slice_from = self._shopee_wallet_start_replay(state, start_ts, now)
             started_with_resume = True
             # The confirming re-read is more API work. Stop here if the cron budget is gone.
             self._shopee_wallet_mark_unfinished(state)
@@ -188,18 +214,30 @@ class OmniStoreWalletSync(models.Model):
         """Replay the pass origin before finish when the window was split across slices or runs."""
         return not state.sync_replaying and (started_with_resume or slices_read > 1)
 
-    def _shopee_wallet_start_replay(self, state, start_ts):
+    def _shopee_wallet_start_replay(self, state, start_ts, now):
         """Re-read the pass origin so a late row in an earlier slice is stored before the watermark moves."""
         replay_from = _ts(state.sync_pass_from) if state.sync_pass_from else self._shopee_wallet_window_from(
             state, start_ts)
         # sudo: the sync state is read-only for users and the sync holds its lock.
         state.sudo().write({
             'sync_replaying': True,
+            'sync_confirm_until': _dt(now),
             'sync_resume_time': _dt(replay_from),
             'sync_resume_date': fields.Datetime.now(),
             'sync_incomplete': True,
         })
         return replay_from
+
+    def _shopee_wallet_keep_mismatch(self, state):
+        """Keep a stored mismatch blocked until the same transaction is read again with matching values."""
+        resume = state.sync_pass_from or state.sync_resume_time
+        # sudo: the sync state is read-only for users and the sync holds its lock.
+        state.sudo().write({
+            'sync_incomplete': True,
+            'sync_resume_time': resume,
+            'sync_resume_date': fields.Datetime.now(),
+            'sync_replaying': True,
+        })
 
     def _shopee_wallet_resume_is_active(self, state):
         """Keep an unfinished read only while it is younger than the overlap window."""
@@ -233,7 +271,7 @@ class OmniStoreWalletSync(models.Model):
         state.sudo().write({
             'last_create_time': confirmed,
             'sync_resume_time': False, 'sync_resume_date': False,
-            'sync_pass_from': False, 'sync_replaying': False,
+            'sync_pass_from': False, 'sync_replaying': False, 'sync_confirm_until': False,
         })
         if state.sync_incomplete or state.break_count or state.break_tx_ref:
             # sudo: the sync state is read-only for users and the sync holds its lock.
@@ -502,6 +540,12 @@ class OmniStoreWalletSync(models.Model):
         if broken is None:
             vals['sync_resume_time'] = _dt(slice_to)
             vals['sync_resume_date'] = fields.Datetime.now()
+            if state.break_stored_mismatch and state.break_tx_ref in {
+                    str(item['transaction_id']) for item in items}:
+                # The mismatch clears only after this pass sees the same transaction with the stored values.
+                vals.update(
+                    break_stored_mismatch=False, break_count=0, break_tx_ref=False, break_info=False,
+                    break_snapshot=False)
             # The durable cursor moves only when the pass is confirmed in _shopee_wallet_finish_sync.
         else:
             vals.update(self._shopee_wallet_break_vals_for(state, broken, good, anchor, stored))

@@ -588,6 +588,31 @@ class TestWalletCursorProgress(WalletSyncCase):
 class TestWalletCursorGuards(WalletSyncCase):
     """Guards that keep the durable wallet cursor from moving backwards."""
 
+    def _sync_state(self):
+        """Return the store sync state after dropping cached field values."""
+        self.env.invalidate_all()
+        return getattr(self.shopee_store, '_shopee_wallet_state')()
+
+    def _split_to(self, slice_seconds):
+        """Force wallet listing to split any window longer than ``slice_seconds``."""
+        store_type = type(self.shopee_store)
+        original_list = getattr(store_type, '_shopee_wallet_list_window')
+
+        def limited(store, time_from, time_to):
+            if time_to - time_from > slice_seconds:
+                raise WalletListingIncomplete('audit forces a short slice')
+            return original_list(store, time_from, time_to)
+
+        return patch.object(store_type, '_shopee_wallet_list_window', autospec=True, side_effect=limited)
+
+    def _ledger_ids(self):
+        """Transaction IDs currently stored for the test store."""
+        return self.ledger().mapped('transaction_id')
+
+    def _wallet_sync(self):
+        """Run one wallet sync for the test store."""
+        return getattr(self.shopee_store, '_shopee_wallet_sync')()
+
     def test_finish_sync_does_not_move_the_cursor_backwards(self):
         """The confirmed-finish writer keeps the current cursor when the new value is earlier."""
         hour = 3600
@@ -623,3 +648,66 @@ class TestWalletCursorGuards(WalletSyncCase):
         self.assertFalse(state.sync_resume_date)
         self.assertFalse(state.sync_pass_from)
         self.assertFalse(state.sync_replaying)
+
+    def test_late_during_split_replay(self):
+        """A late row must still be read when the confirming replay itself is split across runs."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self._split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self._wallet_sync())
+        continues = {'left': 1}
+
+        def budget(*_args, **_kwargs):
+            if continues['left'] <= 0:
+                return False
+            continues['left'] -= 1
+            return True
+
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 20 * hour)), \
+                self._split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', side_effect=budget):
+            self.assertFalse(self._wallet_sync())
+        state = self._sync_state()
+        self.assertTrue(state.sync_replaying)
+        self.assertEqual(state.sync_resume_time, self.utc(watermark + 18 * hour))
+        self.assertEqual(state.last_create_time, self.utc(watermark))
+        late = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
+        for now in (watermark + 42 * hour, watermark + 43 * hour):
+            with self.serve([late]), patch(CLOCK, SimpleNamespace(time=lambda now=now: now)):
+                self._wallet_sync()
+            self.assertEqual(self._ledger_ids(), [str(late['transaction_id'])])
+        self.assertEqual(len(self.ledger()), 1)
+
+    def test_missing_mismatch_id(self):
+        """An empty re-read must not clear a stored mismatch whose transaction was not seen again."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        stored = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
+        with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self._split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self._wallet_sync())
+        changed = dict(stored, amount=-11, current_balance=-11)
+        with self.serve([changed]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 42 * hour)):
+            self.assertFalse(self._wallet_sync())
+        self.assertTrue(self._sync_state().break_stored_mismatch)
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 43 * hour)):
+            done = self._wallet_sync()
+        state = self._sync_state()
+        self.assertEqual((done, state.break_stored_mismatch), (False, True))
+        with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 44 * hour)):
+            self.assertTrue(self._wallet_sync())
+        state = self._sync_state()
+        self.assertFalse(state.break_stored_mismatch)
+        self.assertEqual(self._ledger_ids(), [str(stored['transaction_id'])])
+        self.assertEqual(self.ledger().amount, -10)

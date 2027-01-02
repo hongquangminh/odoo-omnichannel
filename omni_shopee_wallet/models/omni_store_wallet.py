@@ -324,7 +324,7 @@ class OmniStoreWallet(models.Model):
             # Invalidate a concurrent pre-cutover snapshot.
             state.write({
                 'last_create_time': checkpoint, 'sync_resume_time': False, 'sync_resume_date': False,
-                'sync_pass_from': False, 'sync_replaying': False,
+                'sync_pass_from': False, 'sync_replaying': False, 'sync_confirm_until': False,
             })
             state.message_post(body=self.env._(
                 'Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s UTC.',
@@ -351,11 +351,12 @@ class OmniStoreWallet(models.Model):
                 # Lock first: a pass can commit its resume point after an unlocked read.
                 if not state._lock():
                     raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
-                if state.sync_resume_time or state.sync_resume_date or state.sync_pass_from or state.sync_replaying:
+                if (state.sync_resume_time or state.sync_resume_date or state.sync_pass_from
+                        or state.sync_replaying or state.sync_confirm_until):
                     # sudo: resume is technical cursor state; disabling sync must drop an unfinished read.
                     state.sudo().write({
                         'sync_resume_time': False, 'sync_resume_date': False,
-                        'sync_pass_from': False, 'sync_replaying': False,
+                        'sync_pass_from': False, 'sync_replaying': False, 'sync_confirm_until': False,
                     })
         if tz_before and not (self.env.su and self.env.context.get('wallet_transition') is _OFFLINE_TRANSITION):
             tz_changed = self.filtered(lambda store: not _same_calendar(tz_before[store.id], store.shop_tz))
