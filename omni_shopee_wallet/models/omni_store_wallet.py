@@ -284,7 +284,11 @@ class OmniStoreWallet(models.Model):
         # sudo: check only for existing rows in the same stores, without exposing ledger details.
         transactions = self.env['omni.shopee.wallet.transaction'].sudo()
         return bool(
-            states.search_count(stores + ['|', ('opening_set', '=', True), ('last_create_time', '!=', False)], limit=1)
+            states.search_count(stores + [
+                '|', '|', '|',
+                ('opening_set', '=', True), ('last_create_time', '!=', False),
+                ('sync_resume_time', '!=', False), ('sync_pass_from', '!=', False),
+            ], limit=1)
             or transactions.search_count(stores, limit=1))
 
     @api.private
@@ -317,7 +321,11 @@ class OmniStoreWallet(models.Model):
                     row.create_time > checkpoint or self._shopee_local_date(row.create_time) != row.local_date
                     for row in rows):
                 raise ValueError('Calendar change would move the opening or a stored wallet day')
-            state.write({'last_create_time': checkpoint})  # Invalidate a concurrent pre-cutover snapshot.
+            # Invalidate a concurrent pre-cutover snapshot.
+            state.write({
+                'last_create_time': checkpoint, 'sync_resume_time': False, 'sync_resume_date': False,
+                'sync_pass_from': False, 'sync_replaying': False, 'sync_confirm_until': False,
+            })
             state.message_post(body=self.env._(
                 'Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s UTC.',
                 old=old_tz, new=new_tz, start=boundary, cursor=checkpoint))
@@ -337,6 +345,19 @@ class OmniStoreWallet(models.Model):
             if cut_fields else {}
         )
         result = super().write(vals)
+        if 'shopee_wallet_sync_enabled' in vals and not vals.get('shopee_wallet_sync_enabled'):
+            for store in self:
+                state = store._shopee_wallet_state()
+                # Lock first: a pass can commit its resume point after an unlocked read.
+                if not state._lock():
+                    raise UserError(self.env._('The wallet synchronization state is busy; try again later.'))
+                if (state.sync_resume_time or state.sync_resume_date or state.sync_pass_from
+                        or state.sync_replaying or state.sync_confirm_until):
+                    # sudo: resume is technical cursor state; disabling sync must drop an unfinished read.
+                    state.sudo().write({
+                        'sync_resume_time': False, 'sync_resume_date': False,
+                        'sync_pass_from': False, 'sync_replaying': False, 'sync_confirm_until': False,
+                    })
         if tz_before and not (self.env.su and self.env.context.get('wallet_transition') is _OFFLINE_TRANSITION):
             tz_changed = self.filtered(lambda store: not _same_calendar(tz_before[store.id], store.shop_tz))
             if tz_changed._shopee_wallet_has_ledger():

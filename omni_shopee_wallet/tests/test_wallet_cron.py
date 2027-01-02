@@ -307,7 +307,9 @@ class TestWalletCron(WalletSyncCase):
         self.assertFalse(done)
         self.assertEqual(len(listed), 1)
         self.assertEqual(progress.call_args_list, [call(0, remaining=0)])
-        self.assertTrue(self.shopee_store._shopee_wallet_state().last_create_time)
+        state = self.shopee_store._shopee_wallet_state()
+        self.assertFalse(state.last_create_time)
+        self.assertTrue(state.sync_resume_time)
 
     def test_cron_stamp_skips_when_sync_state_row_is_locked(self):
         """GitHub #221: stamping last_cron_at uses NOWAIT so a busy sync_state row never deadlocks the cron."""

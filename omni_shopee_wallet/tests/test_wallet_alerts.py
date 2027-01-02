@@ -192,7 +192,7 @@ class TestWalletAlerts(WalletSyncCase):
                     self.assertFalse(self.sync_at(items, broken['create_time'] + run))
                     self.assertEqual(self.requests, [(self.start_ts, 1), (second_slice_from, 1)])
                     self.assertEqual(state.break_tx_ref, str(broken['transaction_id']))
-                    self.assertEqual(state.last_create_time, self.utc(second_slice_from))
+                    self.assertEqual(state.last_create_time, self.utc(self.start_ts + 60))
                     activities = self.alerts(ALERT_BREAK)
                     self.assertEqual((state.break_count, activities.user_id.ids),
                                      (run, self.accountant.ids if run == 3 else []))

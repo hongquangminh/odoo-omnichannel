@@ -146,6 +146,22 @@ a crossed boundary, not proof of an actual collision. Escalate before projected
 growth consumes the remaining space. Preserve existing IDs until a migration has
 been tested against saved filters, links and drill-down on a staging copy.
 
+## Wallet sync cursor limitation
+
+The durable wallet cursor (`last_create_time`) advances only after a sync pass is fully confirmed. A long Shopee API error or an unresolved balance mismatch therefore freezes that cursor. The confirming re-read window grows for as long as the outage lasts, and the hourly cron retries with no backoff. `ShopeeAPIError` logs a warning and sets `sync_incomplete`; it does not raise a wallet alert.
+
+If a stored mismatch is found and that transaction later disappears from the Shopee list, the sync stays blocked. Each empty re-read increments `break_count`, logs a warning, and raises the chain-break alert after three failed runs. The operator sees that alert on the wallet sync state.
+
+There is no operator recovery path for a disappeared mismatch today. Accepting the break is refused while `break_stored_mismatch` is set. Resetting the opening balance is refused once the store has matched, booked, or manually handled transactions. Disabling wallet sync clears the unfinished pass and leaves `break_stored_mismatch` set, so turning sync back on stays blocked.
+
+That recovery path is an open design decision. Options, none of which are implemented here:
+
+- a manager action that clears the mismatch after an explicit confirmation that Shopee no longer returns the transaction
+- a superuser maintenance write that clears the flag and records the reason
+- leaving the store blocked until Shopee returns the transaction again with the stored values
+
+An API error recovers on the next successful read. Disabling sync or resetting the opening balance recovers an unfinished pass only when those actions are still allowed and no stored mismatch remains.
+
 ## Wallet accounting calendar lifecycle (#425)
 
 `omni_shopee_wallet` owns the calendar stability rule for each store's wallet ledger.

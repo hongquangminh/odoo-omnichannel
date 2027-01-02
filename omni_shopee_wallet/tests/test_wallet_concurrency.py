@@ -847,3 +847,35 @@ class TestWalletConcurrency(WalletConcurrencyCase):
                 self.assertEqual(cancelled.state, 'to_review')
                 self.assertEqual((observed.state, observed.payment_id.id, observed.escrow_id.id), ('new', False, False),
                                  'A wallet transaction still matches a cancelled settlement')
+
+
+class TestWalletDisableLock(WalletConcurrencyCase):
+    """Disabling wallet sync while another transaction holds the sync-state lock."""
+
+    @mute_logger('odoo.sql_db')
+    def test_disable_sync_is_refused_while_the_state_lock_is_held(self):
+        """With no unfinished pass, a held sync-state lock still refuses disabling sync."""
+        with self.committed('T8N3') as ids, self.cursor_env() as build_env:
+            wallet = CommittedWallet(build_env, 'T8N3', 81, ids)
+            store = wallet.store
+            store.write({'state': 'active', 'shopee_wallet_sync_enabled': True})
+            build_env.cr.commit()
+            state = store._shopee_wallet_state()
+            self.assertTrue(store.shopee_wallet_sync_enabled)
+            self.assertFalse(state.sync_resume_time or state.sync_resume_date
+                             or state.sync_pass_from or state.sync_replaying)
+            with self.cursor_env() as holder, self.cursor_env() as env:
+                holder.cr.execute(
+                    'SELECT id FROM omni_shopee_wallet_sync_state WHERE store_id = %s FOR UPDATE', [store.id])
+                other = env['omni.store'].browse(store.id).with_company(wallet.company_id)
+                with self.assertRaises(UserError):
+                    other.shopee_wallet_sync_enabled = False
+                env.cr.rollback()
+                holder.cr.rollback()
+            with self.cursor_env() as check:
+                checked = check['omni.store'].browse(store.id).with_company(wallet.company_id)
+                checked_state = checked._shopee_wallet_state()
+                self.assertTrue(checked.shopee_wallet_sync_enabled)
+                self.assertFalse(checked_state.sync_resume_time)
+                self.assertFalse(checked_state.sync_pass_from)
+                self.assertEqual(checked_state.last_create_time, datetime(2026, 9, 1))
