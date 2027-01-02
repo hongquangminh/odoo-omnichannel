@@ -422,51 +422,6 @@ class TestEscrowPost(ShopeePaymentCase):
             [('memo', '=', order_sn), ('journal_id', '=', self.wallet.id)]))
         self.assertFalse(escrow.settlement_log_ids)
 
-    def test_company_currency_rounding(self):
-        if self.env.company.currency_id == self.vnd:
-            self.skipTest('company currency is VND')
-        pricelist = self.env['product.pricelist'].create({'name': 'VND R', 'currency_id': self.vnd.id})
-        for order_sn in ('SYN-ORDER-13', 'SYN-ORDER-07'):  # 4-5 fee lines each: rounding accumulates
-            with self.subTest(order_sn=order_sn):
-                order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
-                invoice = self.invoice(order)
-                escrow = self.sync(order_sn, shopee_currency='VND')
-                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
-                move = escrow.payment_id.move_id
-                company_cur = self.env.company.currency_id
-                self.assertTrue(company_cur.is_zero(sum(move.line_ids.mapped('balance'))))
-                for line in escrow.line_ids:
-                    expected_name = f'{order_sn} {line.label}'
-                    aml = move.line_ids.filtered(lambda m, exp=expected_name: m.name == exp)
-                    converted = self.vnd._convert(
-                        line.amount, company_cur, self.env.company, escrow._release_date())
-                    self.assertEqual(aml.balance, converted)
-                # per receivable line, both currencies (account.move has no amount_residual_currency,
-                # and its amount_residual is in the invoice currency): invoice + payment counterpart
-                receivables = (invoice | move).line_ids.filtered(
-                    lambda aml: aml.account_id.account_type == 'asset_receivable')
-                self.assertEqual(len(receivables), 2)
-                for aml in receivables:
-                    self.assertEqual(aml.currency_id, self.vnd)
-                    self.assertTrue(self.vnd.is_zero(aml.amount_residual_currency), aml.name)
-                    self.assertTrue(company_cur.is_zero(aml.amount_residual), aml.name)
-                    self.assertTrue(aml.reconciled, aml.name)
-
-    def test_multi_currency_company_usd_escrow_vnd(self):
-        if self.env.company.currency_id == self.vnd:
-            self.skipTest('company currency is already VND')
-        pricelist = self.env['product.pricelist'].create({'name': 'VND', 'currency_id': self.vnd.id})
-        order_sn = 'SYN-ORDER-16'
-        order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
-        invoice = self.invoice(order)
-        self.assertEqual(invoice.currency_id, self.vnd)
-        escrow = self.sync(order_sn, shopee_currency='VND')
-        self.assertEqual(escrow.currency_id, self.vnd)
-        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
-        self.assertTrue(self.vnd.is_zero(invoice.amount_residual))
-        fee_lines = escrow.payment_id.move_id.line_ids.filtered(lambda line: line.account_id == self.clearing)
-        self.assertEqual(sorted(fee_lines.mapped('amount_currency')), sorted(escrow.line_ids.mapped('amount')))
-
     def test_release_date_uses_shop_timezone(self):
         """C1 (spec P8): the payment date is the shop's calendar day, whatever the cron user's timezone.
 
@@ -509,3 +464,48 @@ class TestEscrowPost(ShopeePaymentCase):
                     escrow._try_post()
                     self.assertEqual((escrow.state, bool(escrow.payment_id)), ('posted', True))
                     self.assertTrue(invoice.currency_id.is_zero(invoice.amount_residual))
+
+
+class TestEscrowPostCurrencyUsd(ShopeePaymentCase):
+    company_currency_xmlid = 'base.USD'
+
+    def test_company_currency_rounding(self):
+        pricelist = self.env['product.pricelist'].create({'name': 'VND R', 'currency_id': self.vnd.id})
+        for order_sn in ('SYN-ORDER-13', 'SYN-ORDER-07'):  # 4-5 fee lines each: rounding accumulates
+            with self.subTest(order_sn=order_sn):
+                order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
+                invoice = self.invoice(order)
+                escrow = self.sync(order_sn, shopee_currency='VND')
+                self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+                move = escrow.payment_id.move_id
+                company_cur = self.env.company.currency_id
+                self.assertTrue(company_cur.is_zero(sum(move.line_ids.mapped('balance'))))
+                for line in escrow.line_ids:
+                    expected_name = f'{order_sn} {line.label}'
+                    aml = move.line_ids.filtered(lambda m, exp=expected_name: m.name == exp)
+                    converted = self.vnd._convert(
+                        line.amount, company_cur, self.env.company, escrow._release_date())
+                    self.assertEqual(aml.balance, converted)
+                # per receivable line, both currencies (account.move has no amount_residual_currency,
+                # and its amount_residual is in the invoice currency): invoice + payment counterpart
+                receivables = (invoice | move).line_ids.filtered(
+                    lambda aml: aml.account_id.account_type == 'asset_receivable')
+                self.assertEqual(len(receivables), 2)
+                for aml in receivables:
+                    self.assertEqual(aml.currency_id, self.vnd)
+                    self.assertTrue(self.vnd.is_zero(aml.amount_residual_currency), aml.name)
+                    self.assertTrue(company_cur.is_zero(aml.amount_residual), aml.name)
+                    self.assertTrue(aml.reconciled, aml.name)
+
+    def test_multi_currency_company_usd_escrow_vnd(self):
+        pricelist = self.env['product.pricelist'].create({'name': 'VND', 'currency_id': self.vnd.id})
+        order_sn = 'SYN-ORDER-16'
+        order = self.make_order(order_sn, self.invoice_amount(order_sn), pricelist=pricelist)
+        invoice = self.invoice(order)
+        self.assertEqual(invoice.currency_id, self.vnd)
+        escrow = self.sync(order_sn, shopee_currency='VND')
+        self.assertEqual(escrow.currency_id, self.vnd)
+        self.assertEqual(escrow.state, 'posted', escrow.review_reason)
+        self.assertTrue(self.vnd.is_zero(invoice.amount_residual))
+        fee_lines = escrow.payment_id.move_id.line_ids.filtered(lambda line: line.account_id == self.clearing)
+        self.assertEqual(sorted(fee_lines.mapped('amount_currency')), sorted(escrow.line_ids.mapped('amount')))

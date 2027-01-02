@@ -98,16 +98,6 @@ class TestEscrowTryPost(ShopeePaymentCase):
         escrow = self.sync(SN, detail=detail)
         self.assertEqual((escrow.state, escrow.skip_reason), ('skipped', 'cancelled_empty'))
 
-    def test_shopee_vnd_but_order_in_company_currency_to_review(self):
-        if self.env.company.currency_id == self.vnd:
-            self.skipTest('company currency is VND')
-        order = self.make_order(SN, self.invoice_amount(SN))  # SO / invoice in USD
-        self.invoice(order)
-        escrow = self.sync(SN, shopee_currency='VND')
-        self.assertEqual(escrow.state, 'to_review')
-        self.assertIn('VND', escrow.review_reason)
-        self.assertFalse(escrow.payment_id)
-
     def test_unknown_shopee_currency_to_review(self):
         order = self.make_order(SN, self.invoice_amount(SN))
         self.invoice(order)
@@ -178,3 +168,15 @@ class TestEscrowTryPost(ShopeePaymentCase):
         escrow._try_post()
         self.assertEqual(escrow.state, 'to_review')
         self.assertIn('credit note', escrow.review_reason)
+
+
+class TestEscrowTryPostCurrencyUsd(ShopeePaymentCase):
+    company_currency_xmlid = 'base.USD'
+
+    def test_shopee_vnd_but_order_in_company_currency_to_review(self):
+        order = self.make_order(SN, self.invoice_amount(SN))  # SO / invoice in USD
+        self.invoice(order)
+        escrow = self.sync(SN, shopee_currency='VND')
+        self.assertEqual(escrow.state, 'to_review')
+        self.assertIn('VND', escrow.review_reason)
+        self.assertFalse(escrow.payment_id)
