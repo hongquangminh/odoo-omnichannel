@@ -111,6 +111,8 @@ class OmniStoreWalletSync(models.Model):
                     return False
                 # Confirm only the frozen target, then read the newer interval from its own overlap.
                 self._shopee_wallet_finish_sync(state, state.last_create_time, _dt(target))
+                if not self._shopee_wallet_resume_after_confirm(state, start_ts, shop_tz):
+                    return False
                 slice_from = self._shopee_wallet_begin_pass(state, start_ts)
                 started_with_resume = False
                 slices_read = 0
@@ -228,6 +230,18 @@ class OmniStoreWalletSync(models.Model):
         })
         return replay_from
 
+    def _shopee_wallet_resume_after_confirm(self, state, start_ts, shop_tz):
+        """Commit the confirmed target and re-check the cron budget before reading newer time."""
+        if not self._omni_cron_commit_progress(0, remaining=0):
+            return False
+        if not state._lock():
+            _logger.info('Shopee store %s: wallet sync already running, skipped', self.id)
+            return False
+        return (
+            _ts(self._shopee_wallet_start_utc()) == start_ts
+            and self._shopee_payment_settings()['shop_tz'] == shop_tz
+        )
+
     def _shopee_wallet_keep_mismatch(self, state):
         """Keep a stored mismatch blocked until the same transaction is read again with matching values."""
         resume = state.sync_pass_from or state.sync_resume_time
@@ -237,7 +251,14 @@ class OmniStoreWalletSync(models.Model):
             'sync_resume_time': resume,
             'sync_resume_date': fields.Datetime.now(),
             'sync_replaying': True,
+            'break_count': state.break_count + 1,
         })
+        _logger.warning(
+            'Shopee store %s: stored wallet mismatch %s was not seen again (%s run(s))',
+            self.id, state.break_tx_ref, state.break_count)
+        if state.break_count >= BREAK_ALERT_COUNT:
+            self.env['omni.shopee.wallet.alert']._notify(
+                state, ALERT_BREAK, self._shopee_wallet_break_summary(), escape(state.break_info or ''))
 
     def _shopee_wallet_resume_is_active(self, state):
         """Keep an unfinished read only while it is younger than the overlap window."""
@@ -558,7 +579,7 @@ class OmniStoreWalletSync(models.Model):
             else:
                 vals.update(
                     sync_incomplete=True, sync_resume_time=False, sync_resume_date=False,
-                    sync_pass_from=False, sync_replaying=False,
+                    sync_pass_from=False, sync_replaying=False, sync_confirm_until=False,
                     break_unclassified=False, break_accepted_note=False)
         # sudo: the sync state is read-only for users; only the sync moves its watermark and break counters.
         state.sudo().write(vals)

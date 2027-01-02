@@ -9,7 +9,7 @@ from odoo.exceptions import UserError
 
 from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=import-error,no-name-in-module
 
-from ..const import OVERLAP_SECONDS, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF
+from ..const import ALERT_BREAK, OVERLAP_SECONDS, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF
 from ..models.omni_store_wallet_sync import WalletListingIncomplete
 from .common import WalletSyncCase
 
@@ -238,8 +238,10 @@ class TestWalletCursorProgress(WalletSyncCase):
             'break_stored_mismatch': False,
         })
         leave_resume()
+        self._sync_state().sudo().write({'sync_confirm_until': self.utc(caught_up_at)})
         self.shopee_store.shopee_wallet_sync_enabled = False
         self.assertFalse(self._sync_state().sync_resume_time)
+        self.assertFalse(self._sync_state().sync_confirm_until)
         self.shopee_store.shopee_wallet_sync_enabled = True
 
         self.shopee_store.shopee_wallet_sync_enabled = False
@@ -248,10 +250,12 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertTrue(self.sync_at(items, transition_now))
         checkpoint = self._sync_state().last_create_time
         self._sync_state().sudo().write({
-            'sync_resume_time': checkpoint, 'sync_resume_date': fields.Datetime.now(), 'sync_incomplete': False,
+            'sync_resume_time': checkpoint, 'sync_resume_date': fields.Datetime.now(),
+            'sync_confirm_until': checkpoint, 'sync_incomplete': False,
         })
         getattr(self.shopee_store, '_shopee_wallet_transition')('UTC', checkpoint)
         self.assertFalse(self._sync_state().sync_resume_time)
+        self.assertFalse(self._sync_state().sync_confirm_until)
 
     def test_upgrade_null_resume_uses_overlap(self):
         """A NULL resume left by the upgrade starts the next read from the overlap."""
@@ -260,7 +264,7 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertTrue(self.sync_at(items, now))
         self.env.cr.execute(
             'UPDATE omni_shopee_wallet_sync_state SET sync_resume_time = NULL, sync_resume_date = NULL, '
-            'sync_pass_from = NULL, sync_replaying = NULL WHERE id = %s',
+            'sync_pass_from = NULL, sync_replaying = NULL, sync_confirm_until = NULL WHERE id = %s',
             [self.wallet_state.id],
         )
         self.env.invalidate_all()
@@ -269,6 +273,7 @@ class TestWalletCursorProgress(WalletSyncCase):
         self.assertFalse(state.sync_resume_date)
         self.assertFalse(state.sync_pass_from)
         self.assertFalse(state.sync_replaying)
+        self.assertFalse(state.sync_confirm_until)
         self.requests.clear()
         later = now + 60
         self.assertTrue(self.sync_at(items, later))
@@ -521,6 +526,7 @@ class TestWalletCursorProgress(WalletSyncCase):
         state = self._sync_state()
         self.assertEqual(state.break_tx_ref, str(broken['transaction_id']))
         self.assertEqual(state.last_create_time, self.utc(watermark))
+        self.assertTrue(state.sync_pass_from)
 
     def test_unfinished_first_pass_blocks_start_date_change(self):
         """An empty first slice still counts as an in-progress wallet pass."""
@@ -641,6 +647,9 @@ class TestWalletCursorGuards(WalletSyncCase):
         self.assertTrue(state.sync_resume_date)
         self.assertTrue(state.sync_pass_from)
         self.assertTrue(state.sync_replaying)
+        self.wallet_state.sudo().write({'sync_confirm_until': checkpoint})
+        self.env.invalidate_all()
+        self.assertTrue(self.wallet_state.sync_confirm_until)
         state.with_user(self.manager).action_reset_opening()
         self.env.invalidate_all()
         state = self.wallet_state
@@ -648,6 +657,7 @@ class TestWalletCursorGuards(WalletSyncCase):
         self.assertFalse(state.sync_resume_date)
         self.assertFalse(state.sync_pass_from)
         self.assertFalse(state.sync_replaying)
+        self.assertFalse(state.sync_confirm_until)
 
     def test_late_during_split_replay(self):
         """A late row must still be read when the confirming replay itself is split across runs."""
@@ -676,6 +686,7 @@ class TestWalletCursorGuards(WalletSyncCase):
         state = self._sync_state()
         self.assertTrue(state.sync_replaying)
         self.assertEqual(state.sync_resume_time, self.utc(watermark + 18 * hour))
+        self.assertEqual(state.sync_confirm_until, self.utc(watermark + 20 * hour))
         self.assertEqual(state.last_create_time, self.utc(watermark))
         late = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
         for now in (watermark + 42 * hour, watermark + 43 * hour):
@@ -683,6 +694,12 @@ class TestWalletCursorGuards(WalletSyncCase):
                 self._wallet_sync()
             self.assertEqual(self._ledger_ids(), [str(late['transaction_id'])])
         self.assertEqual(len(self.ledger()), 1)
+        self.assertEqual(self.ledger().amount, -10)
+        state = self._sync_state()
+        self.assertEqual(state.last_create_time, self.utc(watermark + 43 * hour))
+        self.assertFalse(state.sync_replaying)
+        self.assertFalse(state.sync_confirm_until)
+        self.assertFalse(state.sync_pass_from)
 
     def test_missing_mismatch_id(self):
         """An empty re-read must not clear a stored mismatch whose transaction was not seen again."""
@@ -701,13 +718,87 @@ class TestWalletCursorGuards(WalletSyncCase):
         with self.serve([changed]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 42 * hour)):
             self.assertFalse(self._wallet_sync())
         self.assertTrue(self._sync_state().break_stored_mismatch)
-        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 43 * hour)):
-            done = self._wallet_sync()
+        with self.assertLogs('odoo.addons.omni_shopee_wallet.models.omni_store_wallet_sync', level='WARNING'):
+            with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 43 * hour)):
+                done = self._wallet_sync()
         state = self._sync_state()
         self.assertEqual((done, state.break_stored_mismatch), (False, True))
+        self.assertEqual(state.last_create_time, self.utc(watermark))
+        self.assertEqual(state.sync_resume_time, state.sync_pass_from)
+        self.assertEqual(state.break_tx_ref, str(stored['transaction_id']))
+        self.assertEqual(state.break_count, 2)
         with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 44 * hour)):
             self.assertTrue(self._wallet_sync())
         state = self._sync_state()
         self.assertFalse(state.break_stored_mismatch)
+        self.assertEqual(state.last_create_time, self.utc(watermark + 44 * hour))
         self.assertEqual(self._ledger_ids(), [str(stored['transaction_id'])])
         self.assertEqual(self.ledger().amount, -10)
+
+    def test_missing_mismatch_id_alerts_after_repeated_empty_reads(self):
+        """A disappeared mismatch transaction increments the break count and alerts at the threshold."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        stored = self.raw_tx(T_FSF, -10, ts=watermark + 17 * hour, balance=-10)
+        with self.serve([stored]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self._split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self._wallet_sync())
+        changed = dict(stored, amount=-11, current_balance=-11)
+        with self.serve([changed]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 42 * hour)):
+            self.assertFalse(self._wallet_sync())
+        self.assertEqual(self._sync_state().break_count, 1)
+        for offset in (43, 44):
+            with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda offset=offset: watermark + offset * hour)):
+                self.assertFalse(self._wallet_sync())
+        state = self._sync_state()
+        self.assertEqual(state.break_count, 3)
+        self.assertTrue(state.break_stored_mismatch)
+        self.assertTrue(self.alerts(ALERT_BREAK))
+
+    def test_break_without_pass_origin_clears_confirm_until(self):
+        """A break with no saved pass origin clears the frozen confirmation target."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+            'sync_confirm_until': self.utc(watermark + hour), 'sync_pass_from': False,
+        })
+        broken = self.raw_tx(T_FSF, -1, ts=watermark + hour, balance=-20)
+        stored = getattr(self.shopee_store, '_shopee_wallet_store_slice')
+        self.assertFalse(stored(self.wallet_state, [broken], self.start_ts, watermark + 2 * hour))
+        self.env.invalidate_all()
+        self.assertFalse(self.wallet_state.sync_confirm_until)
+        self.assertEqual(self.wallet_state.break_tx_ref, str(broken['transaction_id']))
+
+    def test_upgrade_null_confirm_until_restarts_replay(self):
+        """An unfinished replay with a NULL confirmation target restarts from the saved origin."""
+        hour = 3600
+        watermark = self.start_ts + 3 * DAY
+        self.wallet_state.sudo().write({
+            'opening_balance': 0.0, 'opening_set': True, 'last_create_time': self.utc(watermark),
+        })
+        store_type = type(self.shopee_store)
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 19 * hour)), \
+                self._split_to(42 * hour), \
+                patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+            self.assertFalse(self._wallet_sync())
+        origin = self._sync_state().sync_pass_from
+        self.env.cr.execute(
+            'UPDATE omni_shopee_wallet_sync_state SET sync_replaying = TRUE, sync_confirm_until = NULL, '
+            'sync_resume_time = %s, sync_resume_date = NOW() WHERE id = %s',
+            [self.utc(watermark + 18 * hour), self.wallet_state.id],
+        )
+        self.env.invalidate_all()
+        self.assertFalse(self._sync_state().sync_confirm_until)
+        self.requests.clear()
+        with self.serve([]), patch(CLOCK, SimpleNamespace(time=lambda: watermark + 20 * hour)):
+            self.assertTrue(self._wallet_sync())
+        self.assertEqual(self.requests[0][0], int(origin.replace(tzinfo=timezone.utc).timestamp()))
+        state = self._sync_state()
+        self.assertEqual(state.last_create_time, self.utc(watermark + 20 * hour))
+        self.assertFalse(state.sync_confirm_until)
