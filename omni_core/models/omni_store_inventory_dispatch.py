@@ -160,6 +160,12 @@ class OmniStore(models.Model):
                 "Inventory product %s on store %s has %s external mappings",
                 product.id, self.id, len(codes),
             )
+        done = set(row.done_codes or ())
+        codes = [code for code in codes if code not in done]
+        if codes:
+            shift = (row.attempts or 0) % len(codes)
+            if shift:
+                codes = codes[shift:] + codes[:shift]
         payload = None
         if codes:
             tracked = product._omni_is_inventory_tracked()
@@ -190,7 +196,7 @@ class OmniStore(models.Model):
         revisions = {}
         dropped = self.env["omni.inventory.queue"]
         # Read the queue revision before building the payload so a newer change remains pending.
-        rows.invalidate_recordset(["revision"])
+        rows.invalidate_recordset(["revision", "done_codes"])
         products = rows.product_id
         codes_by_product, _codes_err = self._omni_inventory_isolated_call(
             self._omni_inventory_batch_codes, products,
@@ -232,6 +238,7 @@ class OmniStore(models.Model):
         delivered_late = 0
         max_delivered_delay = 0
         refused = []
+        done_by_row = {}
         for code, status, reason in results:
             row = session["rows_by_code"].pop(code, None)
             if not row or not row.exists():
@@ -239,8 +246,10 @@ class OmniStore(models.Model):
             row_id = row.id
             if status == "delivered":
                 session["delivered"].add(row_id)
+                done_by_row.setdefault(row_id, []).append(code)
             elif status == "refused":
                 refused.append((code, reason))
+                done_by_row.setdefault(row_id, []).append(code)
             elif row_id not in session["failed"]:
                 self._omni_inventory_defer(row, reason, now)
                 session["failed"].add(row_id)
@@ -257,6 +266,14 @@ class OmniStore(models.Model):
                 delay_minutes = int((now - row.first_seen).total_seconds() // 60)
                 max_delivered_delay = max(max_delivered_delay, delay_minutes)
             row.unlink()
+        for row_id, new_done in done_by_row.items():
+            row = self.env["omni.inventory.queue"].browse(row_id)
+            if not row.exists():
+                continue
+            row.invalidate_recordset(["revision", "done_codes"])
+            if row.revision != session["revisions"][row_id]:
+                continue
+            row.write({"done_codes": list(dict.fromkeys([*(row.done_codes or ()), *new_done]))})
         if refused:
             self._omni_inventory_alert_refused(refused)
         return delivered_late, max_delivered_delay
