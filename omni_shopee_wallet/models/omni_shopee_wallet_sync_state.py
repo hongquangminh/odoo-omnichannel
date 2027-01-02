@@ -25,6 +25,7 @@ class OmniShopeeWalletSyncState(models.Model):
     store_name = fields.Char(compute='_compute_store_name', store=True, compute_sudo=True)
     last_create_time = fields.Datetime(string='Synchronized Up To', readonly=True)
     last_cron_at = fields.Datetime(string='Last Cron Run', readonly=True, copy=False)
+    sync_resume_time = fields.Datetime(readonly=True, copy=False)
     sync_incomplete = fields.Boolean(readonly=True)
     opening_balance = fields.Float(string='Opening Wallet Balance', readonly=True)
     opening_set = fields.Boolean(string='Opening Balance Set', readonly=True)
@@ -99,7 +100,8 @@ class OmniShopeeWalletSyncState(models.Model):
         self.env['omni.shopee.wallet.accepted.gap'].sudo().search([('store_id', '=', self.store_id.id)]).unlink()
         # sudo: sync state is read-only for users; technical write to reset opening fields after manager check.
         self.sudo().write({
-            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'sync_incomplete': False,
+            'opening_balance': 0.0, 'opening_set': False, 'last_create_time': False, 'sync_resume_time': False,
+            'sync_incomplete': False,
             'break_count': 0, 'break_tx_ref': False, 'break_info': False, 'break_stored_mismatch': False,
             'break_unclassified': False, 'break_snapshot': False, 'break_accepted_note': False})
         self.message_post(body=self.env._('Opening balance reset by %s.', self.env.user.name))

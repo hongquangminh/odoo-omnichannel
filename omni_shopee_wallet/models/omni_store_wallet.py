@@ -317,7 +317,8 @@ class OmniStoreWallet(models.Model):
                     row.create_time > checkpoint or self._shopee_local_date(row.create_time) != row.local_date
                     for row in rows):
                 raise ValueError('Calendar change would move the opening or a stored wallet day')
-            state.write({'last_create_time': checkpoint})  # Invalidate a concurrent pre-cutover snapshot.
+            # Invalidate a concurrent pre-cutover snapshot.
+            state.write({'last_create_time': checkpoint, 'sync_resume_time': False})
             state.message_post(body=self.env._(
                 'Wallet calendar %(old)s to %(new)s from %(start)s UTC, checkpoint %(cursor)s UTC.',
                 old=old_tz, new=new_tz, start=boundary, cursor=checkpoint))

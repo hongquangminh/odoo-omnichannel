@@ -15,6 +15,7 @@ from odoo.addons.omni_shopee import const as shopee_const  # pylint: disable=imp
 from odoo.addons.queue_job.exception import RetryableJobError  # pylint: disable=import-error,no-name-in-module
 
 from ..const import ALERT_BREAK, ALERT_FORMAT, ALERT_STALLED, PRE_START_SECONDS, T_ESCROW_ADD, T_FSF, T_WD_CREATED
+from ..models.omni_store_wallet_sync import WalletListingIncomplete
 from ..wallet_normalizer import normalize_wallet_tx
 from .common import WalletSyncCase
 
@@ -332,6 +333,55 @@ class TestWalletSync(WalletSyncCase):
             self.assertIsInstance(vals, list)
         self.assertEqual(len(created_batches[0][1]), 1)
         self.assertEqual(len(created_batches[1][1]), 2)
+
+
+class TestWalletCursorProgress(WalletSyncCase):
+
+    def test_audit_cursor_progress(self):
+        """#409: 21h slices with a 24h re-read must not move the cursor backwards across cron runs."""
+        hour = 3600
+        slice_seconds = 21 * hour
+        caught_up_at = self.start_ts + 3 * DAY  # 17:00 UTC, matching the audit reproduction
+        items = self.chain(1000, [(10, T_FSF, -30)])
+        self.assertTrue(self.sync_at(items, caught_up_at))
+        watermark = self.wallet_state.last_create_time
+        self.assertEqual(watermark, self.utc(caught_up_at))
+        self.assertFalse(self.wallet_state.sync_incomplete)
+
+        store_type = type(self.shopee_store)
+        original_list = store_type._shopee_wallet_list_window
+
+        def split_to_21h(store, time_from, time_to):
+            if time_to - time_from > slice_seconds:
+                raise WalletListingIncomplete('audit forces 21 hour slices')
+            return original_list(store, time_from, time_to)
+
+        cursors = [watermark]
+        unfinished = []
+        # One saved slice per run, same clock: remaining work is the 24h overlap plus nothing new.
+        for _run in range(8):
+            with self.serve(items), patch(CLOCK, SimpleNamespace(time=lambda: caught_up_at)), \
+                    patch.object(store_type, '_shopee_wallet_list_window', autospec=True, side_effect=split_to_21h), \
+                    patch.object(store_type, '_omni_cron_commit_progress', return_value=False):
+                done = self.shopee_store._shopee_wallet_sync()
+            state = self.wallet_state
+            cursors.append(state.last_create_time)
+            unfinished.append(done)
+            self.assertGreaterEqual(
+                state.last_create_time, cursors[-2],
+                f'wallet sync cursor moved backwards: {cursors[-2]} -> {state.last_create_time}')
+            if done:
+                break
+            self.assertFalse(done, 'sync reported caught up while the cursor is still behind')
+            self.assertTrue(state.sync_resume_time, 'unfinished read must keep a resume point')
+            self.assertLess(state.sync_resume_time, self.utc(caught_up_at))
+        self.assertFalse(unfinished[0], 'the first budget-limited overlap run must stay unfinished')
+        self.assertTrue(unfinished[-1], f'sync never caught up: cursors={cursors}')
+        self.assertEqual(self.wallet_state.last_create_time, self.utc(caught_up_at))
+        self.assertFalse(self.wallet_state.sync_resume_time)
+        self.assertFalse(self.wallet_state.sync_incomplete)
+        self.assertEqual(len(self.ledger()), 1)
+        self.assertGreaterEqual(len(cursors), 3)
 
 
 class TestWalletOpeningBoundary(WalletSyncCase):
